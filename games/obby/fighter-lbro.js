@@ -246,7 +246,7 @@
         if (q.t - q.kick > 0.3) S.seq = null;
         return;
       }
-      S.target = PO.cover; S.rate = 40;
+      S.target = PO.cower; S.rate = 40;
       if (q.t > 0.55) S.seq = null;
     },
     pinwheel(p, dt, S, q) {   // PINWHEEL: a star of long limbs, spinning; many small hits and a fling at the end
