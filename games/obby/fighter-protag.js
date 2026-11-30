@@ -10,10 +10,9 @@
  *    are yours to make. A hit counter shows how long the string is.
  *  - FORMS (F, or the form button, cycles them; Aegis and Blitz are unlocked in the Skill Tree):
  *      🗡️ SWORD  his moveset above (4 choices per slot).
- *      🛡️ AEGIS  slower and heavier, the shield up in front: it blocks and reflects by itself (a block costs a Guard
- *               pip; run out and the guard breaks), and a hit that lands just as it comes up is a PERFECT PARRY (time
- *               stops, he steps behind the attacker and cuts them). 8 shield moves, one of them the Aegis throw (it
- *               ricochets from foe to foe and flies home).
+ *      🛡️ AEGIS  slower and heavier shield moves, one of them the Aegis throw (it ricochets off foes and walls and
+ *               flies home). ↓ + S is BULWARK, his parry: a hit in its first moment is a PERFECT PARRY (time stops, a
+ *               shockwave, he steps behind the attacker and cuts them); after that it blocks, a Guard pip a block.
  *      ⚡ BLITZ  fully melee: every attack charges him forward, and they come out much faster than in the other forms
  *               (any Blitz move cancels into the next).
  *  - HYPE (from Hero Level 5): hits, parries and taking a punch fill it. Full = K (or ⭐) for CLIMAX: a golden
@@ -89,7 +88,7 @@
     ],
     ground_side: [
       { id: 'lunge', seq: 'lunge', name: 'Lunge', icon: '➡️', role: 'MOV', cost: 0, desc: 'A fast forward stab that carries him 3 tiles.' },
-      { id: 'hook', seq: 'hook', name: 'Chain Hook', icon: '⛓️', role: 'CTL', cost: 1, desc: 'Throws a chain 7 tiles. Hooks a foe and yanks them to him, or hooks a wall and pulls him there.' },
+      { id: 'hook', seq: 'hook', name: 'Chain Hook', icon: '⛓️', role: 'CTL', cost: 1, lag: 0.3, recharge: 1.2, noCancel: true, desc: 'Throws a chain 7 tiles. Hooks a foe and yanks them to him, or hooks a wall and pulls him there.' },
       { id: 'flash', seq: 'flash', name: 'Flash Step', icon: '⚡', role: 'MOV', cost: 1, desc: 'Blinks 5 tiles straight through foes. A beat later, everyone he passed is cut.' },
       { id: 'meteor', seq: 'meteor', name: 'Meteor Charge', icon: '☄️', role: 'HVY', cost: 2, W: 0.5, desc: 'Long windup, then rockets 10 tiles behind the Aegis, carrying foes. Slamming them into a wall hits even harder.' },
     ],
@@ -146,7 +145,7 @@
   };
   const FORM_DESC = {
     sword: 'His moveset: 4 moves to choose from in every slot (Skill Tree → Moves).',
-    aegis: 'Slower and heavier. The shield is up in front whenever he isn\'t attacking: it blocks and reflects (a block costs a Guard pip), and a hit that lands just as it comes up is a PERFECT PARRY. 8 shield moves, the Aegis throw among them.',
+    aegis: 'Slower and heavier shield moves, the Aegis throw among them. ↓ + S is BULWARK, his parry: a hit in its first moment is a PERFECT PARRY, after that it blocks (a Guard pip a block).',
     blitz: 'Lightning. Fully melee and the quickest form: blinks behind foes, leaves afterimages and zapping trails, and any Blitz move cancels into the next. Every hit builds STATIC: at 5, the next move is OVERLOADED and calls a bolt down on everything it hits.',
   };
   // the Aegis and Blitz forms have one fixed move per slot (the dash stays his equipped dash)
@@ -155,7 +154,7 @@
       ground_neutral: { seq: 'bash', name: 'Aegis Ram', icon: '🛡️', desc: 'Winds up behind the shield and rams forward; the impact sends a shockwave cone on ahead.' },
       ground_side: { seq: 'toss', name: 'Aegis Throw', icon: '🥏', desc: 'Throws the Aegis (↑ / ↓ to aim). It ricochets off foes AND walls, hitting harder and glowing brighter with every bounce, then flies home. Catch it after 3+ bounces for a TRICK SHOT: the next throw starts big. Again to call it back.' },
       ground_up: { seq: 'rguard', name: 'Aegis Geyser', icon: '⛲', desc: 'An uppercut behind the shield as a geyser of blue light erupts above him; blocks on the way up.' },
-      ground_down: { seq: 'bulwark', name: 'Bulwark', icon: '🧱', desc: 'Plants the shield inside a barrier dome: a long perfect-parry window, and blocks cost no Guard pips.' },
+      ground_down: { seq: 'bulwark', name: 'Bulwark', icon: '🧱', lag: 0.35, noCancel: true, desc: 'His parry. Plants the shield in a barrier dome: a hit in the first moment is a PERFECT PARRY (time stops, a shockwave throws everyone back, and he steps behind the attacker and cuts them); after that it blocks (a Guard pip a block). Then a short recovery.' },
       air_neutral: { seq: 'aspin', name: 'Aegis Orbit', icon: '💫', desc: 'The shield leaves his hand and circles him in a widening ring, hitting all round (and blocking).' },
       air_side: { seq: 'surf', name: 'Shield Surf', icon: '🏄', desc: 'Rides the shield down and forward, carrying foes; the landing sends a wave on ahead.' },
       air_up: { seq: 'canopy', name: 'Canopy', icon: '🚁', once: 'airUp', desc: 'The shield spins overhead like a rotor: lifts him, then floats him down blocking from above. Once per jump.' },
@@ -226,7 +225,7 @@
       { id: 'heavy', icon: '🔨', name: 'Unshakable', cost: 2, desc: 'Heavy moves wind up 30% faster, and nothing knocks him out of the windup.' },
       { id: 'air', icon: '✈️', name: 'Air Ace', cost: 3, desc: 'Landing a hit in the air gives back his once-per-jump air moves.' } ] },
     { id: 'aegis', name: 'Aegis', icon: '🛡️', c: '#7cdbff', nodes: [
-      { id: 'aegisform', icon: '🛡️', name: 'Aegis Stance', cost: 1, desc: 'Unlocks the AEGIS FORM (F cycles forms): slower, heavier, the shield always up in front, 8 shield moves.' },
+      { id: 'aegisform', icon: '🛡️', name: 'Aegis Stance', cost: 1, desc: 'Unlocks the AEGIS FORM (F cycles forms): slower, heavier shield moves, and BULWARK (↓ + S): his parry.' },
       { id: 'bastion', icon: '🏰', name: 'Bastion', cost: 1, desc: '+1 Guard pip, and the perfect-parry window is 50% longer.' },
       { id: 'ricochet', icon: '🥏', name: 'Ricochet', cost: 2, desc: 'The thrown Aegis bounces to 2 more foes.' },
       { id: 'magnet', icon: '🧲', name: 'Magnet Arm', cost: 2, desc: 'The Aegis flies back faster and dazes whatever it passes on the way.' },
@@ -386,6 +385,8 @@
     return [f, 0];
   }
   const norm = (v) => { const d = Math.hypot(v[0], v[1]) || 1; return [v[0] / d, v[1] / d]; };
+  // end lag: the recovery after a move ends before he can act again (heavies the longest, Blitz the shortest)
+  function lagFor(S, o) { return o.lag != null ? o.lag : o.W ? 0.4 : S.form === 'blitz' ? 0.05 : S.form === 'aegis' ? 0.2 : 0.12; }
   function startSeq(S, kind, o) {
     S.rot = 0; S.hook = null;
     S.seq = Object.assign({ kind, t: 0, hits: new Set(), n: 0, landed: false, W: 0, pw: 0, k: 1 }, o || {});
@@ -836,10 +837,15 @@
       if (q.go) for (const e of box(p, q.f, -1.1, 2.4, 3.6, 2)) if (!q.hits.has(e)) { q.hits.add(e); hit(S, p, e, 2.5, { kx: q.f * 2, ky: -15, stun: 0.55 }); }
       if (q.t > 0.45) S.seq = null;
     },
-    bulwark(p, dt, S, q) {   // BULWARK: plants the shield inside a barrier dome (the guard itself runs in step)
-      p.vx = 0; S.guard = { t: 0, auto: 0.8, plant: true }; S.seq = null;
-      FK.thud(false); S.fx.push({ k: 'dome', x: pcx(p), y: p.y + p.h, t: 0, life: 0.8 }); S.fx.push({ k: 'dust', x: pcx(p) + q.f * 0.6, y: p.y + p.h, vx: 0, t: 0, life: 0.3 });
-      FK.tone(520, { dur: 0.25, vol: 0.08, slide: 700 });
+    bulwark(p, dt, S, q) {   // BULWARK: plants the shield in a barrier dome. The first moment is a PERFECT PARRY window, then it blocks
+      S.target = PO.guard; S.rate = 50; p.vx = 0;
+      if (!q.go) {
+        q.go = 1; S.guard = { t: 0, plant: true };
+        FK.thud(false); S.fx.push({ k: 'dome', x: pcx(p), y: p.y + p.h, t: 0, life: 0.75 }); S.fx.push({ k: 'dust', x: pcx(p) + q.f * 0.6, y: p.y + p.h, vx: 0, t: 0, life: 0.3 });
+        FK.tone(520, { dur: 0.25, vol: 0.08, slide: 700 });
+      }
+      if (!S.guard && q.t > 0.05) { S.seq = null; return; }   // the guard broke (or a perfect parry already ended it)
+      if (q.t > 0.7) { aegisUp(S, p); S.seq = null; }
     },
     aspin(p, dt, S, q) {   // AEGIS ORBIT: the shield leaves his hand and circles him in a widening ring (blocks while it's out)
       S.target = PO.spin; S.rate = 50; S.shieldAt = 'orbit'; p.vy = Math.min(p.vy, 1.5);
@@ -1253,7 +1259,7 @@
   };
 
   // ------------------------------------------------------------------ Aegis: guard / perfect parry / throw / recall
-  function perfectWin(S) { return (S.guard && S.guard.plant ? 0.3 : 0.17) * (tal(S, 'bastion') ? 1.5 : 1); }
+  function perfectWin(S) { return (S.guard && S.guard.plant ? 0.22 : 0.17) * (tal(S, 'bastion') ? 1.5 : 1); }
   function aegisUp(S, p) {   // lower the shield (a move, a form change, a hit)
     if (!S || !S.guard) return;
     S.guard = null; if (p) { p._parryT = 0; p._parryGrab = false; }
@@ -1268,13 +1274,17 @@
     const g = S.guard; g.used = true;
     if (g.t <= perfectWin(S)) {   // PERFECT PARRY
       S.guard = null; p._parryT = 0; p._parryGrab = false;
-      FK.hitstop(0.14); FK.shake(8);
-      [1319, 1760].forEach((f, i) => FK.tone(f, { dur: 0.2, vol: 0.12, delay: i * 0.05 }));
+      FK.hitstop(0.2); FK.shake(12);
+      [1319, 1760, 2349].forEach((f, i) => FK.tone(f, { dur: 0.25, vol: 0.12, delay: i * 0.05 })); FK.noise({ dur: 0.3, cut: 6000, cutEnd: 1500, q: 1, vol: 0.15 });
+      S.fx.push({ k: 'parry', x: pcx(p), y: pcy(p), t: 0, life: 0.55 });
+      for (const e of FK.within(pcx(p), pcy(p), 3.2)) hit(S, p, e, 1.5, { kx: (Math.sign(ex(e) - pcx(p)) || side0) * 11, ky: -7, stun: 0.8 }, true);   // the shockwave
       counter(S, p, 3.5, 'PERFECT PARRY!', side0);
       gainHype(S, 25); S.guardPips = Math.min(S.guardMax, S.guardPips + 1);
-    } else {   // a plain block: costs a pip (not while Bulwark has it planted)
-      if (!g.plant) S.guardPips--; S.pipT = 0; FK.smack(false); gainHype(S, 4);
+      if (S.seq && S.seq.kind === 'bulwark') S.seq = null;   // a perfect parry frees him at once (no recovery)
+    } else {   // a block: costs a Guard pip
+      S.guardPips--; S.pipT = 0; FK.smack(false); gainHype(S, 4);
       p.vx = g.plant ? 0 : -side0 * 4;
+      S.fx.push({ k: 'block', x: pcx(p) + side0 * 0.6, y: pcy(p) - 0.1, f: side0, t: 0, life: 0.35 }); FK.tone(1500, { dur: 0.06, vol: 0.09, type: 'square' });
       if (S.form === 'aegis' && tal(S, 'reflector')) { const e = nearestFoe(p, 3.6); if (e) hit(S, p, e, 1, { kx: (Math.sign(ex(e) - pcx(p)) || side0) * 9, ky: -5, stun: 0.9 }, true); }
       if (S.guardPips <= 0) {
         S.guard = null; p._parryT = 0; p._parryGrab = false; S.guardCD = 2.5; S.brokeT = 0.8; S.guardPips = 0;
@@ -1466,7 +1476,7 @@
     const p = window._gamePlayer, S = H.state();
     if (!p || !S || (window._gameMode && window._gameMode() !== 'play')) return;
     if (!(p.dashCharges > 0) || p.isDashing || p.dashCooldown > 0) return;
-    if (S.seq && !canCancel(S)) return;
+    if ((S.seq && !canCancel(S)) || S.lagT > 0) return;
     if (S.guard) aegisUp(S, p, true);
     const o = optFor(S, 'dash'), k = FK.keys();
     const aim = k.up && !k.down ? 'up' : (k.down && !k.up && !p.onGround) ? 'down' : 'side';
@@ -1474,7 +1484,7 @@
     p.dashDir = f; p.lastMoveDir = f;
     p.dashCharges--; p.dashCooldown = climax(S) ? 0.05 : (o.cd || 0.4);
     if (window._trackDash) { try { window._trackDash(); } catch (e) {} }
-    startSeq(S, o.seq, { f, aim, W: (o.W || 0) * windMul(S, o), heavy: !!o.W, dur: 0.3 });
+    startSeq(S, o.seq, { f, aim, W: (o.W || 0) * windMul(S, o), heavy: !!o.W, dur: 0.3, lag: o.W ? 0.3 : 0.08, noCancel: !!o.W });
     FK.label(S, p, o.name.toUpperCase(), climax(S) ? C_GOLD : C_EDGE, !!o.W);
   };
 
@@ -1499,7 +1509,8 @@
       const prev = S.seq && S.seq.kind === 'edge' ? S.seq.step : (S.chain && S.chain.k === 'edge' && S.chain.t > 0 ? S.chain.step : -1);
       extra.step = prev >= 0 && prev < 2 ? prev + 1 : 0; S.chain = null;
     }
-    startSeq(S, o.seq, Object.assign({ f, pw: pw || 0, W: (o.W || 0) * windMul(S, o), heavy: !!o.W, dur: (o.W || 0) + 0.35 }, extra));
+    if (o.recharge) S.cds[o.seq] = o.recharge;
+    startSeq(S, o.seq, Object.assign({ f, pw: pw || 0, W: (o.W || 0) * windMul(S, o), heavy: !!o.W, dur: (o.W || 0) + 0.35, lag: lagFor(S, o), noCancel: !!(o.W || o.noCancel) }, extra));
     if (o.once) S[o.once] = true;
     if (o.W) FK.tone(160, { dur: 0.2, vol: 0.08, type: 'sawtooth', slide: 240 });
     return o.name.toUpperCase() + (extra.step ? ' ' + (extra.step + 1) : '');
@@ -1509,7 +1520,7 @@
     id: ID, plug: 'protag',
     def: { name: 'The Protagonist', icon: '🗡️', tier: 'retro', color: C_EDGE, color2: C_GOLD,
       ability: 'Main-character energy: 3 forms (Sword, Aegis, Blitz), 36 swappable sword moves, a Skill Tree, Hype and CLIMAX',
-      desc: 'A young hero with a sword and the Aegis. S + a direction for his moves, hold S to power one up, and once a move lands, cancel it into the next. F cycles his forms: SWORD (4 moves to choose from in every slot), AEGIS (shield up: blocks, perfect parries, throws) and BLITZ (fast melee that charges forward). K at full Hype: CLIMAX.' },
+      desc: 'A young hero with a sword and the Aegis. S + a direction for his moves, hold S to power one up, and once a move lands, cancel it into the next. F cycles his forms: SWORD (4 moves to choose from in every slot), AEGIS (heavy shield moves, the Bulwark parry, the Aegis throw) and BLITZ (fast melee that charges forward). K at full Hype: CLIMAX.' },
     stats: { speed: 1.1, jump: 1.05, maxJumps: 2, maxDashes: 1, hp: 3 },
     statMod: S => ({
       hp: 3 + tal(S, 'vit') + ((S.lv || 1) >= 20 ? 1 : 0),
@@ -1524,20 +1535,23 @@
       shots: [], ghosts: [], pillars: [], aegis: null, hook: null, guard: null, guardMax: 3 + (PROG.tal.bastion ? 1 : 0), guardPips: 3 + (PROG.tal.bastion ? 1 : 0),
       guardCD: 0, brokeT: 0, pipT: 0, hype: PROG.lv >= 30 ? 50 : 0, climaxT: 0, climaxMax: 8, combo: 0, comboT: 0, hitN: 0,
       airUp: false, airSide: false, airStep: false, float: 0, chain: null, parrySeen: false, wasStun: false, plotUsed: false, counterT: 0,
+      lagT: 0, cds: {},
       form: 'sword', formCD: 0, burn: 0, shieldAt: 'front', walls: [], echoes: [], trails: [], static: 0, overT: 0, overHits: new Set(), orbit: null, empower: false,
     }),
-    busy: S => (!!S.seq && !canCancel(S)) || (S.brokeT || 0) > 0,
-    pressS(p, S) { if (S.guard) aegisUp(S, p); return false; },
+    busy: S => (!!S.seq && !canCancel(S)) || (S.brokeT || 0) > 0 || (S.lagT || 0) > 0,
+    pressS(p, S) { if (S.guard && !(S.seq && S.seq.kind === 'bulwark')) aegisUp(S, p); return false; },   // (mashing S can't cut a Bulwark short)
     can(key, S) {
       const o = optFor(S, key);
       if (o && o.once && S[o.once]) return o.name + ' comes back when you land';
+      if (o && S.cds[o.seq] > 0) return o.name + ' recharging (' + S.cds[o.seq].toFixed(1) + 's)';
+      if (o && S.seq && S.seq.kind === o.seq && o.seq !== 'edge') return 'finish the ' + o.name + ' first';   // no cancelling a move into itself (Edge Rush's 3 cuts are one string)
       return null;
     },
     act: ACT,
     charged: (() => { const c = {}; for (const d of ['neutral', 'side', 'up', 'down']) c[d] = (p, f, S, air) => {
       const m = CHARGED[S.form || 'sword'][(air ? 'air_' : 'ground_') + d];
       if (S.guard) aegisUp(S, p);
-      startSeq(S, m.seq, { f, pw: 1, noCancel: true, dur: 0.6 });
+      startSeq(S, m.seq, { f, pw: 1, noCancel: true, dur: 0.6, lag: 0.35 });
       S.fx.push({ k: 'ring', x: pcx(p), y: pcy(p), R: 1.4, c: FORM_INFO[S.form || 'sword'].c, t: 0, life: 0.25 });
       return m.icon + ' ' + m.name.toUpperCase();
     }; return c; })(),
@@ -1566,9 +1580,6 @@
       if (p._parried > 0 && !S.parrySeen) { S.parrySeen = true; onParry(S, p); }
       if (!(p._parried > 0)) S.parrySeen = false;
       // guarding: every hit that lands is a parry; he can't be countered by the kit (he does his own)
-      // Aegis form: the shield is up whenever he isn't attacking (each time it comes up, the perfect-parry window opens)
-      if (S.form === 'aegis' && !S.seq && !S.guard && !S.aegis && !(S.guardCD > 0) && !(S.brokeT > 0) && !stun) S.guard = { t: 0, form: true };
-      if (S.guard && S.guard.form && S.form !== 'aegis') aegisUp(S, p);
       if (S.guard) {
         S.guard.t += dt;
         p._parryT = Math.max(p._parryT || 0, 0.06); p._parryGrab = true;
@@ -1582,7 +1593,9 @@
       // Unshakable: armor through a heavy windup
       if (S.seq && S.seq.W && S.seq.t < S.seq.W && tal(S, 'heavy')) p._armorT = Math.max(p._armorT || 0, 0.06);
       S.rate = 18; S.glow = 0;
-      if (S.seq) { S.seq.t += dt; const fn = SEQ[S.seq.kind]; if (fn) fn(p, dt, S, S.seq); else S.seq = null; }
+      if (S.lagT > 0) S.lagT -= dt;
+      for (const k in S.cds) if (S.cds[k] > 0) S.cds[k] -= dt;
+      if (S.seq) { const had = S.seq; had.t += dt; const fn = SEQ[had.kind]; if (fn) fn(p, dt, S, had); else S.seq = null; if (!S.seq && had.lag) S.lagT = had.lag; }
       if (!S.seq) { S.rot = 0; S.hook = null; S.dark = 0; }
       if (S.seq && S.seq.landed && jumpEdge && !S.seq.noCancel) { S.seq = null; S.rot = 0; }   // jump-cancel a move that hit
       if (S.float > 0) { S.float -= dt; if (!p.onGround) p.vy = Math.min(p.vy, 1.2); }
@@ -1802,6 +1815,21 @@
         const x = V.SX(f.x), y = V.SY(f.y), drop = (1 - Math.min(1, u * 5)) * T * 3, L = T * 4.2;
         ctx.save(); ctx.translate(x, y - drop); ctx.rotate(Math.PI); FK.glow(ctx, C_GOLD, a); ctx.fillRect(-T * 0.22, -L * 0.15, T * 0.44, L);
         FK.glow(ctx, '#ffffff', a); ctx.fillRect(-T * 0.08, -L * 0.15, T * 0.16, L); FK.glow(ctx, C_GOLD, a); ctx.fillRect(-T * 0.7, L * 0.82, T * 1.4, T * 0.18); ctx.restore();
+        return true;
+      }
+      if (f.k === 'parry') {   // PERFECT PARRY: a white flash, a gold starburst, two rings
+        const x = V.SX(f.x), y = V.SY(f.y);
+        ctx.beginPath(); ctx.arc(x, y, T * (0.8 + u * 2.6), 0, Math.PI * 2); FK.glow(ctx, '#ffffff', 0.55 * a * a); ctx.fill();
+        for (let i = 0; i < 12; i++) { const an = i * Math.PI / 6 + u * 0.6, r1 = T * (0.6 + u * 1.2), r2 = T * (1.4 + u * 3.2); ctx.beginPath(); ctx.moveTo(x + Math.cos(an) * r1, y + Math.sin(an) * r1); ctx.lineTo(x + Math.cos(an) * r2, y + Math.sin(an) * r2); FK.glow(ctx, i % 2 ? C_GOLD : '#ffffff', a); ctx.lineWidth = 3 * a + 1; ctx.stroke(); }
+        for (const k of [1, 1.7]) { ctx.beginPath(); ctx.arc(x, y, T * (0.5 + u * 3.2 * k), 0, Math.PI * 2); FK.glow(ctx, k > 1 ? '#7cdbff' : C_GOLD, a); ctx.lineWidth = 4 * a + 1; ctx.stroke(); }
+        FK.star(ctx, x, y, T * (0.9 + u * 0.8), u * 3, C_GOLD, a, 5);
+        return true;
+      }
+      if (f.k === 'block') {   // a block: a blue flash on the shield and shards flying off
+        const x = V.SX(f.x), y = V.SY(f.y);
+        ctx.beginPath(); ctx.arc(x, y, T * (0.55 + u * 0.4), -Math.PI / 2 - 1, -Math.PI / 2 + 1); ctx.lineTo(x, y); FK.glow(ctx, '#bfefff', 0.6 * a); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(x, y, T * 0.25 * (1 + u), T * 0.6 * (1 + u), 0, 0, Math.PI * 2); FK.glow(ctx, '#7cdbff', a); ctx.lineWidth = 3; ctx.stroke();
+        for (let i = 0; i < 6; i++) { const an = -Math.PI / 2 + (i - 2.5) * 0.45, d = T * (0.4 + u * 1.4); ctx.beginPath(); ctx.moveTo(x + f.f * Math.cos(an) * d, y + Math.sin(an) * d); ctx.lineTo(x + f.f * Math.cos(an) * (d + T * 0.18), y + Math.sin(an) * (d + T * 0.18) + 2); ctx.lineTo(x + f.f * Math.cos(an + 0.2) * d, y + Math.sin(an + 0.2) * d); ctx.closePath(); FK.glow(ctx, '#ffffff', a); ctx.fill(); }
         return true;
       }
       if (f.k === 'cone') {   // AEGIS RAM: the shockwave cone
