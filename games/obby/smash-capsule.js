@@ -113,6 +113,8 @@
 #scapOv .scap-new { margin-top:10px; font-weight:900; letter-spacing:.12em; color:var(--rc); }
 #scapOv .scap-row { display:flex; gap:8px; margin-top:12px; }
 #scapOv button { flex:1; border-radius:10px; padding:10px; font-weight:900; font-size:13px; cursor:pointer; border:1px solid var(--rc); background:rgba(255,255,255,0.06); color:#fff; }
+#scapOv .scap-card { max-height:94vh; overflow-y:auto; }
+@media (max-height:500px) { #scapOv .scap-card { width:min(560px,92vw); padding:10px; } #scapOv canvas { width:auto; height:34vh; aspect-ratio:16/10; margin:0 auto; } #scapOv .scap-name { font-size:18px; margin:4px 0 0; } #scapOv .scap-desc { margin:4px 0; } }
 #scapOv button.go { background:linear-gradient(135deg,#ff5d7a,#ff9a3c); border:none; color:#1a0d14; }`;
     document.head.appendChild(st);
   }
@@ -122,30 +124,31 @@
     let ov = document.getElementById('scapOv'); if (ov) ov.remove();
     ov = document.createElement('div'); ov.id = 'scapOv'; document.body.appendChild(ov);
     const isChar = r.kind === 'char', F = isChar ? FIGHTERS[r.id] : null, C = isChar ? null : COSM.find(c => c.id === r.id);
-    const rc = isChar ? '#ff5d7a' : RAR[C.rar].c;
-    ov.innerHTML = '<div class="scap-cap">🥊</div>';
-    // a little fanfare as it cracks
-    if (window.FKit) { [262, 330, 392, 523].forEach((f, i) => window.FKit.tone(f, { dur: 0.18, vol: 0.06, delay: i * 0.18, type: 'triangle' })); }
-    setTimeout(() => {
-      const b = document.createElement('div'); b.className = 'scap-burst'; b.style.background = rc; ov.appendChild(b);
-      if (window.FKit) { window.FKit.tone(r.kind === 'dup' ? 330 : 1047, { dur: 0.4, vol: 0.12 }); window.FKit.tone(r.kind === 'dup' ? 262 : 1568, { dur: 0.6, vol: 0.09, delay: 0.08 }); }
-    }, 850);
-    setTimeout(() => {
+    // the capsule opens by the rarity of the prize (gacha-fx.js); a fighter's rarity comes from how big its kit is
+    const rid = isChar ? (window.charRarity ? window.charRarity(r.id) : 'epic') : r.kind === 'dup' ? 'common' : C.rar;
+    const GR = window.GachaFX ? window.GachaFX.rarity(rid) : null;
+    const rc = GR ? GR.c : isChar ? '#ff5d7a' : RAR[C.rar].c;
+    const mv = isChar && window.GachaFX ? window.GachaFX.showMove(r.id) : null, sig = mv && mv.sig && GR && GR.rank >= 3 ? mv : null;
+    ov.style.display = 'none';
+    const card = () => {
+      ov.style.display = '';
       const f = freeOpens(), coins = window._mboxGetCoins ? window._mboxGetCoins() : 0, again = f > 0 || coins >= COST;
       ov.innerHTML = `<div class="scap-card" style="--rc:${rc}">
-        <span class="scap-rar">${isChar ? 'FIGHTER' : RAR[C.rar].name}</span>
+        <span class="scap-rar">${isChar ? (GR ? GR.name + ' ' : '') + 'FIGHTER' : RAR[C.rar].name}</span>
         <div class="scap-name">${isChar ? F.icon + ' ' + F.name : C.icon + ' ' + C.name}</div>
         <canvas width="640" height="400"></canvas>
         <div class="scap-desc">${isChar ? F.desc : C.desc}</div>
+        ${sig ? '<div class="scap-new" style="color:#ffe7a0">' + sig.icon + ' NEW EMOTE: ' + sig.name + ' (emote wheel, Z)</div>' : ''}
         <div class="scap-new">${r.kind === 'dup' ? '↩ ALREADY YOURS · +' + DUP_COINS + ' 🪙' : isChar ? '✦ NEW FIGHTER · in your character list ✦' : '✦ NEW COSMETIC · on now (Wardrobe) ✦'}</div>
         <div class="scap-row"><button class="go" ${again ? '' : 'disabled style="opacity:.5"'}>${f > 0 ? 'Open again (🎁 ' + f + ' free)' : 'Open again (🪙 ' + COST + ')'}</button><button class="x">Close</button></div></div>`;
       ov.querySelector('.x').onclick = () => { cancelAnimationFrame(previewRaf); ov.remove(); };
       ov.querySelector('.go').onclick = () => { if (again) open(false); };
-      preview(ov.querySelector('canvas'), r);
-    }, 1250);
+      preview(ov.querySelector('canvas'), r, mv);
+    };
+    if (window.GachaFX) window.GachaFX.open({ rarity: rid, kind: 'capsule', icon: '🥊' }, card); else card();
   }
   // the prize, live: the fighter idling, or the cosmetic playing round a stand-in
-  function preview(cv, r) {
+  function preview(cv, r, mv) {
     const ctx = cv.getContext('2d'), Wd = cv.width, Hd = cv.height, T = 60;
     const st = fresh(), t0 = performance.now();
     let last = t0, ev = 0;
@@ -155,7 +158,9 @@
       ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(0, Hd * 0.78, Wd, Hd * 0.22);
       if (r.kind === 'char') {
         const w = 120, h = 150, x = Wd / 2 - w / 2, y = Hd * 0.78 - h;
-        ctx.save(); try { if (window.cboxCharDraw) window.cboxCharDraw(r.id, ctx, x, y, w, h, t); } catch (e) {} ctx.restore();
+        // the fighter performs in the card: its signature emote (legendary+), else a move by rarity
+        if (mv && window.GachaFX) { const L = (mv.len || 2.4) + 0.6; window.GachaFX.drawChar(ctx, r.id, Wd / 2, Hd * 0.78, w, h, t % L < L - 0.6 ? mv.id : null, t % L); }
+        else { ctx.save(); try { if (window.cboxCharDraw) window.cboxCharDraw(r.id, ctx, x, y, w, h, t); } catch (e) {} ctx.restore(); }
       } else {
         const C = COSM.find(c => c.id === r.id);
         // a stand-in pacing left and right (moving cosmetics need movement)

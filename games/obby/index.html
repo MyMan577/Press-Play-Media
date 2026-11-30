@@ -56,35 +56,6 @@ html.is-desktop #formSwitcherBtn,
 html.is-desktop #abilityBtnGroup { display: none !important; }
 
 
-#specialRewardOverlay {
-  position: fixed; inset: 0; z-index: 99999;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: #000;
-  animation: srFadeIn 0.3s ease forwards;
-}
-@keyframes srFadeIn { from { opacity:0 } to { opacity:1 } }
-@keyframes srFadeOut { from { opacity:1 } to { opacity:0 } }
-#srTopText {
-  position: absolute; top: 0; left: 0; right: 0;
-  text-align: center;
-  font-family: 'Courier New', monospace;
-  font-size: clamp(18px, 3vw, 32px);
-  font-weight: 900;
-  color: #fff;
-  letter-spacing: .05em;
-  transform: translateY(-100%);
-  padding: 18px 24px;
-  text-shadow: 3px 3px 0 #8b0000, -1px -1px 0 #8b0000;
-  line-height: 1.35;
-  transition: transform 1.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-#srTopText.visible { transform: translateY(0); }
-#srScene {
-  position: relative;
-  width: min(680px, 95vw);
-  height: min(280px, 55vw);
-  image-rendering: pixelated;
-}
 
 
 #cameraControls {
@@ -1635,6 +1606,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       <nav id="sidebarTabs">
         <button class="stab active" data-stab="build"><span class="stab-icon">🧱</span>Build</button>
         <button class="stab" data-stab="play"><span class="stab-icon">🎮</span>Play</button>
+        <button class="stab" data-stab="levels"><span class="stab-icon">🗂️</span>Levels</button>
         <button class="stab" data-stab="progress"><span class="stab-icon">🏆</span>Progress</button>
         <button class="stab" data-stab="story"><span class="stab-icon">📜</span>Story</button>
         <button class="stab" data-stab="info"><span class="stab-icon">📖</span>Info</button>
@@ -2073,6 +2045,20 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
     </div>
 
     
+    <div class="section" data-tab="levels" id="lvlSection">
+      <div class="label">🗂️ Levels</div>
+      <div class="hint">Every course you saved, and the built-in ones. Tap one to play it, edit it or delete it. Save the course you're building from <b>Info › Save to Levels</b>.</div>
+      <div id="lvlGrid" class="lvl-grid"></div>
+    </div>
+
+    <div class="section" data-tab="info" id="lvlSaveSection">
+      <div class="label">💾 Save to Levels</div>
+      <input id="lvlNameInput" type="text" maxlength="40" placeholder="Name your course" autocomplete="off">
+      <button id="lvlSaveBtn">💾 Save to Levels</button>
+      <div class="spacer"></div>
+      <div class="hint" id="lvlSaveHint">Saves the course you're building, with a picture of it, to the Levels tab. Same name = replace it.</div>
+    </div>
+
     <div class="section" data-tab="info">
       <div class="label">Save & Share</div>
       <div class="toolbar">
@@ -2367,9 +2353,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       </div>
 
       
-      <div style="margin-top:14px;padding:10px 12px;background:linear-gradient(135deg,rgba(255,215,0,0.07),rgba(255,140,0,0.05));border-radius:12px;border:1px solid rgba(255,215,0,0.18);" id="specialRewardWrapper">
-        <button id="specialRewardBtn" onclick="window._specialRewardClick()" style="width:100%;background:linear-gradient(135deg,rgba(255,215,0,0.18),rgba(255,140,0,0.14));border:1px solid rgba(255,215,0,0.45);color:#ffd700;font-size:12px;font-weight:800;letter-spacing:.04em;padding:11px 12px;border-radius:10px;">🎁 Special free awesome and totally cool reward!</button>
-      </div>
+      
 
       
       <div style="margin-top:18px;padding:10px 12px;background:rgba(0,0,0,0.12);border-radius:10px;border:1px solid rgba(255,255,255,0.05);">
@@ -2403,11 +2387,11 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
           </div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;padding:5px 8px;background:rgba(200,210,255,0.04);border-radius:8px;border:1px solid rgba(192,200,255,0.1);margin-top:2px;">
             <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:linear-gradient(90deg,#ff70d0,#c084fc,#7cdbff,#ff70d0);background-size:300%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:prismaticShimmer 3s linear infinite;">💠 M Man</span>
-            <span style="font-size:11px;font-weight:800;color:rgba(255,112,208,0.75);">No he is not Mario. He is M Man. It is different.</span><button id="mmanClaimBtn" onclick="window._claimMMan()" style="flex-shrink:0;margin-left:8px;padding:3px 9px;border-radius:7px;font-size:10px;font-weight:800;background:rgba(255,112,208,0.14);border:1px solid rgba(255,112,208,0.5);color:#ff70d0;cursor:pointer;white-space:nowrap;display:none;">Claim</button>
+            <span style="font-size:11px;font-weight:800;color:rgba(255,112,208,0.75);">No he is not Mario. He is M Man. It is different.</span>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;padding:5px 8px;background:rgba(180,255,200,0.04);border-radius:8px;border:1px solid rgba(100,220,140,0.12);margin-top:2px;">
             <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:linear-gradient(90deg,#4ade80,#a3e635,#22d3ee,#4ade80);background-size:300%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:prismaticShimmer 3s linear infinite;">💠 L-Brother</span>
-            <span style="font-size:11px;font-weight:800;color:rgba(74,222,128,0.75);">He is not Luigi. He is L Brother. Very different.</span><button id="lbroClaimBtn" onclick="window._claimLBro()" style="flex-shrink:0;margin-left:8px;padding:3px 9px;border-radius:7px;font-size:10px;font-weight:800;background:rgba(74,222,128,0.14);border:1px solid rgba(74,222,128,0.5);color:#4ade80;cursor:pointer;white-space:nowrap;display:none;">Claim</button>
+            <span style="font-size:11px;font-weight:800;color:rgba(74,222,128,0.75);">He is not Luigi. He is L Brother. Very different.</span>
           </div>
         </div>
 
@@ -4445,6 +4429,7 @@ let srEchoFrames = [];
   });
   
   window._gamePlayer    = player;
+  window._obbyPalette   = palette;   // (levels.js draws course thumbnails in the game's own colours)
   window._gameEnemies   = enemies;
   window._gameKeys      = keys;
   window._gameParticles = particles;
@@ -24744,6 +24729,8 @@ function resolveCollisions(axis, dt) {
     const now = t / 1000, dt = Math.min(0.033, now - lastTime || 0.016); lastTime = now;
     // hit-stop: a heavy hit freezes the game for a few frames (set by the strike engine)
     if (window._ppHitstop > 0) { window._ppHitstop -= dt; draw(); _hubLastMs = t; requestAnimationFrame(loop); return; }
+    // paused (the Levels play screen's pause menu, levels.js): the course stands still
+    if (window._ppPaused) { draw(); _hubLastMs = t; requestAnimationFrame(loop); return; }
     
     if (mode !== _lastMode) { _rebuildTileTypeIndex(); _lastMode = mode; }
     if (window.__smash) window.__smash.pre(dt);
@@ -26909,7 +26896,9 @@ function resolveCollisions(axis, dt) {
     saveMbox();
 
     renderMboxPanel();
-    showMboxReveal(tier, loot, isNew);
+    // the crate opens first (gacha-fx.js: how depends on the rarity inside), then the reveal
+    if (window.GachaFX) window.GachaFX.open({ rarity: loot.rarity, kind: 'crate', icon: tier.icon }, () => showMboxReveal(tier, loot, isNew));
+    else showMboxReveal(tier, loot, isNew);
     if (window._mboxSetMsg) window._mboxSetMsg(`📦 ${isNew ? '✨ NEW!' : '↩ Duplicate'} - ${loot.icon} ${loot.name}`);
   };
 
@@ -27581,6 +27570,7 @@ function resolveCollisions(axis, dt) {
           <span class="char-icon">${c.icon}</span>
           <span class="char-name">${c.name}</span>
           <span class="char-ability">${c.ability}</span>
+          ${window.charRarityTag ? window.charRarityTag(c.id) : ''}
         </button>`;
       }).join('');
     
@@ -27645,6 +27635,7 @@ function resolveCollisions(axis, dt) {
         <div class="cr-icon">${owned ? c.icon : '🔒'}</div>
         <div class="cr-name" style="color:${owned ? tierColors[c.tier] : '#555'}">${owned ? c.name : '???'}</div>
         <div class="cr-ability">${owned ? c.ability : c.tier + ' tier'}</div>
+        ${window.charRarityTag ? window.charRarityTag(c.id) : ''}
       </div>`;
     }).join('');
   }
@@ -27673,7 +27664,9 @@ function resolveCollisions(axis, dt) {
     saveCbox();
     renderCboxPanel();
     injectCboxCharButtons();
-    showCboxReveal(tier, char, isNew);
+    // the capsule opens by the character's rarity, then the character shows off in its own window (gacha-fx.js)
+    if (window.GachaFX) window.GachaFX.open({ rarity: window.charRarity(char.id), kind: 'capsule', icon: tier.icon }, () => window.GachaFX.showcase(char, { isNew }));
+    else showCboxReveal(tier, char, isNew);
     if (window._mboxSetMsg) window._mboxSetMsg(`📭 ${isNew?'✨ NEW CHARACTER!':'↩ Already Unlocked'} - ${char.icon} ${char.name}`);
   };
 
@@ -31635,511 +31628,11 @@ function resolveCollisions(axis, dt) {
 </script>
 
 
-<script>
-(function() {
-  window._specialRewardClick = function() {
-    const btn = document.getElementById('specialRewardBtn');
-    const wrapper = document.getElementById('specialRewardWrapper');
-    if (!btn || btn.dataset.used) return;
-    btn.dataset.used = 'true';
-    try { localStorage.setItem('obby_reward_seen', '1'); } catch(e) {}
 
-    
-    wrapper.style.transition = 'opacity 0.4s ease';
-    wrapper.style.opacity = '0';
-    setTimeout(() => { wrapper.style.display = 'none'; }, 400);
 
-    
-    const overlay = document.createElement('div');
-    overlay.id = 'specialRewardOverlay';
 
-    
-    const topText = document.createElement('div');
-    topText.id = 'srTopText';
-    topText.innerHTML = 'Sorry Chicken,<br>your Reward is in another level';
-    overlay.appendChild(topText);
 
-    
-    const canvas = document.createElement('canvas');
-    canvas.id = 'srScene';
-    const W = 680, H = 280;
-    canvas.width = W; canvas.height = H;
-    canvas.style.width = 'min(680px, 95vw)';
-    canvas.style.height = 'min(280px, 55vw)';
-    canvas.style.imageRendering = 'pixelated';
-    overlay.appendChild(canvas);
 
-    document.body.appendChild(overlay);
-
-    const ctx = canvas.getContext('2d');
-    const TILE = 28;
-    let t = 0;
-    let chickenX = -60;
-    const chickenTargetX = W * 0.38;
-    const GROUND_Y = H - TILE * 1.5;
-    let done = false;
-    let fadeAlpha = 0;
-    let fadingOut = false;
-
-    
-    const COL = {
-      sky:     '#6888f8',
-      brick:   '#b85820',
-      brickDark: '#8b3c10',
-      brickMortar: '#d07838',
-      stone:   '#b8b8b8',
-      stoneDark: '#888',
-      black:   '#000',
-      white:   '#f8f8f8',
-      yellow:  '#f8d878',
-      red:     '#d82800',
-      green:   '#00a800',
-      tan:     '#fce898',
-      chainLink: '#888',
-      door:    '#000',
-      flag:    '#00a800',
-    };
-
-    function drawTile(tx, ty, color, dark) {
-      const x = tx * TILE, y = ty * TILE;
-      ctx.fillStyle = color;
-      ctx.fillRect(x, y, TILE, TILE);
-      if (dark) {
-        ctx.fillStyle = dark;
-        ctx.fillRect(x, y + TILE - 3, TILE, 3);
-        ctx.fillRect(x + TILE - 3, y, 3, TILE);
-        
-        ctx.fillStyle = COL.brickMortar;
-        ctx.fillRect(x, y + Math.floor(TILE / 2) - 1, TILE, 2);
-        const offset = (ty % 2 === 0) ? 0 : Math.floor(TILE / 2);
-        ctx.fillRect(x + offset, y, 2, TILE);
-      }
-    }
-
-    function drawScene() {
-      
-      ctx.fillStyle = COL.sky;
-      ctx.fillRect(0, 0, W, H);
-
-      const tileRows = Math.ceil(H / TILE) + 1;
-      const tileCols = Math.ceil(W / TILE) + 1;
-
-      
-      for (let tx = 0; tx < tileCols; tx++) {
-        drawTile(tx, 0, COL.brick, COL.brickDark);
-        drawTile(tx, 1, COL.brick, COL.brickDark);
-      }
-
-      
-      const floorRow = Math.floor(GROUND_Y / TILE);
-      for (let tx = 0; tx < tileCols; tx++) {
-        drawTile(tx, floorRow,     COL.brick, COL.brickDark);
-        drawTile(tx, floorRow + 1, COL.brick, COL.brickDark);
-        drawTile(tx, floorRow + 2, COL.brick, COL.brickDark);
-      }
-
-      
-      for (let ty = 2; ty < floorRow; ty++) {
-        drawTile(0, ty, COL.stone, COL.stoneDark);
-        drawTile(1, ty, COL.stone, COL.stoneDark);
-      }
-
-      
-      const rightCol = Math.ceil(W / TILE) - 2;
-      for (let ty = 0; ty <= floorRow + 2; ty++) {
-        drawTile(rightCol,     ty, COL.stone, COL.stoneDark);
-        drawTile(rightCol + 1, ty, COL.stone, COL.stoneDark);
-      }
-      
-      for (let i = 0; i < 3; i++) {
-        drawTile(rightCol + (i % 2 === 0 ? 0 : 1), -1 + i * 0, COL.stone, COL.stoneDark);
-      }
-
-      
-      const torchFlicker = Math.sin(t * 18) * 0.4 + 0.7;
-      const torches = [TILE * 5, TILE * 11, TILE * 17];
-      torches.forEach(tx => {
-        
-        ctx.fillStyle = '#888';
-        ctx.fillRect(tx - 4, TILE * 3 - 2, 8, 6);
-        
-        const grad = ctx.createRadialGradient(tx, TILE * 3 - 8, 1, tx, TILE * 3 - 8, 10);
-        grad.addColorStop(0, `rgba(255,255,200,${torchFlicker})`);
-        grad.addColorStop(0.4, `rgba(255,160,0,${torchFlicker * 0.85})`);
-        grad.addColorStop(1, 'rgba(255,80,0,0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.ellipse(tx, TILE * 3 - 10, 6, 10, 0, 0, Math.PI * 2);
-        ctx.fill();
-      });
-
-      
-      const signX = chickenTargetX + 70;
-      const signY = GROUND_Y - 36;
-      
-      ctx.fillStyle = '#8b5e3c';
-      ctx.fillRect(signX + 14, signY + 28, 4, 20);
-      
-      ctx.fillStyle = '#f5deb3';
-      ctx.strokeStyle = '#8b5e3c';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(signX, signY, 32, 28, 4);
-      ctx.fill(); ctx.stroke();
-      
-      ctx.fillStyle = '#3a1a00';
-      ctx.font = 'bold 5px "Courier New"';
-      ctx.textAlign = 'center';
-      ctx.fillText('NO', signX + 16, signY + 10);
-      ctx.fillText('REWARD', signX + 16, signY + 18);
-      ctx.fillText('HERE', signX + 16, signY + 26);
-      ctx.textAlign = 'left';
-    }
-
-    
-    
-    function srRoundRect(x, y, w, h, r, fill) {
-      const rr = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
-      ctx.beginPath();
-      ctx.moveTo(x + rr, y);
-      ctx.arcTo(x + w, y,     x + w, y + h, rr);
-      ctx.arcTo(x + w, y + h, x,     y + h, rr);
-      ctx.arcTo(x,     y + h, x,     y,     rr);
-      ctx.arcTo(x,     y,     x + w, y,     rr);
-      ctx.closePath();
-      if (fill) ctx.fill();
-    }
-
-    function srDrawLeg(lx, ly, swing, color) {
-      ctx.fillStyle = color;
-      ctx.save(); ctx.translate(lx, ly); ctx.rotate(swing);
-      srRoundRect(-3, 0, 6, 10, 2, true);
-      ctx.restore();
-    }
-
-    function srDrawEyes(ecx, eyeY, size, pupilColor, lookDir) {
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.ellipse(ecx - 7, eyeY, size + 1, size + 1.5, 0, 0, Math.PI*2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(ecx + 7, eyeY, size + 1, size + 1.5, 0, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = pupilColor || '#1d2133';
-      const px = lookDir * 1.2;
-      ctx.beginPath(); ctx.ellipse(ecx - 7 + px, eyeY + 0.5, size - 0.5, size, 0, 0, Math.PI*2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(ecx + 7 + px, eyeY + 0.5, size - 0.5, size, 0, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.8)';
-      ctx.beginPath(); ctx.arc(ecx - 7 + px - 1, eyeY - 1, 0.8, 0, Math.PI*2); ctx.fill();
-      ctx.beginPath(); ctx.arc(ecx + 7 + px - 1, eyeY - 1, 0.8, 0, Math.PI*2); ctx.fill();
-    }
-
-    
-    
-    const SCALE = 1.6;
-    const GAME_TILE = 40;
-    const CW = Math.round(0.72 * GAME_TILE * SCALE); 
-    const CH = Math.round(0.92 * GAME_TILE * SCALE); 
-    const ccx = CW / 2;
-    const lookDir = 1; 
-    const airStretch = 1.0;
-
-    function drawChicken(drawX, groundY) {
-      const now = t;
-      const walkSpeed = done ? 0 : 3.5;
-      const walkPhase = done ? 0 : now * walkSpeed * 2.2;
-
-      ctx.save();
-      
-      ctx.translate(drawX - CW / 2, groundY - CH);
-      ctx.scale(SCALE, SCALE);
-
-      
-      const W = 0.72 * GAME_TILE;
-      const H = 0.92 * GAME_TILE;
-      const cx2 = W / 2;
-
-      
-      srDrawLeg(cx2 - 7, H - 10, Math.sin(walkPhase) * 0.35, '#ffd700');
-      srDrawLeg(cx2 + 1, H - 10, Math.sin(walkPhase + Math.PI) * 0.35, '#ffd700');
-
-      ctx.fillStyle = '#fff9e6';
-      ctx.save(); ctx.scale(1, airStretch);
-      srRoundRect(4, 4, W - 8, H - 14, 10, true);
-      ctx.restore();
-
-      const wingFlap = 0.1; 
-      ctx.fillStyle = '#ffe082';
-      ctx.save(); ctx.translate(lookDir === 1 ? W - 6 : 6, 14); ctx.rotate(wingFlap);
-      ctx.beginPath(); ctx.ellipse(0, 0, 5, 8, 0.3, 0, Math.PI*2); ctx.fill();
-      ctx.restore();
-
-      ctx.fillStyle = '#ff5252';
-      for (let i = 0; i < 3; i++) {
-        ctx.beginPath(); ctx.arc(cx2 - 3 + i * 4, 5, 3, 0, Math.PI*2); ctx.fill();
-      }
-
-      ctx.fillStyle = '#ffa726';
-      ctx.beginPath();
-      ctx.moveTo(cx2 + (lookDir === 1 ? 10 : -10), 18);
-      ctx.lineTo(cx2 + (lookDir === 1 ? 16 : -16), 21);
-      ctx.lineTo(cx2 + (lookDir === 1 ? 10 : -10), 24);
-      ctx.closePath(); ctx.fill();
-
-      srDrawEyes(cx2, 15, 2.8, '#333', lookDir);
-
-      ctx.fillStyle = '#ff5252';
-      ctx.beginPath(); ctx.ellipse(cx2 + (lookDir === 1 ? 9 : -9), 24, 3, 4, 0, 0, Math.PI*2); ctx.fill();
-
-      ctx.restore();
-    }
-
-    function loop() {
-      if (fadingOut) {
-        fadeAlpha = Math.min(1, fadeAlpha + 0.025);
-        drawScene();
-        drawChicken(chickenX, GROUND_Y);
-        
-        ctx.fillStyle = `rgba(0,0,0,${fadeAlpha})`;
-        ctx.fillRect(0, 0, W, H);
-        if (fadeAlpha >= 1) {
-          overlay.style.animation = 'srFadeOut 0.6s ease forwards';
-          setTimeout(() => { overlay.remove(); _grantMarioRef(); }, 700);
-          return;
-        }
-        requestAnimationFrame(loop);
-        return;
-      }
-
-      t += 0.016;
-
-      
-      if (chickenX < chickenTargetX) {
-        chickenX = Math.min(chickenTargetX, chickenX + 2.2);
-      } else if (!done) {
-        done = true;
-        
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          topText.classList.add('visible');
-        }));
-        setTimeout(() => { fadingOut = true; }, 2800);
-      }
-
-      drawScene();
-      drawChicken(chickenX, GROUND_Y);
-      requestAnimationFrame(loop);
-    }
-
-    loop();
-
-    
-    overlay.addEventListener('click', () => {
-      if (!fadingOut) { fadingOut = true; }
-    });
-
-    
-    // M-Man and L-Brother come from the Smash Capsule now (smash-capsule.js); the reward points you there
-    window._grantMarioRef = function() {
-      if (window._setMessage) window._setMessage('🥊 M-Man and L-Brother are in the Smash Capsule now (Capsules tab).');
-    };
-  };
-})();
-
-
-
-
-
-
-
-
-
-
-
-// M-Man: see fighter-mman.js (his moves, look and power-up forms)
-</script>
-<script>
-
-window._claimMMan = function() {
-  if (window._grantMarioRef) window._grantMarioRef();
-  const btn = document.getElementById('mmanClaimBtn');
-  if (btn) btn.style.display = 'none';
-};
-
-window._claimLBro = function() {
-  if (window._grantMarioRef) window._grantMarioRef();
-  const btn = document.getElementById('lbroClaimBtn');
-  if (btn) btn.style.display = 'none';
-};
-
-(function() {
-  function _syncMManBtn() {
-    const btn = document.getElementById('mmanClaimBtn');
-    if (!btn) return;
-    try {
-      const seen  = localStorage.getItem('obby_reward_seen') === '1';
-      const owned = JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]').includes('cb_mario_ref');
-      btn.style.display = 'none';   // (M-Man comes from the Smash Capsule now)
-    } catch(e) {}
-  }
-  function _syncLBroBtn() {
-    const btn = document.getElementById('lbroClaimBtn');
-    if (!btn) return;
-    try {
-      const seen  = localStorage.getItem('obby_reward_seen') === '1';
-      const owned = JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]').includes('cb_luigi_ref');
-      btn.style.display = 'none';   // (L-Brother comes from the Smash Capsule now)
-    } catch(e) {}
-  }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => { _syncMManBtn(); _syncLBroBtn(); });
-  } else {
-    _syncMManBtn(); _syncLBroBtn();
-  }
-})();
-</script>
-
-
-<script>
-
-
-
-
-
-
-
-
-
-
-
-(function() {
-  'use strict';
-  // L-Brother's moves and look are in fighter-lbro.js; only the reward button below stays here.
-
-  
-  
-  
-  
-  (function() {
-    const hasTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
-    const mobileUA = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    if (!hasTouch || !mobileUA) return; 
-
-    function _shouldShow() {
-      try {
-        const seen  = localStorage.getItem('obby_reward_seen') === '1';
-        const owned = JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]');
-        const hasM  = owned.includes('cb_mario_ref');
-        const hasL  = owned.includes('cb_luigi_ref');
-        
-        return !seen || (!hasM || !hasL);
-      } catch(e) { return true; }
-    }
-
-    function _injectMobileGiftBtn() {
-      if (document.getElementById('mobileGiftBtn')) return;
-      if (!_shouldShow()) return;
-
-      const btn = document.createElement('button');
-      btn.id = 'mobileGiftBtn';
-      btn.textContent = '🎁';
-      btn.title = 'Special Reward!';
-      btn.style.cssText = [
-        'position:fixed',
-        'bottom:160px',
-        'right:16px',
-        'z-index:9998',
-        'width:56px',
-        'height:56px',
-        'border-radius:50%',
-        'border:2px solid rgba(255,215,0,0.7)',
-        'background:linear-gradient(135deg,rgba(255,215,0,0.22),rgba(255,140,0,0.18))',
-        'color:#ffd700',
-        'font-size:26px',
-        'display:flex',
-        'align-items:center',
-        'justify-content:center',
-        'cursor:pointer',
-        'box-shadow:0 0 18px rgba(255,200,0,0.35)',
-        'backdrop-filter:blur(6px)',
-        'transition:transform 0.12s ease, box-shadow 0.2s ease',
-        'animation:mobileGiftPulse 2s ease-in-out infinite',
-        'touch-action:manipulation',
-        'user-select:none',
-        '-webkit-tap-highlight-color:transparent',
-      ].join(';');
-
-      
-      if (!document.getElementById('mobileGiftStyle')) {
-        const sty = document.createElement('style');
-        sty.id = 'mobileGiftStyle';
-        sty.textContent = `
-          @keyframes mobileGiftPulse {
-            0%, 100% { box-shadow: 0 0 14px rgba(255,200,0,0.35); transform: scale(1); }
-            50%       { box-shadow: 0 0 28px rgba(255,200,0,0.65); transform: scale(1.07); }
-          }
-        `;
-        document.head.appendChild(sty);
-      }
-
-      btn.addEventListener('click', function() {
-        const seen = localStorage.getItem('obby_reward_seen') === '1';
-        if (!seen) {
-          
-          if (window._specialRewardClick) window._specialRewardClick();
-        } else {
-          
-          if (window._grantMarioRef) window._grantMarioRef();
-          _showMobileToast('🍄🟢 M Man + L-Brother unlocked! Find them in the character list!');
-        }
-        
-        btn.style.transition = 'opacity 0.4s ease';
-        btn.style.opacity = '0';
-        setTimeout(() => btn.remove(), 450);
-      });
-
-      document.body.appendChild(btn);
-    }
-
-    function _showMobileToast(msg) {
-      let t = document.getElementById('_mobileGiftToast');
-      if (!t) {
-        t = document.createElement('div');
-        t.id = '_mobileGiftToast';
-        t.style.cssText = [
-          'position:fixed','bottom:100px','left:50%',
-          'transform:translateX(-50%) translateY(20px)',
-          'padding:12px 18px','border-radius:14px',
-          'background:linear-gradient(135deg,rgba(20,24,40,0.97),rgba(30,36,58,0.97))',
-          'border:1px solid rgba(255,215,0,0.35)',
-          'color:#eef2ff','font-size:13px','font-weight:700',
-          'text-align:center','line-height:1.5','max-width:82vw',
-          'box-shadow:0 8px 28px rgba(0,0,0,0.5)',
-          'z-index:99999','pointer-events:none',
-          'opacity:0','transition:opacity 0.3s ease, transform 0.3s ease',
-          'white-space:pre-line',
-        ].join(';');
-        document.body.appendChild(t);
-      }
-      clearTimeout(t._hide);
-      t.textContent = msg;
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        t.style.opacity = '1';
-        t.style.transform = 'translateX(-50%) translateY(0)';
-      }));
-      t._hide = setTimeout(() => {
-        t.style.opacity = '0';
-        t.style.transform = 'translateX(-50%) translateY(20px)';
-      }, 5000);
-    }
-
-    
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => setTimeout(_injectMobileGiftBtn, 800));
-    } else {
-      setTimeout(_injectMobileGiftBtn, 800);
-    }
-  })();
-
-  
-
-})();
-</script>
 
 <script>
 
@@ -35597,6 +35090,7 @@ window._claimLBro = function() {
       if (window._charTutorials && window._charTutorials.isActive && window._charTutorials.isActive()) return true;
       if (window.__obbyNet && window.__obbyNet.role === 'guest') return true;
       if (window._gtActive || window._srActive) return true;
+      if (window._ppOfficialPlay) return true;   // playing a course from the Levels tab: the builder's course is put aside
     } catch (e) {}
     return false;
   }
@@ -35667,6 +35161,17 @@ window._claimLBro = function() {
     { id: 'sway',     icon: '🕺', name: 'Slow Sway',   len: 0, beat: true },
     { id: 'breakdance', icon: '🕺', name: 'Breakdance', len: 0, beat: true, shop: 'embreak' },
     { id: 'moonwalk', icon: '🕺', name: 'Moonwalk',    len: 0, beat: true, shop: 'emmoon' },
+    // signature emotes: each comes with a legendary-or-higher capsule character (sig = that character's id).
+    // They only show on the wheel once you own the character (gacha-fx.js shows them off when you unbox one).
+    { id: 'cower',      icon: '😱', name: 'Cower',         len: 2.6, sig: 'cb_luigi_ref' },
+    { id: 'blockbreak', icon: '🧱', name: 'Block Breaker', len: 2.0, sig: 'cb_mario_ref' },
+    { id: 'blendin',    icon: '🦎', name: 'Blend In',      len: 3.2, sig: 'cb_chameleon' },
+    { id: 'curtsy',     icon: '👑', name: 'Royal Curtsy',  len: 2.4, sig: 'cb_peach_ref' },
+    { id: 'kite',       icon: '🪁', name: 'Kite Flight',   len: 3.2, sig: 'cb_gale' },
+    { id: 'maskswap',   icon: '🎭', name: 'Mask Swap',     len: 2.6, sig: 'cb_masque' },
+    { id: 'roar',       icon: '🐻', name: 'Bear Roar',     len: 2.2, sig: 'cb_kodiak' },
+    { id: 'heropose',   icon: '🗡️', name: 'Hero Pose',     len: 2.6, sig: 'cb_protagonist' },
+    { id: 'ponder',     icon: '🪨', name: 'Deep Thought',  len: 3.2, sig: 'pl_grand_pebble' },
   ];
   // shop emotes bought in the Press Play shop
   function owned() { try { return JSON.parse(localStorage.getItem(OWN_KEY) || '[]'); } catch (e) { return []; } }
@@ -35675,7 +35180,10 @@ window._claimLBro = function() {
     for (const em of EMOTES) if (em.shop && (PPHub.take(em.shop) || PPHub.has(em.shop)) && !have.includes(em.id)) { have.push(em.id); changed = true; }
     if (changed) try { localStorage.setItem(OWN_KEY, JSON.stringify(have)); } catch (e) {}
   }
-  function unlocked(em) { return !em.shop || owned().includes(em.id); }
+  function ownsChar(id) { try { return JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]').includes(id); } catch (e) { return false; } }
+  function unlocked(em) { if (em.sig) return ownsChar(em.sig); return !em.shop || owned().includes(em.id); }
+  // what the wheel shows: signature emotes only once you own their character
+  function shown() { return EMOTES.filter(em => !em.sig || unlocked(em)); }
 
   let cur = null;   // { id, t }
   let lastHp = null, lastPX = null;
@@ -35803,6 +35311,48 @@ window._claimLBro = function() {
         const gl = Math.sin(Math.PI * beat / 2), step = Math.abs(Math.sin(Math.PI * beat));
         return { pose: { ox: -0.3 * gl, lean: -0.12, oy: -0.03 * step }, hands: [{ x: 0.95, y: 0.55 + 0.05 * step }, { x: 0.05, y: 0.62 }] };
       }
+      // ---- signature emotes (legendary+ capsule characters) ----
+      case 'cower': {   // L-Brother: drops into a crouch, hands over his head, shaking all over
+        const k = ease(t / 0.25) * (1 - ease((t - 2.3) / 0.3)), tr = Math.sin(t * 62) * 0.035 * k;
+        return { pose: { sy: 1 - 0.24 * k, sx: 1 + 0.1 * k, ox: tr, lean: -0.12 * k + tr },
+          hands: [{ x: 0.78 + tr, y: 0.08 + 0.2 * (1 - k) }, { x: 0.22 - tr, y: 0.1 + 0.2 * (1 - k) }], sweat: k > 0.3, yikes: t < 0.7 };
+      }
+      case 'blockbreak': {   // M-Man: crouch, jump, punch the ? block overhead, it shatters and a coin pops out
+        const crouch = t < 0.3 ? Math.sin(t / 0.3 * Math.PI) : 0;
+        const air = t >= 0.3 && t < 0.9 ? Math.sin((t - 0.3) / 0.6 * Math.PI) : 0;
+        const up = t >= 0.3 && t < 0.9;
+        return { pose: { oy: -0.55 * air, sy: 1 - 0.16 * crouch + 0.06 * air, sx: 1 + 0.1 * crouch - 0.04 * air },
+          hands: up ? [{ x: 0.62, y: -0.18 }, { x: 0.05, y: 0.6 }] : [{ x: 0.95, y: 0.55 - 0.1 * crouch }, { x: 0.05, y: 0.6 }], block: true, hitT: t - 0.57 };
+      }
+      case 'blendin': {   // Chroma: fades into the background until only his eyes are left, then pops back out
+        const fade = ease((t - 0.25) / 0.7) * (1 - ease((t - 2.5) / 0.35));
+        return { pose: { alpha: 1 - 0.9 * fade, sy: 1 - 0.04 * fade, oy: 0.02 * fade }, hands: [{ x: 0.95, y: 0.62 }, { x: 0.05, y: 0.64 }], blend: fade, popT: t - 2.5 };
+      }
+      case 'curtsy': {   // K-Princess: a deep curtsy, skirt held out, a crown of light over her head
+        const k = Math.sin(Math.min(1, t / 2.1) * Math.PI);
+        return { pose: { sy: 1 - 0.14 * k, sx: 1 + 0.05 * k, lean: 0.1 * k, oy: 0.03 * k }, hands: [{ x: 1.05 + 0.12 * k, y: 0.82 }, { x: -0.05 - 0.12 * k, y: 0.82 }], crown: k, hearts: k > 0.4 };
+      }
+      case 'kite': {   // Gale: flies her kite high on the wind
+        const sw = Math.sin(t * 2.4), k = ease(t / 0.4);
+        return { pose: { lean: -0.12 * k + 0.04 * sw, oy: -0.02 * Math.abs(sw) }, hands: [{ x: 1.0 + 0.06 * sw, y: 0.12 }, { x: 0.15, y: 0.6 }], kite: k, ksw: sw };
+      }
+      case 'maskswap': {   // Masque: holds a mask to the face and flips through them
+        const k = ease(t / 0.3) * (1 - ease((t - 2.35) / 0.25));
+        return { pose: { lean: -0.04 * k, oy: -0.02 * Math.abs(Math.sin(t * 6)) * k }, hands: [{ x: 0.82, y: 0.6 - 0.36 * k }, { x: 0.08, y: 0.62 }], mask: k };
+      }
+      case 'roar': {   // Kodiak: rears up, claws out, and roars
+        const rear = ease((t - 0.25) / 0.3) * (1 - ease((t - 1.9) / 0.3)), crouch = t < 0.3 ? Math.sin(t / 0.3 * Math.PI) : 0;
+        return { pose: { lean: -0.22 * rear, sy: 1 + 0.12 * rear - 0.12 * crouch, sx: 1 + 0.06 * rear, oy: 0.03 * Math.sin(t * 40) * rear },
+          hands: [{ x: 1.2, y: 0.5 - 0.62 * rear, open: true }, { x: -0.2, y: 0.5 - 0.62 * rear, open: true }], roar: rear > 0.5 ? t - 0.55 : null };
+      }
+      case 'heropose': {   // The Protagonist: raises the sword high, light running up the blade
+        const k = ease(t / 0.4) * (1 - ease((t - 2.3) / 0.3));
+        return { pose: { lean: -0.06 * k, sy: 1 + 0.05 * k }, hands: [{ x: 0.85, y: 0.5 - 0.75 * k }, { x: 0.1, y: 0.62 }], sword: k, glint: (t * 0.8) % 1 };
+      }
+      case 'ponder': {   // Grand Pebble: sits, hand to chin, thinking very hard
+        const k = ease(t / 0.4) * (1 - ease((t - 2.9) / 0.3));
+        return { pose: { sy: 1 - 0.12 * k, sx: 1 + 0.06 * k, lean: 0.05 * k }, hands: [{ x: 0.82, y: 0.42 }, { x: 0.12, y: 0.75 }], think: t };
+      }
       case 'dj': {   // scratching a record to the beat, other hand on the headphones
         const sc = Math.sin(Math.PI * 2 * beat * 2);
         return { pose: { oy: 0.03 * hop, lean: 0.06 * Math.sin(Math.PI * beat) }, decks: true, deckSpin: beat * 2,
@@ -35863,8 +35413,125 @@ window._claimLBro = function() {
     ctx.restore();
   }
 
+  // the props and effects of the signature emotes (drawn after the body, in its posed, facing-right frame)
+  function sigExtras(ctx, W, H, st, r) {
+    const t = st.t, oy = (st.pose && st.pose.oy) || 0;
+    ctx.save();
+    if (st.sweat) {   // sweat drops flying off
+      ctx.fillStyle = '#8fd3ff';
+      for (let i = 0; i < 3; i++) { const ph = (t * 1.8 + i / 3) % 1, sd = i % 2 ? 1 : -1; ctx.globalAlpha = 1 - ph;
+        const x = W * (0.5 + sd * (0.45 + ph * 0.5)), y = H * (0.1 - ph * 0.25 + ph * ph * 0.6);
+        ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.quadraticCurveTo(x + 4, y + 2, x, y + 4); ctx.quadraticCurveTo(x - 4, y + 2, x, y - 5); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    }
+    if (st.yikes) { ctx.font = 'bold ' + Math.round(W * 0.55) + 'px sans-serif'; ctx.fillStyle = '#ff5d5d'; ctx.globalAlpha = Math.min(1, (0.7 - t) * 3); ctx.fillText('!', W * 0.95, -H * 0.15 - t * 10); ctx.globalAlpha = 1; }
+    if (st.block) {   // the ? block, fixed in the air above where he stands (cancel the jump so it stays put)
+      const bs = W * 0.85, bx = W * 0.62 - bs / 2, hit = st.hitT, bump = hit > 0 && hit < 0.15 ? Math.sin(hit / 0.15 * Math.PI) * bs * 0.25 : 0;
+      const by = -H * (0.62 + oy) - bs - bump;
+      if (hit < 0.02) {
+        ctx.fillStyle = '#f2b51c'; ctx.strokeStyle = '#7a4a06'; ctx.lineWidth = Math.max(1.5, bs * 0.07);
+        ctx.beginPath(); ctx.roundRect(bx, by, bs, bs, bs * 0.12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#7a4a06'; for (const [dx, dy] of [[0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]]) { ctx.beginPath(); ctx.arc(bx + bs * dx, by + bs * dy, bs * 0.05, 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillStyle = '#fff6d0'; ctx.font = 'bold ' + Math.round(bs * 0.7) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', bx + bs / 2, by + bs * 0.55);
+      } else {
+        const u = hit, g = 9 * H;   // four bricks fly apart and fall, a coin pops up
+        for (let i = 0; i < 4; i++) {
+          const sx = i % 2 ? 1 : -1, top = i < 2, vx = sx * W * (1.2 + (top ? 0 : 0.6)), vy = -H * (top ? 2.6 : 1.7);
+          const x = bx + bs / 2 + vx * u, y = by + bs / 2 + vy * u + 0.5 * g * u * u;
+          ctx.save(); ctx.translate(x, y); ctx.rotate(u * 9 * sx); ctx.fillStyle = '#c7602a'; ctx.strokeStyle = '#5a240c'; ctx.lineWidth = 1.2;
+          ctx.fillRect(-bs * 0.22, -bs * 0.18, bs * 0.44, bs * 0.36); ctx.strokeRect(-bs * 0.22, -bs * 0.18, bs * 0.44, bs * 0.36); ctx.restore();
+        }
+        if (u < 0.9) {
+          const cy = by - H * 1.4 * Math.sin(Math.min(1, u / 0.6) * Math.PI * 0.5) + (u > 0.6 ? (u - 0.6) * H * 0.8 : 0), squash = Math.abs(Math.cos(u * 14));
+          ctx.globalAlpha = Math.min(1, (0.9 - u) * 4);
+          ctx.fillStyle = '#ffd93b'; ctx.strokeStyle = '#a86b00'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(bx + bs / 2, cy, bs * 0.3 * squash + 1, bs * 0.38, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.font = 'bold ' + Math.round(W * 0.34) + 'px sans-serif'; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.fillText('+1', bx + bs * 1.3, cy - bs * 0.3);
+          ctx.globalAlpha = 1;
+        }
+        if (u < 0.25) { ctx.strokeStyle = 'rgba(255,240,180,' + (1 - u / 0.25) + ')'; ctx.lineWidth = 2; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(bx + bs / 2 + Math.cos(a) * bs * 0.5, by + bs + Math.sin(a) * bs * 0.5); ctx.lineTo(bx + bs / 2 + Math.cos(a) * bs * (0.6 + u * 4), by + bs + Math.sin(a) * bs * (0.6 + u * 4)); ctx.stroke(); } }
+      }
+    }
+    if (st.blend > 0.05) {   // shimmering outline where he was, and his eyes, still blinking
+      ctx.globalAlpha = 1;
+      const hue = (t * 120) % 360;
+      ctx.strokeStyle = 'hsla(' + hue + ',90%,70%,' + (0.35 * st.blend) + ')'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]); ctx.lineDashOffset = -t * 30;
+      ctx.beginPath(); ctx.ellipse(W / 2, H * 0.55, W * (0.62 + 0.05 * Math.sin(t * 5)), H * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      const blink = Math.sin(t * 2.3) > 0.93 ? 0.15 : 1, ex = W * 0.62, ey = H * 0.28, er = Math.max(2, W * 0.1);
+      for (const dx of [-er * 1.3, er * 1.3]) {
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(ex + dx, ey, er, er * blink, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(ex + dx + Math.sin(t * 1.7) * er * 0.4, ey, er * 0.5, er * 0.5 * blink, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(160,255,200,' + 0.6 * st.blend + ')'; for (let i = 0; i < 4; i++) { const ph = (t * 0.6 + i / 4) % 1; ctx.beginPath(); ctx.arc(W * (0.2 + 0.6 * ((i * 0.37) % 1)), H * (1 - ph), 1.6, 0, Math.PI * 2); ctx.fill(); }
+    }
+    if (st.popT > 0 && st.popT < 0.6) {   // back out: a burst of prism colours
+      const u = st.popT / 0.6; ctx.globalAlpha = 1 - u;
+      for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; ctx.fillStyle = 'hsl(' + i * 36 + ',100%,65%)'; ctx.beginPath(); ctx.arc(W / 2 + Math.cos(a) * W * (0.4 + u * 1.2), H * 0.5 + Math.sin(a) * W * (0.4 + u * 1.2), 2.5, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    }
+    if (st.crown > 0.05) {   // a crown of light, and hearts drifting up
+      const k = st.crown, cx = W * 0.5, cy = -H * 0.12 - k * H * 0.12, cw = W * 0.55;
+      ctx.globalAlpha = k; ctx.fillStyle = '#ffd34d'; ctx.shadowBlur = 12; ctx.shadowColor = '#fff2a8';
+      ctx.beginPath(); ctx.moveTo(cx - cw / 2, cy); ctx.lineTo(cx - cw / 2, cy - cw * 0.35); ctx.lineTo(cx - cw / 4, cy - cw * 0.15); ctx.lineTo(cx, cy - cw * 0.45); ctx.lineTo(cx + cw / 4, cy - cw * 0.15); ctx.lineTo(cx + cw / 2, cy - cw * 0.35); ctx.lineTo(cx + cw / 2, cy); ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0; ctx.fillStyle = '#ff6fb5'; ctx.beginPath(); ctx.arc(cx, cy - cw * 0.12, cw * 0.07, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    }
+    if (st.hearts) { ctx.font = Math.round(W * 0.32) + 'px sans-serif'; ctx.textAlign = 'center'; for (let i = 0; i < 3; i++) { const ph = (t * 0.7 + i / 3) % 1; ctx.globalAlpha = 1 - ph; ctx.fillStyle = '#ff7fc8'; ctx.fillText('♥', W * (0.5 + Math.sin(i * 2.1 + t) * 0.9), H * (0.2 - ph * 0.9)); } ctx.globalAlpha = 1; }
+    if (st.kite > 0) {   // the kite on its string, swaying, its tail of bows trailing
+      const hx = st.hands[0].x * W, hy = st.hands[0].y * H, kx = hx + W * (1.3 + 0.25 * st.ksw), ky = hy - H * (1.2 * st.kite + 0.1 * Math.cos(t * 3)), ks = W * 0.42;
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo((hx + kx) / 2, hy - H * 0.1, kx, ky + ks * 0.6); ctx.stroke();
+      ctx.save(); ctx.translate(kx, ky); ctx.rotate(0.25 * st.ksw);
+      ctx.fillStyle = '#5ee6c8'; ctx.beginPath(); ctx.moveTo(0, -ks * 0.7); ctx.lineTo(ks * 0.45, 0); ctx.lineTo(0, ks * 0.6); ctx.lineTo(-ks * 0.45, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(0, -ks * 0.7); ctx.lineTo(ks * 0.45, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#2c7f70'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, -ks * 0.7); ctx.lineTo(0, ks * 0.6); ctx.moveTo(-ks * 0.45, 0); ctx.lineTo(ks * 0.45, 0); ctx.stroke();
+      ctx.strokeStyle = '#ffd166'; ctx.beginPath(); ctx.moveTo(0, ks * 0.6); for (let i = 1; i <= 5; i++) ctx.lineTo(Math.sin(t * 5 + i) * ks * 0.2, ks * (0.6 + i * 0.25)); ctx.stroke();
+      ctx.fillStyle = '#ff6b9d'; for (let i = 1; i <= 5; i += 2) { ctx.beginPath(); ctx.arc(Math.sin(t * 5 + i) * ks * 0.2, ks * (0.6 + i * 0.25), 2, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(200,255,240,0.45)'; ctx.lineWidth = 1.2; for (let i = 0; i < 3; i++) { const ph = (t * 0.9 + i / 3) % 1; ctx.beginPath(); ctx.moveTo(W * (-0.6 + ph * 2.4), H * (0.1 + i * 0.25)); ctx.lineTo(W * (-0.2 + ph * 2.4), H * (0.1 + i * 0.25)); ctx.stroke(); }
+    }
+    if (st.mask > 0.05) {   // a mask in front of the face, flipping to the next one every half second
+      const MS = [['#ffffff', 1], ['#2b2b3a', -1], ['#c59bff', 1], ['#ffd166', 0]], i = Math.floor(t / 0.5) % MS.length, flip = Math.abs(Math.cos((t % 0.5) / 0.5 * Math.PI));
+      const mx = W * 0.66, my = H * 0.28, mw = W * 0.42 * flip, mh = W * 0.5, m = MS[i];
+      ctx.globalAlpha = st.mask; ctx.fillStyle = m[0]; ctx.strokeStyle = '#3a2a55'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.ellipse(mx, my, mw, mh, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = m[0] === '#2b2b3a' ? '#ffffff' : '#1d1430';
+      for (const dx of [-0.4, 0.4]) { ctx.beginPath(); ctx.ellipse(mx + dx * mw, my - mh * 0.2, mw * 0.18, mh * 0.12, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 2; ctx.beginPath();
+      if (m[1] === 0) { ctx.moveTo(mx - mw * 0.35, my + mh * 0.4); ctx.lineTo(mx + mw * 0.35, my + mh * 0.4); }
+      else ctx.arc(mx, my + mh * (m[1] > 0 ? 0.15 : 0.6), mw * 0.4, m[1] > 0 ? 0.2 : Math.PI + 0.2, m[1] > 0 ? Math.PI - 0.2 : -0.2);
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    if (st.roar != null && st.roar > 0) {   // sound rings out of his mouth, and the word itself
+      const u = st.roar; ctx.strokeStyle = '#ffd9a0';
+      for (let i = 0; i < 3; i++) { const ph = (u * 1.6 + i / 3) % 1; ctx.globalAlpha = 1 - ph; ctx.lineWidth = 2.5 * (1 - ph) + 0.5; ctx.beginPath(); ctx.arc(W * 0.9, H * 0.3, W * (0.3 + ph * 1.6), -0.8, 0.8); ctx.stroke(); }
+      ctx.globalAlpha = Math.min(1, u * 4); ctx.font = '900 ' + Math.round(W * (0.42 + 0.06 * Math.sin(u * 30))) + 'px sans-serif'; ctx.fillStyle = '#ffb347'; ctx.textAlign = 'center'; ctx.fillText('ROAR', W * 1.6, -H * 0.1);
+      ctx.globalAlpha = 1;
+    }
+    if (st.sword > 0.05) {   // a sword held high, light running up the blade, a star at the tip
+      const h = st.hands[0], hx = h.x * W, hy = h.y * H, L = H * 1.0 * st.sword;
+      ctx.fillStyle = '#8b5a2b'; ctx.fillRect(hx - r * 0.25, hy - r * 0.3, r * 0.5, r * 1.2);
+      ctx.fillStyle = '#ffd166'; ctx.fillRect(hx - r * 1.1, hy - r * 0.55, r * 2.2, r * 0.4);
+      const g = ctx.createLinearGradient(hx, hy, hx, hy - L); g.addColorStop(0, '#c9d6ff'); g.addColorStop(Math.max(0, st.glint - 0.08), '#c9d6ff'); g.addColorStop(st.glint, '#ffffff'); g.addColorStop(Math.min(1, st.glint + 0.08), '#c9d6ff'); g.addColorStop(1, '#8ea2ff');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(hx - r * 0.4, hy - r * 0.55); ctx.lineTo(hx - r * 0.4, hy - L + r * 0.6); ctx.lineTo(hx, hy - L); ctx.lineTo(hx + r * 0.4, hy - L + r * 0.6); ctx.lineTo(hx + r * 0.4, hy - r * 0.55); ctx.closePath(); ctx.fill();
+      if (st.sword > 0.8) { const tw = 0.6 + 0.4 * Math.sin(t * 10), sx = hx, sy = hy - L - 4; ctx.fillStyle = '#ffffff'; ctx.shadowBlur = 14; ctx.shadowColor = '#fff6c0'; ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = (i % 2 ? 2 : 9) * tw; ctx.lineTo(sx + Math.cos(a) * rr, sy + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; }
+    }
+    if (st.think != null) {   // a thought bubble: dots, then an idea
+      const u = st.think, bx = W * 1.25, by = -H * 0.45;
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath(); ctx.arc(W * 0.85, -H * 0.02, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(W * 1.0, -H * 0.16, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(bx, by, W * 0.55, H * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3a3a48'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (u < 2.1) { const n = 1 + Math.floor(u / 0.5) % 3; ctx.font = 'bold ' + Math.round(W * 0.4) + 'px sans-serif'; ctx.fillText('.'.repeat(n), bx, by - H * 0.03); }
+      else { ctx.font = Math.round(W * 0.42) + 'px sans-serif'; ctx.fillText('💡', bx, by + 1); }
+    }
+    ctx.restore();
+  }
+
   const API = {
     list: EMOTES,
+    signature: charId => EMOTES.find(e => e.sig === charId) || null,
+    owns: id => { const em = emoteDef(id); return !!em && unlocked(em); },
+    // draw any emote's body pose / hands for a given state { id, t } (gacha-fx.js uses these for its showcases)
+    moveAt: (id, t) => stateNow({ id, t }),
     active() { return cur ? cur.id : null; },
     // for online play: what to send to the other phone
     netState() { return cur ? { id: cur.id, t: Math.round(cur.t * 100) / 100 } : null; },
@@ -35872,7 +35539,7 @@ window._claimLBro = function() {
     play(id) {
       const em = emoteDef(id), p = P();
       if (!em || !p || !playing()) return false;
-      if (!unlocked(em)) { if (window._setMessage) window._setMessage(em.icon + ' ' + em.name + ' is a Press Play exclusive: get it in the Press Play shop'); return false; }
+      if (!unlocked(em)) { if (window._setMessage) window._setMessage(em.sig ? em.icon + ' ' + em.name + ' comes with a capsule character: unbox them to get it' : em.icon + ' ' + em.name + ' is a Press Play exclusive: get it in the Press Play shop'); return false; }
       if (window.PPStrike && window.PPStrike.busy()) return false;
       if (!p.onGround) { if (window._setMessage) window._setMessage('😀 Land first to emote'); return false; }
       cur = { id, t: 0 }; lastHp = null; lastPX = p.x;
@@ -35885,6 +35552,7 @@ window._claimLBro = function() {
       const st = stateNow(remote || cur); if (!st || !st.pose) return;
       const d = remote ? ((remote.dir || 1) >= 0 ? 1 : -1) : ((P() && P().dashDir) || 1) >= 0 ? 1 : -1;
       const q = Object.assign({ lean: 0, sx: 1, sy: 1, ox: 0, oy: 0 }, st.pose);
+      if (q.alpha != null) ctx.globalAlpha *= Math.max(0, Math.min(1, q.alpha));   // Blend In
       if (q.spin != null) {   // a spin turns around the middle of the body, not the feet
         ctx.translate(W / 2 + q.ox * W * d, H / 2 + q.oy * H); ctx.rotate(q.spin * d); ctx.scale(q.sx, q.sy); ctx.translate(-W / 2, -H / 2);
         return;
@@ -35924,6 +35592,7 @@ window._claimLBro = function() {
         ctx.strokeStyle = '#ff5fd8'; ctx.lineWidth = 1.5; const sp = st.deckSpin * Math.PI; ctx.beginPath(); ctx.ellipse(dx, dy - H * 0.04, W * 0.2, W * 0.06, 0, sp, sp + 1.2); ctx.stroke();
         ctx.font = Math.round(W * 0.4) + 'px sans-serif'; ctx.fillStyle = '#6ee7d0'; const ph = (st.t * 0.9) % 1; ctx.globalAlpha = 1 - ph; ctx.fillText('♪', W * 1.5, H * (0.2 - ph * 0.6)); ctx.globalAlpha = 1;
       }
+      sigExtras(ctx, W, H, st, r);
       if (st.dropT != null) {   // the mic falls from the open hand, bounces once, and lands with a BOOM
         const u = st.dropT, g = 9 * H;
         let my = H * 0.3 + 0.5 * g * u * u, mx = W * 1.3; let boom = 0;
@@ -35976,6 +35645,7 @@ window._claimLBro = function() {
       #ppEmoteWheel .em .nm { position:absolute; left:0; right:0; bottom:3px; font:800 10px sans-serif; text-align:center; letter-spacing:.02em; text-shadow:0 1px 2px #000; }
       #ppEmoteWheel .em .key { position:absolute; left:6px; top:4px; font:800 10px sans-serif; opacity:.7; }
       #ppEmoteWheel .em.locked { border-color:rgba(255,255,255,.3); }
+      #ppEmoteWheel .em.sig { border-color:#ffcf3a; box-shadow:0 0 16px rgba(255,190,40,.6); background:radial-gradient(circle at 50% 35%, #5a4420, #1f170a); }
       #ppEmoteWheel .em.locked .pv { opacity:.4; filter:grayscale(.7); }
       #ppEmoteWheel .em .shop { position:absolute; right:5px; top:4px; font:800 8px sans-serif; padding:1px 4px; border-radius:6px; background:#8b5cff; }
       #ppEmoteWheel .mid { position:absolute; width:90px; margin:-14px 0 0 -45px; text-align:center; color:#fff; font:800 12px sans-serif; text-shadow:0 1px 3px #000; }
@@ -35989,7 +35659,7 @@ window._claimLBro = function() {
     document.head.appendChild(sty);
   }
   let btn = null, btnCanvas = null, wheel = null, wheelOpen = false, previews = [], openedAt = 0, raf = 0, page = 0;
-  const PER = 8, PAGES = Math.ceil(EMOTES.length / PER);
+  const PER = 8; let PAGES = Math.ceil(shown().length / PER);
   const DPR = Math.min(3, window.devicePixelRatio || 1);
   function sized(cv, w, h) { cv.width = Math.round(w * DPR); cv.height = Math.round(h * DPR); cv.style.width = w + 'px'; cv.style.height = h + 'px'; return cv; }
   // draw the character doing emote `id`, `t` seconds in, into a canvas of w x h CSS pixels
@@ -36016,6 +35686,7 @@ window._claimLBro = function() {
       wheel.addEventListener('touchstart', close, { passive: false }); wheel.addEventListener('mousedown', close);
       document.body.appendChild(wheel);
     }
+    PAGES = Math.max(1, Math.ceil(shown().length / PER)); if (page >= PAGES) page = 0;
     const ring = wheel.querySelector('.ring'), R = Math.min(132, Math.min(innerWidth, innerHeight) * 0.36);
     ring.innerHTML = '<div class="mid">EMOTES<span>' + (page + 1) + ' / ' + PAGES + '</span><div class="pg"><button data-d="-1">‹</button><button data-d="1">›</button></div></div>';
     for (const pb of ring.querySelectorAll('.pg button')) {
@@ -36023,10 +35694,10 @@ window._claimLBro = function() {
       pb.addEventListener('touchstart', flip, { passive: false }); pb.addEventListener('mousedown', flip);
     }
     previews = [];
-    EMOTES.slice(page * PER, page * PER + PER).forEach((em, i) => {
+    shown().slice(page * PER, page * PER + PER).forEach((em, i) => {
       const a = -Math.PI / 2 + i * Math.PI * 2 / PER, b = document.createElement('button');
       const lock = !unlocked(em);
-      b.className = 'em' + (lock ? ' locked' : '');
+      b.className = 'em' + (lock ? ' locked' : '') + (em.sig ? ' sig' : '');
       b.style.left = Math.cos(a) * R + 'px'; b.style.top = Math.sin(a) * R + 'px';
       b.innerHTML = '<span class="key">' + (i + 1) + '</span>' + (lock ? '<span class="shop">SHOP</span>' : '') + '<span class="nm">' + em.name + '</span>';
       const cv = sized(document.createElement('canvas'), 84, 76); cv.className = 'pv'; b.insertBefore(cv, b.firstChild);
@@ -36094,7 +35765,7 @@ window._claimLBro = function() {
     const k = e.key.toLowerCase();
     if (k === 'z' && playing()) { if (wheelOpen) closeWheel(); else openWheel(); }
     else if (k === 'escape' && wheelOpen) closeWheel();
-    else if (wheelOpen && /^[1-8]$/.test(k)) { const em = EMOTES[page * PER + (+k - 1)]; if (em) { closeWheel(); API.play(em.id); } }
+    else if (wheelOpen && /^[1-8]$/.test(k)) { const em = shown()[page * PER + (+k - 1)]; if (em) { closeWheel(); API.play(em.id); } }
     else if (wheelOpen && (k === 'arrowright' || k === 'arrowleft' || k === 'tab')) { e.preventDefault(); page = (page + (k === 'arrowleft' ? -1 : 1) + PAGES) % PAGES; openWheel(); }
   });
 })();
@@ -39101,7 +38772,9 @@ window._claimLBro = function() {
 <script src="fighter-spirit.js"></script>
 <script src="charged-own.js"></script>
 <script src="fighter-protag.js"></script>
+<script src="gacha-fx.js"></script>
 <script src="smash-capsule.js"></script>
+<script src="levels.js"></script>
 <script>
 // Free mystery boxes and character capsules bought in the Press Play shop open one after another.
 // Each is taken from the shop only as it opens, so leaving mid-way keeps the rest for next time.
@@ -39111,7 +38784,7 @@ window._claimLBro = function() {
   let k = 0;
   function next(){
     const ov = document.getElementById('mboxOpenOverlay');
-    if (ov && ov.classList.contains('active')) { setTimeout(next, 400); return; }
+    if ((ov && ov.classList.contains('active')) || document.getElementById('gfxOpen') || document.getElementById('gfxShow')) { setTimeout(next, 400); return; }
     while (k < KINDS.length) {
       const [kind, tier, isChar] = KINDS[k];
       if (PPHub.takeOne(kind)) {
