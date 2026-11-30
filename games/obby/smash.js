@@ -1503,7 +1503,7 @@
   var KIT = {
     brawler:    { sideRec: 1, upRec: 1, dash: 1 },
     cb_slugger: { airThrow: 6, slAir: 1, upRec: 1 },   // aerials: up Sky Hook, down Hammer Drop, side Corkscrew, neutral glove jabs; up special lifts
-    // the Protagonist (fighter-protag.js): his own ai() picks moves, guards (V), throws the Aegis (T) and goes CLIMAX (K)
+    // the Protagonist (fighter-protag.js): his own ai() picks moves, cycles his forms (F) and goes CLIMAX (K)
     cb_protagonist: { fk: 1, upTapRec: 1 },
     // Chroma: five forms, each a different fighter (0 = next form, which also cancels his move): Ember brawls up close,
     // Frost shoots from range, Venom grabs with the tongue, Volt blinks, Lumen hits and mends himself (SM.__heal).

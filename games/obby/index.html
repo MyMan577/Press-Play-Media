@@ -4642,7 +4642,7 @@ let srEchoFrames = [];
     // S down / S up exactly as the keyboard handler does them
     fighterPressS() { performAttackAction(); },
     fighterReleaseS(heldMs) { if (window.PPStrike) window.PPStrike.release(); },
-    // a plugin's own keys (Chroma: 0 form, K tongue; the Protagonist: K Climax, V guard, T Aegis throw)
+    // a plugin's own keys (Chroma: 0 form, K tongue; the Protagonist: F forms, K Climax)
     fighterKey(k) {
       for (const pl of (window._fighterPlugins || [])) if (pl.keys && pl.keys[k] && (!pl.char || pl.char === selectedCharacter)) { pl.keys[k](); return; }
       if (k === '0' && selectedCharacter === 'formSwitcher') { cycleFormSwitcher(); return; }
@@ -27468,7 +27468,7 @@ function resolveCollisions(axis, dt) {
       color:'#ffcf40' },
     { id:'cb_protagonist', name:'The Protagonist', icon:'🗡️', tier:'retro',
       ability:'Main-character energy',
-      desc:'A young hero with a sword and the Aegis. 4 moves to choose from in every slot (damage, ranged, movement, control and a heavy), hit-cancel combos, guard and perfect parry, an Aegis throw, Hype and CLIMAX. Levels 1-30 with Stars and Talents.',
+      desc:'A young hero with a sword and the Aegis. F cycles three forms: Sword (4 moves to choose from in every slot), Aegis (shield up: blocks, perfect parries, throws) and Blitz (fast melee that charges forward). Hit-cancel combos, Hype and CLIMAX, levels 1-30 and a Skill Tree.',
       color:'#8ea2ff' },
   ];
 
