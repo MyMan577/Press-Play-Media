@@ -213,7 +213,8 @@
   // ------------------------------------------------------------------ progress: level, stars, loadout, talents
   const MAXLV = 30, STORE = 'obby_protag2';
   const need = lv => 25 + 12 * lv;
-  const starsAt = lv => 2 * lv + 2 * Math.floor(lv / 5);   // 2 a level, 4 on every 5th
+  const starsAt = lv => 3 * lv + 3 * Math.floor(lv / 5);   // 3 a level, 6 on every 5th: everything (78 Stars) is open by about Lv 25
+  const starsAtV3 = lv => 2 * lv + 2 * Math.floor(lv / 5);
   const starsAtV2 = lv => lv + Math.floor(lv / 5);
   const MILESTONES = [
     { lv: 1, icon: '🗡️', name: 'Sword Form', desc: 'His starter moveset. Unlock the Aegis and Blitz forms in the Skill Tree, then F cycles them.' },
@@ -227,8 +228,12 @@
   function loadProg() {
     let j = null;
     try { j = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) {}
-    const base = { v: 3, lv: 1, xp: 0, stars: 0, own: [], equip: {}, tal: {} };
-    if (j && j.v === 3) return Object.assign(base, j);
+    const base = { v: 3, sv: 2, lv: 1, xp: 0, stars: 0, own: [], equip: {}, tal: {} };
+    if (j && j.v === 3) {   // saved under the old 2-a-level Stars: top up to the new rate
+      const pr3 = Object.assign(base, j);
+      if (!j.sv) { pr3.stars += starsAt(pr3.lv) - starsAtV3(pr3.lv); pr3.sv = 2; saveProg(pr3); }
+      return pr3;
+    }
     let pr;
     if (j && j.v === 2) {   // the talent cards become tree nodes: owned talents stay (with the path to them), picks and doubles become Stars
       const tl = {}; let refund = 2 * (j.picks || 0);
@@ -255,7 +260,7 @@
     let ups = 0;
     while (PROG.lv < MAXLV && PROG.xp >= need(PROG.lv)) {
       PROG.xp -= need(PROG.lv); PROG.lv++; ups++;
-      PROG.stars += 2 + (PROG.lv % 5 === 0 ? 2 : 0);
+      PROG.stars += 3 + (PROG.lv % 5 === 0 ? 3 : 0);
     }
     if (PROG.lv >= MAXLV) PROG.xp = 0;
     saveProg();
@@ -264,7 +269,7 @@
       if (S) { S.lv = PROG.lv; if (p && S.active) FK.label(S, p, 'LEVEL ' + PROG.lv + '!', C_GOLD, true); }
       [523, 659, 784, 1047].forEach((f, i) => FK.tone(f, { dur: 0.22, vol: 0.12, delay: i * 0.09, type: 'triangle' }));
       const ms = MILESTONES.find(m => m.lv === PROG.lv);
-      FK.msg('⭐ Protagonist reached Level ' + PROG.lv + '! +' + (PROG.lv % 5 === 0 ? 4 : 2) + ' Stars for the Skill Tree' + (ms ? ' · ' + ms.icon + ' ' + ms.name + ' unlocked!' : ''));
+      FK.msg('⭐ Protagonist reached Level ' + PROG.lv + '! +' + (PROG.lv % 5 === 0 ? 6 : 3) + ' Stars for the Skill Tree' + (ms ? ' · ' + ms.icon + ' ' + ms.name + ' unlocked!' : ''));
     } else if (why) FK.msg(why);
     refreshPanel();
   }
@@ -1572,6 +1577,16 @@
 @media (max-width: 380px) { .pp2-grid { grid-template-columns:1fr; } }`;
     document.head.appendChild(st);
   }
+  // redraw without losing your place: every scrolled box above the element (and the page) keeps its scroll
+  function keepScroll(el, draw) {
+    const saved = [];
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) if (n.scrollTop) saved.push([n, n.scrollTop]);
+    const inner = el.querySelector && el.querySelector('.pp2-tm'), innerTop = inner ? inner.scrollTop : 0, wy = window.scrollY;
+    draw();
+    for (const [n, t] of saved) n.scrollTop = t;
+    const inner2 = el.querySelector && el.querySelector('.pp2-tm'); if (inner2) inner2.scrollTop = innerTop;
+    if (window.scrollY !== wy) window.scrollTo(0, wy);
+  }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const nodeOpen = n => !n.parent || !!PROG.tal[n.parent];
   const lvOk = n => !n.br.lv || PROG.lv >= n.br.lv;
@@ -1585,7 +1600,7 @@
       <div class="pp2-bar"><div style="width:${pct}%"></div></div>
       <div class="pp2-sub">${maxed ? 'Max level. A legend.' : `${PROG.xp} / ${nd} XP to Level ${lv + 1}`} · XP: beat levels as him, defeat foes, or spend coins (🪙 ${coins}).</div>
       ${maxed ? '' : `<div class="pp2-row"><button class="pp2-btn" data-xp="10" ${coins >= 1 ? '' : 'disabled'}>🪙 10 → XP</button><button class="pp2-btn" data-xp="50" ${coins >= 1 ? '' : 'disabled'}>🪙 50 → XP</button><button class="pp2-btn" data-xp="${nd - PROG.xp}" ${coins >= 1 ? '' : 'disabled'}>🪙 Fill bar</button></div>`}
-      <div class="pp2-sub" style="margin-top:6px">Every level: +2 ⭐ (+4 on every 5th), for moves and the Skill Tree.</div></div>`;
+      <div class="pp2-sub" style="margin-top:6px">Every level: +3 ⭐ (+6 on every 5th), for moves and the Skill Tree.</div></div>`;
     h += `<button class="pp2-tree-btn" data-tree="tree">🌳 Open Skill Tree<small>${nOwned()} / ${Object.keys(NODES).length} nodes · ⭐ ${PROG.stars} to spend</small></button>`;
     h += '<div class="pp2-card"><div class="pp2-h"><span>🔄 Forms · F (or the form button) cycles them</span></div>';
     for (const f of FORMS) {
@@ -1596,7 +1611,7 @@
     h += '<div class="pp2-card"><div class="pp2-h"><span>🏆 Milestones</span></div>';
     for (const m of MILESTONES) h += `<div class="pp2-ms${lv >= m.lv ? '' : ' off'}"><span class="i">${m.icon}</span><div><b>Lv ${m.lv} · ${esc(m.name)}</b> ${lv >= m.lv ? '✓' : '🔒'}<br>${esc(m.desc)}</div></div>`;
     h += '</div></div>';
-    list.innerHTML = h;
+    keepScroll(list, () => { list.innerHTML = h; });
     list.querySelectorAll('[data-xp]').forEach(b => b.addEventListener('click', () => buyXP(parseInt(b.getAttribute('data-xp'), 10))));
     list.querySelectorAll('[data-tree]').forEach(b => b.addEventListener('click', () => openTree(b.getAttribute('data-tree'))));
   }
@@ -1635,14 +1650,14 @@
         h += `<div class="pp2-det" style="--c:${n.br.c}"><div><b>${n.icon} ${esc(n.name)}</b> <span class="pp2-tag" style="background:${n.br.c}">${n.br.name.toUpperCase()}</span></div>
           <div class="pp2-sub" style="opacity:.9;font-size:12px">${esc(n.desc)}</div>
           ${own ? '<div class="pp2-sub" style="opacity:1;color:#9cff9a;font-weight:800">✓ Unlocked</div>' : `<button class="pp2-btn" style="width:100%;margin-top:6px" data-buy="${n.id}" ${why ? 'disabled' : ''}>${why ? esc(why) : 'Unlock for ⭐ ' + n.cost}</button>`}</div>`;
-      } else h += '<div class="pp2-det"><div class="pp2-sub" style="font-size:12px;opacity:.9">Tap a node to see it. Each branch grows outward from the hub: a node needs the one before it. Stars come from levelling up (2 a level, 4 on every 5th).</div></div>';
+      } else h += '<div class="pp2-det"><div class="pp2-sub" style="font-size:12px;opacity:.9">Tap a node to see it. Each branch grows outward from the hub: a node needs the one before it. Stars come from levelling up (3 a level, 6 on every 5th).</div></div>';
       h += `<div class="pp2-legend">${TREE.map(b => `<span style="color:${b.c}">${b.icon} ${b.name}${b.lv ? ' (Lv ' + b.lv + ')' : ''}</span>`).join('')}</div>`;
       if (nOwned()) h += '<button class="pp2-btn" style="width:100%;margin-top:10px" data-reset="1">↺ Reset the tree (every Star back)</button>';
     } else h += movesHtml();
     h += '</div>';
-    ov.innerHTML = h;
+    keepScroll(ov, () => { ov.innerHTML = h; });
     ov.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeTree));
-    ov.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { treeTab = b.getAttribute('data-tab'); renderTree(); }));
+    ov.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { treeTab = b.getAttribute('data-tab'); renderTree(); const tm = ov.querySelector('.pp2-tm'); if (tm) tm.scrollTop = 0; }));
     ov.querySelectorAll('[data-node]').forEach(b => b.addEventListener('click', () => { treeSel = b.getAttribute('data-node'); renderTree(); }));
     ov.querySelectorAll('[data-buy]').forEach(b => b.addEventListener('click', () => buyNode(b.getAttribute('data-buy'))));
     ov.querySelectorAll('[data-reset]').forEach(b => b.addEventListener('click', resetTree));
