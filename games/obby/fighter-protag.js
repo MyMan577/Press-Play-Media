@@ -254,7 +254,7 @@
   const MILESTONES = [
     { lv: 1, icon: '🗡️', name: 'Sword Form', desc: 'His starter moveset. Unlock the Aegis and Blitz forms in the Skill Tree, then F cycles them.' },
     { lv: 5, icon: '⭐', name: 'CLIMAX', desc: 'Hype fills as he fights. Full Hype + K (or ⭐): a golden power-up.' },
-    { lv: 10, icon: '📕', name: 'FINAL CHAPTER', desc: 'K again during Climax: a cinematic finishing strike on the nearest foe.' },
+    { lv: 10, icon: '📕', name: 'FINAL CHAPTER', desc: 'K again during Climax: a long dash that ends in a cinematic finishing strike, but only on a foe straight ahead, level with him and in reach. Miss and Climax is spent.' },
     { lv: 15, icon: '🥏', name: 'Ricochet Aegis', desc: 'The thrown Aegis bounces to one more foe.' },
     { lv: 20, icon: '❤️', name: 'Heroic Heart', desc: '+1 max HP.' },
     { lv: 25, icon: '🎬', name: 'Long Climax', desc: 'Climax lasts 3 seconds longer.' },
@@ -326,6 +326,21 @@
   function nearestFoe(p, R, f) {
     let best = null, bd = R;
     for (const e of FK.foes()) { const dx = ex(e) - pcx(p); if (f && dx * f < -0.3) continue; const d = Math.hypot(dx, ey(e) - pcy(p)); if (d < bd) { bd = d; best = e; } }
+    return best;
+  }
+  // Final Chapter's target: only a foe straight ahead, level with him (a narrow lane, not a circle), with nothing
+  // solid in between. Range: the length of his dash.
+  const FINALE_DASH = 18, FINALE_LANE = 0.6;
+  function laneFoe(p, f, R) {
+    let best = null, bd = R;
+    for (const e of FK.foes()) {
+      if (e.dead) continue;
+      const dx = (ex(e) - pcx(p)) * f, dy = Math.abs(ey(e) - pcy(p));
+      if (dx < 0.2 || dx > bd || dy > FINALE_LANE + (e.h || 0.9) * 0.25) continue;
+      let clear = true;
+      for (let d = 0.25; d < dx; d += 0.25) if (FK.blocked(p.x + f * d, p.y + 0.02, p.w, p.h - 0.04)) { clear = false; break; }
+      if (clear) { bd = dx; best = e; }
+    }
     return best;
   }
   const climax = S => (S.climaxT || 0) > 0;
@@ -1233,14 +1248,19 @@
     finale(p, dt, S, q) {
       S.target = q.t < 0.3 ? PO.hero : PO.cut; S.rate = 40; p.vx = 0; p.vy = 0; p._grabInv = Math.max(p._grabInv || 0, 0.2); p.dashInvuln = Math.max(p.dashInvuln || 0, 0.2);
       S.dark = Math.min(1, q.t / 0.25);
-      if (!q.e0) { q.e0 = 1; q.e = nearestFoe(p, 12); FK.label(S, p, 'FINAL CHAPTER', C_GOLD, true); [392, 494, 587, 784].forEach((f, i) => FK.tone(f, { dur: 0.5, vol: 0.1, delay: i * 0.06, type: 'sawtooth' })); }
-      const e = q.e && !q.e.dead ? q.e : null;
+      if (!q.e0) { q.e0 = 1; FK.label(S, p, 'FINAL CHAPTER', C_GOLD, true); [392, 494, 587, 784].forEach((f, i) => FK.tone(f, { dur: 0.5, vol: 0.1, delay: i * 0.06, type: 'sawtooth' })); }
+      if (q.t >= 0.3 && !q.dashed) q.e = laneFoe(p, q.f, FINALE_DASH);   // aimed at the moment he dashes: dodge out of the lane and he misses
+      let e = q.e && !q.e.dead ? q.e : null;
       if (q.t >= 0.3 && !q.dashed) {
         q.dashed = 1; const x0 = pcx(p), y0 = pcy(p);
-        if (e) { p.x = ex(e) + q.f * ((e.w || 0.9) / 2 + 1.2) - p.w / 2; if (FK.blocked(p.x, p.y, p.w, p.h)) p.x = x0 - p.w / 2; } else travel(p, q.f, 0, 8);
+        // caught: he stops just past the foe (if that spot is solid, there is no landing it: he dashes on and misses)
+        if (e) { p.x = ex(e) + q.f * ((e.w || 0.9) / 2 + 1.2) - p.w / 2; if (FK.blocked(p.x, p.y, p.w, p.h)) { p.x = x0 - p.w / 2; q.e = null; } }
+        if (!q.e) { travel(p, q.f, 0, FINALE_DASH); FK.label(S, p, 'MISSED!', '#cfd6e6', false); }
         S.selfMove = true; FK.hitstop(0.15);
         S.fx.push({ k: 'line', x0, y0, x1: pcx(p), y1: pcy(p), c: C_GOLD, w: 1.2, t: 0, life: 0.5 });
       }
+      e = q.e && !q.e.dead ? q.e : null;
+      if (e && Math.hypot(ex(e) - pcx(p), ey(e) - pcy(p)) > 3) e = null;   // the cuts only reach a foe right next to him
       if (e && q.t > 0.35 && q.t < 1.0) {   // locked in place while the cuts land
         if (!e._noKnockback) { e.vx = 0; e.vy = 0; } e.stunTimer = Math.max(e.stunTimer || 0, 0.3);
         if (Math.floor((q.t - 0.35) / 0.09) !== q.n) {
