@@ -125,7 +125,7 @@
     ov = document.createElement('div'); ov.id = 'scapOv'; document.body.appendChild(ov);
     const isChar = r.kind === 'char', F = isChar ? FIGHTERS[r.id] : null, C = isChar ? null : COSM.find(c => c.id === r.id);
     // the capsule opens by the rarity of the prize (gacha-fx.js); a fighter's rarity comes from how big its kit is
-    const rid = isChar ? (window.charRarity ? window.charRarity(r.id) : 'epic') : r.kind === 'dup' ? 'common' : C.rar;
+    const rid = isChar ? (window.charRarity ? window.charRarity(r.id) : 'epic') : C.rar;   // (a repeat opens as what it rolled)
     const GR = window.GachaFX ? window.GachaFX.rarity(rid) : null;
     const rc = GR ? GR.c : isChar ? '#ff5d7a' : RAR[C.rar].c;
     const mv = isChar && window.GachaFX ? window.GachaFX.showMove(r.id) : null, sig = mv && mv.sig && GR && GR.rank >= 3 ? mv : null;
@@ -141,9 +141,13 @@
         ${sig ? '<div class="scap-new" style="color:#ffe7a0">' + sig.icon + ' NEW EMOTE: ' + sig.name + ' (emote wheel, Z)</div>' : ''}
         <div class="scap-new">${r.kind === 'dup' ? '↩ ALREADY YOURS · +' + DUP_COINS + ' 🪙' : isChar ? '✦ NEW FIGHTER · in your character list ✦' : '✦ NEW COSMETIC · on now (Wardrobe) ✦'}</div>
         <div class="scap-row"><button class="go" ${again ? '' : 'disabled style="opacity:.5"'}>${f > 0 ? 'Open again (🎁 ' + f + ' free)' : 'Open again (🪙 ' + COST + ')'}</button><button class="x">Close</button></div></div>`;
-      ov.querySelector('.x').onclick = () => { cancelAnimationFrame(previewRaf); ov.remove(); };
-      ov.querySelector('.go').onclick = () => { if (again) open(false); };
-      preview(ov.querySelector('canvas'), r, mv);
+      // a fighter gets the same stage as every capsule character (gacha-fx.js); a cosmetic plays on a stand-in
+      let stopStage = null;
+      const stop = () => { cancelAnimationFrame(previewRaf); if (stopStage) stopStage(); };
+      ov.querySelector('.x').onclick = () => { stop(); ov.remove(); };
+      ov.querySelector('.go').onclick = () => { if (again) { stop(); open(false); } };
+      if (isChar && window.GachaFX && window.GachaFX.charStage) stopStage = window.GachaFX.charStage(ov.querySelector('canvas'), { id: r.id });
+      else preview(ov.querySelector('canvas'), r, mv);
     };
     if (window.GachaFX) window.GachaFX.open({ rarity: rid, kind: 'capsule', icon: '🥊' }, card); else card();
   }

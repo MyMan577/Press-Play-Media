@@ -26787,6 +26787,7 @@ function resolveCollisions(axis, dt) {
     updateMboxEffectHooks();
   }
   window.mboxToggle = mboxToggle;
+  window.mboxIsActive = mboxIsActive;
 
   window._mbox_clearActive = function() {
     mboxActive.clear();
@@ -26897,7 +26898,7 @@ function resolveCollisions(axis, dt) {
 
     renderMboxPanel();
     // the crate opens first (gacha-fx.js: how depends on the rarity inside), then the reveal
-    if (window.GachaFX) window.GachaFX.open({ rarity: loot.rarity, kind: 'crate', icon: tier.icon }, () => showMboxReveal(tier, loot, isNew));
+    if (window.GachaFX) window.GachaFX.open({ rarity: loot.rarity, kind: 'crate', icon: tier.icon }, () => window.GachaFX.lootCard(tier, loot, isNew));
     else showMboxReveal(tier, loot, isNew);
     if (window._mboxSetMsg) window._mboxSetMsg(`📦 ${isNew ? '✨ NEW!' : '↩ Duplicate'} - ${loot.icon} ${loot.name}`);
   };
@@ -27489,6 +27490,9 @@ function resolveCollisions(axis, dt) {
   let cboxOpened = JSON.parse(localStorage.getItem('obby_cbox_opened') || '{}');
 
   function saveCbox() {
+    // other scripts unlock characters straight into storage (Smash Capsule, Press Play shop, Grand Pebble, fighters):
+    // merge with what is stored instead of writing over it with the list loaded at start
+    try { for (const id of JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]')) cboxOwned.add(id); } catch (e) {}
     localStorage.setItem('obby_cbox_owned',  JSON.stringify([...cboxOwned]));
     localStorage.setItem('obby_cbox_opened', JSON.stringify(cboxOpened));
   }
@@ -27665,7 +27669,7 @@ function resolveCollisions(axis, dt) {
     renderCboxPanel();
     injectCboxCharButtons();
     // the capsule opens by the character's rarity, then the character shows off in its own window (gacha-fx.js)
-    if (window.GachaFX) window.GachaFX.open({ rarity: window.charRarity(char.id), kind: 'capsule', icon: tier.icon }, () => window.GachaFX.showcase(char, { isNew }));
+    if (window.GachaFX) window.GachaFX.open({ rarity: window.charRarity(char.id), kind: 'capsule', icon: tier.icon }, () => window.GachaFX.charCard(char, { isNew, tier }));
     else showCboxReveal(tier, char, isNew);
     if (window._mboxSetMsg) window._mboxSetMsg(`📭 ${isNew?'✨ NEW CHARACTER!':'↩ Already Unlocked'} - ${char.icon} ${char.name}`);
   };
@@ -38784,7 +38788,7 @@ function resolveCollisions(axis, dt) {
   let k = 0;
   function next(){
     const ov = document.getElementById('mboxOpenOverlay');
-    if ((ov && ov.classList.contains('active')) || document.getElementById('gfxOpen') || document.getElementById('gfxShow')) { setTimeout(next, 400); return; }
+    if ((ov && ov.classList.contains('active')) || document.getElementById('gfxOpen') || document.getElementById('gfxShow') || document.getElementById('gfxCard') || document.getElementById('scapOv')) { setTimeout(next, 400); return; }
     while (k < KINDS.length) {
       const [kind, tier, isChar] = KINDS[k];
       if (PPHub.takeOne(kind)) {
