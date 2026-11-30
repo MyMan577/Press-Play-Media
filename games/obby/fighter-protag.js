@@ -357,8 +357,10 @@
     let d = dmg;
     if (!raw && S.seq) d *= 1 + 0.5 * (S.seq.pw || 0);
     if (climax(S)) d *= 1.4;
-    if (tal(S, 'momentum')) d *= 1 + Math.min(0.5, (S.combo || 0) * 0.05);
-    if (tal(S, 'exec') && (e.stunTimer || 0) > 0) d *= 1.4;
+    if (!(o && o.fin)) {   // (Final Chapter holds its foe stunned the whole time: these two don't stack on it)
+      if (tal(S, 'momentum')) d *= 1 + Math.min(0.5, (S.combo || 0) * 0.05);
+      if (tal(S, 'exec') && (e.stunTimer || 0) > 0) d *= 1.4;
+    }
     FK.hit(S, e, d, Object.assign({ c: climax(S) ? C_GOLD : FORM_INFO[S.form || 'sword'].c }, o));
     if (S.seq && !raw) S.seq.landed = true;
     S.combo = (S.combo || 0) + 1; S.comboT = 1.4; S.hitN = (S.hitN || 0) + 1;
@@ -1263,15 +1265,15 @@
       if (e && Math.hypot(ex(e) - pcx(p), ey(e) - pcy(p)) > 3) e = null;   // the cuts only reach a foe right next to him
       if (e && q.t > 0.35 && q.t < 1.0) {   // locked in place while the cuts land
         if (!e._noKnockback) { e.vx = 0; e.vy = 0; } e.stunTimer = Math.max(e.stunTimer || 0, 0.3);
-        if (Math.floor((q.t - 0.35) / 0.09) !== q.n) {
-          q.n = Math.floor((q.t - 0.35) / 0.09);
-          hit(S, p, e, 1, { kx: 0, ky: 0, stun: 0.3 }, true); FK.smack(false);
+        if (Math.floor((q.t - 0.35) / 0.13) !== q.n) {   // 5 quick cuts
+          q.n = Math.floor((q.t - 0.35) / 0.13);
+          hit(S, p, e, 0.5, { kx: 0, ky: 0, stun: 0.3, fin: true }, true); FK.smack(false);
           const a = Math.random() * Math.PI; S.fx.push({ k: 'line', x0: ex(e) - Math.cos(a) * 2, y0: ey(e) - Math.sin(a) * 2, x1: ex(e) + Math.cos(a) * 2, y1: ey(e) + Math.sin(a) * 2, c: '#ffffff', w: 0.25, t: 0, life: 0.2 });
         }
       }
       if (q.t >= 1.05 && !q.done) {
         q.done = 1; S.target = PO.rise;
-        if (e) { hit(S, p, e, 8, { kx: -q.f * 14, ky: -15, stun: 1.0, big: true, stop: 0.3, shake: 24 }, true); S.fx.push({ k: 'shock', x: ex(e), y: e.y + (e.h || 0.9), R: 3, c: C_GOLD, t: 0, life: 0.6 }); }
+        if (e) { hit(S, p, e, 4, { kx: -q.f * 14, ky: -15, stun: 1.0, big: true, stop: 0.3, shake: 24, fin: true }, true); S.fx.push({ k: 'shock', x: ex(e), y: e.y + (e.h || 0.9), R: 3, c: C_GOLD, t: 0, life: 0.6 }); }
         FK.label(S, p, 'THE END.', '#ffffff', true); FK.thud(true); S.climaxT = 0;
       }
       if (q.t > 1.4) { S.dark = 0; S.seq = null; }
