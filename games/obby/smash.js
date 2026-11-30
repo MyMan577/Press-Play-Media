@@ -99,9 +99,7 @@
       meteor: { ix: 0, iy: 19, d: 1.0, sweet: 1 } } },                    // GROUND PULSE: strongest spike, tiny sweet spot
     cb_slugger:     { w: 1.05, d: 1.00, k: 1.00, mv: {
       launch: { ix: 1, iy: -21, d: 1.3 } } },                             // GUT UPPERCUT: biggest launcher, no spike
-    cb_protagonist: { w: 1.00, d: 1.00, k: 1.00, mv: {
-      meteor: { ix: 0, iy: 16, d: 1.0, bounce: 1 },                       // PLUNGE STAB: bounces him back up
-      launch: { ix: 2, iy: -17, d: 1.0, rocket: 1 } } },                  // SKY UPPERCUT: he follows the launch
+    cb_protagonist: { w: 1.00, d: 1.00, k: 1.00 },                        // the Protagonist: his moves, spikes and launchers are his own (fighter-protag.js)
     cb_pressplay:   { w: 1.00, d: 0.95, k: 1.00, mv: {
       launch: { ix: 0, iy: -18, d: 1.0 } } },                             // RISER BLAST
     cb_pp_mixtape:  { w: 0.95, d: 0.95, k: 0.95, mv: {
@@ -585,7 +583,7 @@
   // ---------------------------------------------------------------- player side
   // ---- parry, reflect, super armor and throw invincibility ----
   // A fighter sets these on its own body (yours: the player; the CPU's: its fighter state):
-  //  _parryT > 0 (or the Protagonist's Guardian's Counter): a hit from close is PARRIED, the attacker takes a
+  //  _parryT > 0: a hit from close is PARRIED, the attacker takes a
   //    counter hit; a hit from range (a projectile) is REFLECTED back as a homing bolt. _parried is then set
   //    for a moment so the fighter can follow up (the grappler turns a parry into a grab).
   //    With _dodgeT > 0 as well it is a pure dodge (L-Brother's flinch): the hit misses, nothing comes back.
@@ -598,9 +596,9 @@
     if (st._grabInv > 0) return true;
     var vx = isMe ? P.x + P.w / 2 : foe.x + foe.w / 2, vy = isMe ? P.y + P.h / 2 : foe.y + foe.h / 2;
     var ax = isMe ? foe.x + foe.w / 2 : P.x + P.w / 2, ay = isMe ? foe.y + foe.h / 2 : P.y + P.h / 2;
-    if (st._parryT > 0 || (chr === 'cb_protagonist' && st._protagRetaliateTimer > 0)) {
+    if (st._parryT > 0) {
       var far = Math.hypot(ax - vx, ay - vy) > 2.6, d = sgn(ax - vx) || 1;
-      st._parryT = 0; st._protagRetaliateTimer = 0; st._parried = 0.45; st._parryFar = far; st._parryDir = d;
+      st._parryT = 0; st._parried = 0.45; st._parryFar = far; st._parryDir = d;
       side.invuln = Math.max(side.invuln || 0, st._dodgeT > 0 ? 0.25 : 0.45); side.hitstun = 0;
       if (st._dodgeT > 0) { st._dodgeT = 0; addFx('ring', vx, vy, '#8fd8ff'); return true; }   // (his own EEP! shows it: no banner across the screen)   // a pure dodge (L-Brother): no counter, no reflect
       window._ppHitstop = Math.max(window._ppHitstop || 0, 0.1); g.shake(7);
@@ -1357,7 +1355,6 @@
     // 1. react to a swing we noticed, after a reaction delay
     if (f.threatAt > 0 && now >= f.threatAt) {
       f.threatAt = 0;
-      if (f.F && f.F.protag && f.F.protag.abilities.indexOf('ab_retaliate') >= 0 && !(f.F.st._protagRetaliateCD > 0) && !f.act && adx < 3 && Math.random() < 0.3 + 0.3 * L.read) { f.act = { type: 'key', key: 'c', dir: sgn(dx || f.face), t: 0 }; inp.dir = 0; return; }
       if (cpuDefend(L, T, dx, dy, adx, P)) { inp.dir = 0; return; }
     }
     // 2. where will they be? (a short look-ahead on their movement)
@@ -1506,10 +1503,8 @@
   var KIT = {
     brawler:    { sideRec: 1, upRec: 1, dash: 1 },
     cb_slugger: { airThrow: 6, slAir: 1, upRec: 1 },   // aerials: up Sky Hook, down Hammer Drop, side Corkscrew, neutral glove jabs; up special lifts
-    // Protagonist: S tap = his sword strings (ground and air, with direction), S held = his charged attack,
-    // dash = Blade Dash (also gets him back across a gap), up+S in the air = Skybound Slash (lifts with some moves),
-    // Q = Whirlwind Slash, C = Guardian's Counter (when equipped)
-    cb_protagonist: { dash: 1, dashRec: 1, upTapRec: 1, protag: 1 },
+    // the Protagonist (fighter-protag.js): his own ai() picks moves, guards (V), throws the Aegis (T) and goes CLIMAX (K)
+    cb_protagonist: { fk: 1, upTapRec: 1 },
     // Chroma: five forms, each a different fighter (0 = next form, which also cancels his move): Ember brawls up close,
     // Frost shoots from range, Venom grabs with the tongue, Volt blinks, Lumen hits and mends himself (SM.__heal).
     // Every form's up move in the air lifts him.
@@ -1558,20 +1553,6 @@
     var g = G(), D = g.fighterDefs ? g.fighterDefs(f.char) : { ups: [] }, lvl = f.lvl || 2, F = f.F;
     var share = lvl <= 1 ? 0 : lvl === 2 ? 0.5 : 1;
     F.ups = new Set(D.ups.slice(0, Math.round(D.ups.length * share)));
-    if (f.char === 'cb_protagonist' && D.protagMoves) {
-      var hero = lvl <= 1 ? 2 : lvl === 2 ? 5 : D.protagMaxLevel || 7, maxCost = lvl <= 1 ? 0 : lvl === 2 ? 2 : 3;
-      for (var i = 1; i <= Math.min(6, hero); i++) F.ups.add('pt' + i);                                  // level rewards
-      var moves = {};
-      Object.keys(D.protagMoves).forEach(function (slot) {
-        var ok = D.protagMoves[slot].filter(function (m) { return (m.cost || 0) <= maxCost; });
-        var m = lvl >= 3 && Math.random() < 0.6 ? ok[ok.length - 1] : ok[Math.floor(Math.random() * ok.length)];
-        moves[slot] = (m || D.protagMoves[slot][0]).id;
-      });
-      var ab = [];
-      if (lvl >= 2) ab.push(Math.random() < 0.5 ? 'ab_whirlwind' : 'ab_retaliate');
-      if (lvl >= 3) ab = ['ab_whirlwind', 'ab_retaliate', 'ab_doublejump'];
-      F.protag = { level: hero, moves: moves, abilities: ab };
-    }
   }
   function realSetup(f) {
     var g = G();
@@ -1648,10 +1629,6 @@
       else if (fm === 2) A = adx < 1.9 && ady < 1.2 ? { type: 'tap', v: '' } : adx < 4.8 && ady < 0.8 ? { type: 'tap', v: Math.random() < 0.7 ? 'side' : 'down' } : adx < 5 && ady < 2.4 && Math.random() < 0.5 ? { type: 'tap', v: 'down' } : adx > 2.5 && adx < 8 && ady < 2 ? { type: 'tap', v: 'up' } : null;   // Venom: tongue, vanish, mortar
       else if (fm === 3) A = adx < 1.9 && ady < 1.2 ? { type: 'tap', v: Math.random() < 0.75 ? '' : 'down' } : adx < 5.4 && ady < 0.9 ? { type: 'tap', v: 'side' } : adx < 7 && ady < 4 ? { type: 'tap', v: 'up' } : null;                      // Volt: jab, blink, thunder
       else A = dy < -1.2 && adx < 1.5 ? { type: 'tap', v: 'up' } : adx < 1.9 && ady < 1.2 ? { type: 'tap', v: Math.random() < (f.pct > 40 && !(cs && cs.sanct > 0) ? 0.45 : 0.85) ? '' : 'down' } : adx < 6 && ady < 0.8 ? { type: 'tap', v: 'side' } : f.pct > 40 && adx > 3.5 && !(cs && cs.sanct > 0) ? { type: 'tap', v: 'down' } : null;   // Lumen: palm, siphon, and a Sanctuary to mend in when hurt
-    }
-    if (K.protag && !A) {
-      var pst = f.F.st, ab = (f.F.protag && f.F.protag.abilities) || [];
-      if (ab.indexOf('ab_whirlwind') >= 0 && !(pst._protagWhirlwindCD > 0) && adx < 2.4 && Math.abs(dy) < 1.8 && Math.random() < 0.35) A = { type: 'key', key: 'q' };   // Whirlwind Slash: you're in its circle
     }
     if (A) {}
     else if (air && K.slAir) {                                                                  // Slugger's aerials, picked by where you are
