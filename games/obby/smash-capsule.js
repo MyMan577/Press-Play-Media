@@ -1,7 +1,7 @@
 /* Obby Builder: the SMASH CAPSULE.
  *
  * The fighters that used to be free (Kodiak, Valka, Boiler, Sleight, Fizz, Maul, Masque, M-Man, L-Brother, K-Princess,
- * Gale) now come from here, along with 10 cosmetics of its own. index.html took them out of every roster once and gave
+ * Gale) now come from here, along with the Protagonist and 10 cosmetics of its own. index.html took them out of every roster once and gave
  * everyone 8 free opens (SMASH_CAPSULE_IDS, 'obby_smashcap_free').
  *
  * An open: a new fighter (while any are missing) or a cosmetic, by rarity. Nothing repeats until you have it all;
@@ -31,6 +31,7 @@
     cb_luigi_ref: { name: 'L-Brother', icon: '🪠', c: '#3cc457', desc: 'Scared of everything, and that is his strength.' },
     cb_peach_ref: { name: 'K-Princess', icon: '🪁', c: '#ff8ad8', desc: 'A princess with ribbons, floats and royal power.' },
     cb_gale: { name: 'Gale', icon: '🪁', c: '#5ee6c8', desc: 'A wind runner and her long-range kite.' },
+    cb_protagonist: { name: 'The Protagonist', icon: '🗡️', c: '#8ea2ff', desc: 'A young hero with a sword and the Aegis: three forms, a skill tree, Hype and CLIMAX.' },
   };
   const RAR = { rare: { name: 'RARE', c: '#5ec8ff', w: 55 }, epic: { name: 'EPIC', c: '#c47bff', w: 32 }, legendary: { name: 'LEGENDARY', c: '#ffcf3a', w: 13 } };
   const COSM = [

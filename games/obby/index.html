@@ -27483,11 +27483,13 @@ function resolveCollisions(axis, dt) {
 
   // ===== SMASH CAPSULE: these fighters used to be free; now they come from the Smash Capsule (smash-capsule.js).
   // Once, for everyone: they leave every roster, and everyone gets 8 free Smash Capsule opens to win them back.
-  const SMASH_CAPSULE_IDS = ['cb_kodiak', 'cb_valka', 'cb_boiler', 'cb_sleight', 'cb_fizz', 'cb_maul', 'cb_masque', 'cb_mario_ref', 'cb_luigi_ref', 'cb_peach_ref', 'cb_gale'];
+  // (the Protagonist is in the capsule too, but nobody who already has him loses him: he isn't in the reset list)
+  const SMASH_RESET_IDS = ['cb_kodiak', 'cb_valka', 'cb_boiler', 'cb_sleight', 'cb_fizz', 'cb_maul', 'cb_masque', 'cb_mario_ref', 'cb_luigi_ref', 'cb_peach_ref', 'cb_gale'];
+  const SMASH_CAPSULE_IDS = SMASH_RESET_IDS.concat(['cb_protagonist']);
   window.SMASH_CAPSULE_IDS = SMASH_CAPSULE_IDS;
   try {
     if (localStorage.getItem('obby_smashcap_reset') !== '1') {
-      const own0 = JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]').filter(id => SMASH_CAPSULE_IDS.indexOf(id) < 0);
+      const own0 = JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]').filter(id => SMASH_RESET_IDS.indexOf(id) < 0);
       localStorage.setItem('obby_cbox_owned', JSON.stringify(own0));
       localStorage.setItem('obby_smashcap_free', String((parseInt(localStorage.getItem('obby_smashcap_free') || '0', 10) || 0) + 8));
       localStorage.setItem('obby_smashcap_reset', '1');
@@ -27522,6 +27524,7 @@ function resolveCollisions(axis, dt) {
       pool = CBOX_CHARS.filter(c => c.tier === 'silver');
     }
 
+    pool = pool.filter(c => SMASH_CAPSULE_IDS.indexOf(c.id) < 0);   // (Smash Capsule fighters come only from the Smash Capsule)
     const unowned = pool.filter(c => !cboxOwned.has(c.id));
     
     const drawPool = unowned.length > 0 ? unowned : pool;
