@@ -496,7 +496,7 @@
     const ID = C.id;
     const fresh = () => Object.assign({ active: false, atkCD: 0, fx: [], lastPX: null, lastPY: null, prevJump: false }, C.fresh());
     let S = fresh();
-    if (!C.locked) try {   // (a locked fighter is owned only once something unlocks it)
+    if (!C.locked && !(window.SMASH_CAPSULE_IDS && window.SMASH_CAPSULE_IDS.indexOf(ID) >= 0)) try {   // (a locked fighter, or a Smash Capsule one, is owned only once something unlocks it)
       const owned = JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]');
       if (!owned.includes(ID)) { owned.push(ID); localStorage.setItem('obby_cbox_owned', JSON.stringify(owned)); }
     } catch (e) {}
