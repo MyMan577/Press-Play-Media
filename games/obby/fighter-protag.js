@@ -8,14 +8,19 @@
  * slot one HEAVY move (a long windup that pays off in damage, reach or distance). Hold S to power any of them up.
  *  - HIT-CANCEL: once a move lands, you can cancel it straight into any other move (or a jump or a dash). Combos
  *    are yours to make. A hit counter shows how long the string is.
- *  - AEGIS (F, or the 🛡️ button): HOLD to guard. Guard just as a hit lands for a PERFECT PARRY: time stops, he
- *    steps behind the attacker and cuts them. Later blocks cost a Guard pip; run out and the guard breaks.
- *    TAP to THROW the Aegis: it ricochets from foe to foe and flies back to him (tap again to call it back).
+ *  - FORMS (F, or the form button, cycles them; Aegis and Blitz are unlocked in the Skill Tree):
+ *      🗡️ SWORD  his moveset above (4 choices per slot).
+ *      🛡️ AEGIS  slower and heavier, the shield up in front: it blocks and reflects by itself (a block costs a Guard
+ *               pip; run out and the guard breaks), and a hit that lands just as it comes up is a PERFECT PARRY (time
+ *               stops, he steps behind the attacker and cuts them). 8 shield moves, one of them the Aegis throw (it
+ *               ricochets from foe to foe and flies home).
+ *      ⚡ BLITZ  fully melee: every attack charges him forward, and they come out much faster than in the other forms
+ *               (any Blitz move cancels into the next).
  *  - HYPE (from Hero Level 5): hits, parries and taking a punch fill it. Full = K (or ⭐) for CLIMAX: a golden
  *    power-up (harder hits, faster windups, free dashes). From Level 10, K again during Climax = FINAL CHAPTER.
  *
- * LEVELS 1-30 (XP from beating levels as him, defeating foes, or spending coins): every level gives a ⭐ Star to
- * unlock moves (1 Star, a heavy 2), every 2nd level a TALENT pick (1 of 3 cards), and milestones at 5/10/15/20/25/30.
+ * LEVELS 1-30 (XP from beating levels as him, defeating foes, or spending coins): every level gives 2 ⭐ Stars (4 on
+ * every 5th) to spend on moves (1 Star, a heavy 2) and in the SKILL TREE (5 branches: Hero, Sword, Aegis, Blitz, Hype).
  */
 (function () {
   'use strict';
@@ -25,7 +30,7 @@
   // his original look: a blue capsule body with a gold belt and cape, a round head with big eyes, short legs, a glowing blade
   const C_BODY = '#5b6fe6', C_BODY2 = '#4352c4', C_TRIM = '#ffd700', C_LEGS = '#33395e', C_SKIN = '#f0c8a0', C_PUPIL = '#1d2133',
     C_BLADE = '#fff4c2', C_GUARD = '#9a9aa8', C_HILT = '#6b5638', C_GOLD = '#ffd166', C_GOLD2 = '#ff9f1c', C_EDGE = '#9fd8ff',
-    C_SHIELD = '#3b4fd0', C_SHIELD2 = '#23307e', C_RED = '#ff5d5d';
+    C_SHIELD = '#3b4fd0', C_SHIELD2 = '#23307e', C_RED = '#ff5d5d', C_BLITZ = '#ffb02e';
   const U = 30, pose = FK.pose;
 
   // ------------------------------------------------------------------ poses (0 = straight down, + swings forward)
@@ -129,36 +134,89 @@
     ],
   };
   const optList = slot => OPT[slot] || [];
-  const optFor = (S, slot) => { const id = S.load && S.load[slot], L = optList(slot); return L.find(o => o.id === id) || L[0]; };
+  // ------------------------------------------------------------------ the three forms (F cycles them)
+  const FORMS = ['sword', 'aegis', 'blitz'];
+  const FORM_INFO = {
+    sword: { icon: '🗡️', name: 'SWORD FORM', short: 'SWORD', c: C_EDGE },
+    aegis: { icon: '🛡️', name: 'AEGIS FORM', short: 'AEGIS', c: '#7cdbff' },
+    blitz: { icon: '⚡', name: 'BLITZ FORM', short: 'BLITZ', c: C_BLITZ },
+  };
+  const FORM_DESC = {
+    sword: 'His moveset: 4 moves to choose from in every slot (Skill Tree → Moves).',
+    aegis: 'Slower and heavier. The shield is up in front whenever he isn\'t attacking: it blocks and reflects (a block costs a Guard pip), and a hit that lands just as it comes up is a PERFECT PARRY. 8 shield moves, the Aegis throw among them.',
+    blitz: 'Fully melee and quick on his feet. Every attack charges him forward and comes out much faster than in the other forms, and any Blitz move cancels into the next.',
+  };
+  // the Aegis and Blitz forms have one fixed move per slot (the dash stays his equipped dash)
+  const FORM_MOVES = {
+    aegis: {
+      ground_neutral: { seq: 'bash', name: 'Shield Bash', icon: '🛡️', desc: 'Shoves forward behind the shield: a heavy hit that knocks them far.' },
+      ground_side: { seq: 'toss', name: 'Aegis Throw', icon: '🥏', desc: 'Throws the Aegis (↑ / ↓ to aim): it ricochets from foe to foe and flies home. Again to call it back.' },
+      ground_up: { seq: 'rguard', name: 'Rising Guard', icon: '⏫', desc: 'Hops with the shield overhead: launches what is above and blocks on the way up.' },
+      ground_down: { seq: 'bulwark', name: 'Bulwark', icon: '🧱', desc: 'Plants the shield: a long perfect-parry window, and blocks cost no Guard pips.' },
+      air_neutral: { seq: 'aspin', name: 'Aegis Spin', icon: '💿', desc: 'Spins the shield round him: many hits, and it blocks while it spins.' },
+      air_side: { seq: 'surf', name: 'Shield Surf', icon: '🏄', desc: 'Rides the shield down and forward, carrying foes, and skids on landing.' },
+      air_up: { seq: 'canopy', name: 'Canopy', icon: '☂️', once: 'airUp', desc: 'Shield overhead: rises a little, then floats down blocking from above. Once per jump.' },
+      air_down: { seq: 'ameteor', name: 'Aegis Meteor', icon: '🌠', desc: 'Drops shield-first: spikes what is below and shakes the floor where he lands.' },
+    },
+    blitz: {
+      ground_neutral: { seq: 'bjab', name: 'Blitz Jab', icon: '👊', desc: 'Two lightning-fast cuts, stepping in.' },
+      ground_side: { seq: 'brush', name: 'Blitz Rush', icon: '💨', desc: 'Darts 2.5 tiles forward, cutting through.' },
+      ground_up: { seq: 'brise', name: 'Blitz Rise', icon: '⚡', desc: 'Steps in with an uppercut that pops them up.' },
+      ground_down: { seq: 'bsweep', name: 'Blitz Slide', icon: '🛷', desc: 'Slides in low and trips them.' },
+      air_neutral: { seq: 'bflurry', name: 'Blitz Flurry', icon: '🌩️', desc: 'Three quick cuts while drifting forward.' },
+      air_side: { seq: 'bpierce', name: 'Blitz Pierce', icon: '➡️', once: 'airSide', desc: 'Shoots across the air, sword first. Once per jump.' },
+      air_up: { seq: 'bascent', name: 'Blitz Ascent', icon: '⤴️', once: 'airUp', desc: 'A rising cut up and forward. Once per jump.' },
+      air_down: { seq: 'bdive', name: 'Blitz Dive', icon: '↘️', desc: 'Dives down and forward; a hit spikes them and bounces him back up.' },
+    },
+  };
+  const optFor = (S, slot) => {
+    if (slot !== 'dash' && S.form && FORM_MOVES[S.form]) return FORM_MOVES[S.form][slot];
+    const id = S.load && S.load[slot], L = optList(slot); return L.find(o => o.id === id) || L[0];
+  };
 
   // ------------------------------------------------------------------ talents (a pick of 1 of 3 every 2 levels)
-  const TALENTS = [
-    { id: 'vit', icon: '❤️', name: 'Vitality', max: 2, desc: '+1 max HP.' },
-    { id: 'swift', icon: '👟', name: 'Swift', max: 2, desc: '+10% run speed.' },
-    { id: 'sky', icon: '🪽', name: 'Sky Legs', max: 1, desc: '+1 jump.' },
-    { id: 'dashx', icon: '💨', name: 'Second Wind', max: 2, desc: '+1 dash charge.' },
-    { id: 'momentum', icon: '🔗', name: 'Momentum', max: 1, desc: 'Each hit in a combo adds +5% damage (up to +50%).' },
-    { id: 'engine', icon: '🔥', name: 'Hype Engine', max: 1, desc: 'Hype fills 40% faster.' },
-    { id: 'encore', icon: '🎬', name: 'Encore', max: 1, desc: 'Climax lasts 4 seconds longer.' },
-    { id: 'bastion', icon: '🛡️', name: 'Bastion', max: 1, desc: '+1 Guard pip, and the perfect-parry window is 50% longer.' },
-    { id: 'ricochet', icon: '🥏', name: 'Ricochet', max: 1, desc: 'The thrown Aegis bounces to 2 more foes.' },
-    { id: 'magnet', icon: '🧲', name: 'Magnet Arm', max: 1, desc: 'The Aegis flies back faster and dazes whatever it passes on the way.' },
-    { id: 'heavy', icon: '🔨', name: 'Unshakable', max: 1, desc: 'Heavy moves wind up 30% faster, and nothing knocks him out of the windup.' },
-    { id: 'cancel', icon: '⛓️', name: 'Cancel Master', max: 1, desc: 'Cancel any move into another after 60% of it, even when it misses.' },
-    { id: 'air', icon: '✈️', name: 'Air Ace', max: 1, desc: 'Landing a hit in the air gives back his once-per-jump air moves.' },
-    { id: 'leech', icon: '🩸', name: 'Lifeblade', max: 1, desc: 'Every 10 hits mend him a little.' },
-    { id: 'plot', icon: '📖', name: 'Plot Armor', max: 1, desc: 'Once per life, a hit that would finish him leaves him standing instead.' },
-    { id: 'training', icon: '📚', name: 'Training Arc', max: 1, desc: '+30% XP.' },
-    { id: 'exec', icon: '💀', name: 'Executioner', max: 1, desc: '+40% damage to dazed foes.' },
+  // ------------------------------------------------------------------ the skill tree: 5 branches, each node needs the one before it
+  const TREE = [
+    { id: 'hero', name: 'Hero', icon: '⭐', c: '#ffd166', nodes: [
+      { id: 'vit', icon: '❤️', name: 'Vitality', cost: 1, desc: '+1 max HP.' },
+      { id: 'swift', icon: '👟', name: 'Swift', cost: 1, desc: '+10% run speed.' },
+      { id: 'sky', icon: '🪽', name: 'Sky Legs', cost: 2, desc: '+1 jump.' },
+      { id: 'dashx', icon: '💨', name: 'Second Wind', cost: 2, desc: '+1 dash charge.' },
+      { id: 'plot', icon: '📖', name: 'Plot Armor', cost: 3, desc: 'Once per life, a hit that would finish him leaves him standing instead.' } ] },
+    { id: 'sword', name: 'Sword', icon: '🗡️', c: C_EDGE, nodes: [
+      { id: 'momentum', icon: '🔗', name: 'Momentum', cost: 1, desc: 'Each hit in a combo adds +5% damage (up to +50%).' },
+      { id: 'cancel', icon: '⛓️', name: 'Cancel Master', cost: 1, desc: 'Cancel any move into another after 60% of it, even when it misses.' },
+      { id: 'exec', icon: '💀', name: 'Executioner', cost: 2, desc: '+40% damage to dazed foes.' },
+      { id: 'heavy', icon: '🔨', name: 'Unshakable', cost: 2, desc: 'Heavy moves wind up 30% faster, and nothing knocks him out of the windup.' },
+      { id: 'air', icon: '✈️', name: 'Air Ace', cost: 3, desc: 'Landing a hit in the air gives back his once-per-jump air moves.' } ] },
+    { id: 'aegis', name: 'Aegis', icon: '🛡️', c: '#7cdbff', nodes: [
+      { id: 'aegisform', icon: '🛡️', name: 'Aegis Stance', cost: 1, desc: 'Unlocks the AEGIS FORM (F cycles forms): slower, heavier, the shield always up in front, 8 shield moves.' },
+      { id: 'bastion', icon: '🏰', name: 'Bastion', cost: 1, desc: '+1 Guard pip, and the perfect-parry window is 50% longer.' },
+      { id: 'ricochet', icon: '🥏', name: 'Ricochet', cost: 2, desc: 'The thrown Aegis bounces to 2 more foes.' },
+      { id: 'magnet', icon: '🧲', name: 'Magnet Arm', cost: 2, desc: 'The Aegis flies back faster and dazes whatever it passes on the way.' },
+      { id: 'reflector', icon: '🪞', name: 'Reflector', cost: 3, desc: 'In Aegis form, every blocked hit dazes the attacker and shoves them back.' } ] },
+    { id: 'blitz', name: 'Blitz', icon: '⚡', c: C_BLITZ, nodes: [
+      { id: 'blitzform', icon: '⚡', name: 'Blitz Form', cost: 1, desc: 'Unlocks the BLITZ FORM (F cycles forms): fully melee, every attack charges forward, much faster attacks.' },
+      { id: 'overdrive', icon: '🏎️', name: 'Overdrive', cost: 1, desc: 'Blitz attacks are 20% faster still.' },
+      { id: 'afterburn', icon: '🔥', name: 'Afterburn', cost: 2, desc: 'Every 4 Blitz hits give back a dash charge.' },
+      { id: 'leech', icon: '🩸', name: 'Lifeblade', cost: 2, desc: 'Every 10 hits mend him a little.' },
+      { id: 'relentless', icon: '🌪️', name: 'Relentless', cost: 3, desc: 'In Blitz form, Hype fills 50% faster.' } ] },
+    { id: 'hype', name: 'Hype', icon: '🎬', c: '#ff8ad8', lv: 5, nodes: [
+      { id: 'engine', icon: '🔥', name: 'Hype Engine', cost: 1, desc: 'Hype fills 40% faster.' },
+      { id: 'encore', icon: '🎬', name: 'Encore', cost: 2, desc: 'Climax lasts 4 seconds longer.' },
+      { id: 'training', icon: '📚', name: 'Training Arc', cost: 3, desc: '+30% XP.' } ] },
   ];
+  const NODES = {};
+  TREE.forEach(b => b.nodes.forEach((n, i) => { n.br = b; n.parent = i ? b.nodes[i - 1].id : null; NODES[n.id] = n; }));
   const tal = (S, id) => (S && S.tal && S.tal[id]) || 0;
 
   // ------------------------------------------------------------------ progress: level, stars, loadout, talents
   const MAXLV = 30, STORE = 'obby_protag2';
   const need = lv => 25 + 12 * lv;
-  const starsAt = lv => 1 + (lv - 1) + Math.floor(lv / 5);
+  const starsAt = lv => 2 * lv + 2 * Math.floor(lv / 5);   // 2 a level, 4 on every 5th
+  const starsAtV2 = lv => lv + Math.floor(lv / 5);
   const MILESTONES = [
-    { lv: 1, icon: '🗡️', name: 'Sword & Aegis', desc: 'His full starter moveset, the guard, the perfect parry and the Aegis throw.' },
+    { lv: 1, icon: '🗡️', name: 'Sword Form', desc: 'His starter moveset. Unlock the Aegis and Blitz forms in the Skill Tree, then F cycles them.' },
     { lv: 5, icon: '⭐', name: 'CLIMAX', desc: 'Hype fills as he fights. Full Hype + K (or ⭐): a golden power-up.' },
     { lv: 10, icon: '📕', name: 'FINAL CHAPTER', desc: 'K again during Climax: a cinematic finishing strike on the nearest foe.' },
     { lv: 15, icon: '🥏', name: 'Ricochet Aegis', desc: 'The thrown Aegis bounces to one more foe.' },
@@ -167,12 +225,23 @@
     { lv: 30, icon: '👑', name: 'LEGEND', desc: 'Starts every life with half his Hype.' },
   ];
   function loadProg() {
-    try { const j = JSON.parse(localStorage.getItem(STORE) || 'null'); if (j && j.v === 2) return Object.assign({ own: [], equip: {}, tal: {}, picks: 0, offer: null }, j); } catch (e) {}
-    // first run of the new hero: carry the old progress over (old Lv 0-7 becomes 1-15, unspent skill points become Stars)
-    let oldLv = 0, oldPts = 0;
-    try { oldLv = parseInt(localStorage.getItem('obby_protag_level') || '0', 10) || 0; oldPts = parseInt(localStorage.getItem('obby_protag_skillpoints') || '0', 10) || 0; } catch (e) {}
-    const lv = Math.max(1, Math.min(MAXLV, 1 + oldLv * 2));
-    const pr = { v: 2, lv, xp: 0, stars: starsAt(lv) + Math.max(0, oldPts), own: [], equip: {}, tal: {}, picks: Math.floor(lv / 2), offer: null };
+    let j = null;
+    try { j = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) {}
+    const base = { v: 3, lv: 1, xp: 0, stars: 0, own: [], equip: {}, tal: {} };
+    if (j && j.v === 3) return Object.assign(base, j);
+    let pr;
+    if (j && j.v === 2) {   // the talent cards become tree nodes: owned talents stay (with the path to them), picks and doubles become Stars
+      const tl = {}; let refund = 2 * (j.picks || 0);
+      for (const k in (j.tal || {})) { const n = j.tal[k] || 0; if (!n) continue; if (NODES[k]) { tl[k] = 1; refund += (n - 1) * NODES[k].cost; } else refund += 2 * n; }
+      for (const k of Object.keys(tl)) { let n = NODES[k]; while (n && n.parent) { tl[n.parent] = 1; n = NODES[n.parent]; } }
+      pr = Object.assign(base, { lv: j.lv || 1, xp: j.xp || 0, own: j.own || [], equip: j.equip || {}, tal: tl });
+      pr.stars = Math.max(0, (j.stars || 0) + starsAt(pr.lv) - starsAtV2(pr.lv) + refund);
+    } else {   // the very first run of the new hero: carry the old progress over (old Lv 0-7 becomes 1-15, unspent skill points become Stars)
+      let oldLv = 0, oldPts = 0;
+      try { oldLv = parseInt(localStorage.getItem('obby_protag_level') || '0', 10) || 0; oldPts = parseInt(localStorage.getItem('obby_protag_skillpoints') || '0', 10) || 0; } catch (e) {}
+      const lv = Math.max(1, Math.min(MAXLV, 1 + oldLv * 2));
+      pr = Object.assign(base, { lv, stars: starsAt(lv) + Math.max(0, oldPts) });
+    }
     saveProg(pr); return pr;
   }
   function saveProg(pr) { try { localStorage.setItem(STORE, JSON.stringify(pr || PROG)); } catch (e) {} }
@@ -186,8 +255,7 @@
     let ups = 0;
     while (PROG.lv < MAXLV && PROG.xp >= need(PROG.lv)) {
       PROG.xp -= need(PROG.lv); PROG.lv++; ups++;
-      PROG.stars += 1 + (PROG.lv % 5 === 0 ? 1 : 0);
-      if (PROG.lv % 2 === 0) PROG.picks++;
+      PROG.stars += 2 + (PROG.lv % 5 === 0 ? 2 : 0);
     }
     if (PROG.lv >= MAXLV) PROG.xp = 0;
     saveProg();
@@ -196,7 +264,7 @@
       if (S) { S.lv = PROG.lv; if (p && S.active) FK.label(S, p, 'LEVEL ' + PROG.lv + '!', C_GOLD, true); }
       [523, 659, 784, 1047].forEach((f, i) => FK.tone(f, { dur: 0.22, vol: 0.12, delay: i * 0.09, type: 'triangle' }));
       const ms = MILESTONES.find(m => m.lv === PROG.lv);
-      FK.msg('⭐ Protagonist reached Level ' + PROG.lv + '! +Star' + (PROG.lv % 2 === 0 ? ' · a Talent pick is waiting in Upgrades' : '') + (ms ? ' · ' + ms.icon + ' ' + ms.name + ' unlocked!' : ''));
+      FK.msg('⭐ Protagonist reached Level ' + PROG.lv + '! +' + (PROG.lv % 5 === 0 ? 4 : 2) + ' Stars for the Skill Tree' + (ms ? ' · ' + ms.icon + ' ' + ms.name + ' unlocked!' : ''));
     } else if (why) FK.msg(why);
     refreshPanel();
   }
@@ -207,6 +275,7 @@
     const S = liveState(); if (!S || S.cpu) return;
     S.load = Object.assign({}, PROG.equip); S.tal = Object.assign({}, PROG.tal); S.lv = PROG.lv;
     S.guardMax = 3 + tal(S, 'bastion'); S.guardPips = Math.min(S.guardPips || S.guardMax, S.guardMax);
+    if (formsOpen(S).indexOf(S.form) < 0) setForm(S, window._gamePlayer, 'sword', true);
   }
 
   // ------------------------------------------------------------------ helpers
@@ -235,10 +304,11 @@
     if (climax(S)) d *= 1.4;
     if (tal(S, 'momentum')) d *= 1 + Math.min(0.5, (S.combo || 0) * 0.05);
     if (tal(S, 'exec') && (e.stunTimer || 0) > 0) d *= 1.4;
-    FK.hit(S, e, d, Object.assign({ c: climax(S) ? C_GOLD : C_EDGE }, o));
+    FK.hit(S, e, d, Object.assign({ c: climax(S) ? C_GOLD : FORM_INFO[S.form || 'sword'].c }, o));
     if (S.seq && !raw) S.seq.landed = true;
     S.combo = (S.combo || 0) + 1; S.comboT = 1.4; S.hitN = (S.hitN || 0) + 1;
-    gainHype(S, 4 + dmg * 2.5);
+    gainHype(S, (4 + dmg * 2.5) * (S.form === 'blitz' && tal(S, 'relentless') ? 1.5 : 1));
+    if (S.form === 'blitz' && tal(S, 'afterburn') && ++S.burn >= 4) { S.burn = 0; if (p.dashCharges < p.maxDashes) { p.dashCharges++; FK.label(S, p, '+DASH', C_BLITZ, false); } }
     if (tal(S, 'leech') && S.hitN % 10 === 0) FK.heal(S, p, 4, C_GOLD);
     if (tal(S, 'air') && !p.onGround) { S.airUp = false; S.airSide = false; S.airStep = false; }
     if (!was && e.dead && !S.cpu && !window._fighterPass && !FK.inSmash()) addXP(3);
@@ -272,13 +342,14 @@
   const norm = (v) => { const d = Math.hypot(v[0], v[1]) || 1; return [v[0] / d, v[1] / d]; };
   function startSeq(S, kind, o) {
     S.rot = 0; S.hook = null;
-    S.seq = Object.assign({ kind, t: 0, hits: new Set(), n: 0, landed: false, W: 0, pw: 0 }, o || {});
+    S.seq = Object.assign({ kind, t: 0, hits: new Set(), n: 0, landed: false, W: 0, pw: 0, k: 1 }, o || {});
   }
   // a move that has landed (or, with Cancel Master, is 60% done) can be cancelled into another
   function canCancel(S) {
     const q = S.seq; if (!q) return true;
     if (q.noCancel) return false;
     if (q.landed && q.t > 0.05) return true;
+    if (q.blitz && q.t > (q.hitAt || 0.05)) return true;   // Blitz: once the first cut is out, hit or miss
     return tal(S, 'cancel') && q.dur > 0 && q.t > q.dur * 0.6;
   }
   function chargeTick(S, p, q) {   // heavy windup: a rising hum, gathering light
@@ -287,6 +358,10 @@
     if (Math.random() < 0.5) S.fx.push({ k: 'mote', x: pcx(p) + (Math.random() - 0.5) * 2.4, y: pcy(p) + (Math.random() - 0.5) * 2.4, tx: pcx(p), ty: pcy(p) - 0.4, t: 0, life: 0.25, c: climax(S) ? C_GOLD : '#ffffff' });
   }
   function release(S, p) { S.glow = 0; S.fx.push({ k: 'flash', x: pcx(p), y: pcy(p), R: 1.2, c: climax(S) ? C_GOLD : '#ffffff', t: 0, life: 0.18 }); }
+
+  // a Blitz move's forward charge: d tiles over its first T seconds (scaled by its speed k)
+  function bgo(p, S, q, d, T, dt) { if (q.t < T * q.k) { FK.moveX(p, q.f * d / (T * q.k) * dt); p.vx = q.f * 2; S.selfMove = true; } }
+  function bhit(S, p, q, list, dmg, o) { for (const e of list) if (!q.hits.has(e)) { q.hits.add(e); hit(S, p, e, dmg, o); FK.smack(false); } }
 
   // ------------------------------------------------------------------ the moves
   const SEQ = {
@@ -695,6 +770,124 @@
       }
       if (q.t > q.W + 0.4) S.seq = null;
     },
+    // ===== AEGIS FORM: shield moves (heavier and slower; several block while they're out)
+    bash(p, dt, S, q) {   // SHIELD BASH
+      S.target = q.t < 0.1 ? PO.guard : PO.charge; S.rate = 50;
+      if (q.t >= 0.1 && q.t < 0.24) {
+        if (!q.snd) { q.snd = 1; FK.whoosh(false, true); }
+        FK.moveX(p, q.f * 14 * dt); p.vx = q.f * 3; S.selfMove = true;
+        for (const e of box(p, q.f, 0, 1.7, 1.7)) if (!q.hits.has(e)) { q.hits.add(e); hit(S, p, e, 3, { kx: q.f * 11, ky: -6, stun: 0.6, big: true, stop: 0.07 }); FK.thud(false); }
+      }
+      if (q.t > 0.42) S.seq = null;
+    },
+    rguard(p, dt, S, q) {   // RISING GUARD
+      S.target = q.t < 0.06 ? PO.crouch : PO.rise; S.rate = 50; S.shieldAt = 'up';
+      if (!q.go && q.t >= 0.06) { q.go = 1; p.vy = -10; p.onGround = false; FK.whoosh(true, false); }
+      if (q.t < 0.4) { p._parryT = Math.max(p._parryT || 0, 0.05); p._parryGrab = true; }
+      if (q.go) for (const e of box(p, q.f, -1.1, 2.4, 2.6, 1.4)) if (!q.hits.has(e)) { q.hits.add(e); hit(S, p, e, 2, { kx: q.f * 2, ky: -12, stun: 0.5 }); }
+      if (q.t > 0.42) S.seq = null;
+    },
+    bulwark(p, dt, S, q) {   // BULWARK: plants the shield (the guard itself runs in step)
+      p.vx = 0; S.guard = { t: 0, auto: 0.8, plant: true }; S.seq = null;
+      FK.thud(false); S.fx.push({ k: 'dust', x: pcx(p) + q.f * 0.6, y: p.y + p.h, vx: 0, t: 0, life: 0.3 });
+    },
+    aspin(p, dt, S, q) {   // AEGIS SPIN
+      S.target = PO.spin; S.rate = 50; S.shieldAt = 'spin'; p.vy = Math.min(p.vy, 2);
+      p._parryT = Math.max(p._parryT || 0, 0.05); p._parryGrab = true;
+      if (Math.floor(q.t / 0.1) !== q.n) { q.n = Math.floor(q.t / 0.1); q.hits.clear(); FK.whoosh(false, false); }
+      for (const e of FK.within(pcx(p), pcy(p), 1.7)) if (!q.hits.has(e)) { q.hits.add(e); hit(S, p, e, 1, { kx: (Math.sign(ex(e) - pcx(p)) || 1) * 5, ky: -4, stun: 0.3 }); }
+      if (q.t > 0.42) S.seq = null;
+    },
+    surf(p, dt, S, q) {   // SHIELD SURF
+      S.shieldAt = 'down'; S.target = PO.crouch; S.rate = 40;
+      if (q.t < 0.06) { p.vy = 0; return; }
+      if (!q.carry) { q.carry = []; FK.whoosh(false, true); }
+      FK.moveX(p, q.f * 13 * dt); p.vx = q.f * 3; p.vy = 9; S.selfMove = true;
+      for (const e of box(p, q.f, -0.2, 1.6, 1.6, -0.2)) if (q.carry.indexOf(e) < 0) { q.carry.push(e); hit(S, p, e, 2, { kx: q.f * 4, ky: 4, stun: 0.5 }); }
+      if (p.onGround || q.t > 0.7) {
+        FK.thud(false); S.fx.push({ k: 'shock', x: pcx(p), y: p.y + p.h, R: 1.8, c: '#7cdbff', t: 0, life: 0.35 });
+        for (const e of FK.within(pcx(p) + q.f * 0.6, p.y + p.h - 0.4, 1.9)) hit(S, p, e, 2, { kx: q.f * 8, ky: -7, stun: 0.5, big: true });
+        p.vx = q.f * 7; S.seq = null;
+      }
+    },
+    canopy(p, dt, S, q) {   // CANOPY
+      S.shieldAt = 'up'; S.target = PO.jump; S.rate = 40;
+      if (!q.go) { q.go = 1; p.vy = -9; p.onGround = false; S.float = 0.8; FK.whoosh(true, false); }
+      if (q.t < 0.7) { p._parryT = Math.max(p._parryT || 0, 0.05); p._parryGrab = true; }
+      for (const e of box(p, q.f, -1.2, 2.4, 1.6, 1.3)) if (!q.hits.has(e)) { q.hits.add(e); hit(S, p, e, 1.5, { kx: q.f * 2, ky: -10, stun: 0.4 }); }
+      if (q.t > 0.7) S.seq = null;
+    },
+    ameteor(p, dt, S, q) {   // AEGIS METEOR
+      S.shieldAt = 'down'; S.target = PO.dive; S.rate = 60;
+      if (q.t < 0.08) { p.vy = 0; p.vx = 0; return; }
+      p.vy = 30; p.vx = 0;
+      for (const e of box(p, 1, -0.7, 1.4, 1.8, -0.9)) if (!q.hits.has(e)) { q.hits.add(e); hit(S, p, e, 2, { kx: 0, ky: 12, stun: 0.5, big: true }); }
+      if (p.onGround || q.t > 1.2) {
+        FK.thud(true); FK.shake(10);
+        S.fx.push({ k: 'shock', x: pcx(p), y: p.y + p.h, R: 3, c: '#7cdbff', t: 0, life: 0.45 });
+        for (const e of FK.foes()) if (!q.hits.has(e) && Math.abs(ex(e) - pcx(p)) < 3 && Math.abs(ey(e) - (p.y + p.h)) < 1.8) hit(S, p, e, 4, { kx: (Math.sign(ex(e) - pcx(p)) || 1) * 6, ky: -10, stun: 0.8, big: true, stop: 0.08 });
+        S.seq = null;
+      }
+    },
+    // ===== BLITZ FORM: all melee, every move charges forward, all of them quick (q.k scales their timing)
+    bjab(p, dt, S, q) {   // BLITZ JAB
+      const k = q.k; q.hitAt = 0.03 * k; S.rate = 70; S.target = q.t < 0.06 * k ? PO.loCut : PO.hiCut;
+      bgo(p, S, q, 1.0, 0.07, dt);
+      if (q.t >= 0.03 * k && q.n < 1) { q.n = 1; FK.whoosh(false, false); swing(S, p, q.f, -1.3, 1.0, 1.5); bhit(S, p, q, box(p, q.f, -0.2, 2.2, 1.8), 1, { kx: q.f * 2, ky: -2, stun: 0.3 }); }
+      if (q.t >= 0.09 * k && q.n < 2) { q.n = 2; q.hits.clear(); FK.whoosh(false, false); swing(S, p, q.f, 1.0, -1.3, 1.5); bhit(S, p, q, box(p, q.f, -0.2, 2.2, 1.8), 1.4, { kx: q.f * 5, ky: -4, stun: 0.35 }); }
+      if (q.t > 0.17 * k) S.seq = null;
+    },
+    brush(p, dt, S, q) {   // BLITZ RUSH
+      const k = q.k; q.hitAt = 0.04 * k; S.target = PO.thrust; S.rate = 70;
+      if (!q.snd) { q.snd = 1; FK.whoosh(false, true); }
+      bgo(p, S, q, 2.5, 0.11, dt);
+      if (q.t < 0.13 * k) bhit(S, p, q, box(p, q.f, 0, 1.6, 1.5), 2, { kx: q.f * 6, ky: -3, stun: 0.4 });
+      if (q.t > 0.2 * k) S.seq = null;
+    },
+    brise(p, dt, S, q) {   // BLITZ RISE
+      const k = q.k; q.hitAt = 0.05 * k; S.target = q.t < 0.04 * k ? PO.crouch : PO.rise; S.rate = 70;
+      bgo(p, S, q, 0.9, 0.06, dt);
+      if (q.t >= 0.05 * k && !q.done) { q.done = 1; p.vy = Math.min(p.vy, -6); p.onGround = false; FK.whoosh(true, false); swing(S, p, q.f, 1.2, -2.0, 1.5); bhit(S, p, q, box(p, q.f, -0.4, 2.0, 2.6, 1.0), 1.8, { kx: q.f * 2, ky: -12, stun: 0.45 }); }
+      if (q.t > 0.2 * k) S.seq = null;
+    },
+    bsweep(p, dt, S, q) {   // BLITZ SLIDE
+      const k = q.k; q.hitAt = 0.04 * k; S.target = PO.crouch; S.rate = 70;
+      bgo(p, S, q, 1.8, 0.12, dt);
+      if (q.t < 0.14 * k) bhit(S, p, q, box(p, q.f, -0.2, 1.8, 1.0, -0.6), 1.4, { kx: q.f * 2, ky: -7, stun: 0.6 });
+      if (q.t > 0.2 * k) S.seq = null;
+    },
+    bflurry(p, dt, S, q) {   // BLITZ FLURRY
+      const k = q.k; q.hitAt = 0.03 * k; S.rate = 70; S.target = Math.floor(q.t / (0.05 * k)) % 2 ? PO.cut2 : PO.cut; p.vy = Math.min(p.vy, 1);
+      bgo(p, S, q, 1.2, 0.15, dt);
+      for (let i = 0; i < 3; i++) if (q.t >= (0.02 + 0.05 * i) * k && q.n <= i) {
+        q.n = i + 1; q.hits.clear(); FK.whoosh(false, false); swing(S, p, q.f, i % 2 ? 1.0 : -1.3, i % 2 ? -1.3 : 1.0, 1.4);
+        bhit(S, p, q, box(p, q.f, -0.3, 2.1, 2.0), 0.9, { kx: q.f * (i === 2 ? 6 : 2), ky: -3, stun: 0.3 });
+      }
+      if (q.t > 0.19 * k) S.seq = null;
+    },
+    bpierce(p, dt, S, q) {   // BLITZ PIERCE
+      const k = q.k; q.hitAt = 0.04 * k; S.target = PO.thrust; S.rate = 70; p.vy = 0;
+      if (!q.snd) { q.snd = 1; FK.whoosh(false, true); }
+      bgo(p, S, q, 2.6, 0.12, dt);
+      if (q.t < 0.14 * k) bhit(S, p, q, box(p, q.f, 0, 1.6, 1.5), 2, { kx: q.f * 7, ky: -4, stun: 0.4 });
+      if (q.t > 0.18 * k) S.seq = null;
+    },
+    bascent(p, dt, S, q) {   // BLITZ ASCENT
+      const k = q.k; q.hitAt = 0.04 * k; S.target = PO.rise; S.rate = 70;
+      if (!q.go) { q.go = 1; p.vy = -14; p.onGround = false; FK.whoosh(true, true); swing(S, p, q.f, 1.3, -2.1, 1.6); }
+      bgo(p, S, q, 0.8, 0.1, dt);
+      if (q.t < 0.18 * k) bhit(S, p, q, box(p, q.f, -0.6, 2.0, 2.6, 1.1), 1.6, { kx: q.f * 2, ky: -11, stun: 0.4 });
+      if (q.t > 0.22 * k) S.seq = null;
+    },
+    bdive(p, dt, S, q) {   // BLITZ DIVE
+      q.hitAt = 0.05 * q.k; S.target = PO.dive; S.rate = 70; S.rot = 0.5 * q.f;
+      FK.moveX(p, q.f * 11 * dt); p.vx = q.f * 2; p.vy = 20; S.selfMove = true;
+      for (const e of box(p, q.f, -0.4, 1.4, 1.6, -0.6)) if (!q.hits.has(e)) {
+        q.hits.add(e); hit(S, p, e, 2.2, { kx: q.f * 2, ky: 11, stun: 0.45, big: true }); FK.smack(true);
+        p.vy = -10; S.airUp = false; S.airSide = false; S.rot = 0; S.seq = null; return;
+      }
+      if (p.onGround || q.t > 0.5) { S.fx.push({ k: 'dust', x: pcx(p), y: p.y + p.h, vx: q.f * 2, t: 0, life: 0.3 }); S.rot = 0; S.seq = null; }
+    },
     // ===== AEGIS THROW
     toss(p, dt, S, q) {
       S.target = q.t < 0.07 ? PO.throwW : PO.throwR; S.rate = 60;
@@ -735,23 +928,10 @@
   };
 
   // ------------------------------------------------------------------ Aegis: guard / perfect parry / throw / recall
-  function perfectWin(S) { return 0.17 * (tal(S, 'bastion') ? 1.5 : 1); }
-  function aegisDown(S, p) {
-    if (!S || !p) return;
-    if (S.aegis) { if (S.aegis.st !== 'back') { S.aegis.st = 'back'; S.aegis.fast = true; FK.tone(700, { dur: 0.08, vol: 0.06 }); } return; }   // call it back
-    if (S.guardCD > 0) { FK.msg('🛡️ Guard broken - back in ' + S.guardCD.toFixed(1) + 's'); return; }
-    if (S.seq && !canCancel(S)) return;
-    S.seq = null; S.rot = 0;
-    S.guard = { t: 0 }; FK.tone(1500, { dur: 0.05, vol: 0.05 });
-  }
-  function aegisUp(S, p, noThrow) {
+  function perfectWin(S) { return (S.guard && S.guard.plant ? 0.3 : 0.17) * (tal(S, 'bastion') ? 1.5 : 1); }
+  function aegisUp(S, p) {   // lower the shield (a move, a form change, a hit)
     if (!S || !S.guard) return;
-    const g = S.guard; S.guard = null; if (p) { p._parryT = 0; p._parryGrab = false; }
-    if (!noThrow && g.t < 0.2 && !g.used && p) {   // a tap: throw it
-      const k = FK.keys(), f = k.right ? 1 : k.left ? -1 : FK.face(p);
-      p.dashDir = f; p.lastMoveDir = f;
-      startSeq(S, 'toss', { f, dir: aimDir(k, p, f, true), noCancel: true });
-    }
+    S.guard = null; if (p) { p._parryT = 0; p._parryGrab = false; }
   }
   function onParry(S, p) {
     const side0 = p._parryDir || FK.face(p);
@@ -767,9 +947,10 @@
       [1319, 1760].forEach((f, i) => FK.tone(f, { dur: 0.2, vol: 0.12, delay: i * 0.05 }));
       counter(S, p, 3.5, 'PERFECT PARRY!', side0);
       gainHype(S, 25); S.guardPips = Math.min(S.guardMax, S.guardPips + 1);
-    } else {   // a plain block: costs a pip
-      S.guardPips--; FK.smack(false); gainHype(S, 4);
-      p.vx = -side0 * 4;
+    } else {   // a plain block: costs a pip (not while Bulwark has it planted)
+      if (!g.plant) S.guardPips--; S.pipT = 0; FK.smack(false); gainHype(S, 4);
+      p.vx = g.plant ? 0 : -side0 * 4;
+      if (S.form === 'aegis' && tal(S, 'reflector')) { const e = nearestFoe(p, 3.6); if (e) hit(S, p, e, 1, { kx: (Math.sign(ex(e) - pcx(p)) || side0) * 9, ky: -5, stun: 0.9 }, true); }
       if (S.guardPips <= 0) {
         S.guard = null; p._parryT = 0; p._parryGrab = false; S.guardCD = 2.5; S.brokeT = 0.8; S.guardPips = 0;
         FK.label(S, p, 'GUARD BREAK!', C_RED, true); FK.tone(150, { dur: 0.3, vol: 0.15, type: 'square', slide: 70 });
@@ -793,6 +974,27 @@
     FK.label(S, p, title, C_GOLD, true); S.counterT = 0.3;
   }
 
+  // ------------------------------------------------------------------ forms (F)
+  function formsOpen(S) { return FORMS.filter(f => f === 'sword' || tal(S, f + 'form')); }
+  function setForm(S, p, form, quiet) {
+    if (!S) return;
+    if (S.guard) aegisUp(S, p);
+    S.form = form; S.formCD = 0.3; S.seq = null; S.rot = 0; S.burn = 0;
+    if (quiet || !p) return;
+    const F = FORM_INFO[form];
+    FK.label(S, p, F.icon + ' ' + F.name, F.c, true);
+    S.fx.push({ k: 'ring', x: pcx(p), y: pcy(p), R: 1.7, c: F.c, t: 0, life: 0.3 });
+    S.fx.push({ k: 'flash', x: pcx(p), y: pcy(p), R: 0.9, c: F.c, t: 0, life: 0.15 });
+    FK.tone(form === 'aegis' ? 330 : form === 'blitz' ? 990 : 660, { dur: 0.12, vol: 0.09, type: 'triangle', slide: form === 'blitz' ? 1600 : form === 'aegis' ? 220 : 880 });
+  }
+  function cycleForm(S, p) {
+    if (!S || !p) return;
+    const open = formsOpen(S);
+    if (open.length < 2) { FK.msg('🌳 Unlock Aegis Stance or Blitz Form in the Skill Tree (Upgrades), then F cycles his forms'); return; }
+    if (S.formCD > 0 || (S.seq && S.seq.kind === 'finale')) return;   // (F cuts through any other move: switching is instant)
+    setForm(S, p, open[(open.indexOf(S.form) + 1) % open.length]);
+  }
+
   // ------------------------------------------------------------------ Climax / Final Chapter (K)
   function pressK(S, p) {
     if (!S || !p) return;
@@ -800,7 +1002,7 @@
     if (climax(S)) {
       if ((S.lv || 1) < 10) { FK.msg('📕 FINAL CHAPTER unlocks at Hero Level 10'); return; }
       if (S.seq && S.seq.kind === 'finale') return;
-      S.guard = null; startSeq(S, 'finale', { f: FK.face(p), noCancel: true });
+      aegisUp(S, p); startSeq(S, 'finale', { f: FK.face(p), noCancel: true });
       return;
     }
     if ((S.hype || 0) < 100) { FK.msg('⭐ Hype ' + Math.floor(S.hype || 0) + '% - land hits, parry, take a punch'); return; }
@@ -915,8 +1117,14 @@
   const ACT = {};
   for (const sl of SLOTS) if (sl.k !== 'dash') ACT[sl.k] = (p, f, pw, S) => {
     const o = optFor(S, sl.k);
-    if (S.guard) aegisUp(S, p, true);
+    if (S.guard) aegisUp(S, p);
+    if (o.seq === 'toss' && S.aegis) { if (S.aegis.st !== 'back') { S.aegis.st = 'back'; S.aegis.fast = true; FK.tone(700, { dur: 0.08, vol: 0.06 }); } return 'RECALL!'; }
     const extra = {};
+    if (o.seq === 'toss') { extra.dir = aimDir(FK.keys(), p, f, true); extra.noCancel = true; }
+    if (S.form === 'blitz') {   // Blitz: quicker, and every move cancels into the next once its first cut is out
+      extra.blitz = true; extra.k = (tal(S, 'overdrive') ? 0.8 : 1) * (climax(S) ? 0.85 : 1);
+      S.fx.push({ k: 'ghost', x: pcx(p), y: pcy(p), f, t: 0, life: 0.22, c: C_BLITZ });
+    }
     if (o.seq === 'edge') {   // the string: the next cut follows on from the last one
       const prev = S.seq && S.seq.kind === 'edge' ? S.seq.step : (S.chain && S.chain.k === 'edge' && S.chain.t > 0 ? S.chain.step : -1);
       extra.step = prev >= 0 && prev < 2 ? prev + 1 : 0; S.chain = null;
@@ -930,12 +1138,12 @@
   const H = FK.define({
     id: ID, plug: 'protag',
     def: { name: 'The Protagonist', icon: '🗡️', tier: 'retro', color: C_EDGE, color2: C_GOLD,
-      ability: 'Main-character energy: 36 swappable moves, the Aegis (guard, perfect parry, throw), Hype and CLIMAX',
-      desc: 'A young hero with a sword and the Aegis. S + a direction for his moves (4 to choose from in every slot, in Upgrades), hold S to power one up, and once a move lands, cancel it into the next. F: hold to guard (perfect-parry right as a hit lands), tap to throw the Aegis. K at full Hype: CLIMAX.' },
+      ability: 'Main-character energy: 3 forms (Sword, Aegis, Blitz), 36 swappable sword moves, a Skill Tree, Hype and CLIMAX',
+      desc: 'A young hero with a sword and the Aegis. S + a direction for his moves, hold S to power one up, and once a move lands, cancel it into the next. F cycles his forms: SWORD (4 moves to choose from in every slot), AEGIS (shield up: blocks, perfect parries, throws) and BLITZ (fast melee that charges forward). K at full Hype: CLIMAX.' },
     stats: { speed: 1.1, jump: 1.05, maxJumps: 2, maxDashes: 1, hp: 3 },
     statMod: S => ({
       hp: 3 + tal(S, 'vit') + ((S.lv || 1) >= 20 ? 1 : 0),
-      speed: 1.1 * (1 + 0.1 * tal(S, 'swift')) * (climax(S) ? 1.15 : 1) * (S.guard ? 0.55 : 1),
+      speed: 1.1 * (1 + 0.1 * tal(S, 'swift')) * (climax(S) ? 1.15 : 1) * (S.form === 'aegis' ? 0.8 : S.form === 'blitz' ? 1.2 : 1) * (S.guard && S.guard.plant ? 0.3 : 1),
       maxJumps: 2 + tal(S, 'sky'),
       maxDashes: 1 + tal(S, 'dashx'),
     }),
@@ -946,9 +1154,10 @@
       shots: [], ghosts: [], pillars: [], aegis: null, hook: null, guard: null, guardMax: 3 + (PROG.tal.bastion ? 1 : 0), guardPips: 3 + (PROG.tal.bastion ? 1 : 0),
       guardCD: 0, brokeT: 0, pipT: 0, hype: PROG.lv >= 30 ? 50 : 0, climaxT: 0, climaxMax: 8, combo: 0, comboT: 0, hitN: 0,
       airUp: false, airSide: false, airStep: false, float: 0, chain: null, parrySeen: false, wasStun: false, plotUsed: false, counterT: 0,
+      form: 'sword', formCD: 0, burn: 0, shieldAt: 'front',
     }),
     busy: S => (!!S.seq && !canCancel(S)) || (S.brokeT || 0) > 0,
-    pressS(p, S) { if (S.guard) aegisUp(S, p, true); return false; },
+    pressS(p, S) { if (S.guard) aegisUp(S, p); return false; },
     can(key, S) {
       const o = optFor(S, key);
       if (o && o.once && S[o.once]) return o.name + ' comes back when you land';
@@ -980,13 +1189,17 @@
       if (p._parried > 0 && !S.parrySeen) { S.parrySeen = true; onParry(S, p); }
       if (!(p._parried > 0)) S.parrySeen = false;
       // guarding: every hit that lands is a parry; he can't be countered by the kit (he does his own)
+      // Aegis form: the shield is up whenever he isn't attacking (each time it comes up, the perfect-parry window opens)
+      if (S.form === 'aegis' && !S.seq && !S.guard && !S.aegis && !(S.guardCD > 0) && !(S.brokeT > 0) && !stun) S.guard = { t: 0, form: true };
+      if (S.guard && S.guard.form && S.form !== 'aegis') aegisUp(S, p);
       if (S.guard) {
         S.guard.t += dt;
         p._parryT = Math.max(p._parryT || 0, 0.06); p._parryGrab = true;
-        if (S.guard.auto != null) { S.guard.auto -= dt; if (S.guard.auto <= 0) aegisUp(S, p, true); }
-        else if (S.guard.t > 3) aegisUp(S, p, true);
-      } else if (!(S.seq && S.seq.kind === 'riposte')) p._parryGrab = false;
-      if (!S.guard && S.guardPips < S.guardMax) { S.pipT += dt; if (S.pipT > 1.6) { S.pipT = 0; S.guardPips++; } }
+        if (S.guard.auto != null) { S.guard.auto -= dt; if (S.guard.auto <= 0) aegisUp(S, p); }
+      } else p._parryGrab = false;
+      if (S.guardPips < S.guardMax) { S.pipT += dt; if (S.pipT > 1.6) { S.pipT = 0; S.guardPips++; } }
+      if (S.formCD > 0) S.formCD -= dt;
+      S.shieldAt = 'front';
       // Unshakable: armor through a heavy windup
       if (S.seq && S.seq.W && S.seq.t < S.seq.W && tal(S, 'heavy')) p._armorT = Math.max(p._armorT || 0, 0.06);
       S.rate = 18; S.glow = 0;
@@ -1022,12 +1235,18 @@
       const vx = p ? p.vx || 0 : 0, vy = p ? p.vy || 0 : 0, air = p && !p.onGround;
       const stretch = air ? Math.min(0.1, Math.abs(vy) * 0.005) : 0;
       const hipX = cx + (q.x || 0) * s, hipY = fy - 5 * s + (q.y || 0) * s * 0.6;
+      if (S && S.form === 'blitz') {   // Blitz: crackling orange streaks trailing behind him
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = C_BLITZ; ctx.lineWidth = 1.6 * s; ctx.lineCap = 'round';
+        const sp = Math.min(1, Math.abs(vx) / 6) * 0.7 + 0.3;
+        for (let i = 0; i < 3; i++) { const yy = fy - (8 + i * 7) * s, j = Math.sin(t * 30 + i * 2) * 2 * s; ctx.globalAlpha = sp * (0.55 - i * 0.12); ctx.beginPath(); ctx.moveTo(cx - 7 * s, yy + j); ctx.lineTo(cx - (15 + 10 * sp) * s, yy - j); ctx.stroke(); }
+        ctx.restore();
+      }
       // the two short legs, swinging from the hips (+ = toward where he faces)
       const leg = (dx, L) => { ctx.save(); ctx.translate(hipX + dx * s, hipY - 1.5 * s); ctx.rotate(-(L[0] + 0.5 * L[1]) * 0.8); ctx.fillStyle = C_LEGS; ctx.beginPath(); ctx.roundRect(-2 * s, 0, 4 * s, 7.4 * s, 2 * s); ctx.fill(); ctx.restore(); };
       leg(-4.9 * Wu / 23, q.lB); leg(0.8 * Wu / 23, q.lF);
-      const guarding = S && S.guard, aegisHome = !S || !S.aegis;
+      const guarding = S && S.guard, aegisHome = !S || !S.aegis, held = !!(S && aegisHome && (guarding || S.form === 'aegis'));
       ctx.save(); ctx.translate(hipX, hipY); ctx.rotate(q.lean * 0.8); ctx.scale(1 - stretch * 0.5, 1 + stretch);
-      if (aegisHome && !guarding) shield(ctx, -bw * 0.42 * s, -11 * s, 4.6 * s, t, false, CL);   // the Aegis on his back
+      if (aegisHome && !held) shield(ctx, -bw * 0.42 * s, -11 * s, 4.6 * s, t, false, CL);   // the Aegis on his back
       // the body: a rounded blue capsule with the gold belt
       ctx.fillStyle = CL ? '#6d80ff' : C_BODY; ctx.beginPath(); ctx.roundRect(-bw / 2 * s, (0.2 - bh) * s, bw * s, bh * s, br * s); ctx.fill();
       ctx.fillStyle = C_BODY2; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.roundRect(-bw / 2 * s, (0.2 - bh) * s, bw * 0.22 * s, bh * s, br * s); ctx.fill(); ctx.globalAlpha = 1;   // a little shade on his back
@@ -1056,8 +1275,14 @@
       // the sword: it floats at his front side as it always did, and sweeps through each move
       const sh = [1.8 * s, -13 * s], A0 = q.aF[0], A1 = A0 + q.aF[1];
       const gx = sh[0] + (Math.sin(A0) * 3.2 + Math.sin(A1) * 3.2) * s, gy = sh[1] + (Math.cos(A0) * 3.2 + Math.cos(A1) * 3.2) * s;
-      ctx.save(); ctx.translate(gx + 1.5 * s, gy); ctx.rotate(Math.PI - (q.sw != null ? q.sw : A1)); sword(ctx, s, t, CL, G, S && S.seq); ctx.restore();
-      if (guarding) shield(ctx, bw * 0.55 * s, -11 * s, 6 * s, t, true, CL, S.guard.t <= perfectWin(S));
+      ctx.save(); ctx.translate(gx + 1.5 * s, gy); ctx.rotate(Math.PI - (q.sw != null ? q.sw : A1)); sword(ctx, s, t, CL, G, S && S.seq, S && S.form === 'blitz'); ctx.restore();
+      if (held) {   // the Aegis in his hand: in front (guarding / Aegis form), overhead, under his feet, or spinning round him
+        const at = S.shieldAt || 'front', pf = !!guarding && S.guard.t <= perfectWin(S);
+        if (at === 'up') shield(ctx, 2 * s, -32 * s, 7 * s, t, true, CL, pf);
+        else if (at === 'down') shield(ctx, 0, 4 * s, 7 * s, t, true, CL, pf);
+        else if (at === 'spin') { const a = t * 16; shield(ctx, Math.cos(a) * 13 * s, -11 * s + Math.sin(a) * 9 * s, 5.5 * s, t, true, CL, pf); }
+        else shield(ctx, bw * 0.55 * s, -11 * s, 6 * s, t, true, CL, pf);
+      }
       ctx.restore();
       ctx.restore();
     },
@@ -1146,7 +1371,7 @@
       }
       if (f.k === 'ghost') {
         const x = V.SX(f.x), y = V.SY(f.y);
-        ctx.beginPath(); ctx.ellipse(x, y, T * 0.38, T * 0.6, 0, 0, Math.PI * 2); FK.glow(ctx, C_EDGE, a * 0.45); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(x, y, T * 0.38, T * 0.6, 0, 0, Math.PI * 2); FK.glow(ctx, f.c || C_EDGE, a * 0.45); ctx.fill();
         return true;
       }
       if (f.k === 'mote') {
@@ -1169,12 +1394,12 @@
     ai(I) {
       const S = I.S || {};
       if (!S.cpu) rollCpu(S, I.lvl || 2);
-      if (S.seq || S.guard || S.brokeT > 0) return null;
-      const lv = I.lvl || 2;
+      if (S.seq || (S.guard && !S.guard.form) || S.brokeT > 0) return null;
+      const lv = I.lvl || 2, now = performance.now(), open = formsOpen(S);
+      if (open.length > 1 && now > (S.nextForm || 0)) { const first = !S.nextForm; S.nextForm = now + 5000 + Math.random() * 7000; if (!first) return { type: 'key', key: 'f' }; }   // switch forms now and then
       if (S.hype >= 100 && S.lv >= 5 && !climax(S) && I.adx < 6) return { type: 'key', key: 'k' };
       if (climax(S) && S.lv >= 10 && I.adx < 8 && Math.random() < 0.12) return { type: 'key', key: 'k' };
-      if (!I.air && I.adx < 2.2 && Math.abs(I.dy) < 1.5 && !S.guardCD && Math.random() < 0.06 * lv) return { type: 'key', key: 'v' };   // guard (a perfect parry if it's timed right)
-      if (!S.aegis && I.adx > 3 && I.adx < 8 && Math.abs(I.dy) < 1.5 && Math.random() < 0.12) return { type: 'key', key: 't' };       // throw the Aegis
+      if (S.form === 'aegis' && !I.air && I.adx < 2.2 && Math.abs(I.dy) < 1.5 && !S.guardCD && Math.random() < 0.05 * lv) return { type: 'tap', v: 'down' };   // Bulwark (a perfect parry if it's timed right)
       if (I.air) {
         if (I.dy < -1.5 && !S.airUp) return { type: 'tap', v: 'up' };
         if (I.dy > 1 && I.adx < 1.5) return { type: 'tap', v: 'down' };
@@ -1190,8 +1415,7 @@
     },
     keys: {
       k: () => pressK(H.state(), window._gamePlayer),
-      v: () => { const S = H.state(), p = window._gamePlayer; aegisDown(S, p); if (S && S.guard) S.guard.auto = 0.35; },
-      t: () => { const S = H.state(), p = window._gamePlayer; if (!S || !p || S.aegis || (S.seq && !canCancel(S))) return; const f = FK.face(p); startSeq(S, 'toss', { f, dir: [f, 0], noCancel: true }); },
+      f: () => cycleForm(H.state(), window._gamePlayer),
     },
   });
 
@@ -1200,16 +1424,17 @@
     S.cpu = true; S.lv = lvl <= 1 ? 3 : lvl === 2 ? 12 : 30;
     S.load = {};
     for (const sl of SLOTS) { const L = optList(sl.k), n = lvl <= 1 ? 1 : lvl === 2 ? 3 : 4; S.load[sl.k] = L[Math.floor(Math.random() * Math.min(n, L.length))].id; }
-    S.tal = lvl >= 3 ? { vit: 1, engine: 1, heavy: 1, bastion: 1 } : lvl === 2 ? { engine: 1 } : {};
+    S.tal = lvl >= 3 ? { vit: 1, engine: 1, heavy: 1, aegisform: 1, bastion: 1, blitzform: 1, overdrive: 1, afterburn: 1 } : lvl === 2 ? { engine: 1, aegisform: 1, blitzform: 1 } : {};
+    S.form = 'sword';
     S.guardMax = 3 + tal(S, 'bastion'); S.guardPips = S.guardMax;
   }
 
   // ------------------------------------------------------------------ drawing parts
-  function sword(ctx, s, t, gold, G, swinging) {   // his blade, along -y from the grip: hilt, grey guard, a long glowing blade
+  function sword(ctx, s, t, gold, G, swinging, blitz) {   // his blade, along -y from the grip: hilt, grey guard, a long glowing blade (orange in Blitz)
     const L = 24 * s;
     ctx.save();
-    ctx.shadowColor = gold ? C_GOLD : C_BLADE; ctx.shadowBlur = (gold ? 14 : swinging ? 8 : 5) * s * 0.8 + G * 12 * s;
-    ctx.fillStyle = gold ? '#fffbe6' : C_BLADE; ctx.fillRect(-1.45 * s, -L, 2.9 * s, L + 1.6 * s);
+    ctx.shadowColor = gold ? C_GOLD : blitz ? C_BLITZ : C_BLADE; ctx.shadowBlur = (gold ? 14 : swinging || blitz ? 8 : 5) * s * 0.8 + G * 12 * s;
+    ctx.fillStyle = gold ? '#fffbe6' : blitz ? '#ffe2a8' : C_BLADE; ctx.fillRect(-1.45 * s, -L, 2.9 * s, L + 1.6 * s);
     ctx.beginPath(); ctx.moveTo(-1.45 * s, -L); ctx.lineTo(0, -L - 2.2 * s); ctx.lineTo(1.45 * s, -L); ctx.closePath(); ctx.fill();
     if (G > 0) { ctx.globalAlpha = G; ctx.fillStyle = '#ffffff'; ctx.fillRect(-0.7 * s, -L, 1.4 * s, L); ctx.globalAlpha = 1; }
     ctx.shadowBlur = 0;
@@ -1235,10 +1460,9 @@
   window.addEventListener('keydown', e => {
     if (!e.key || e.repeat || !playing() || typing(e) || (window.__smash && window.__smash.active && window.__smash.phase !== 'fight')) return;
     const k = e.key.toLowerCase();
-    if (k === 'f') aegisDown(H.state(), window._gamePlayer);
+    if (k === 'f') cycleForm(H.state(), window._gamePlayer);
     else if (k === 'k') pressK(H.state(), window._gamePlayer);
   });
-  window.addEventListener('keyup', e => { if (e.key && e.key.toLowerCase() === 'f' && window.selectedCharacter === ID) aegisUp(H.state(), window._gamePlayer); });
   let btnA = null, btnK = null;
   function mkBtn(id, top, html, col) {
     const b = document.createElement('button'); b.id = id;
@@ -1247,12 +1471,10 @@
   }
   function syncBtns() {
     if (!btnA) {
-      btnA = mkBtn('ptAegisBtn', 136, '🛡️<small style="font-size:8px;font-weight:800;margin-top:2px">AEGIS</small>', C_EDGE);
+      btnA = mkBtn('ptFormBtn', 136, '🗡️<small style="font-size:8px;font-weight:800;margin-top:2px">SWORD</small>', C_EDGE);
       btnK = mkBtn('ptClimaxBtn', 196, '⭐<small style="font-size:8px;font-weight:800;margin-top:2px">0%</small>', C_GOLD);
-      const dn = ev => { ev.preventDefault(); ev.stopPropagation(); if (playing()) aegisDown(H.state(), window._gamePlayer); };
-      const up = ev => { ev.preventDefault(); aegisUp(H.state(), window._gamePlayer); };
-      btnA.addEventListener('touchstart', dn, { passive: false }); btnA.addEventListener('touchend', up, { passive: false }); btnA.addEventListener('touchcancel', up);
-      btnA.addEventListener('mousedown', dn); btnA.addEventListener('mouseup', up); btnA.addEventListener('mouseleave', ev => { if (ev.buttons) up(ev); });
+      const cyc = ev => { ev.preventDefault(); ev.stopPropagation(); if (playing()) cycleForm(H.state(), window._gamePlayer); };
+      btnA.addEventListener('touchstart', cyc, { passive: false }); btnA.addEventListener('mousedown', cyc);
       const k = ev => { ev.preventDefault(); ev.stopPropagation(); if (playing()) pressK(H.state(), window._gamePlayer); };
       btnK.addEventListener('touchstart', k, { passive: false }); btnK.addEventListener('mousedown', k);
     }
@@ -1261,8 +1483,11 @@
     if (btnA.style.display !== dA) btnA.style.display = dA;
     if (btnK.style.display !== dK) btnK.style.display = dK;
     if (!on) return;
-    const la = S.aegis ? 'RECALL' : S.guardCD > 0 ? 'BROKEN' : 'AEGIS', sa = btnA.querySelector('small');
+    const F = FORM_INFO[S.form || 'sword'], la = S.form === 'aegis' && S.guardCD > 0 ? 'BROKEN' : F.short, sa = btnA.querySelector('small'), ic = btnA.firstChild;
     if (sa.textContent !== la) sa.textContent = la;
+    if (ic && ic.nodeType === 3 && ic.textContent !== F.icon) { ic.textContent = F.icon; btnA.style.borderColor = F.c; btnA.style.boxShadow = '0 0 12px ' + F.c + '66'; }
+    const oa = formsOpen(S).length > 1 ? '1' : '0.55';
+    if (btnA.style.opacity !== oa) btnA.style.opacity = oa;
     const lk = climax(S) ? (S.lv >= 10 ? 'FINALE' : Math.ceil(S.climaxT) + 's') : S.hype >= 100 ? 'GO!' : Math.floor(S.hype) + '%', sk = btnK.querySelector('small');
     if (sk.textContent !== lk) sk.textContent = lk;
     const op = climax(S) || S.hype >= 100 ? '1' : '0.6';
@@ -1289,9 +1514,12 @@
     return false;
   };
 
-  // ------------------------------------------------------------------ the Upgrades panel
-  let panelEl = null;
-  function refreshPanel() { if (panelEl && document.body.contains(panelEl)) renderPanel(panelEl); }
+  // ------------------------------------------------------------------ the Upgrades panel and the Skill Tree screen
+  let panelEl = null, treeTab = 'tree', treeSel = null;
+  function refreshPanel() {
+    if (panelEl && document.body.contains(panelEl)) renderPanel(panelEl);
+    const ov = document.getElementById('pp2Tree'); if (ov && ov.style.display !== 'none') renderTree();
+  }
   function css() {
     if (document.getElementById('pp2Css')) return;
     const st = document.createElement('style'); st.id = 'pp2Css';
@@ -1304,9 +1532,9 @@
 .pp2-bar > div { height:100%; background:linear-gradient(90deg,#8ea2ff,#ffd166); }
 .pp2-row { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
 .pp2-btn { flex:1; min-width:70px; border-radius:8px; border:1px solid rgba(255,209,102,0.5); background:rgba(255,209,102,0.12); color:#ffd166; font-weight:800; font-size:12px; padding:7px 6px; cursor:pointer; }
-.pp2-btn:disabled { opacity:.4; cursor:default; }
+.pp2-btn:disabled { opacity:.45; cursor:default; }
 .pp2-slot { margin-top:10px; }
-.pp2-slot-t { font-size:11px; font-weight:800; letter-spacing:.04em; opacity:.8; margin-bottom:4px; }
+.pp2-slot-t { font-size:11px; font-weight:800; letter-spacing:.04em; opacity:.85; margin-bottom:4px; }
 .pp2-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 .pp2-opt { text-align:left; border-radius:10px; border:1px solid rgba(255,255,255,0.12); background:rgba(0,0,0,0.25); color:#e8ecff; padding:7px; cursor:pointer; font-size:11px; line-height:1.3; }
 .pp2-opt.on { border-color:#ffd166; box-shadow:0 0 0 1px #ffd166 inset; background:rgba(255,209,102,0.1); }
@@ -1314,27 +1542,40 @@
 .pp2-opt b { font-size:12px; display:block; padding-right:40px; }
 .pp2-tag { display:inline-block; font-size:9px; font-weight:900; border-radius:4px; padding:1px 4px; margin:2px 4px 2px 0; color:#10121f; }
 .pp2-cost { float:right; font-size:10px; font-weight:900; }
-.pp2-tal { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
-.pp2-tcard { border-radius:10px; border:1px solid rgba(255,209,102,0.55); background:linear-gradient(160deg,rgba(255,209,102,0.16),rgba(142,162,255,0.1)); color:#fff; padding:8px 6px; cursor:pointer; font-size:10px; text-align:center; }
-.pp2-tcard .i { font-size:22px; display:block; }
-.pp2-tcard b { display:block; font-size:12px; margin:2px 0; }
-.pp2-chip { display:inline-block; font-size:11px; background:rgba(255,255,255,0.08); border-radius:6px; padding:3px 6px; margin:2px; }
 .pp2-ms { display:flex; gap:8px; align-items:flex-start; font-size:11px; padding:4px 0; }
 .pp2-ms.off { opacity:.45; }
 .pp2-ms .i { font-size:16px; width:22px; text-align:center; }
-@media (max-width: 380px) { .pp2-grid { grid-template-columns:1fr; } .pp2-tal { grid-template-columns:1fr; } }`;
+.pp2-tree-btn { width:100%; border-radius:12px; border:1px solid rgba(255,209,102,0.6); background:linear-gradient(135deg,rgba(255,209,102,0.2),rgba(142,162,255,0.15)); color:#fff; font-weight:900; font-size:15px; padding:12px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; }
+.pp2-tree-btn small { font-size:11px; font-weight:700; color:#ffd166; }
+#pp2Tree { position:fixed; inset:0; z-index:9998; display:none; align-items:center; justify-content:center; background:rgba(4,5,12,0.78); backdrop-filter:blur(4px); }
+.pp2-tm { width:min(560px,94vw); max-height:92vh; overflow-y:auto; background:#141827; border:1px solid rgba(142,162,255,0.35); border-radius:16px; padding:12px; color:#e8ecff; box-shadow:0 10px 40px rgba(0,0,0,0.5); box-sizing:border-box; }
+.pp2-th { display:flex; align-items:center; gap:8px; font-size:15px; }
+.pp2-th b { flex:1; }
+.pp2-stars { color:#ffd166; font-weight:900; background:rgba(255,209,102,0.12); border-radius:8px; padding:3px 8px; }
+.pp2-x { width:30px; height:30px; border-radius:9px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.06); color:#fff; cursor:pointer; }
+.pp2-tabs { display:flex; gap:6px; margin:10px 0; }
+.pp2-tabs button { flex:1; border-radius:10px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.05); color:#cfd6f5; font-weight:800; font-size:12px; padding:8px; cursor:pointer; }
+.pp2-tabs button.on { background:linear-gradient(135deg,rgba(124,219,255,0.25),rgba(142,162,255,0.2)); border-color:rgba(142,162,255,0.6); color:#fff; }
+.pp2-tree { --tw:min(400px,86vw); position:relative; width:var(--tw); height:var(--tw); margin:14px auto 10px; }
+.pp2-tree svg { position:absolute; inset:0; width:100%; height:100%; }
+.pp2-hub { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:calc(var(--tw) * 0.135); height:calc(var(--tw) * 0.135); box-sizing:border-box; border-radius:50%; background:radial-gradient(circle,#5b6fe6,#2b347e); border:2px solid #ffd700; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:20px; box-shadow:0 0 18px rgba(255,215,0,0.35); }
+.pp2-hub small { font-size:9px; font-weight:900; color:#ffd166; }
+.pp2-node { position:absolute; transform:translate(-50%,-50%); width:calc(var(--tw) * 0.074); height:calc(var(--tw) * 0.074); min-width:0; min-height:0; box-sizing:border-box; overflow:hidden; border-radius:50%; border:2px solid rgba(255,255,255,0.18); background:#1b2033; color:#fff; font-size:13px; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0; cursor:pointer; filter:grayscale(0.7); opacity:.55; line-height:1; }
+.pp2-node:active { transform:translate(-50%,-50%) scale(0.92); }
+.pp2-node small { font-size:7px; font-weight:900; margin-top:1px; color:#ffd166; }
+.pp2-node.can { opacity:1; filter:none; border-color:var(--c); box-shadow:0 0 10px var(--c); }
+.pp2-node.own { opacity:1; filter:none; border-color:var(--c); background:radial-gradient(circle, var(--c) -60%, #1b2033 80%); }
+.pp2-node.own small { color:#fff; }
+.pp2-node.sel { outline:2px solid #fff; outline-offset:2px; }
+.pp2-det { margin-top:8px; background:rgba(0,0,0,0.25); border:1px solid rgba(255,255,255,0.1); border-left:3px solid var(--c,#8ea2ff); border-radius:10px; padding:8px; }
+.pp2-legend { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:8px; font-size:11px; font-weight:800; }
+@media (max-width: 380px) { .pp2-grid { grid-template-columns:1fr; } }`;
     document.head.appendChild(st);
   }
-  function offer() {
-    if (!(PROG.picks > 0)) { PROG.offer = null; return null; }
-    if (PROG.offer && PROG.offer.length) return PROG.offer;
-    const pool = TALENTS.filter(t => (PROG.tal[t.id] || 0) < t.max);
-    if (!pool.length) { PROG.stars += PROG.picks; PROG.picks = 0; saveProg(); return null; }   // every talent taken: picks become Stars
-    const pick = [];
-    while (pick.length < Math.min(3, pool.length)) { const t = pool[Math.floor(Math.random() * pool.length)]; if (pick.indexOf(t.id) < 0) pick.push(t.id); }
-    PROG.offer = pick; saveProg(); return pick;
-  }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const nodeOpen = n => !n.parent || !!PROG.tal[n.parent];
+  const lvOk = n => !n.br.lv || PROG.lv >= n.br.lv;
+  const nOwned = () => Object.keys(NODES).filter(k => PROG.tal[k]).length;
   function renderPanel(list) {
     css(); panelEl = list;
     const lv = PROG.lv, maxed = lv >= MAXLV, nd = maxed ? 1 : need(lv), pct = maxed ? 100 : Math.round(PROG.xp / nd * 100);
@@ -1344,17 +1585,74 @@
       <div class="pp2-bar"><div style="width:${pct}%"></div></div>
       <div class="pp2-sub">${maxed ? 'Max level. A legend.' : `${PROG.xp} / ${nd} XP to Level ${lv + 1}`} · XP: beat levels as him, defeat foes, or spend coins (🪙 ${coins}).</div>
       ${maxed ? '' : `<div class="pp2-row"><button class="pp2-btn" data-xp="10" ${coins >= 1 ? '' : 'disabled'}>🪙 10 → XP</button><button class="pp2-btn" data-xp="50" ${coins >= 1 ? '' : 'disabled'}>🪙 50 → XP</button><button class="pp2-btn" data-xp="${nd - PROG.xp}" ${coins >= 1 ? '' : 'disabled'}>🪙 Fill bar</button></div>`}
-      <div class="pp2-sub" style="margin-top:6px">Every level: +1 ⭐ (+2 on every 5th). Every 2nd level: a Talent pick.</div></div>`;
-    const off = offer();
-    if (off) {
-      h += `<div class="pp2-card" style="border-color:rgba(255,209,102,0.7)"><div class="pp2-h"><span>🎓 Choose a Talent</span><span style="font-size:11px">${PROG.picks} waiting</span></div><div class="pp2-tal">`;
-      for (const id of off) { const t = TALENTS.find(x => x.id === id); h += `<button class="pp2-tcard" data-tal="${t.id}"><span class="i">${t.icon}</span><b>${esc(t.name)}</b>${esc(t.desc)}</button>`; }
-      h += '</div></div>';
+      <div class="pp2-sub" style="margin-top:6px">Every level: +2 ⭐ (+4 on every 5th), for moves and the Skill Tree.</div></div>`;
+    h += `<button class="pp2-tree-btn" data-tree="tree">🌳 Open Skill Tree<small>${nOwned()} / ${Object.keys(NODES).length} nodes · ⭐ ${PROG.stars} to spend</small></button>`;
+    h += '<div class="pp2-card"><div class="pp2-h"><span>🔄 Forms · F (or the form button) cycles them</span></div>';
+    for (const f of FORMS) {
+      const F = FORM_INFO[f], open = f === 'sword' || !!PROG.tal[f + 'form'];
+      h += `<div class="pp2-ms${open ? '' : ' off'}"><span class="i">${F.icon}</span><div><b style="color:${F.c}">${F.name}</b> ${open ? '✓' : '🔒 unlock it in the Skill Tree'}<br>${esc(FORM_DESC[f])}</div></div>`;
     }
-    h += `<div class="pp2-card"><div class="pp2-h"><span>⚔️ Moveset</span><span style="font-size:11px;opacity:.8">tap to unlock / equip</span></div>
-      <div class="pp2-sub">Each slot holds 4 moves with different jobs. A move that lands can be cancelled into the next one. Hold S to power any of them up.</div>`;
+    h += '<button class="pp2-btn" style="width:100%;margin-top:6px" data-tree="moves">⚔️ All moves · equip Sword moves</button></div>';
+    h += '<div class="pp2-card"><div class="pp2-h"><span>🏆 Milestones</span></div>';
+    for (const m of MILESTONES) h += `<div class="pp2-ms${lv >= m.lv ? '' : ' off'}"><span class="i">${m.icon}</span><div><b>Lv ${m.lv} · ${esc(m.name)}</b> ${lv >= m.lv ? '✓' : '🔒'}<br>${esc(m.desc)}</div></div>`;
+    h += '</div></div>';
+    list.innerHTML = h;
+    list.querySelectorAll('[data-xp]').forEach(b => b.addEventListener('click', () => buyXP(parseInt(b.getAttribute('data-xp'), 10))));
+    list.querySelectorAll('[data-tree]').forEach(b => b.addEventListener('click', () => openTree(b.getAttribute('data-tree'))));
+  }
+  function openTree(tab) {
+    css();
+    let ov = document.getElementById('pp2Tree');
+    if (!ov) {
+      ov = document.createElement('div'); ov.id = 'pp2Tree';
+      ov.addEventListener('click', e => { if (e.target === ov) closeTree(); });
+      document.body.appendChild(ov);
+    }
+    if (tab) treeTab = tab;
+    ov.style.display = 'flex'; renderTree();
+  }
+  function closeTree() { const ov = document.getElementById('pp2Tree'); if (ov) ov.style.display = 'none'; }
+  // where a node sits: 5 branches round the hub, each growing outward
+  function treePos(bi, ni) { const a = (-90 + 72 * bi) * Math.PI / 180, r = 12 + ni * 8; return [50 + Math.cos(a) * r, 50 + Math.sin(a) * r]; }
+  function renderTree() {
+    const ov = document.getElementById('pp2Tree'); if (!ov) return;
+    const total = Object.keys(NODES).length;
+    let h = `<div class="pp2-tm"><div class="pp2-th"><b>🌳 The Protagonist · Lv ${PROG.lv}</b><span class="pp2-stars">⭐ ${PROG.stars}</span><button class="pp2-x" data-close="1">✕</button></div>
+      <div class="pp2-tabs"><button class="${treeTab === 'tree' ? 'on' : ''}" data-tab="tree">🌳 Skill Tree (${nOwned()}/${total})</button><button class="${treeTab === 'moves' ? 'on' : ''}" data-tab="moves">⚔️ Moves</button></div>`;
+    if (treeTab === 'tree') {
+      h += '<div class="pp2-tree"><svg viewBox="0 0 100 100" preserveAspectRatio="none">';
+      TREE.forEach((b, bi) => { let prev = [50, 50]; b.nodes.forEach((n, ni) => { const q = treePos(bi, ni), own = !!PROG.tal[n.id]; h += `<line x1="${prev[0].toFixed(2)}" y1="${prev[1].toFixed(2)}" x2="${q[0].toFixed(2)}" y2="${q[1].toFixed(2)}" stroke="${own ? b.c : 'rgba(255,255,255,0.16)'}" stroke-width="${own ? 1 : 0.6}"/>`; prev = q; }); });
+      h += `</svg><div class="pp2-hub">🗡️<small>LV ${PROG.lv}</small></div>`;
+      TREE.forEach((b, bi) => b.nodes.forEach((n, ni) => {
+        const q = treePos(bi, ni), own = !!PROG.tal[n.id], can = !own && nodeOpen(n) && lvOk(n);
+        h += `<button class="pp2-node${own ? ' own' : can ? ' can' : ''}${treeSel === n.id ? ' sel' : ''}" data-node="${n.id}" style="left:${q[0].toFixed(2)}%;top:${q[1].toFixed(2)}%;--c:${b.c}" title="${esc(n.name)}">${n.icon}<small>${own ? '✓' : '⭐' + n.cost}</small></button>`;
+      }));
+      h += '</div>';
+      const n = treeSel && NODES[treeSel];
+      if (n) {
+        const own = !!PROG.tal[n.id];
+        const why = own ? '' : !lvOk(n) ? `Opens at Hero Level ${n.br.lv}` : !nodeOpen(n) ? `Needs ${NODES[n.parent].icon} ${NODES[n.parent].name} first` : PROG.stars < n.cost ? `Needs ${n.cost} ⭐ (you have ${PROG.stars})` : '';
+        h += `<div class="pp2-det" style="--c:${n.br.c}"><div><b>${n.icon} ${esc(n.name)}</b> <span class="pp2-tag" style="background:${n.br.c}">${n.br.name.toUpperCase()}</span></div>
+          <div class="pp2-sub" style="opacity:.9;font-size:12px">${esc(n.desc)}</div>
+          ${own ? '<div class="pp2-sub" style="opacity:1;color:#9cff9a;font-weight:800">✓ Unlocked</div>' : `<button class="pp2-btn" style="width:100%;margin-top:6px" data-buy="${n.id}" ${why ? 'disabled' : ''}>${why ? esc(why) : 'Unlock for ⭐ ' + n.cost}</button>`}</div>`;
+      } else h += '<div class="pp2-det"><div class="pp2-sub" style="font-size:12px;opacity:.9">Tap a node to see it. Each branch grows outward from the hub: a node needs the one before it. Stars come from levelling up (2 a level, 4 on every 5th).</div></div>';
+      h += `<div class="pp2-legend">${TREE.map(b => `<span style="color:${b.c}">${b.icon} ${b.name}${b.lv ? ' (Lv ' + b.lv + ')' : ''}</span>`).join('')}</div>`;
+      if (nOwned()) h += '<button class="pp2-btn" style="width:100%;margin-top:10px" data-reset="1">↺ Reset the tree (every Star back)</button>';
+    } else h += movesHtml();
+    h += '</div>';
+    ov.innerHTML = h;
+    ov.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeTree));
+    ov.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { treeTab = b.getAttribute('data-tab'); renderTree(); }));
+    ov.querySelectorAll('[data-node]').forEach(b => b.addEventListener('click', () => { treeSel = b.getAttribute('data-node'); renderTree(); }));
+    ov.querySelectorAll('[data-buy]').forEach(b => b.addEventListener('click', () => buyNode(b.getAttribute('data-buy'))));
+    ov.querySelectorAll('[data-reset]').forEach(b => b.addEventListener('click', resetTree));
+    ov.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => tapOpt(b.getAttribute('data-slot'), b.getAttribute('data-opt'))));
+  }
+  function movesHtml() {
+    let h = `<div class="pp2-slot-t" style="color:${C_EDGE}">🗡️ SWORD FORM · tap to unlock (⭐) or equip</div>
+      <div class="pp2-sub">Each slot holds 4 moves with different jobs. A move that lands can be cancelled into the next. Hold S to power any move up.</div>`;
     for (const sl of SLOTS) {
-      h += `<div class="pp2-slot"><div class="pp2-slot-t">${esc(sl.label)}</div><div class="pp2-grid">`;
+      h += `<div class="pp2-slot"><div class="pp2-slot-t">${esc(sl.label)}${sl.k === 'dash' ? ' (every form)' : ''}</div><div class="pp2-grid">`;
       const cur = (PROG.equip[sl.k] && optList(sl.k).find(o => o.id === PROG.equip[sl.k])) || optList(sl.k)[0];
       for (const o of optList(sl.k)) {
         const have = !o.cost || owned(o.id), on = cur.id === o.id, R = ROLE[o.role];
@@ -1364,22 +1662,13 @@
       }
       h += '</div></div>';
     }
-    h += '</div>';
-    h += `<div class="pp2-card"><div class="pp2-h"><span>🛡️ The Aegis</span></div><div class="pp2-sub" style="font-size:12px;opacity:.9;line-height:1.45">
-      <b>F</b> (or 🛡️): <b>hold</b> to guard. Guard <b>just as a hit lands</b> (the shield flashes white) for a <b>PERFECT PARRY</b>: time stops, he steps behind them and cuts them. Later blocks cost a Guard pip; run out and the guard breaks.<br>
-      <b>Tap</b> to <b>throw</b> it (↑ / ↓ to aim): it ricochets from foe to foe and flies home. Tap again to call it back. Catching it after a hit gives a pip back.</div></div>`;
-    const tl = Object.keys(PROG.tal).filter(k => PROG.tal[k] > 0);
-    h += `<div class="pp2-card"><div class="pp2-h"><span>🎓 Talents (${tl.reduce((n, k) => n + PROG.tal[k], 0)})</span>${tl.length ? '<button class="pp2-btn" style="flex:0 0 auto" data-reset="1">Reset</button>' : ''}</div><div style="margin-top:6px">`;
-    h += tl.length ? tl.map(k => { const t = TALENTS.find(x => x.id === k); return t ? `<span class="pp2-chip" title="${esc(t.desc)}">${t.icon} ${esc(t.name)}${PROG.tal[k] > 1 ? ' x' + PROG.tal[k] : ''}</span>` : ''; }).join('') : '<span class="pp2-sub">None yet: the first pick comes at Level 2.</span>';
-    h += '</div></div>';
-    h += '<div class="pp2-card"><div class="pp2-h"><span>🏆 Milestones</span></div>';
-    for (const m of MILESTONES) h += `<div class="pp2-ms${lv >= m.lv ? '' : ' off'}"><span class="i">${m.icon}</span><div><b>Lv ${m.lv} · ${esc(m.name)}</b> ${lv >= m.lv ? '✓' : '🔒'}<br>${esc(m.desc)}</div></div>`;
-    h += '</div></div>';
-    list.innerHTML = h;
-    list.querySelectorAll('[data-xp]').forEach(b => b.addEventListener('click', () => buyXP(parseInt(b.getAttribute('data-xp'), 10))));
-    list.querySelectorAll('[data-tal]').forEach(b => b.addEventListener('click', () => pickTalent(b.getAttribute('data-tal'))));
-    list.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => tapOpt(b.getAttribute('data-slot'), b.getAttribute('data-opt'))));
-    list.querySelectorAll('[data-reset]').forEach(b => b.addEventListener('click', resetTalents));
+    for (const f of ['aegis', 'blitz']) {
+      const F = FORM_INFO[f], open = !!PROG.tal[f + 'form'];
+      h += `<div class="pp2-slot-t" style="margin-top:14px;color:${F.c}">${F.icon} ${F.name}${open ? '' : ' · 🔒 unlock it in the Skill Tree'}</div><div class="pp2-sub" style="margin-bottom:6px">${esc(FORM_DESC[f])}</div><div class="pp2-grid">`;
+      for (const sl of SLOTS) if (sl.k !== 'dash') { const o = FORM_MOVES[f][sl.k]; h += `<div class="pp2-opt" style="cursor:default;${open ? '' : 'opacity:.6'}"><b>${o.icon} ${esc(o.name)}</b><span style="font-size:10px;opacity:.7">${esc(sl.label)}</span><br>${esc(o.desc)}</div>`; }
+      h += '</div>';
+    }
+    return h;
   }
   function buyXP(n) {
     if (!(n > 0) || !window._mboxGetCoins || !window._mboxSpendCoins) return;
@@ -1388,16 +1677,17 @@
     const tr = PROG.tal.training; PROG.tal.training = 0;   // coins buy exact XP (Training Arc is for earned XP)
     addXP(spend); PROG.tal.training = tr; saveProg(); refreshPanel();
   }
-  function pickTalent(id) {
-    const t = TALENTS.find(x => x.id === id); if (!t || !(PROG.picks > 0) || (PROG.tal[id] || 0) >= t.max) return;
-    PROG.tal[id] = (PROG.tal[id] || 0) + 1; PROG.picks--; PROG.offer = null; saveProg(); syncLive();
-    FK.msg('🎓 Talent: ' + t.icon + ' ' + t.name + '!'); FK.tone(880, { dur: 0.15, vol: 0.08 }); FK.tone(1320, { dur: 0.2, vol: 0.07, delay: 0.07 });
+  function buyNode(id) {
+    const n = NODES[id]; if (!n || PROG.tal[id] || !nodeOpen(n) || !lvOk(n) || PROG.stars < n.cost) return;
+    PROG.stars -= n.cost; PROG.tal[id] = 1; saveProg(); syncLive();
+    FK.msg('🌳 ' + n.icon + ' ' + n.name + ' unlocked!' + (/form$/.test(id) ? ' Press F (or the form button) to switch forms.' : ''));
+    FK.tone(880, { dur: 0.15, vol: 0.08 }); FK.tone(1320, { dur: 0.2, vol: 0.07, delay: 0.07 });
     refreshPanel();
   }
-  function resetTalents() {
-    const n = Object.keys(PROG.tal).reduce((a, k) => a + (PROG.tal[k] || 0), 0); if (!n) return;
-    PROG.tal = {}; PROG.picks += n; PROG.offer = null; saveProg(); syncLive();
-    FK.msg('🎓 Talents reset: ' + n + ' picks to choose again.'); refreshPanel();
+  function resetTree() {
+    let back = 0; for (const k in PROG.tal) if (PROG.tal[k] && NODES[k]) back += NODES[k].cost;
+    PROG.tal = {}; PROG.stars += back; saveProg(); syncLive(); treeSel = null;
+    FK.msg('🌳 Skill Tree reset: ' + back + ' ⭐ back to spend.'); refreshPanel();
   }
   function tapOpt(slot, id) {
     const o = optList(slot).find(x => x.id === id); if (!o) return;
@@ -1407,6 +1697,7 @@
     } else FK.msg('🗡️ ' + o.name + ' equipped.');
     PROG.equip[slot] = id; saveProg(); syncLive(); refreshPanel();
   }
+  window.__protagTree = openTree;
   window.__protagPanel = renderPanel;
   window.__protagAddXP = addXP;
 })();
