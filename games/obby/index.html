@@ -24837,6 +24837,7 @@ function resolveCollisions(axis, dt) {
       
       if (c._secret && !hasCosmetic(c.id) && localStorage.getItem('obby_egg_unlocked') !== '1') continue;
       if (c._ppp && !hasCosmetic(c.id)) continue;
+      if (c._cap && !hasCosmetic(c.id)) continue;   // Smash Capsule cosmetics: only from the capsule
       const owned  = hasCosmetic(c.id);
       const active = cosmeticActive(c.id);
       const canAfford = totalCoins >= c.cost;
@@ -24861,6 +24862,11 @@ function resolveCollisions(axis, dt) {
     el.innerHTML = html;
   }
 
+  // for the Smash Capsule (smash-capsule.js): give a cosmetic (and turn it on), and ask whether one is on
+  window._cosmGrant = function (id) { unlockedCosmetics.add(id); activeCosmetics.add(id); saveCosmetics(); renderCosmeticPanel(); };
+  window._cosmHas = id => hasCosmetic(id);
+  window._cosmRender = () => renderCosmeticPanel();
+  window._cosmActive = id => cosmeticActive(id);
   window._cosm_clearActive = function() {
     activeCosmetics.clear();
     saveCosmetics();
@@ -27367,6 +27373,9 @@ function resolveCollisions(axis, dt) {
     { id:'cb_retro',    name:'Retro Box',        icon:'🕹️', cost:180, tier:'retro',
       odds:'Retro-style characters. The fun ones.',
       color:'#7cffb0' },
+    { id:'cb_smash',    name:'Smash Capsule',    icon:'🥊', cost:300, tier:'smash',
+      odds:'The fighters (Kodiak, Valka, Gale, M-Man...) and flashy cosmetics.',
+      color:'#ff5d7a' },
   ];
 
   
@@ -27472,7 +27481,19 @@ function resolveCollisions(axis, dt) {
       color:'#8ea2ff' },
   ];
 
-  
+  // ===== SMASH CAPSULE: these fighters used to be free; now they come from the Smash Capsule (smash-capsule.js).
+  // Once, for everyone: they leave every roster, and everyone gets 8 free Smash Capsule opens to win them back.
+  const SMASH_CAPSULE_IDS = ['cb_kodiak', 'cb_valka', 'cb_boiler', 'cb_sleight', 'cb_fizz', 'cb_maul', 'cb_masque', 'cb_mario_ref', 'cb_luigi_ref', 'cb_peach_ref', 'cb_gale'];
+  window.SMASH_CAPSULE_IDS = SMASH_CAPSULE_IDS;
+  try {
+    if (localStorage.getItem('obby_smashcap_reset') !== '1') {
+      const own0 = JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]').filter(id => SMASH_CAPSULE_IDS.indexOf(id) < 0);
+      localStorage.setItem('obby_cbox_owned', JSON.stringify(own0));
+      localStorage.setItem('obby_smashcap_free', String((parseInt(localStorage.getItem('obby_smashcap_free') || '0', 10) || 0) + 8));
+      localStorage.setItem('obby_smashcap_reset', '1');
+      localStorage.setItem('obby_smashcap_notice', '1');
+    }
+  } catch (e) {}
   let cboxOwned  = new Set(JSON.parse(localStorage.getItem('obby_cbox_owned')  || '[]'));
   let cboxOpened = JSON.parse(localStorage.getItem('obby_cbox_opened') || '{}');
 
@@ -27595,18 +27616,20 @@ function resolveCollisions(axis, dt) {
     if (coinDisp) coinDisp.textContent = '🏦 ' + coins;
     if (!grid) return;
     grid.innerHTML = CBOX_TIERS.map(t => {
-      const canAfford = coins >= t.cost;
+      const freeOpens = t.tier === 'smash' && window.__smashCap ? window.__smashCap.free() : 0;
+      const canAfford = coins >= t.cost || freeOpens > 0;
       const opened = cboxOpened[t.id] || 0;
       return `<div class="cbox-card tier-${t.tier}${!canAfford?' cant-afford':''}" onclick="openCharBox('${t.id}')" title="Open a ${t.name}">
         <span class="cbox-icon">${t.icon}</span>
         <div class="cbox-name" style="color:${t.color}">${t.name}</div>
-        <div class="cbox-cost">🪙 ${t.cost}</div>
+        <div class="cbox-cost">${freeOpens > 0 ? '🎁 ' + freeOpens + ' FREE' : '🪙 ' + t.cost}</div>
         <div class="cbox-odds">${t.odds}</div>
         ${opened?`<div style="font-size:9px;color:rgba(255,255,255,0.3);margin-top:3px;">opened ${opened}×</div>`:''}
       </div>`;
     }).join('');
     renderCboxRoster();
   }
+  window.renderCboxPanel = renderCboxPanel;   // (the Smash Capsule redraws the capsule cards)
 
   
   function renderCboxRoster() {
@@ -27627,6 +27650,7 @@ function resolveCollisions(axis, dt) {
   window.openCharBox = function(tierId, free) {
     const tier = CBOX_TIERS.find(t=>t.id===tierId);
     if (!tier) return;
+    if (tier.tier === 'smash') { if (window.__smashCap) window.__smashCap.open(free); return; }   // smash-capsule.js
     const coins = window._mboxGetCoins ? window._mboxGetCoins() : 0;
     if (!free && coins < tier.cost) { if (window._mboxSetMsg) window._mboxSetMsg('❌ Not enough coins!'); return; }
     if (!free && window._mboxSpendCoins) window._mboxSpendCoins(tier.cost);
@@ -31907,19 +31931,9 @@ function resolveCollisions(axis, dt) {
     });
 
     
+    // M-Man and L-Brother come from the Smash Capsule now (smash-capsule.js); the reward points you there
     window._grantMarioRef = function() {
-      const MARIO_ID = 'cb_mario_ref';
-      const LBRO_ID  = 'cb_luigi_ref';
-      
-      try {
-        const arr = JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]');
-        if (!arr.includes(MARIO_ID)) arr.push(MARIO_ID);
-        if (!arr.includes(LBRO_ID))  arr.push(LBRO_ID);
-        localStorage.setItem('obby_cbox_owned', JSON.stringify(arr));
-      } catch(e) {}
-      
-      if (window.injectCboxCharButtons) window.injectCboxCharButtons();
-      if (window._setMessage) window._setMessage('🍄✨ ★ M MAN + L-BROTHER unlocked! They arrive together!');
+      if (window._setMessage) window._setMessage('🥊 M-Man and L-Brother are in the Smash Capsule now (Capsules tab).');
     };
   };
 })();
@@ -31957,7 +31971,7 @@ window._claimLBro = function() {
     try {
       const seen  = localStorage.getItem('obby_reward_seen') === '1';
       const owned = JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]').includes('cb_mario_ref');
-      btn.style.display = (seen && !owned) ? 'inline-block' : 'none';
+      btn.style.display = 'none';   // (M-Man comes from the Smash Capsule now)
     } catch(e) {}
   }
   function _syncLBroBtn() {
@@ -31966,7 +31980,7 @@ window._claimLBro = function() {
     try {
       const seen  = localStorage.getItem('obby_reward_seen') === '1';
       const owned = JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]').includes('cb_luigi_ref');
-      btn.style.display = (seen && !owned) ? 'inline-block' : 'none';
+      btn.style.display = 'none';   // (L-Brother comes from the Smash Capsule now)
     } catch(e) {}
   }
   if (document.readyState === 'loading') {
@@ -39084,6 +39098,7 @@ window._claimLBro = function() {
 <script src="fighter-spirit.js"></script>
 <script src="charged-own.js"></script>
 <script src="fighter-protag.js"></script>
+<script src="smash-capsule.js"></script>
 <script>
 // Free mystery boxes and character capsules bought in the Press Play shop open one after another.
 // Each is taken from the shop only as it opens, so leaving mid-way keeps the rest for next time.

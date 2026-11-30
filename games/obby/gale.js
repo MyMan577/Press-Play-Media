@@ -35,11 +35,7 @@
   const STATS = { speed: 1.15, jump: 1.2, maxJumps: 2, maxDashes: 1, hp: 3 };
   const C_MINT = '#5ee6c8', C_SKY = '#8fd3ff', C_WHITE = '#f2fffb', C_KITE = '#ff7a59', C_GOLD = '#ffd166', C_DARK = '#123432', C_VIOLET = '#b59cff';
 
-  // Gale is free: she joins your roster the first time the game loads
-  try {
-    const owned = JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]');
-    if (!owned.includes(ID)) { owned.push(ID); localStorage.setItem('obby_cbox_owned', JSON.stringify(owned)); }
-  } catch (e) {}
+  // Gale comes from the Smash Capsule (smash-capsule.js)
   function isOwned() {
     try { return JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]').includes(ID); } catch (e) { return false; }
   }
