@@ -310,62 +310,137 @@
     finally { window.__ppRemoteDraw = keepRem; ctx.restore(); }
   }
 
-  let showRaf = 0;
-  function showcase(char, opts) {
-    opts = opts || {};
-    cancelAnimationFrame(showRaf);
-    const old = document.getElementById('gfxShow'); if (old) old.remove();
-    const rid = charRarity(char.id), R = rar(rid), em = showMove(char.id), sig = R.rank >= 3 && em && em.sig;
-    const ov = document.createElement('div'); ov.id = 'gfxShow';
-    ov.innerHTML = `<div class="box r-${rid}" style="--rc:${R.c};--rc2:${R.c2};--rcg:${hexA(R.c, 0.55)}">
-      <span class="rb">${R.name} CHARACTER</span>
-      <canvas></canvas>
-      <div class="nm">${char.icon || ''} ${esc(char.name)}</div>
-      <div class="ab">${esc(char.ability || '')}</div>
-      ${sig ? `<div class="em">${em.icon} NEW EMOTE: ${esc(em.name)} · on your emote wheel (Z)</div>` : ''}
-      <div class="st${opts.isNew === false ? ' dup' : ''}">${opts.isNew === false ? '↩ ALREADY IN YOUR ROSTER' : '✦ NEW CHARACTER ✦'}</div>
-      <button>Let's go!</button></div>`;
+  // ------------------------------------------------------------------ the unlock card (the Smash Capsule's look, for everything)
+  // o: { color, badge, name, desc, notes: [html], status, dup, mount(canvas) -> stop(), again: { label, ok, go }, equip: { label(), go() } }
+  const cardCss = document.createElement('style');
+  cardCss.textContent = `
+#gfxCard { position:fixed; inset:0; z-index:10000; display:flex; align-items:center; justify-content:center; background:radial-gradient(circle at 50% 45%, rgba(40,10,40,0.92), rgba(3,3,10,0.96)); font-family:system-ui,sans-serif; }
+#gfxCard .gc { width:min(340px,88vw); max-height:94vh; overflow-y:auto; box-sizing:border-box; border-radius:18px; padding:16px; text-align:center; color:#fff; background:linear-gradient(170deg, rgba(30,22,48,0.97), rgba(12,10,24,0.98)); border:2px solid var(--rc); box-shadow:0 0 40px var(--rc), inset 0 0 30px rgba(255,255,255,0.04); animation:gfxCardIn .5s cubic-bezier(.2,1.6,.4,1) both; }
+#gfxCard .gc.rb-mythic, #gfxCard .gc.rb-godly, #gfxCard .gc.rb-exotic { border-color:transparent; background:linear-gradient(170deg, rgba(30,22,48,0.97), rgba(12,10,24,0.98)) padding-box, linear-gradient(90deg,#ff4fb0,#ffd34d,#4ff0ff,#b45cff,#ff4fb0) border-box; background-size:100%, 300%; animation:gfxCardIn .5s cubic-bezier(.2,1.6,.4,1) both, gfxShim 3s linear infinite; }
+@keyframes gfxCardIn { from{ transform:scale(.4) translateY(40px); opacity:0 } to{ transform:none; opacity:1 } }
+#gfxCard .gr { display:inline-block; font-weight:900; font-size:11px; letter-spacing:.2em; padding:3px 10px; border-radius:20px; color:#120d1a; background:var(--rc); }
+#gfxCard .gn { font-size:24px; font-weight:900; margin:8px 0 2px; text-shadow:0 0 14px var(--rc); }
+#gfxCard .gd { font-size:12px; opacity:.85; line-height:1.4; margin:6px 0 10px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+#gfxCard canvas { width:100%; aspect-ratio:16/10; border-radius:12px; background:radial-gradient(circle at 50% 60%, #22264a, #0b0c18); display:block; }
+#gfxCard .gs { margin-top:10px; font-weight:900; letter-spacing:.12em; color:var(--rc); }
+#gfxCard .gs.dup { color:#9aa0b8; }
+#gfxCard .ge { margin-top:8px; font-size:12px; font-weight:800; color:#ffe7a0; }
+#gfxCard .gw { display:flex; gap:8px; margin-top:12px; }
+#gfxCard button { flex:1; border-radius:10px; padding:10px; font-weight:900; font-size:13px; cursor:pointer; border:1px solid var(--rc); background:rgba(255,255,255,0.06); color:#fff; }
+#gfxCard button.go { background:linear-gradient(135deg,#ff5d7a,#ff9a3c); border:none; color:#1a0d14; }
+#gfxCard button.eq { width:100%; margin-top:10px; }
+#gfxCard button.eq.on { background:var(--rc); color:#120d1a; }
+@media (max-height:500px) { #gfxCard .gc { width:min(560px,92vw); padding:10px; } #gfxCard canvas { width:auto; height:34vh; margin:0 auto; } #gfxCard .gn { font-size:18px; margin:4px 0 0; } #gfxCard .gd { margin:4px 0; -webkit-line-clamp:2; } }
+`;
+  document.head.appendChild(cardCss);
+  let cardStop = null;
+  function card(o) {
+    if (cardStop) { try { cardStop(); } catch (e) {} cardStop = null; }
+    const old = document.getElementById('gfxCard'); if (old) old.remove();
+    const ov = document.createElement('div'); ov.id = 'gfxCard';
+    ov.innerHTML = `<div class="gc rb-${o.rid || ''}" style="--rc:${o.color}">
+      <span class="gr">${o.badge}</span>
+      <div class="gn">${o.name}</div>
+      <canvas width="640" height="400"></canvas>
+      <div class="gd">${o.desc || ''}</div>
+      ${(o.notes || []).map(n => '<div class="ge">' + n + '</div>').join('')}
+      <div class="gs${o.dup ? ' dup' : ''}">${o.status || ''}</div>
+      ${o.equip ? '<button class="eq"></button>' : ''}
+      <div class="gw">${o.again ? `<button class="go" ${o.again.ok ? '' : 'disabled style="opacity:.5"'}>${o.again.label}</button>` : ''}<button class="x">Close</button></div></div>`;
     document.body.appendChild(ov);
-    const close = () => { cancelAnimationFrame(showRaf); ov.remove(); if (opts.onClose) opts.onClose(); };
-    ov.querySelector('button').onclick = close;
-    ov.addEventListener('pointerdown', ev => { if (ev.target === ov) close(); });
-    const cv = ov.querySelector('canvas');
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    let cw = 0, ch = 0;
-    function size() { const r = cv.getBoundingClientRect(); cw = Math.max(10, r.width); ch = Math.max(10, r.height); cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
-    requestAnimationFrame(size); size();
-    const t0 = performance.now(), len = (em && em.len) || 2.4, ctx = cv.getContext('2d');
+    const stopIt = () => { if (cardStop) { try { cardStop(); } catch (e) {} cardStop = null; } };
+    const close = () => { stopIt(); ov.remove(); if (o.onClose) o.onClose(); };
+    ov.querySelector('.x').onclick = close;
+    if (o.again) ov.querySelector('.go').onclick = () => { if (!o.again.ok) return; stopIt(); ov.remove(); o.again.go(); };
+    if (o.equip) { const eb = ov.querySelector('.eq'), sync = () => { const t = o.equip.label(); eb.textContent = t.text; eb.classList.toggle('on', !!t.on); }; sync(); eb.onclick = () => { o.equip.go(); sync(); }; }
+    if (o.mount) cardStop = o.mount(ov.querySelector('canvas'));
+    return ov;
+  }
+
+  // a character on its stage: spotlight, an entrance by rarity, then its move (signature emote for legendary+)
+  function charStage(cv, char) {
+    const rid = charRarity(char.id), R = rar(rid), em = showMove(char.id);
+    const ctx = cv.getContext('2d'), cw = cv.width, ch = cv.height, t0 = performance.now(), len = (em && em.len) || 2.4;
     const enter = R.rank >= 3 ? 0.7 : 0.35;
+    let raf = 0;
     const loop = now => {
       const t = (now - t0) / 1000;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, cw, ch);
-      // the stage: a spotlight in the rarity colour, rays behind legendary+
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cw, ch);
       const bg = ctx.createRadialGradient(cw / 2, ch * 0.62, 0, cw / 2, ch * 0.62, ch * 0.8);
-      bg.addColorStop(0, hexA(R.c, 0.35)); bg.addColorStop(1, 'rgba(8,8,20,0.95)'); ctx.fillStyle = bg; ctx.fillRect(0, 0, cw, ch);
+      bg.addColorStop(0, hexA(R.c, 0.32)); bg.addColorStop(1, 'rgba(8,8,20,0)'); ctx.fillStyle = bg; ctx.fillRect(0, 0, cw, ch);
       if (R.rank >= 3) { ctx.save(); ctx.translate(cw / 2, ch * 0.6); ctx.rotate(t * 0.35); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; ctx.fillStyle = R.rank >= 4 ? 'hsla(' + ((i * 30 + t * 90) % 360) + ',100%,60%,0.12)' : hexA(R.c, 0.12); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a - 0.1) * cw, Math.sin(a - 0.1) * cw); ctx.lineTo(Math.cos(a + 0.1) * cw, Math.sin(a + 0.1) * cw); ctx.closePath(); ctx.fill(); } ctx.restore(); }
-      const floor = ch * 0.84;
-      ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(0, floor, cw, ch - floor);
-      ctx.fillStyle = hexA(R.c, 0.35); ctx.beginPath(); ctx.ellipse(cw / 2, floor + 2, cw * 0.18, 6, 0, 0, Math.PI * 2); ctx.fill();
-      const w = Math.min(cw * 0.26, ch * 0.3), h = w * 1.25;
-      // the entrance: legendary+ drop in from above with a slam; the rest pop up
+      const floor = ch * 0.78;
+      ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(0, floor, cw, ch - floor);
+      ctx.fillStyle = hexA(R.c, 0.35); ctx.beginPath(); ctx.ellipse(cw / 2, floor + 2, cw * 0.14, 8, 0, 0, Math.PI * 2); ctx.fill();
+      const w = 120, h = 150;
       let feet = floor, sq = 1;
-      if (t < enter) { const u = t / enter; if (R.rank >= 3) feet = floor - (1 - u * u) * ch; else { sq = 0.3 + 0.7 * (1 - Math.pow(1 - u, 3)); } }
+      if (t < enter) { const u = t / enter; if (R.rank >= 3) feet = floor - (1 - u * u) * ch; else sq = 0.3 + 0.7 * (1 - Math.pow(1 - u, 3)); }
       const lt = t - enter;
-      if (R.rank >= 3 && lt > 0 && lt < 0.5) {   // the landing: dust and a ring
-        const u = lt / 0.5; ctx.strokeStyle = hexA(R.c2, 1 - u); ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(cw / 2, floor, cw * (0.1 + u * 0.4), 8 + u * 10, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = 'rgba(220,220,240,' + 0.5 * (1 - u) + ')'; for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(cw / 2 + sd * (w * 0.6 + u * w * (1 + i * 0.4)), floor - 4 - i * 3, 5 + u * 6, 0, Math.PI * 2); ctx.fill(); }
+      if (R.rank >= 3 && lt > 0 && lt < 0.5) {
+        const u = lt / 0.5; ctx.strokeStyle = hexA(R.c2, 1 - u); ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(cw / 2, floor, cw * (0.08 + u * 0.35), 10 + u * 12, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(220,220,240,' + 0.5 * (1 - u) + ')'; for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(cw / 2 + sd * (w * 0.6 + u * w * (1 + i * 0.4)), floor - 5 - i * 4, 7 + u * 8, 0, Math.PI * 2); ctx.fill(); }
       }
       ctx.save(); ctx.translate(cw / 2, feet); ctx.scale(sq, sq); ctx.translate(-cw / 2, -feet);
       drawChar(ctx, char.id, cw / 2, feet, w, h, lt > 0.15 && em ? em.id : null, lt > 0.15 ? (lt - 0.15) % (len + 0.5) : 0);
       ctx.restore();
-      // sparkles round mythic and up
-      if (R.rank >= 4) for (let i = 0; i < 10; i++) { const a = t * 1.2 + i * 0.63, rr = w * (1.1 + 0.15 * Math.sin(t * 3 + i)); ctx.fillStyle = 'hsl(' + ((i * 36 + t * 100) % 360) + ',100%,70%)'; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 6 + i); ctx.beginPath(); ctx.arc(cw / 2 + Math.cos(a) * rr, floor - h * 0.5 + Math.sin(a) * rr * 0.55, 2.2, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
-      showRaf = requestAnimationFrame(loop);
+      if (R.rank >= 4) for (let i = 0; i < 10; i++) { const a = t * 1.2 + i * 0.63, rr = w * (1.1 + 0.15 * Math.sin(t * 3 + i)); ctx.fillStyle = 'hsl(' + ((i * 36 + t * 100) % 360) + ',100%,70%)'; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 6 + i); ctx.beginPath(); ctx.arc(cw / 2 + Math.cos(a) * rr, floor - h * 0.5 + Math.sin(a) * rr * 0.55, 3, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+      raf = requestAnimationFrame(loop);
     };
-    showRaf = requestAnimationFrame(loop);
+    raf = requestAnimationFrame(loop);
     if (R.rank >= 3) setTimeout(() => { tone(523, { dur: 0.15, vol: 0.06 }); tone(784, { dur: 0.3, vol: 0.06, delay: 0.1 }); }, enter * 1000);
+    return () => cancelAnimationFrame(raf);
   }
+
+  // a crate cosmetic, shown on a stand-in the way its type works (trail behind, aura around, buddy beside...)
+  function lootStage(cv, loot, col) {
+    const ctx = cv.getContext('2d'), Wd = cv.width, Hd = cv.height, T = 72, t0 = performance.now(), hist = [];
+    let raf = 0;
+    const loop = now => {
+      const t = (now - t0) / 1000, type = loot.type;
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, Wd, Hd);
+      const bg = ctx.createRadialGradient(Wd / 2, Hd * 0.6, 0, Wd / 2, Hd * 0.6, Hd * 0.8); bg.addColorStop(0, hexA(col, 0.25)); bg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = bg; ctx.fillRect(0, 0, Wd, Hd);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(0, Hd * 0.78, Wd, Hd * 0.22);
+      const moving = type === 'trail', px = Wd / 2 + (moving ? Math.sin(t * 1.3) * Wd * 0.3 : 0), feet = Hd * 0.78, P = { x: px, y: feet - T * 0.46, w: T * 0.72, h: T * 0.92 };
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const icon = (x, y, sz, a) => { ctx.globalAlpha = a; ctx.font = Math.round(sz) + 'px sans-serif'; ctx.fillText(loot.icon, x, y); ctx.globalAlpha = 1; };
+      if (type === 'banner') { ctx.save(); ctx.shadowBlur = 30; ctx.shadowColor = col; icon(P.x, P.y - T * 0.3, T * 2.8, 0.85 + 0.15 * Math.sin(t * 2)); ctx.restore(); }
+      if (type === 'trail') { const lq = hist[hist.length - 1]; if (!lq || Math.abs(lq[0] - P.x) > T * 0.45) { hist.push([P.x, P.y + T * 0.2, t]); if (hist.length > 7) hist.shift(); } hist.forEach((q, i) => { const age = t - q[2]; if (Math.abs(q[0] - P.x) < T * 0.4) return; const u = Math.max(0, 1 - age / 2.2); icon(q[0], q[1] - age * 14 - Math.sin(t * 6 + i) * 5, T * (0.55 + 0.35 * u), 0.2 + 0.8 * u); }); }
+      if (type === 'aura') { for (let i = 0; i < 6; i++) { const a = t * 1.6 + i * Math.PI / 3; const ax = P.x + Math.cos(a) * T * 1.2, ay = P.y + Math.sin(a) * T * 0.55; ctx.fillStyle = hexA(col, 0.35); ctx.beginPath(); ctx.arc(ax, ay, T * 0.38, 0, Math.PI * 2); ctx.fill(); icon(ax, ay, T * 0.6, 1); } ctx.strokeStyle = hexA(col, 0.5); ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(P.x, P.y, T * 1.1, T * 0.5, 0, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.fillStyle = '#5b6fe6'; ctx.beginPath(); ctx.roundRect(P.x - P.w / 2, P.y - P.h / 2, P.w, P.h, 10); ctx.fill();
+      ctx.fillStyle = '#f0c8a0'; ctx.beginPath(); ctx.arc(P.x, P.y - P.h * 0.32, P.w * 0.3, 0, Math.PI * 2); ctx.fill();
+      if (type === 'buddy') icon(P.x + T * 1.3 + Math.sin(t * 2) * 8, P.y - T * 0.6 + Math.sin(t * 3) * 10, T * 0.9, 1);
+      if (type === 'title') { ctx.font = '900 ' + Math.round(T * 0.42) + 'px system-ui,sans-serif'; ctx.fillStyle = col; ctx.shadowBlur = 12; ctx.shadowColor = col; ctx.fillText(loot.icon + ' ' + loot.name, P.x, P.y - P.h * 0.9); ctx.shadowBlur = 0; }
+      if (type === 'emote') { const ph = (t % 1.6) / 1.6; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; icon(P.x + Math.cos(a) * ph * T * 2.6, P.y + Math.sin(a) * ph * T * 1.7, T * 0.6, 1 - ph); } }
+      if (type === 'aura' || type === 'banner') { for (let i = 0; i < 6; i++) { const ph = (t * 0.5 + i / 6) % 1; ctx.fillStyle = hexA(col, 1 - ph); ctx.beginPath(); ctx.arc(P.x + Math.sin(i * 7) * T, P.y + T * 0.5 - ph * T * 2, 3, 0, Math.PI * 2); ctx.fill(); } }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }
+
+  // a new character from a capsule
+  function charCard(char, opts) {
+    opts = opts || {};
+    const rid = charRarity(char.id), R = rar(rid), em = showMove(char.id), sig = R.rank >= 3 && em && em.sig ? em : null;
+    const coins = window._mboxGetCoins ? window._mboxGetCoins() : 0, tier = opts.tier;
+    return card({ rid, color: R.c, badge: R.name + ' CHARACTER', name: (char.icon || '') + ' ' + esc(char.name), desc: esc(char.desc || char.ability || ''),
+      notes: sig ? [sig.icon + ' NEW EMOTE: ' + esc(sig.name) + ' (emote wheel, Z)'] : [],
+      status: opts.isNew === false ? '↩ ALREADY IN YOUR ROSTER' : '✦ NEW CHARACTER · in your character list ✦', dup: opts.isNew === false,
+      mount: cv => charStage(cv, char),
+      again: tier ? { label: 'Open again (🪙 ' + tier.cost + ')', ok: coins >= tier.cost, go: () => window.openCharBox && window.openCharBox(tier.id) } : null });
+  }
+  // a cosmetic from a mystery crate
+  function lootCard(tier, loot, isNew) {
+    const R = rar(loot.rarity), coins = window._mboxGetCoins ? window._mboxGetCoins() : 0;
+    const isOn = () => !!(window.mboxIsActive && window.mboxIsActive(loot.id));
+    return card({ rid: loot.rarity, color: R.c, badge: R.name + ' ' + String(loot.type || 'cosmetic').toUpperCase(), name: loot.icon + ' ' + esc(loot.name), desc: esc(loot.desc || ''),
+      status: isNew ? '✦ NEW COSMETIC ✦' : '↩ ALREADY COLLECTED', dup: !isNew,
+      mount: cv => lootStage(cv, loot, R.c),
+      equip: window.mboxToggle ? { label: () => isOn() ? { text: '✓ Equipped (tap to take off)', on: true } : { text: 'Equip', on: false }, go: () => window.mboxToggle(loot.id) } : null,
+      again: { label: 'Open again (🪙 ' + tier.cost + ')', ok: coins >= tier.cost, go: () => window.openMysteryBox && window.openMysteryBox(tier.id) } });
+  }
+  const showcase = (char, opts) => charCard(char, opts);
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>'"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[ch])); }
 
-  window.GachaFX = { open, showcase, drawChar, showMove, rarity: rar, RAR };
+  window.GachaFX = { open, card, charCard, lootCard, charStage, showcase, drawChar, showMove, rarity: rar, RAR };
 })();
