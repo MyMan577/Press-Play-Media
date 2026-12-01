@@ -27475,7 +27475,7 @@ function resolveCollisions(axis, dt) {
   // Once, for everyone: they leave every roster, and everyone gets 8 free Smash Capsule opens to win them back.
   // (the Protagonist is in the capsule too, but nobody who already has him loses him: he isn't in the reset list)
   const SMASH_RESET_IDS = ['cb_kodiak', 'cb_valka', 'cb_boiler', 'cb_sleight', 'cb_fizz', 'cb_maul', 'cb_masque', 'cb_mario_ref', 'cb_luigi_ref', 'cb_peach_ref', 'cb_gale'];
-  const SMASH_CAPSULE_IDS = SMASH_RESET_IDS.concat(['cb_protagonist', 'cb_polar', 'cb_bramble']);
+  const SMASH_CAPSULE_IDS = SMASH_RESET_IDS.concat(['cb_protagonist', 'cb_polar', 'cb_bramble', 'cb_eclipse']);
   window.SMASH_CAPSULE_IDS = SMASH_CAPSULE_IDS;
   try {
     if (localStorage.getItem('obby_smashcap_reset') !== '1') {
@@ -39079,6 +39079,7 @@ function resolveCollisions(axis, dt) {
 <script src="fighter-protag.js"></script>
 <script src="fighter-polar.js"></script>
 <script src="fighter-bramble.js"></script>
+<script src="fighter-eclipse.js"></script>
 <script src="gacha-fx.js"></script>
 <script src="smash-capsule.js"></script>
 <script src="levels.js"></script>
