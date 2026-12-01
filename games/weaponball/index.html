@@ -6062,6 +6062,94 @@ const BALL_TYPES = [
     },
   },
 
+  // ── MACBETH ──────────────────────────────────────────────────────────────────
+  // Sword only. A witch flies in every 14s with one of three prophecies (see
+  // _mbProphecy / MB_PROPHECIES); the active one is shown above him.
+  {
+    id: 'macbeth',
+    name: 'Macbeth',
+    icon: '🗡️',
+    desc: 'Sword only: slashes anything that gets close. Every 14s a witch flies in with a prophecy: (1) he cannot fall while the enemy is above half HP, (2) nothing can knock, bounce or stun him until his slashes have knocked the enemy far enough, (3) he regenerates and keeps gaining damage until his sword strikes the edge of the world (a wall).',
+    isNew: true,
+    hp: 520,
+    weapon: null,
+
+    onInit(ball) {
+      ball.maxSpeedOverride = 4.8;
+      ball.mbSlashCD = 30;
+      ball.mbWitchTimer = 90;  // first witch after 1.5s
+      ball.mbWitch = null;
+      ball.mbProphecy = 0;     // 0 none, 1 / 2 / 3
+      ball.mbLastProphecy = 0;
+      ball.mbFall = 0;         // prophecy 2: knockback distance dealt so far
+      ball.mbPower = 0;        // prophecy 3: bonus damage (0.0 → 1.0)
+      ball.mbPowerDone = false;
+      ball._mbUnstoppable = false;
+      ball._mbIntent = null;
+      ball.mbSwing = 0;
+    },
+
+    onUpdate(ball, enemy, tick) {
+      if (ball.mbSwing > 0) ball.mbSwing--;
+      _mbWitchTick(ball);
+
+      // Prophecy 3: regenerate and grow stronger until the sword meets a wall
+      if (ball.mbProphecy === 3 && !ball.mbPowerDone) {
+        ball.hp = Math.min(ball.maxHp, ball.hp + 6 / 60);
+        ball.mbPower = Math.min(1.0, ball.mbPower + 0.05 / 60);
+      }
+
+      // Close in on the enemy: he has no gun
+      if (!ball.isManualControl && enemy && enemy.alive) {
+        const dx = enemy.x - ball.x, dy = enemy.y - ball.y, d = Math.sqrt(dx*dx+dy*dy)||1;
+        ball.vx += dx/d * 0.12; ball.vy += dy/d * 0.12;
+      }
+
+      // Sword slash
+      if (ball.mbSlashCD > 0) ball.mbSlashCD--;
+      if (ball.mbSlashCD <= 0 && enemy && enemy.alive) {
+        const dx = enemy.x - ball.x, dy = enemy.y - ball.y, d = Math.sqrt(dx*dx+dy*dy)||1;
+        if (d < ball.r + enemy.r + 28) _mbSlash(ball, enemy, dx/d, dy/d);
+      }
+
+      // Prophecy 2: remember the heading so knockback can't change it next frame
+      ball._mbUnstoppable = ball.mbProphecy === 2;
+      ball._mbIntent = ball._mbUnstoppable ? { vx: ball.vx, vy: ball.vy } : null;
+    },
+
+    onShoot(ball, enemy) { /* sword only */ },
+
+    onDraw(ball, ctx) {
+      ctx.save();
+      // Prophecy aura + label
+      const P = MB_PROPHECIES[ball.mbProphecy];
+      if (P) {
+        ctx.strokeStyle = P.color; ctx.lineWidth = 3;
+        ctx.globalAlpha = 0.45 + Math.sin(tick * 0.12) * 0.2;
+        ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r + 6, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 0.95; ctx.fillStyle = P.color;
+        ctx.font = 'bold 10px "Share Tech Mono", monospace'; ctx.textAlign = 'center';
+        let label = P.tag;
+        if (ball.mbProphecy === 2) label += ` ${Math.min(100, Math.round(ball.mbFall / MB_FALL_GOAL * 100))}%`;
+        if (ball.mbProphecy === 3) label += ` +${Math.round(ball.mbPower * 100)}%${ball.mbPowerDone ? ' (ended)' : ''}`;
+        if (ball.mbProphecy === 1 && !_mbFoeStrong(ball)) label += ' (broken)';
+        ctx.fillText(label, ball.x, ball.y + ball.r + 18);
+      }
+      // Sword swing arc
+      if (ball.mbSwing > 0) {
+        const k = 1 - ball.mbSwing / 12;
+        const a0 = ball.mbSwingAngle - 1.1 + k * 2.2;
+        ctx.globalAlpha = 0.85; ctx.strokeStyle = '#e8e8f0'; ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(ball.x + Math.cos(a0) * (ball.r - 4), ball.y + Math.sin(a0) * (ball.r - 4));
+        ctx.lineTo(ball.x + Math.cos(a0) * (ball.r + 28), ball.y + Math.sin(a0) * (ball.r + 28));
+        ctx.stroke();
+      }
+      ctx.restore();
+      _mbDrawWitch(ball, ctx);
+    },
+  },
+
 
   // ── NEW FUN BALANCED BALLS (manual-mode ready) ───────────────────────────────
   {
@@ -7857,6 +7945,151 @@ function _reaperReviveCheck(reaper) {
   if (foeInPlay) return;
   if (battleMode === '2v2') endGame2v2(getTeam(reaper.side), reaper);
   else endGame(reaper);
+}
+
+// ─── MACBETH HELPERS ─────────────────────────────────────────────────────────
+const MB_WITCH_EVERY = 840;   // 14s between prophecies
+const MB_FALL_GOAL   = 450;   // prophecy 2 ends after his slashes knock the enemy this far
+const MB_PROPHECIES = [
+  null,
+  { tag: '👑 UNFALTERING', color: '#d4a017', line: 'You shall not falter unless the opposition grows weak.' },
+  { tag: '⛰ UNSTOPPABLE',  color: '#b0302a', line: 'You shall not be stopped until the enemy falls.' },
+  { tag: '⚡ ASCENDING',    color: '#7a3cc8', line: 'You shall not stop gaining power until your sword meets the edge of the world.' },
+];
+
+// Prophecy 1 holds while any enemy original is at or above half HP
+function _mbFoeStrong(ball) {
+  return _wbFoes(ball).some(f => f.isOriginal !== false && f.hp >= f.maxHp * 0.5);
+}
+
+function _mbSetProphecy(ball, n) {
+  ball.mbProphecy = n;
+  ball.mbLastProphecy = n;
+  ball.mbFall = 0;
+  ball.mbPower = 0;
+  ball.mbPowerDone = false;
+  const P = MB_PROPHECIES[n];
+  spawnParticles(ball.x, ball.y, P.color, 24);
+  sfxTimeWarp();
+  log(`🧙 The witch speaks to ${ball.name}: "${P.line}"`, ball.name.toLowerCase());
+}
+function _mbEndProphecy(ball, why) {
+  if (!ball.mbProphecy) return;
+  log(`🗡️ ${ball.name}'s prophecy ends: ${why}`, ball.name.toLowerCase());
+  spawnParticles(ball.x, ball.y, '#888888', 14);
+  if (ball.mbProphecy === 2) { ball._mbUnstoppable = false; ball._mbIntent = null; }
+  ball.mbProphecy = 0;
+}
+
+function _mbSlash(ball, enemy, nx, ny) {
+  ball.mbSlashCD = 40;
+  ball.mbSwing = 12;
+  ball.mbSwingAngle = Math.atan2(ny, nx);
+  const dmg = (24 + Math.random() * 8) * (ball.dmgMult || 1) * (1 + ball.mbPower);
+  enemy.hp -= dmg;
+  const kb = ball.mbProphecy === 2 ? 11 : 6;
+  enemy.vx += nx * kb; enemy.vy += ny * kb;
+  const mx = (ball.x + enemy.x) / 2, my = (ball.y + enemy.y) / 2;
+  slashAnims.push({ x: mx, y: my, angle: ball.mbSwingAngle, life: 14, maxLife: 14 });
+  spawnParticles(mx, my, '#e8e8f0', 10);
+  spawnHitNumber(enemy.x, enemy.y - enemy.r - 4, dmg, '#e8e8f0', ball.mbPower > 0.3);
+  sfxSwoosh();
+  log(`🗡️ ${ball.name} slashes ${enemy.name} for ${Math.round(dmg)}!`, ball.name.toLowerCase());
+  // Prophecy 2: count how far the enemy is sent flying
+  if (ball.mbProphecy === 2) {
+    ball.mbFall += kb * 12; // ~distance the knockback carries before speed is capped
+    if (ball.mbFall >= MB_FALL_GOAL) _mbEndProphecy(ball, `${enemy.name} has fallen far enough.`);
+  }
+  // Prophecy 3: the sword meets the edge of the world
+  if (ball.mbProphecy === 3 && !ball.mbPowerDone) {
+    const reach = ball.r + 34;
+    if (ball.x < reach || ball.x > W - reach || ball.y < reach || ball.y > H - reach) {
+      ball.mbPowerDone = true;
+      spawnParticles(ball.x, ball.y, '#7a3cc8', 20);
+      log(`🗡️ ${ball.name}'s sword strikes the edge of the world: his power stops growing (+${Math.round(ball.mbPower * 100)}%).`, ball.name.toLowerCase());
+    }
+  }
+  updateHUD();
+  if (enemy.hp <= 0) handleBallDeath(enemy, ball);
+}
+
+// The witch: flies in from an edge, hovers by Macbeth while speaking, flies off.
+function _mbWitchTick(ball) {
+  const w = ball.mbWitch;
+  if (!w) {
+    if (--ball.mbWitchTimer > 0) return;
+    ball.mbWitchTimer = MB_WITCH_EVERY;
+    const edge = Math.floor(Math.random() * 4);
+    const sx = edge === 0 ? -20 : edge === 1 ? W + 20 : Math.random() * W;
+    const sy = edge === 2 ? -20 : edge === 3 ? H + 20 : Math.random() * H;
+    ball.mbWitch = { x: sx, y: sy, phase: 'in', t: 0, n: 0 };
+    return;
+  }
+  const tx = Math.max(16, Math.min(W - 16, ball.x + 46)), ty = Math.max(16, Math.min(H - 16, ball.y - 46));
+  if (w.phase === 'in') {
+    const dx = tx - w.x, dy = ty - w.y, d = Math.sqrt(dx*dx+dy*dy)||1;
+    const sp = Math.min(d, 7);
+    w.x += dx/d * sp; w.y += dy/d * sp;
+    if (d < 8) {
+      w.phase = 'speak'; w.t = 110;
+      // A different prophecy from last time
+      let n; do { n = 1 + Math.floor(Math.random() * 3); } while (n === ball.mbLastProphecy);
+      w.n = n;
+      _mbSetProphecy(ball, n);
+    }
+  } else if (w.phase === 'speak') {
+    w.x += (tx - w.x) * 0.2; w.y += (ty - w.y) * 0.2;
+    if (--w.t <= 0) { w.phase = 'out'; w.vx = (w.x < W/2 ? -1 : 1) * 6; w.vy = -4; }
+  } else {
+    w.x += w.vx; w.y += w.vy;
+    if (w.x < -40 || w.x > W + 40 || w.y < -40 || w.y > H + 40) ball.mbWitch = null;
+  }
+}
+function _mbDrawWitch(ball, ctx) {
+  const w = ball.mbWitch;
+  if (!w) return;
+  ctx.save();
+  // Broom streak
+  ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 3; ctx.globalAlpha = 0.8;
+  ctx.beginPath(); ctx.moveTo(w.x - 14, w.y + 10); ctx.lineTo(w.x + 12, w.y + 4); ctx.stroke();
+  // Witch ball
+  ctx.globalAlpha = 1; ctx.fillStyle = '#2f5a2a'; ctx.shadowColor = '#7acc55'; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.arc(w.x, w.y, 14, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.font = '16px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🧙', w.x, w.y);
+  // Speech bubble
+  if (w.phase === 'speak' && MB_PROPHECIES[w.n]) {
+    const text = MB_PROPHECIES[w.n].line;
+    ctx.font = 'bold 10px "Share Tech Mono", monospace';
+    const words = text.split(' '), lines = [''];
+    for (const wd of words) {
+      const t = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + wd : wd;
+      if (ctx.measureText(t).width > 170) lines.push(wd); else lines[lines.length - 1] = t;
+    }
+    const bw = 182, bh = lines.length * 13 + 10;
+    const bx = Math.max(4, Math.min(W - bw - 4, w.x - bw / 2));
+    const by = Math.max(4, w.y - 22 - bh);
+    ctx.globalAlpha = Math.min(1, w.t / 15);
+    ctx.fillStyle = '#fffdf2'; ctx.strokeStyle = MB_PROPHECIES[w.n].color; ctx.lineWidth = 2;
+    ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
+    ctx.fillStyle = '#2a2a2a'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    lines.forEach((l, i) => ctx.fillText(l, bx + 6, by + 5 + i * 13));
+  }
+  ctx.restore();
+}
+
+// Prophecy 1: cannot fall while the opposition is still strong.
+function _mbInterceptDeath(ball) {
+  if (!ball.ballType || ball.ballType.id !== 'macbeth' || ball.mbProphecy !== 1) return false;
+  if (!_mbFoeStrong(ball)) return false;
+  ball.hp = 1;
+  spawnParticles(ball.x, ball.y, '#d4a017', 12);
+  if (!ball._mbSavedTick || tick - ball._mbSavedTick > 60) {
+    ball._mbSavedTick = tick;
+    log(`👑 ${ball.name} will not falter while the enemy stands strong!`, ball.name.toLowerCase());
+  }
+  return true;
 }
 
 // ─── ROMEO & JULIET HELPERS ──────────────────────────────────────────────────
@@ -9933,7 +10166,7 @@ const BALL_CATEGORIES = [
     id: 'strikers',
     label: '⚔ Strikers',
     // Primary damage dealers — ranged, melee-contact, or burst
-    ids: ['pistol', 'shotgun', 'sniper', 'rocket', 'laser', 'mine', 'brawler', 'storm', 'boomerang', 'cannonball', 'juggernaut', 'meteor', 'ronin', 'sonicboom', 'railgunner', 'quasar', 'pyro', 'venom', 'tidal', 'singularity', 'echomancer', 'flower'],
+    ids: ['macbeth', 'pistol', 'shotgun', 'sniper', 'rocket', 'laser', 'mine', 'brawler', 'storm', 'boomerang', 'cannonball', 'juggernaut', 'meteor', 'ronin', 'sonicboom', 'railgunner', 'quasar', 'pyro', 'venom', 'tidal', 'singularity', 'echomancer', 'flower'],
   },
   {
     id: 'revivers',
@@ -10485,6 +10718,7 @@ function update() {
           }
         }
       }
+      if (b.stunned && b._mbUnstoppable) { b.stunned = false; b.stunTimer = 0; } // Macbeth's second prophecy
       if (b.stunned) {
         if (b.ballType && b.ballType.id === 'grinder' && b._grindWindup > 0) {
           b.stunned = false; b.stunTimer = 0; // can't be stunned mid-windup
@@ -10492,6 +10726,8 @@ function update() {
           b.vx = 0; b.vy = 0;
         }
       } else {
+        // Macbeth's second prophecy: knockback from last frame doesn't change his heading
+        if (b._mbIntent) { b.vx = b._mbIntent.vx; b.vy = b._mbIntent.vy; }
         b.x += b.vx; b.y += b.vy;
       }
     }
@@ -10743,13 +10979,15 @@ function update() {
       if (dist > 0) {
         const overlap = (minDist - dist) / 2;
         const nx = dx/dist, ny = dy/dist;
-        a.x -= nx*overlap; a.y -= ny*overlap;
-        b2.x += nx*overlap; b2.y += ny*overlap;
+        // An unstoppable Macbeth plows through: the other ball gets all the push
+        const aPlow = a._mbUnstoppable && !b2._mbUnstoppable, bPlow = b2._mbUnstoppable && !a._mbUnstoppable;
+        a.x -= nx*overlap*(aPlow ? 0 : bPlow ? 2 : 1); a.y -= ny*overlap*(aPlow ? 0 : bPlow ? 2 : 1);
+        b2.x += nx*overlap*(bPlow ? 0 : aPlow ? 2 : 1); b2.y += ny*overlap*(bPlow ? 0 : aPlow ? 2 : 1);
         const aDot = a.vx*nx + a.vy*ny;
         const bDot = b2.vx*nx + b2.vy*ny;
         if (aDot - bDot > 0) {
-          const aIsGrindingUp = a.ballType && a.ballType.id === 'grinder' && a._grindWindup > 0;
-          const bIsGrindingUp = b2.ballType && b2.ballType.id === 'grinder' && b2._grindWindup > 0;
+          const aIsGrindingUp = (a.ballType && a.ballType.id === 'grinder' && a._grindWindup > 0) || a._mbUnstoppable;
+          const bIsGrindingUp = (b2.ballType && b2.ballType.id === 'grinder' && b2._grindWindup > 0) || b2._mbUnstoppable;
           if (!aIsGrindingUp) { a.vx -= (aDot-bDot)*nx; a.vy -= (aDot-bDot)*ny; }
           if (!bIsGrindingUp) { b2.vx += (aDot-bDot)*nx; b2.vy += (aDot-bDot)*ny; }
         }
@@ -12425,6 +12663,8 @@ function handleBallDeath(deadBall, killer) {
   if (deadBall.hp > 0) return;
   // Romeo & Juliet: shields, Link and the lovers' final scene
   if (_rjInterceptDeath(deadBall, killer)) return;
+  // Macbeth's first prophecy
+  if (_mbInterceptDeath(deadBall)) return;
 
   // ── CUSTOM MODE: death explosion hook ──────────────────────────────────────
   if (window._cmActive && window._cmDeathHook) window._cmDeathHook(deadBall, killer);
