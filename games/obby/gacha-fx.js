@@ -45,6 +45,7 @@
     cb_turbo: 'rare', cb_hopper: 'rare', cb_digby: 'rare',
     // epic: a whole moveset
     cb_slugger: 'epic', cb_boiler: 'epic', cb_maul: 'epic', cb_valka: 'epic', cb_sleight: 'epic', cb_fizz: 'epic',
+    cb_polar: 'epic', cb_bramble: 'epic',
     // legendary: forms, gimmicks, lots of art (+ a signature emote)
     cb_mario_ref: 'legendary', cb_luigi_ref: 'legendary', cb_peach_ref: 'legendary', cb_kodiak: 'legendary',
     cb_masque: 'legendary', cb_gale: 'legendary',
