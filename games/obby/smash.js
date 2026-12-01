@@ -44,6 +44,8 @@
     { id: 'cb_mario_ref',   n: 'M-Man',        e: '🔧', cap: 1 },
     { id: 'cb_luigi_ref',   n: 'L-Brother',    e: '🪠', cap: 1 },
     { id: 'cb_peach_ref',   n: 'K-Princess',   e: '🪁', cap: 1 },
+    { id: 'cb_polar',       n: 'Polar',        e: '🧲', cap: 1 },
+    { id: 'cb_bramble',     n: 'Bramble',      e: '🌱', cap: 1 },
     { id: 'pl_grand_pebble', n: 'Grand Pebble', e: '🪨', cap: 1 }
   ];
   function owned(id) { try { return JSON.parse(localStorage.getItem('obby_cbox_owned') || '[]').indexOf(id) >= 0; } catch (e) { return false; } }
@@ -119,6 +121,8 @@
     cb_mario_ref:   { w: 1.10, d: 1.00, k: 1.00 },                        // M-Man: sturdy stomper; power-up forms come from tasks (fighter-mman.js)
     cb_luigi_ref:   { w: 0.88, d: 0.95, k: 1.00 },                        // L-Brother: light, floaty, a grapple; flinches out of hits, Nerve gadgets (fighter-lbro.js)
     cb_peach_ref:   { w: 0.90, d: 0.95, k: 1.00 },                        // K-Princess: floats, kites that loop back, a counter
+    cb_polar:       { w: 0.88, d: 0.95, k: 1.00 },                        // Polar: charges on foes, cashed in by Repulse and her charged specials (fighter-polar.js)
+    cb_bramble:     { w: 0.92, d: 0.95, k: 1.00 },                        // Bramble: seeds that bloom into traps, thorn pillars (fighter-bramble.js)
     pl_grand_pebble: { w: 1.40, d: 1.10, k: 1.10 }                        // Grand Pebble: a heavy stone, armour and quakes
     }
   };
@@ -1496,7 +1500,7 @@
   // own player state, held keys and strike-engine state, presses the same buttons you do, and its attacks
   // are the real ones. Its target is a stand-in for you; whatever the attack does to it becomes your
   // percent and launch. Knockback, ledges, dodges and respawns stay with this file, synced both ways.
-  var REAL_CPU = { brawler: 1, cb_slugger: 1, cb_protagonist: 1, cb_chameleon: 1, cb_pressplay: 1, cb_pp_mixtape: 1, cb_gale: 1, cb_kodiak: 1, cb_valka: 1, cb_boiler: 1, cb_sleight: 1, cb_fizz: 1, cb_maul: 1, cb_masque: 1, cb_mario_ref: 1, cb_luigi_ref: 1, cb_peach_ref: 1, pl_grand_pebble: 1, archmage: 1, phantomace: 1, formSwitcher: 1, conduit: 1 };
+  var REAL_CPU = { brawler: 1, cb_slugger: 1, cb_protagonist: 1, cb_chameleon: 1, cb_pressplay: 1, cb_pp_mixtape: 1, cb_gale: 1, cb_kodiak: 1, cb_valka: 1, cb_boiler: 1, cb_sleight: 1, cb_fizz: 1, cb_maul: 1, cb_masque: 1, cb_mario_ref: 1, cb_luigi_ref: 1, cb_peach_ref: 1, cb_polar: 1, cb_bramble: 1, pl_grand_pebble: 1, archmage: 1, phantomace: 1, formSwitcher: 1, conduit: 1 };
   // what each real-moves fighter's kit is good for (all of it is pressed with the same buttons you use)
   //  sideRec / upRec: its side / up special moves it (usable to get back)   dash: dash-then-S attacks
   //  airThrow: S in the air throws something that travels (range in tiles)   groundOnly: specials only on the ground
@@ -1523,6 +1527,7 @@
     cb_kodiak: { fk: 1, upTapRec: 1 }, cb_valka: { fk: 1, upTapRec: 1 }, cb_boiler: { fk: 1, upTapRec: 1 }, cb_sleight: { fk: 1, upTapRec: 1 },
     cb_fizz: { fk: 1, upTapRec: 1 }, cb_maul: { fk: 1, upTapRec: 1 }, cb_masque: { fk: 1, upTapRec: 1 },
     cb_mario_ref: { fk: 1, upTapRec: 1 }, cb_luigi_ref: { fk: 1, upTapRec: 1 }, cb_peach_ref: { fk: 1, upTapRec: 1 }, pl_grand_pebble: { fk: 1, upTapRec: 1 },
+    cb_polar: { fk: 1, upTapRec: 1, sideRec: 1 }, cb_bramble: { fk: 1, upTapRec: 1 },
     // The base fighters: direction + S picks the move (range = how far its side / neutral move reaches), held S = specials
     archmage:     { gen: 8, upRec: 1 },                                   // up ice, down walls, side rocket, neutral fire
     // Phantom Ace: Phantom Flurry / Phantom Blitz / Ascending Star / Star Circle on the ground, Crescent Wheel / Phantom Pierce /
