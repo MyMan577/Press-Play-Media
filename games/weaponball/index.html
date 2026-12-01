@@ -883,7 +883,7 @@ const BALL_TYPES = [
 
   {
     id: 'pistol', name: 'Duelist', icon: '🔫', desc: 'Fast shots; every 4th shot is a "Quick Draw" crit with 2x damage and knockback.', isNew: true, hp: 500,
-    weapon: { damage: [20, 29], cooldown: 65, speed: 9, color: '#ffff44', radius: 4, spread: 0.04, burst: 1 },
+    weapon: { damage: [20, 29], cooldown: 55, speed: 9, color: '#ffff44', radius: 4, spread: 0.04, burst: 1 },
     onInit(ball) { ball.shotCount = 0; },
     onShoot(ball, enemy) {
       ball.shotCount++;
@@ -1117,8 +1117,90 @@ const BALL_TYPES = [
     weapon: { damage: [13, 20], cooldown: 22, speed: 13, color: '#ff00ff', radius: 3, spread: 0.07, burst: 1 },
   },
   {
-    id: 'mine', name: 'Mine', icon: '💣', desc: 'Drops explosive mines', isNew: false, hp: 500,
-    weapon: { damage: [55, 78], cooldown: 99, speed: 3.25, color: '#44ff44', radius: 10, spread: 0.35, burst: 1 },
+    id: 'mine', name: 'Mine', icon: '💣', desc: 'Lobs sticky bombs. A bomb that hits clings to the enemy and blows up 1.5s later (stack them!). A bomb that misses lands as a proximity mine.', isNew: false, hp: 500,
+    weapon: { damage: [40, 54], cooldown: 75, speed: 7, color: '#44ff44', radius: 7, spread: 0.12, burst: 1 },
+    onInit(ball) { ball.stickies = []; ball.bombBlasts = []; },
+    onShoot(ball, enemy) {
+      if (!enemy || !enemy.alive) return;
+      const w = ball.weapon;
+      const dx = enemy.x - ball.x, dy = enemy.y - ball.y, d = Math.sqrt(dx*dx+dy*dy)||1;
+      const t = d / w.speed;
+      const px = enemy.x + enemy.vx * t, py = enemy.y + enemy.vy * t;
+      const a = Math.atan2(py - ball.y, px - ball.x) + (Math.random()-0.5) * w.spread * 2;
+      ball.stickies.push({ x: ball.x + Math.cos(a)*ball.r, y: ball.y + Math.sin(a)*ball.r, vx: Math.cos(a)*w.speed, vy: Math.sin(a)*w.speed, state: 'fly', life: 75, fuse: 0 });
+      spawnParticles(ball.x, ball.y, '#44ff44', 4);
+      sfxShoot('mine');
+    },
+    onUpdate(ball, enemy, tick) {
+      const explode = (s, i, bonus) => {
+        ball.stickies.splice(i, 1);
+        ball.bombBlasts.push({ x: s.x, y: s.y, life: 16 });
+        spawnParticles(s.x, s.y, '#44ff44', 22);
+        sfxExplosion();
+        const w = ball.weapon;
+        const base = (w.damage[0] + Math.random()*(w.damage[1]-w.damage[0])) * (ball.dmgMult || 1);
+        for (const f of _wbFoes(ball)) {
+          const dx = f.x - s.x, dy = f.y - s.y, d = Math.sqrt(dx*dx+dy*dy)||1;
+          if (d > 60 + f.r) continue;
+          const dmg = f === s.target ? base * bonus : base * 0.5;
+          f.hp -= dmg;
+          f.vx += (dx/d) * 6; f.vy += (dy/d) * 6;
+          spawnHitNumber(f.x, f.y - f.r, dmg, '#44ff44', f === s.target);
+          log(`${ball.name}'s bomb blasts ${f.name} for ${Math.round(dmg)}!`, ball.name.toLowerCase());
+          if (f.hp <= 0) handleBallDeath(f, ball);
+        }
+        updateHUD();
+      };
+      for (let i = ball.stickies.length - 1; i >= 0; i--) {
+        const s = ball.stickies[i];
+        if (s.state === 'fly') {
+          s.x += s.vx; s.y += s.vy;
+          if (s.x < 6 || s.x > W-6) { s.vx *= -1; s.x = Math.max(6, Math.min(W-6, s.x)); }
+          if (s.y < 6 || s.y > H-6) { s.vy *= -1; s.y = Math.max(6, Math.min(H-6, s.y)); }
+          let stuck = false;
+          for (const f of _wbFoes(ball)) {
+            const dx = f.x - s.x, dy = f.y - s.y;
+            if (dx*dx + dy*dy < (f.r + 7) * (f.r + 7)) {
+              s.state = 'stuck'; s.target = f; s.ox = s.x - f.x; s.oy = s.y - f.y; s.fuse = 90;
+              spawnParticles(s.x, s.y, '#44ff44', 6);
+              stuck = true; break;
+            }
+          }
+          if (!stuck && --s.life <= 0) { s.state = 'ground'; s.life = 420; s.arm = 30; }
+        } else if (s.state === 'stuck') {
+          if (!s.target || !s.target.alive) { s.state = 'ground'; s.life = 300; s.arm = 0; continue; }
+          s.x = s.target.x + s.ox; s.y = s.target.y + s.oy;
+          if (--s.fuse <= 0) explode(s, i, 1);
+        } else {
+          if (s.arm > 0) { s.arm--; continue; }
+          let boom = false;
+          for (const f of _wbFoes(ball)) {
+            const dx = f.x - s.x, dy = f.y - s.y;
+            if (dx*dx + dy*dy < (f.r + 12) * (f.r + 12)) { s.target = f; boom = true; break; }
+          }
+          if (boom) explode(s, i, 0.8);
+          else if (--s.life <= 0) ball.stickies.splice(i, 1);
+        }
+      }
+      for (let i = ball.bombBlasts.length - 1; i >= 0; i--) if (--ball.bombBlasts[i].life <= 0) ball.bombBlasts.splice(i, 1);
+    },
+    onDraw(ball, ctx) {
+      ctx.save();
+      for (const b of ball.bombBlasts) {
+        ctx.globalAlpha = b.life / 16 * 0.6; ctx.strokeStyle = '#44ff44'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(b.x, b.y, 60 * (1 - b.life / 16) + 8, 0, Math.PI*2); ctx.stroke();
+      }
+      for (const s of ball.stickies) {
+        const blink = s.state === 'stuck' ? (Math.floor(tick / Math.max(2, s.fuse / 8)) % 2 === 0) : (s.state === 'ground' && s.arm <= 0 ? (tick % 40 < 20) : false);
+        ctx.globalAlpha = s.state === 'ground' && s.arm > 0 ? 0.5 : 1;
+        ctx.fillStyle = blink ? '#ffffff' : '#44ff44';
+        ctx.shadowColor = '#44ff44'; ctx.shadowBlur = 8;
+        ctx.beginPath(); ctx.arc(s.x, s.y, 7, 0, Math.PI*2); ctx.fill();
+        ctx.shadowBlur = 0; ctx.fillStyle = '#114411';
+        ctx.beginPath(); ctx.arc(s.x, s.y, 2.5, 0, Math.PI*2); ctx.fill();
+      }
+      ctx.restore();
+    },
   },
 
   // ── NEW UNIQUE BALL TYPES ──────────────────────────────────────────────────
@@ -2367,33 +2449,108 @@ const BALL_TYPES = [
     id: 'storm',
     name: 'Storm',
     icon: '⛈️',
-    desc: 'Fires chain lightning that shocks the enemy and slows them down.',
+    desc: 'A thundercloud hunts the enemy, charging them with Static while they stay under it. Every 1.3s it calls a telegraphed lightning strike: more Static, bigger bolt, and at 3+ Static it stuns. Outrun the cloud to escape.',
     isNew: true,
     hp: 500,
-    weapon: { damage: [28, 40], cooldown: 84, speed: 10, color: '#ffff00', radius: 3, spread: 0.05, burst: 1 },
-    onShoot(ball, enemy) {
-      if (!enemy || !enemy.alive) return;
-      defaultShoot(ball, enemy);
-      const chainChance = ball._stormChainChance || 0.3;
-      if (Math.random() < chainChance) {
-        const dmg = (5 + Math.random() * 5) * (ball.dmgMult || 1);
-        enemy.hp -= dmg;
-        if (ball._stormHardFreeze) {
-          enemy.stunned = true;
-          enemy.stunTimer = 30;
-        } else {
-          enemy.vx *= 0.65; enemy.vy *= 0.65; // 30% worse slow (was 0.5, now 0.65)
-        }
-        log(`${ball.name} shocks ${enemy.name}!`, ball.name.toLowerCase());
-        updateHUD();
-        if (enemy.hp <= 0) handleBallDeath(enemy, ball);
+    weapon: { damage: [12, 18], cooldown: 55, speed: 10, color: '#ffff00', radius: 3, spread: 0.05, burst: 1 },
+    onInit(ball) {
+      ball.cloud = { x: ball.x, y: ball.y };
+      ball.strikeTimer = 60;
+      ball.strikeWarn = 0;
+      ball.strikeAt = null;
+      ball.bolts = []; // { x, y, life, pts }
+    },
+    onUpdate(ball, enemy, tick) {
+      const c = ball.cloud;
+      // Cloud drifts toward the enemy, slower than a cruising ball
+      if (enemy && enemy.alive) {
+        const dx = enemy.x - c.x, dy = enemy.y - c.y, d = Math.sqrt(dx*dx+dy*dy)||1;
+        const spd = Math.min(d, 3.0);
+        c.x += dx/d * spd; c.y += dy/d * spd;
       }
+      // Static builds on every foe under the cloud
+      if (tick % 30 === 0) {
+        for (const f of _wbFoes(ball)) {
+          const dx = f.x - c.x, dy = f.y - c.y;
+          if (dx*dx + dy*dy < 75*75) {
+            f._stormStatic = Math.min(5, (f._stormStatic || 0) + 1);
+            spawnParticles(f.x, f.y, '#ffff66', 3);
+          }
+        }
+      }
+      // Strike cycle: warning ring, then the bolt lands where the ring was
+      if (ball.strikeWarn > 0) {
+        if (--ball.strikeWarn === 0) {
+          const s = ball.strikeAt;
+          const pts = [];
+          for (let k = 0; k <= 7; k++) pts.push({ x: s.x + (k > 0 && k < 7 ? (Math.random()-0.5)*26 : 0), y: -10 + (s.y + 10) * k / 7 });
+          ball.bolts.push({ x: s.x, y: s.y, life: 14, pts });
+          sfxExplosion();
+          spawnParticles(s.x, s.y, '#ffff66', 24);
+          spawnParticles(s.x, s.y, '#ffffff', 10);
+          for (const f of _wbFoes(ball)) {
+            const dx = f.x - s.x, dy = f.y - s.y;
+            if (dx*dx + dy*dy > (55 + f.r) * (55 + f.r)) continue;
+            const st = f._stormStatic || 0;
+            const dmg = (26 + 11 * st) * (ball.dmgMult || 1);
+            f.hp -= dmg;
+            if (st >= 3) {
+              f.stunned = true;
+              f.stunTimer = Math.max(f.stunTimer || 0, ball._stormHardFreeze ? 45 : 24);
+            }
+            f._stormStatic = 0;
+            spawnHitNumber(f.x, f.y - f.r, dmg, '#ffee00', st >= 3);
+            log(`⚡ Lightning strikes ${f.name} for ${Math.round(dmg)}${st ? ` (${st} Static)` : ''}${st >= 3 ? ' — STUNNED!' : ''}`, ball.name.toLowerCase());
+            if (f.hp <= 0) handleBallDeath(f, ball);
+          }
+          updateHUD();
+        }
+      } else if (--ball.strikeTimer <= 0 && enemy && enemy.alive) {
+        ball.strikeAt = { x: c.x, y: c.y };
+        ball.strikeWarn = 26;
+        ball.strikeTimer = ball._stormChainChance ? 55 : 80;
+      }
+      for (let i = ball.bolts.length - 1; i >= 0; i--) if (--ball.bolts[i].life <= 0) ball.bolts.splice(i, 1);
     },
     onDraw(ball, ctx) {
-      // Lightning particles around ball
-      if (Math.random() < 0.1) {
-        spawnParticles(ball.x, ball.y, '#ffff00', 3);
+      const c = ball.cloud;
+      if (!c || !ball.alive) return;
+      ctx.save();
+      // Warning ring
+      if (ball.strikeWarn > 0 && ball.strikeAt) {
+        const k = 1 - ball.strikeWarn / 26;
+        ctx.strokeStyle = '#ffdd00';
+        ctx.globalAlpha = 0.3 + k * 0.6;
+        ctx.lineWidth = 2 + k * 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath(); ctx.arc(ball.strikeAt.x, ball.strikeAt.y, 55, 0, Math.PI*2); ctx.stroke();
+        ctx.setLineDash([]);
       }
+      // Cloud
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = '#556070';
+      for (const [ox, oy, r] of [[-22, 0, 20], [0, -8, 26], [22, 0, 20], [0, 8, 20]]) {
+        ctx.beginPath(); ctx.arc(c.x + ox, c.y + oy, r, 0, Math.PI*2); ctx.fill();
+      }
+      // Bolts
+      for (const b of ball.bolts) {
+        ctx.globalAlpha = b.life / 14;
+        ctx.strokeStyle = '#fffbcc'; ctx.lineWidth = 4;
+        ctx.shadowColor = '#ffee00'; ctx.shadowBlur = 14;
+        ctx.beginPath();
+        b.pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+      // Static pips on charged foes
+      ctx.globalAlpha = 0.95; ctx.fillStyle = '#ffee00';
+      for (const f of _wbFoes(ball)) {
+        const st = f._stormStatic || 0;
+        for (let i = 0; i < st; i++) {
+          ctx.beginPath(); ctx.arc(f.x - (st - 1) * 5 + i * 10, f.y + f.r + 8, 3, 0, Math.PI*2); ctx.fill();
+        }
+      }
+      ctx.restore();
     }
   },
 
@@ -2401,26 +2558,50 @@ const BALL_TYPES = [
     id: 'guardian',
     name: 'Guardian',
     icon: '🛡️',
-    desc: 'Creates a protective field that reduces incoming damage by 50% for 4s every 6s.',
+    desc: 'Every 6s raises a 3s barrier that soaks half of all damage, then releases it as a shockwave that hits and hurls back anything nearby.',
     isNew: true,
-    hp: 714,
-    weapon: { damage: [30, 40], cooldown: 90, speed: 6, color: '#00ffaa', radius: 5, spread: 0.1, burst: 1 },
+    hp: 600,
+    weapon: { damage: [26, 36], cooldown: 85, speed: 7, color: '#00ffaa', radius: 5, spread: 0.1, burst: 1 },
     onInit(ball) {
-      ball.shieldTimer = 360;
+      ball.shieldTimer = 240;
       ball.shieldActive = false;
       ball.shieldDuration = 0;
+      ball.shieldStored = 0;
+      ball.waveRing = 0;
     },
     onUpdate(ball, enemy, tick) {
+      if (ball.waveRing > 0) ball.waveRing--;
       if (ball.shieldTimer > 0) ball.shieldTimer--;
-      if (!ball.isManualControl && ball.shieldTimer <= 0) {
+      if (!ball.isManualControl && !ball.shieldActive && ball.shieldTimer <= 0) {
         ball.shieldActive = true;
-        ball.shieldDuration = 240;
+        ball.shieldDuration = 180;
+        ball.shieldStored = 0;
         ball.shieldTimer = ball._shieldTimerReset || 360;
-        log(`${ball.name} activates SHIELD!`, ball.name.toLowerCase());
+        log(`${ball.name} raises its BARRIER!`, ball.name.toLowerCase());
       }
       if (ball.shieldActive) {
         ball.shieldDuration--;
-        if (ball.shieldDuration <= 0) ball.shieldActive = false;
+        if (ball.shieldDuration <= 0) {
+          ball.shieldActive = false;
+          // Release: shockwave scaled by what the barrier soaked
+          const R = 170;
+          const dmg = (18 + Math.min(70, ball.shieldStored * 0.9)) * (ball.dmgMult || 1);
+          ball.waveRing = 24;
+          spawnParticles(ball.x, ball.y, '#00ffaa', 30);
+          sfxExplosion();
+          for (const b of _wbFoes(ball)) {
+            const dx = b.x - ball.x, dy = b.y - ball.y;
+            const d = Math.sqrt(dx*dx+dy*dy)||1;
+            if (d > R + b.r) continue;
+            b.hp -= dmg;
+            b.vx += (dx/d) * 9; b.vy += (dy/d) * 9;
+            spawnHitNumber(b.x, b.y - b.r, dmg, '#00ffaa', ball.shieldStored > 40);
+            log(`${ball.name}'s SHOCKWAVE hits ${b.name} for ${Math.round(dmg)}!`, ball.name.toLowerCase());
+            if (b.hp <= 0) handleBallDeath(b, ball);
+          }
+          ball.shieldStored = 0;
+          updateHUD();
+        }
       }
     },
     onHit(ball, proj) {
@@ -2428,8 +2609,8 @@ const BALL_TYPES = [
         const reduction = ball._shieldReduction !== undefined ? ball._shieldReduction : 0.5;
         const dmg = proj.damage * reduction;
         ball.hp -= dmg;
+        ball.shieldStored += proj.damage - dmg;
         spawnParticles(proj.x, proj.y, '#00ffaa', 5);
-        log(`${ball.name}'s shield absorbs ${Math.round((1-reduction)*100)}% damage!`, ball.name.toLowerCase());
         updateHUD();
         if (ball.hp <= 0) handleBallDeath(ball, proj.owner);
         return true; // Handled
@@ -2437,11 +2618,22 @@ const BALL_TYPES = [
       return false;
     },
     onDraw(ball, ctx) {
-      if (ball.shieldActive) {
+      if (ball.waveRing > 0) {
         ctx.save();
         ctx.strokeStyle = '#00ffaa';
-        ctx.lineWidth = 3;
-        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 4;
+        ctx.globalAlpha = ball.waveRing / 24 * 0.7;
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r + (1 - ball.waveRing / 24) * 150, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (ball.shieldActive) {
+        const fill = Math.min(1, ball.shieldStored / 80);
+        ctx.save();
+        ctx.strokeStyle = '#00ffaa';
+        ctx.lineWidth = 3 + fill * 4;
+        ctx.globalAlpha = 0.45 + fill * 0.4;
         ctx.beginPath();
         ctx.arc(ball.x, ball.y, ball.r + 10, 0, Math.PI * 2);
         ctx.stroke();
@@ -2599,10 +2791,10 @@ const BALL_TYPES = [
     id: 'boomerang',
     name: 'Boomerang',
     icon: '🪃',
-    desc: 'Pierces through the enemy on the way out and back. Hits a wall and curves back — each hit briefly stuns the target.',
+    desc: 'Throws two boomerangs that curve in from both sides and swing back. Each hit stuns briefly; catching one on the way back readies the next throw instantly.',
     isNew: true,
     hp: 514,
-    weapon: { damage: [29, 43], cooldown: 110, speed: 9, color: '#c8a44a', radius: 6, spread: 0.02, burst: 1 },
+    weapon: { damage: [21, 30], cooldown: 95, speed: 8.5, color: '#c8a44a', radius: 6, spread: 0.02, burst: 1 },
 
     onInit(ball) {
       ball.boomerangs = [];
@@ -2613,12 +2805,20 @@ const BALL_TYPES = [
       const dx = enemy.x - ball.x, dy = enemy.y - ball.y;
       const dist = Math.sqrt(dx*dx+dy*dy)||1;
       const spd = ball.weapon.speed;
-      ball.boomerangs.push({
-        x: ball.x, y: ball.y,
-        vx: (dx/dist)*spd, vy: (dy/dist)*spd,
-        life: 220, returning: false,
-        hitEnemy: false, // pierced the enemy on the way out already?
-      });
+      const base = Math.atan2(dy, dx);
+      // Two arcs: thrown wide to each side, curving back in toward the target
+      const out = Math.max(30, Math.min(70, Math.round(dist / spd * 1.6)));
+      const bend = 0.9 / out * 2; // total turn of ~1.8 rad over the outward flight
+      for (const sgn of [-1, 1]) {
+        const a = base + sgn * 0.9;
+        ball.boomerangs.push({
+          x: ball.x, y: ball.y,
+          vx: Math.cos(a)*spd, vy: Math.sin(a)*spd,
+          curve: -sgn * bend, out,
+          life: 240, returning: false,
+          hitEnemy: false,
+        });
+      }
       spawnParticles(ball.x, ball.y, '#c8a44a', 5);
       sfxShoot('boomerang');
     },
@@ -2630,28 +2830,31 @@ const BALL_TYPES = [
         b.x += b.vx; b.y += b.vy;
 
         if (!b.returning) {
-          // Hit a wall — start returning
-          if (b.x < 0 || b.x > W || b.y < 0 || b.y > H) {
+          // Curve along the arc
+          const c = Math.cos(b.curve), s = Math.sin(b.curve);
+          const nvx = b.vx*c - b.vy*s, nvy = b.vx*s + b.vy*c;
+          b.vx = nvx; b.vy = nvy;
+          b.out--;
+          const hitWall = b.x < 0 || b.x > W || b.y < 0 || b.y > H;
+          if (hitWall || b.out <= 0) {
             b.x = Math.max(0, Math.min(W, b.x));
             b.y = Math.max(0, Math.min(H, b.y));
             b.returning = true;
-            b.hitEnemy = false; // reset so it can hit again on return
-            spawnParticles(b.x, b.y, '#c8a44a', 8);
-            sfxReflect();
-            log(`${ball.name}'s boomerang hits the wall and curves back!`, ball.name.toLowerCase());
+            b.hitEnemy = false; // can hit again on the way back
+            if (hitWall) { spawnParticles(b.x, b.y, '#c8a44a', 8); sfxReflect(); }
           }
         } else {
           // Homing back toward thrower
           const hx = ball.x - b.x, hy = ball.y - b.y;
           const hd = Math.sqrt(hx*hx+hy*hy)||1;
-          b.vx += (hx/hd)*1.1; b.vy += (hy/hd)*1.1;
+          b.vx += (hx/hd)*1.0; b.vy += (hy/hd)*1.0;
           const spd = Math.sqrt(b.vx*b.vx+b.vy*b.vy);
           if (spd > 11) { b.vx = b.vx/spd*11; b.vy = b.vy/spd*11; }
-          // Disappear when it reaches the thrower
-          const td = Math.sqrt(hx*hx+hy*hy);
-          if (td < ball.r + 6) {
+          // Caught: ready the next throw almost at once
+          if (hd < ball.r + 8) {
             ball.boomerangs.splice(i, 1);
-            spawnParticles(ball.x, ball.y, '#c8a44a', 6);
+            if (ball.boomerangs.length === 0) ball.cooldown = Math.min(ball.cooldown, 12);
+            spawnParticles(ball.x, ball.y, '#ffe08a', 8);
             continue;
           }
         }
@@ -2659,21 +2862,17 @@ const BALL_TYPES = [
         // Pierce enemy — can hit once going out, once coming back
         if (enemy && enemy.alive && !b.hitEnemy) {
           const dx = enemy.x - b.x, dy = enemy.y - b.y;
-          if (dx*dx+dy*dy < (enemy.r + 7)*(enemy.r + 7)) {
+          if (dx*dx+dy*dy < (enemy.r + 8)*(enemy.r + 8)) {
             const dmg = (ball.weapon.damage[0] + Math.random()*(ball.weapon.damage[1]-ball.weapon.damage[0])) * (ball.dmgMult || 1);
             enemy.hp -= dmg;
-            b.hitEnemy = true; // pierced — don't hit again until return
-            // Brief stun — 40 frames (~0.67s), extended by upgrade
-            const stunFrames = Math.round(40 * (ball._boomerangStunMult || 1));
-            enemy.stunTimer = (enemy.stunTimer || 0) + stunFrames;
+            b.hitEnemy = true;
+            const stunFrames = Math.round(22 * (ball._boomerangStunMult || 1));
+            enemy.stunTimer = Math.max(enemy.stunTimer || 0, stunFrames);
             enemy.stunned = true;
             spawnParticles(b.x, b.y, '#c8a44a', 12);
+            spawnHitNumber(enemy.x, enemy.y - enemy.r, dmg, '#c8a44a', b.returning);
             sfxHit(dmg);
-            if (b.returning && enemy.hp <= 0) {
-              log(`${ball.name}'s boomerang returns — FINISHING BLOW on ${enemy.name}!`, ball.name.toLowerCase());
-            } else {
-              log(`${ball.name}'s boomerang STUNS ${enemy.name} for ${Math.round(dmg)} dmg! (${Math.max(0,Math.round(enemy.hp))} HP)`, ball.name.toLowerCase());
-            }
+            log(`${ball.name}'s boomerang ${b.returning ? 'swings back into' : 'clips'} ${enemy.name} for ${Math.round(dmg)} dmg! (${Math.max(0,Math.round(enemy.hp))} HP)`, ball.name.toLowerCase());
             updateHUD();
             if (enemy.hp <= 0) handleBallDeath(enemy, ball);
           }
@@ -2786,44 +2985,49 @@ const BALL_TYPES = [
     id: 'medic',
     name: 'Medic',
     icon: '💊',
-    desc: 'Heals itself steadily — faster when critically wounded (Triage). Fires poison syringes that deal damage over time.',
+    desc: 'Poison syringes drain the enemy and heal the Medic for most of it. Below 35% HP it slams a med kit: +110 HP and a burst of speed (once per fight).',
     isNew: true,
-    hp: 543,
-    weapon: { damage: [14, 23], cooldown: 90, speed: 7, color: '#44ff88', radius: 4, spread: 0.08, burst: 1 },
+    hp: 520,
+    weapon: { damage: [12, 18], cooldown: 80, speed: 8, color: '#44ff88', radius: 4, spread: 0.08, burst: 1 },
 
     onInit(ball) {
-      ball.baseRegenRate = 0.06;
-      ball.regenRate = 0.06;
       ball.poisonOnEnemy = 0;
       ball.healFlash = 0;
+      ball.medKits = 1;
+      ball.hasteT = 0;
     },
 
     onUpdate(ball, enemy, tick) {
-      // Passive heal with triage: regen up to 3x faster below 40% HP
-      if (ball.hp < ball.maxHp) {
-        const hpPct = ball.hp / ball.maxHp;
-        const triageMult = hpPct < 0.4 ? 1 + (1 - hpPct / 0.4) * 2 : 1;
-        ball.regenRate = ball.baseRegenRate * triageMult;
-        ball.hp = Math.min(ball.maxHp, ball.hp + ball.regenRate);
-        if (tick % 30 === 0 && hpPct < 0.4) {
-          spawnParticles(ball.x, ball.y, '#44ff88', 3);
-          log(`${ball.name} TRIAGE — regenerating rapidly! (${Math.round(hpPct*100)}% HP)`, ball.name.toLowerCase());
-        }
+      if (ball.healFlash > 0) ball.healFlash--;
+      if (ball.hasteT > 0) { ball.hasteT--; ball.maxSpeedOverride = ball.hasteT > 0 ? 6.5 : null; }
+
+      // Emergency med kit (a second one with the Self-Care upgrade)
+      if (ball._selfHeal && !ball._kitBonusGiven) { ball._kitBonusGiven = true; ball.medKits++; }
+      if (ball.medKits > 0 && ball.hp > 0 && ball.hp < ball.maxHp * 0.35) {
+        ball.medKits--;
+        const heal = 110 * (ball._healMult || 1);
+        ball.hp = Math.min(ball.maxHp, ball.hp + heal);
+        ball.hasteT = 180;
+        ball.healFlash = 30;
+        spawnParticles(ball.x, ball.y, '#44ff88', 30);
+        spawnHitNumber(ball.x, ball.y - ball.r - 6, heal, '#44ff88', true);
+        sfxPowerup();
+        log(`${ball.name} slams a MED KIT: +${Math.round(heal)} HP!`, ball.name.toLowerCase());
         updateHUD();
       }
-      if (ball.healFlash > 0) ball.healFlash--;
 
-      // Poison tick on enemy
+      // Poison drain: hurts the enemy and heals the Medic the same amount
       if (ball.poisonOnEnemy > 0 && enemy && enemy.alive) {
         ball.poisonOnEnemy--;
         if (tick % 15 === 0) {
-          const dmg = (2 + Math.random()*2) * (ball.dmgMult || 1);
+          const dmg = (2 + Math.random()*1.5) * (ball.dmgMult || 1);
           enemy.hp -= dmg;
           // Feed DoT into barnacle's unlatch buffer
           if (enemy._barnClung && enemy.ballType && enemy.ballType.id === 'barnacle') {
             enemy._barnDmgBuffer = (enemy._barnDmgBuffer || 0) + dmg;
             if (enemy._barnDmgBuffer >= 100) _barnDetach(enemy, 'damage');
           }
+          if (ball.hp < ball.maxHp) { ball.hp = Math.min(ball.maxHp, ball.hp + dmg * 0.6 * (ball._healMult || 1)); ball.healFlash = 8; }
           spawnParticles(enemy.x, enemy.y, '#44ff88', 4);
           updateHUD();
           if (enemy.hp <= 0) {
@@ -2839,7 +3043,11 @@ const BALL_TYPES = [
       const w = ball.weapon;
       const dx = enemy.x - ball.x, dy = enemy.y - ball.y;
       const dist = Math.sqrt(dx*dx+dy*dy)||1;
-      const bx = dx/dist, by = dy/dist;
+      // Lead the target a little
+      const t = dist / w.speed;
+      const px = enemy.x + enemy.vx * t * 0.8, py = enemy.y + enemy.vy * t * 0.8;
+      const pdx = px - ball.x, pdy = py - ball.y, pd = Math.sqrt(pdx*pdx+pdy*pdy)||1;
+      const bx = pdx/pd, by = pdy/pd;
       const angle = Math.atan2(by, bx) + (Math.random()-0.5)*w.spread*2;
       const spd = w.speed * (0.9+Math.random()*0.2);
       projectiles.push({
@@ -2860,6 +3068,17 @@ const BALL_TYPES = [
     onHit(ball, proj) { return false; },
 
     onDraw(ball, ctx) {
+      // Med kit pip
+      if (ball.medKits > 0) {
+        ctx.save();
+        ctx.fillStyle = '#44ff88';
+        ctx.globalAlpha = 0.85;
+        ctx.fillRect(ball.x - 5, ball.y - ball.r - 14, 10, 10);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(ball.x - 1, ball.y - ball.r - 12, 2, 6);
+        ctx.fillRect(ball.x - 3, ball.y - ball.r - 10, 6, 2);
+        ctx.restore();
+      }
       if (ball.healFlash <= 0) return;
       ctx.save();
       ctx.strokeStyle = '#44ff88';
@@ -4355,7 +4574,7 @@ const BALL_TYPES = [
     desc: '5 lives. Each death pops out a smaller, faster doll. Fires leeches that drain HP.',
     isNew: true,
     hp: 429,
-    weapon: { damage: [57, 79], cooldown: 160, speed: 4, color: '#e87844', radius: 9, spread: 0.04, burst: 1 },
+    weapon: { damage: [46, 62], cooldown: 160, speed: 4, color: '#e87844', radius: 9, spread: 0.04, burst: 1 },
 
     onInit(ball) {
       ball.dollLayer        = ball._dollLayer || 1;
@@ -4736,7 +4955,7 @@ const BALL_TYPES = [
     icon: '☄️',
     desc: 'Each wall bounce adds 30% speed and deflects AWAY from the enemy\'s predicted position. At 300% speed it launches directly at the enemy — on collision it wall-slams them, dealing (speedMult / 4) × 100 damage.',
     isNew: true,
-    hp: 300,
+    hp: 500,
     weapon: null,
     onInit(ball) {
       ball._meteorSpeedMult = 1.0;
@@ -4750,10 +4969,10 @@ const BALL_TYPES = [
       if (!ball.isManualControl && ball.meteorTimer <= 0 && enemy && enemy.alive) {
         projectiles.push({
           x: enemy.x, y: -50, vx: 0, vy: 15,
-          color: '#ff4400', radius: 20, damage: 80 * (ball.dmgMult || 1),
+          color: '#ff4400', radius: 20, damage: 95 * (ball.dmgMult || 1),
           owner: ball, life: 100, isMeteor: true
         });
-        ball.meteorTimer = 480;
+        ball.meteorTimer = 300;
         sfxShoot('rocket');
         log(`☄️ ${ball.name} calls down a METEOR STRIKE!`, ball.name.toLowerCase());
       }
@@ -4835,8 +5054,8 @@ const BALL_TYPES = [
     icon: '⚔️',
     desc: 'Fires sharp blade-waves. Special: Performs a lightning-fast dash through the enemy.',
     isNew: true,
-    hp: 550,
-    weapon: { damage: [23, 33], cooldown: 50, speed: 12, color: '#ffffff', radius: 4, spread: 0.02, burst: 1 },
+    hp: 500,
+    weapon: { damage: [21, 30], cooldown: 60, speed: 12, color: '#ffffff', radius: 4, spread: 0.02, burst: 1 },
     onInit(ball) { ball.dashTimer = 0; ball.slashCooldown = 0; },
     onUpdate(ball, enemy, tick) {
       if (ball.dashTimer > 0) ball.dashTimer--;
@@ -5654,7 +5873,7 @@ const BALL_TYPES = [
     id: 'musketeers',
     name: 'Musketeers',
     icon: '⚔️',
-    desc: 'A team of 3: a fast attacker, a tough defender and an engineer with turrets. Beat all 3.',
+    desc: 'A team of 3: a fast attacker, a defender that swaps in to take a hit (once every 3s) and an engineer with turrets. Beat all 3, then D\'Artagnan.',
     isNew: true,
     hp: 135,
     weapon: { damage: [6.67, 8.33], cooldown: 48, speed: 11, color: '#c8a020', radius: 3, spread: 0.06, burst: 1 },
@@ -5846,29 +6065,68 @@ const BALL_TYPES = [
     id: 'cartographer',
     name: 'Cartographer',
     icon: '🗺️',
-    desc: 'Pins a triangular danger route. Enemies crossing the glowing route lines are slowed and take steady chip damage. Ability: DANGER ROUTE.',
+    desc: 'Every 6s pins a triangle of tripwires around the enemy. Crossing a wire snaps it: damage, a hard slow, and a free shot from the Cartographer. Ability: DANGER ROUTE.',
     isNew: true,
     hp: 505,
-    weapon: { damage: [26, 40], cooldown: 70, speed: 9, color: '#33cc99', radius: 4, spread: 0.03, burst: 1 },
-    onInit(ball) { ball.routeTimer = 0; ball.routePins = []; ball.routeTick = 0; },
+    weapon: { damage: [20, 30], cooldown: 80, speed: 9, color: '#33cc99', radius: 4, spread: 0.03, burst: 1 },
+    onInit(ball) { ball.routeTimer = 60; ball.routePins = []; ball.routeLines = []; ball.snaps = []; },
     onUpdate(ball, enemy, tick) {
       if (ball.routeTimer > 0) ball.routeTimer--;
       if (!ball.isManualControl && ball.routeTimer <= 0 && enemy && enemy.alive) this.useAbility(ball, enemy);
-      if (ball.routePins.length >= 3 && enemy && enemy.alive) {
-        ball.routeTick = (ball.routeTick || 0) + 1;
-        for (let i=0;i<3;i++) {
-          const a=ball.routePins[i], b=ball.routePins[(i+1)%3]; const vx=b.x-a.x, vy=b.y-a.y; const wx=enemy.x-a.x, wy=enemy.y-a.y; const c=Math.max(0,Math.min(1,(wx*vx+wy*vy)/(vx*vx+vy*vy||1))); const px=a.x+vx*c, py=a.y+vy*c; const dx=enemy.x-px, dy=enemy.y-py;
-          if (dx*dx+dy*dy < 30*30) { enemy.vx*=0.96; enemy.vy*=0.96; if (ball.routeTick%12===0) { const dmg=5*(ball.dmgMult||1); enemy.hp-=dmg; spawnParticles(px,py,'#33cc99',4); updateHUD(); if (enemy.hp<=0) handleBallDeath(enemy,ball); } break; }
+      for (let i = ball.snaps.length - 1; i >= 0; i--) if (--ball.snaps[i].life <= 0) ball.snaps.splice(i, 1);
+      if (!enemy || !enemy.alive || ball.routePins.length < 3) return;
+      // Each live wire: if the enemy touches it, it snaps
+      for (let i = 0; i < 3; i++) {
+        if (!ball.routeLines[i] || ball.routeLines[i].arm > 0) { if (ball.routeLines[i]) ball.routeLines[i].arm--; continue; }
+        const a = ball.routePins[i], b = ball.routePins[(i+1)%3];
+        const vx = b.x-a.x, vy = b.y-a.y, wx = enemy.x-a.x, wy = enemy.y-a.y;
+        const c = Math.max(0, Math.min(1, (wx*vx+wy*vy)/(vx*vx+vy*vy||1)));
+        const px = a.x+vx*c, py = a.y+vy*c, dx = enemy.x-px, dy = enemy.y-py;
+        if (dx*dx+dy*dy < (enemy.r+4)*(enemy.r+4)) {
+          ball.routeLines[i] = null;
+          const dmg = 16 * (ball.dmgMult || 1);
+          enemy.hp -= dmg;
+          enemy.vx *= 0.5; enemy.vy *= 0.5;
+          ball.snaps.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, life: 16 });
+          spawnParticles(px, py, '#33cc99', 16);
+          spawnHitNumber(px, py - 10, dmg, '#33cc99', false);
+          sfxReflect();
+          log(`${enemy.name} SNAPS a tripwire: ${Math.round(dmg)} dmg!`, ball.name.toLowerCase());
+          // Free shot at the snared enemy
+          if (ball.alive) { defaultShoot(ball, enemy); }
+          updateHUD();
+          if (enemy.hp <= 0) { handleBallDeath(enemy, ball); return; }
         }
       }
-      if (ball.routeTimer <= 0) ball.routePins = [];
+      if (ball.routeLines.every(l => !l)) ball.routePins = [];
     },
     useAbility(ball, enemy) {
       const cx = enemy && enemy.alive ? enemy.x : W/2, cy = enemy && enemy.alive ? enemy.y : H/2;
-      ball.routePins = [0,1,2].map(i => { const a=-Math.PI/2+i*Math.PI*2/3+Math.random()*0.25; return {x:Math.max(35,Math.min(W-35,cx+Math.cos(a)*105)), y:Math.max(35,Math.min(H-35,cy+Math.sin(a)*105))}; });
-      ball.routeTimer = 480; spawnParticles(cx, cy, '#33cc99', 18); sfxPowerup(); log(`${ball.name} charts a DANGER ROUTE!`, ball.name.toLowerCase());
+      const rot = Math.random() * Math.PI * 2;
+      ball.routePins = [0,1,2].map(i => { const a = rot + i*Math.PI*2/3; return {x:Math.max(25,Math.min(W-25,cx+Math.cos(a)*85)), y:Math.max(25,Math.min(H-25,cy+Math.sin(a)*85))}; });
+      ball.routeLines = [{arm: 20}, {arm: 20}, {arm: 20}];
+      ball.routeTimer = 360; spawnParticles(cx, cy, '#33cc99', 18); sfxPowerup(); log(`${ball.name} charts a DANGER ROUTE!`, ball.name.toLowerCase());
     },
-    onDraw(ball, ctx) { if ((ball.routePins||[]).length>=3) { ctx.save(); ctx.globalAlpha=Math.min(0.7,ball.routeTimer/80); ctx.strokeStyle='#33cc99'; ctx.fillStyle='#33cc99'; ctx.lineWidth=4; ctx.beginPath(); ball.routePins.forEach((p,i)=> i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.closePath(); ctx.stroke(); ball.routePins.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,7,0,Math.PI*2);ctx.fill();}); ctx.restore(); } }
+    onDraw(ball, ctx) {
+      ctx.save();
+      for (const s of ball.snaps) {
+        ctx.globalAlpha = s.life / 16; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
+      }
+      if ((ball.routePins||[]).length >= 3) {
+        ctx.strokeStyle = '#33cc99'; ctx.fillStyle = '#33cc99';
+        for (let i = 0; i < 3; i++) {
+          const l = ball.routeLines[i]; if (!l) continue;
+          const a = ball.routePins[i], b = ball.routePins[(i+1)%3];
+          ctx.globalAlpha = l.arm > 0 ? 0.25 : 0.75; ctx.lineWidth = l.arm > 0 ? 2 : 4;
+          ctx.setLineDash(l.arm > 0 ? [4, 6] : []);
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        }
+        ctx.setLineDash([]); ctx.globalAlpha = 0.8;
+        ball.routePins.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI*2); ctx.fill(); });
+      }
+      ctx.restore();
+    }
   },
   {
     id: 'bubblegum',
@@ -6014,12 +6272,12 @@ const BALL_TYPES = [
     desc: 'Throws a snack. Gourmet eats it to heal; enemies who eat it get slowed. Ability: SNACK TRAP.',
     isNew: true,
     hp: 525,
-    weapon: { damage: [22, 34], cooldown: 58, speed: 8, color: '#ffaa55', radius: 4, spread: 0.09, burst: 1 },
+    weapon: { damage: [18, 28], cooldown: 58, speed: 8, color: '#ffaa55', radius: 4, spread: 0.09, burst: 1 },
     onInit(ball) { ball.snackTimer = 0; ball.snacks = []; ball.snackHaste = 0; ball.spatulaCooldown = 0; ball.spatulaSwing = 0; ball.spatulaWindup = 0; ball.spatulaTarget = null; ball.grillBurnTimer = 0; ball.grillBurnSource = null; },
     onUpdate(ball, enemy, tick) {
-      if (ball.snackTimer>0) ball.snackTimer--; if (ball.snackHaste>0) { ball.snackHaste--; ball.weapon.cooldown=40; } else ball.weapon.cooldown=58;
+      if (ball.snackTimer>0) ball.snackTimer--; if (ball.snackHaste>0) { ball.snackHaste--; ball.weapon.cooldown=48; } else ball.weapon.cooldown=68;
       if (!ball.isManualControl && ball.snackTimer<=0) this.useAbility(ball, enemy);
-      for(let i=ball.snacks.length-1;i>=0;i--){const s=ball.snacks[i]; s.life--; const selfD=(ball.x-s.x)**2+(ball.y-s.y)**2; if(selfD<(ball.r+28)**2){ball.hp=Math.min(ball.maxHp,ball.hp+45); ball.snackHaste=210; spawnParticles(s.x,s.y,'#ffaa55',18); sfxPowerup(); updateHUD(); log(`${ball.name} eats the snack: +HP and haste!`, ball.name.toLowerCase()); ball.snacks.splice(i,1); continue;} if(enemy&&enemy.alive){const ed=(enemy.x-s.x)**2+(enemy.y-s.y)**2; if(ed<(enemy.r+28)**2){const dmg=38*(ball.dmgMult||1); enemy.hp-=dmg; enemy.vx*=0.2; enemy.vy*=0.2; enemy.cooldown=Math.max(enemy.cooldown||0,60); spawnParticles(s.x,s.y,'#ffcc00',20); updateHUD(); log(`${enemy.name} bites ${ball.name}'s mustard trap for ${Math.round(dmg)} dmg!`, ball.name.toLowerCase()); if(enemy.hp<=0) handleBallDeath(enemy,ball); ball.snacks.splice(i,1); continue;}} if(s.life<=0) ball.snacks.splice(i,1);}
+      for(let i=ball.snacks.length-1;i>=0;i--){const s=ball.snacks[i]; s.life--; const selfD=(ball.x-s.x)**2+(ball.y-s.y)**2; if(selfD<(ball.r+28)**2){ball.hp=Math.min(ball.maxHp,ball.hp+35); ball.snackHaste=210; spawnParticles(s.x,s.y,'#ffaa55',18); sfxPowerup(); updateHUD(); log(`${ball.name} eats the snack: +HP and haste!`, ball.name.toLowerCase()); ball.snacks.splice(i,1); continue;} if(enemy&&enemy.alive){const ed=(enemy.x-s.x)**2+(enemy.y-s.y)**2; if(ed<(enemy.r+28)**2){const dmg=38*(ball.dmgMult||1); enemy.hp-=dmg; enemy.vx*=0.2; enemy.vy*=0.2; enemy.cooldown=Math.max(enemy.cooldown||0,60); spawnParticles(s.x,s.y,'#ffcc00',20); updateHUD(); log(`${enemy.name} bites ${ball.name}'s mustard trap for ${Math.round(dmg)} dmg!`, ball.name.toLowerCase()); if(enemy.hp<=0) handleBallDeath(enemy,ball); ball.snacks.splice(i,1); continue;}} if(s.life<=0) ball.snacks.splice(i,1);}
       // ── Spatula melee: windup telegraph → heavy smack ────────────────────────
       if (ball.spatulaCooldown > 0) ball.spatulaCooldown--;
       if (ball.spatulaSwing > 0) ball.spatulaSwing--;
@@ -6031,7 +6289,7 @@ const BALL_TYPES = [
           const et = ball.spatulaTarget;
           const sdx2 = et.x - ball.x, sdy2 = et.y - ball.y;
           const snu2 = Math.sqrt(sdx2*sdx2 + sdy2*sdy2) || 1;
-          const dmg = 25 * (ball.dmgMult || 1);
+          const dmg = 18 * (ball.dmgMult || 1);
           et.hp -= dmg;
           // Big particle burst — orange fire + yellow sparks + white flash ring
           spawnParticles(et.x, et.y, '#ff5500', 28);
@@ -6048,7 +6306,7 @@ const BALL_TYPES = [
           // Grill burn
           ball.grillBurnTimer = 300;
           ball.grillBurnSource = et;
-          ball.spatulaCooldown = 240;
+          ball.spatulaCooldown = 300;
           ball.spatulaSwing = 36; // longer visible afterswing
           ball.spatulaTarget = null;
           updateHUD();
@@ -6183,13 +6441,13 @@ const BALL_TYPES = [
     desc: 'Telegraphs a straight rail line, then fires a piercing beam along it. Dodgable, satisfying, and high-skill. Ability: RAIL LINE.',
     isNew: true,
     hp: 480,
-    weapon: { damage: [20, 31], cooldown: 68, speed: 12, color: '#66e0ff', radius: 3, spread: 0.015, burst: 1 },
+    weapon: { damage: [20, 31], cooldown: 58, speed: 12, color: '#66e0ff', radius: 3, spread: 0.015, burst: 1 },
     onInit(ball) { ball.railTimer = 0; ball.railShots = []; },
     onUpdate(ball, enemy, tick) {
       if (ball.railTimer>0) ball.railTimer--; if (!ball.isManualControl && ball.railTimer<=0 && enemy&&enemy.alive) this.useAbility(ball,enemy);
       for(let i=ball.railShots.length-1;i>=0;i--){const r=ball.railShots[i]; r.delay--; if(r.delay===0 && enemy&&enemy.alive){const vx=r.x2-r.x1, vy=r.y2-r.y1, wx=enemy.x-r.x1, wy=enemy.y-r.y1; const c=Math.max(0,Math.min(1,(wx*vx+wy*vy)/(vx*vx+vy*vy||1))); const px=r.x1+vx*c, py=r.y1+vy*c; const dx=enemy.x-px, dy=enemy.y-py; if(dx*dx+dy*dy < (enemy.r+16)*(enemy.r+16)){const dmg=74*(ball.dmgMult||1); enemy.hp-=dmg; enemy.vx+=Math.sign(vx||1)*4; enemy.vy+=Math.sign(vy||1)*4; spawnParticles(enemy.x,enemy.y,'#66e0ff',28); updateHUD(); log(`${ball.name}'s RAIL LINE pierces ${enemy.name} for ${Math.round(dmg)} dmg!`, ball.name.toLowerCase()); if(enemy.hp<=0) handleBallDeath(enemy,ball);} sfxShoot('laser');} if(r.delay<-18) ball.railShots.splice(i,1);}
     },
-    useAbility(ball, enemy) { if(!enemy||!enemy.alive)return; const dx=enemy.x-ball.x, dy=enemy.y-ball.y, d=Math.sqrt(dx*dx+dy*dy)||1; const ux=dx/d, uy=dy/d; ball.railShots.push({x1:ball.x-ux*40,y1:ball.y-uy*40,x2:ball.x+ux*900,y2:ball.y+uy*900,delay:45}); ball.railTimer=540; spawnParticles(ball.x,ball.y,'#66e0ff',16); log(`${ball.name} draws a glowing RAIL LINE!`, ball.name.toLowerCase()); },
+    useAbility(ball, enemy) { if(!enemy||!enemy.alive)return; const dx=enemy.x-ball.x, dy=enemy.y-ball.y, d=Math.sqrt(dx*dx+dy*dy)||1; const ux=dx/d, uy=dy/d; ball.railShots.push({x1:ball.x-ux*40,y1:ball.y-uy*40,x2:ball.x+ux*900,y2:ball.y+uy*900,delay:30}); ball.railTimer=240; spawnParticles(ball.x,ball.y,'#66e0ff',16); log(`${ball.name} draws a glowing RAIL LINE!`, ball.name.toLowerCase()); },
     onDraw(ball, ctx) { (ball.railShots||[]).forEach(r=>{ctx.save();ctx.globalAlpha=r.delay>0?0.35:0.85;ctx.strokeStyle=r.delay>0?'#ffffff':'#66e0ff';ctx.lineWidth=r.delay>0?3:8;ctx.beginPath();ctx.moveTo(r.x1,r.y1);ctx.lineTo(r.x2,r.y2);ctx.stroke();ctx.restore();}); }
   },
 
@@ -6201,7 +6459,7 @@ const BALL_TYPES = [
     icon: '✦',
     desc: 'Places mystical runes that buff allies or debuff enemies. Ability: DEPLOY RUNE.',
     isNew: true,
-    hp: 470,
+    hp: 540,
     weapon: { damage: [20, 32], cooldown: 48, speed: 9, color: '#bbbbbb', radius: 5, spread: 0.1, burst: 1 },
     onInit(ball) { ball.runeTimer = 0; ball.runes = []; },
     onUpdate(ball, enemy, tick) {
@@ -6430,7 +6688,7 @@ const BALL_TYPES = [
     id: 'prismMirror',
     name: 'Prism Mirror',
     icon: '🔮',
-    desc: 'Bounces lasers between mirrors. Each bounce adds damage. Never shoots directly.',
+    desc: 'Bounces a sweeping laser between mirrors it leaves on the walls. Each mirror in the chain adds 30% damage. Never shoots directly.',
     isNew: true,
     hp: 520,
     weapon: { damage: [0, 0], cooldown: 999999, speed: 0, color: '#aaeeff', radius: 4, spread: 0, burst: 1 },
@@ -6450,6 +6708,13 @@ const BALL_TYPES = [
 
     onUpdate(ball, enemy, tick) {
       ball._prismPulse = (ball._prismPulse || 0) + 0.07;
+      // Start with a mirror on each side wall so the first beam comes early
+      if (!ball._prismSeeded) {
+        ball._prismSeeded = true;
+        _prismPlaceMirror(ball, 'left', 14, H * (0.25 + Math.random() * 0.5));
+        _prismPlaceMirror(ball, 'right', W - 14, H * (0.25 + Math.random() * 0.5));
+        ball._laserCooldown = 50;
+      }
 
       if (ball._laserCooldown > 0) ball._laserCooldown--;
 
@@ -6457,7 +6722,7 @@ const BALL_TYPES = [
       if (ball._laserFiring && tick - (ball._laserFiringTick || 0) > 600) {
         ball._laserFiring = false;
         ball._laserChain = [];
-        ball._laserCooldown = 90;
+        ball._laserCooldown = 55;
       }
 
       // Fire a new chain if mirrors exist, not currently firing, cooldown done
@@ -6514,8 +6779,8 @@ const BALL_TYPES = [
               b.x += (Math.random() - 0.5) * 2.5;
               b.y += (Math.random() - 0.5) * 2.5;
               // Each subsequent mirror bounce adds +20% damage (segmentIndex 0 = base, 1 = +20%, 2 = +40%, …)
-              const mirrorMult = 1 + (seg.segmentIndex || 0) * 0.2;
-              const beamDmg = 1.2 * (ball.dmgMult || 1) * mirrorMult;
+              const mirrorMult = 1 + (seg.segmentIndex || 0) * 0.3;
+              const beamDmg = 1.7 * (ball.dmgMult || 1) * mirrorMult;
               b.hp -= beamDmg;
               if (tick % 60 === 0) {
                 spawnHitNumber(b.x, b.y - 10, Math.round(beamDmg * 60), '#aaeeff', false);
@@ -6530,7 +6795,7 @@ const BALL_TYPES = [
       if (ball._laserFiring && allDone) {
         ball._laserFiring = false;
         ball._laserChain = [];
-        ball._laserCooldown = 90;
+        ball._laserCooldown = 55;
       }
     },
 
@@ -6792,7 +7057,7 @@ const BALL_TYPES = [
     name: 'Grinder',
     icon: '⚙️',
     desc: 'No shooting. Gets stronger while moving, then rams with a shockwave.',
-    hp: 900,
+    hp: 650,
     weapon: null,
 
     onInit(ball) {
@@ -7119,7 +7384,7 @@ function _prismFireLaserChain(ball) {
   }
 
   sfxPrismLaser();
-  log(`${ball.name} fires a laser chain through ${ball.mirrors.length} mirror${ball.mirrors.length !== 1 ? 's' : ''} — final beam locked on enemy! (+20% dmg/mirror)`, ball.name.toLowerCase());
+  log(`${ball.name} fires a laser chain through ${ball.mirrors.length} mirror${ball.mirrors.length !== 1 ? 's' : ''} — final beam locked on enemy! (+30% dmg/mirror)`, ball.name.toLowerCase());
 }
 
 function _prismReflectedDir(fromX, fromY, mirX, mirY, wall) {
@@ -7224,16 +7489,16 @@ function _prismPlaceMirror(ball, wall, mx, my) {
 }
 
 // ─── MATRYOSHKA HELPERS ──────────────────────────────────────────────────────
-const _matrHp    = [0, 429, 321, 215, 107, 65];   // hp per layer: 286*1.5, 214*1.5, 143*1.5, 71*1.5, 43*1.5
+const _matrHp    = [0, 300, 225, 150, 75, 45];   // hp per layer: 286*1.5, 214*1.5, 143*1.5, 71*1.5, 43*1.5
 const _matrRadii = [0,  38,  32,  26,  20,  15];   // ball radius per layer
 const _matrSpds  = [0, 3.5, 4.0, 4.8, 5.5, 6.5];  // max speed per layer
 const _matrColors= [0,'#e87844','#d45090','#9944cc','#4488ee','#22ccaa']; // color per layer
 // Weapon stats per layer: slow+heavy → fast+light
 const _matrWeapons = [
   null,
-  { damage: [57, 79], cooldown: 160, speed: 2.0, color: '#e87844', radius: 9, spread: 0.04, burst: 1 }, // layer 1
-  { damage: [40, 54], cooldown: 120, speed: 2.8, color: '#d45090', radius: 7, spread: 0.06, burst: 1 }, // layer 2
-  { damage: [26, 37], cooldown:  90, speed: 3.5, color: '#9944cc', radius: 6, spread: 0.08, burst: 1 }, // layer 3
+  { damage: [46, 62], cooldown: 160, speed: 2.0, color: '#e87844', radius: 9, spread: 0.04, burst: 1 }, // layer 1
+  { damage: [32, 44], cooldown: 120, speed: 2.8, color: '#d45090', radius: 7, spread: 0.06, burst: 1 }, // layer 2
+  { damage: [21, 30], cooldown:  90, speed: 3.5, color: '#9944cc', radius: 6, spread: 0.08, burst: 1 }, // layer 3
   { damage: [16, 23], cooldown:  65, speed: 4.5, color: '#4488ee', radius: 5, spread: 0.10, burst: 2 }, // layer 4
   { damage: [ 6,10], cooldown:  40, speed: 5.5, color: '#22ccaa', radius: 4, spread: 0.14, burst: 3 }, // layer 5
 ];
@@ -7452,7 +7717,7 @@ function _reaperSoulTick(ball) {
   if (--ball.soulFormTimer > 0) return;
   ball.alive = true;
   ball.isSoulForm = false;
-  ball.hp = Math.round(ball.maxHp * 0.35);
+  ball.hp = Math.round(ball.maxHp * 0.25);
   ball.alpha = 1.0;
   ball.scytheTimer = 360;
   ball.vx = (Math.random()-0.5)*4; ball.vy = (Math.random()-0.5)*4;
@@ -7633,7 +7898,7 @@ function _mskSpawnCompanion(original, role) {
   }
 
   const roleData = {
-    defender: { name: '⚔️ Defender',  color: '#4488ee', hp: 370, weaponDmg: [2.5, 3.25], weaponCooldown: 180,  weaponSpeed: 6,  weaponRadius: 5, weaponColor: '#88bbff' },
+    defender: { name: '⚔️ Defender',  color: '#4488ee', hp: 290, weaponDmg: [2.5, 3.25], weaponCooldown: 180,  weaponSpeed: 6,  weaponRadius: 5, weaponColor: '#88bbff' },
     engineer: { name: '⚔️ Engineer',  color: '#44bb44', hp: 160, weaponDmg: [0,0],   weaponCooldown: 999, weaponSpeed: 0,  weaponRadius: 0, weaponColor: '#44ff88' },
   };
   const rd = roleData[role];
@@ -7673,6 +7938,7 @@ function _mskSpawnCompanion(original, role) {
       // ── Defender: proactive projectile scan for allies ──────────────────────
       if (b._mskRole === 'defender') {
         if (b._mskDefCooldown > 0) b._mskDefCooldown--;
+        if (b._mskSwapCD > 0) b._mskSwapCD--;
         // Proactive scan: protect ALL same-team musketeer non-defenders (covers 2v2 cross-group)
         const _defSide = b.side;
         const _defTeam = (typeof getTeam === 'function') ? getTeam(_defSide) : null;
@@ -7857,8 +8123,8 @@ function _mskAttackerShoot(ball, enemy) {
 function _mskDefenderOnHit(ball, proj) {
   const orig = ball._mskOriginalRef || ball;
   const roll = Math.random();
-  if (roll < 0.10) {
-    // Heal for 50% of incoming damage (10% chance)
+  if (roll < 0) {
+    // (Heal-on-hit removed in the rebalance)
     const healAmt = (proj.damage || 0) * 0.5;
     ball.hp = Math.min(ball.maxHp, ball.hp + healAmt);
     updateHUD();
@@ -7881,10 +8147,12 @@ function _mskDefenderOnHit(ball, proj) {
   return false;
 }
 
+const MSK_SWAP_COOLDOWN = 180; // 3s between Defender swaps
 function _mskDefenderSwap(defender, ally, reason) {
-  if (!defender || !defender.alive) return;
-  // No cooldown gate — the swap ALWAYS happens so allies never take a hit.
-  // sfx/log are throttled separately to avoid spam.
+  if (!defender || !defender.alive) return false;
+  // One swap every 3s: the Defender covers one big moment, not every shot.
+  if (defender._mskSwapCD > 0) return false;
+  defender._mskSwapCD = MSK_SWAP_COOLDOWN;
 
   const dx = defender.x, dy = defender.y;
   const dvx = defender.vx, dvy = defender.vy;
@@ -7905,6 +8173,7 @@ function _mskDefenderSwap(defender, ally, reason) {
   } else {
     spawnParticles(defender.x, defender.y, '#4488ee', 8);
   }
+  return true;
 }
 
 function _mskPlaceTurrets(engineer, enemy) {
@@ -7975,6 +8244,7 @@ function _mskDartagnandodge(b) {
   }
 }
 
+const MSK_MAX_TIER = 3;
 function _mskSpawnFourth(orig, killer) {
   // Flag is pre-set at call site to block double-queuing; ensure it's set here too
   orig._mskFourthSpawned = true;
@@ -7990,6 +8260,7 @@ function _mskSpawnFourth(orig, killer) {
   else if (highestEnemyHp >= 101) tier = 3;
   else if (highestEnemyHp >= 51)  tier = 2;
   else                             tier = 1;
+  tier = Math.min(tier, MSK_MAX_TIER); // no rubber-banding into a full revive
 
   // ── Per-tier config ──────────────────────────────────────────────────────────
   const tierCfg = {
@@ -9670,6 +9941,19 @@ function closestEnemy(b) {
   return best;
 }
 
+// Every living ball that is an enemy of `ball` (other side; 2v2 teammates excluded).
+function _wbFoes(ball) {
+  const sideOf = b => b.side || (b.originalRef && b.originalRef.side);
+  const mine = sideOf(ball);
+  return balls.filter(b => {
+    if (!b.alive || b === ball) return false;
+    const s = sideOf(b);
+    if (!s || s === mine) return false;
+    if (battleMode === '2v2' && getTeam(s) && getTeam(s) === getTeam(mine)) return false;
+    return true;
+  });
+}
+
 // Keeps every AI ball moving near its top speed and gently curves it toward the
 // nearest enemy, so fights are ricochets and clashes rather than two balls
 // sniping from opposite corners. Respects each ball's own speed cap.
@@ -10115,7 +10399,7 @@ function update() {
                 _def = balls.find(c => c._mskRole === 'defender' && c.alive &&
                   (typeof getTeam === 'function') && getTeam(c.side) === _vTeam);
               }
-              if (_def) { _mskDefenderSwap(_def, victim, 'MELEE'); return _def; }
+              if (_def && _mskDefenderSwap(_def, victim, 'MELEE')) return _def;
             }
             return victim;
           };
@@ -13422,11 +13706,11 @@ const RL_STAT_BOOSTS = [
 
   // Storm
   { id:'storm_chainchance',  forTypes:['storm'], icon:'⚡', label:'Chain Lightning',
-    desc:'Chain-shock chance increases from 30% to 55%.',
+    desc:'Lightning strikes every 0.9s instead of 1.3s.',
     apply(b){},
-    applyToLiveBall(ball){ ball._stormChainChance = 0.55; } },
+    applyToLiveBall(ball){ ball._stormChainChance = 0.75; } },
   { id:'storm_slowpower',    forTypes:['storm'], icon:'❄️', label:'Stormfreeze',
-    desc:'Shocks now fully stop the enemy for 0.5s instead of a soft slow.',
+    desc:'Charged strikes (3+ Static) stun for 0.75s instead of 0.4s.',
     apply(b){},
     applyToLiveBall(ball){ ball._stormHardFreeze = true; } },
 
@@ -13470,11 +13754,11 @@ const RL_STAT_BOOSTS = [
 
   // Medic
   { id:'medic_healpower',  forTypes:['medic'], icon:'💊', label:'Potent Medicine',
-    desc:'Healing pulses restore 50% more HP.',
+    desc:'Poison drain and med kits heal 50% more.',
     apply(b){},
     applyToLiveBall(ball){ ball._healMult = (ball._healMult || 1) * 1.5; } },
   { id:'medic_selfheal',   forTypes:['medic'], icon:'🏥', label:'Self-Care',
-    desc:'Medic heals itself for 25% of each heal it applies.',
+    desc:'Carry a second med kit.',
     apply(b){},
     applyToLiveBall(ball){ ball._selfHeal = true; } },
 
