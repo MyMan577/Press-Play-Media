@@ -33732,12 +33732,13 @@ function resolveCollisions(axis, dt) {
     const PRESET_PLATS = { short: 14, medium: 32, long: 60, marathon: 100 };
     const EPIC_AT = 200;
 
-    let charPicker = null;
+    let charPicker = null, savedChars = null;   // (the character pick is saved with the other settings)
     function mountChars() {
       if (charPicker || !window._charLock) return;
       charPicker = window._charLock.mountPicker(document.getElementById('obGenChars'), {
         generator: true,
         anyNote: 'Anyone can play. Jumps are made for a plain character (normal speed and jump, two jumps).',
+        initial: savedChars,
         onChange: () => schedulePreview(),
       });
     }
@@ -33974,7 +33975,7 @@ function resolveCollisions(axis, dt) {
         + ' · seed ' + opts.seed;
     }
 
-    // Settings are remembered on this device (not the seed or the character lock).
+    // Settings are remembered on this device (not the seed).
     const SAVE_KEY = 'obGenSettings_v2';
     const GROUPS = { difficulty: diffGroup, verticality: vertGroup, platformWidth: widthGroup, gapSize: gapGroup, surface: surfGroup, focus: focusGroup, boss: bossGroup };
     const DEFAULTS = (() => {
@@ -33985,7 +33986,7 @@ function resolveCollisions(axis, dt) {
       return d;
     })();
     function snapshot() {
-      const d = { platforms: platsRange.value, cp: cpFreq.value, ramp: rampBox.checked, arenaCount: arenaCount.value, groups: {}, feats: {}, levels: {} };
+      const d = { platforms: platsRange.value, cp: cpFreq.value, ramp: rampBox.checked, arenaCount: arenaCount.value, groups: {}, feats: {}, levels: {}, chars: charPicker ? charPicker.value() : savedChars };
       for (const k in GROUPS) d.groups[k] = currentVal(GROUPS[k]);
       featGroup.querySelectorAll('button').forEach(b => { d.feats[b.dataset.val] = b.classList.contains('active'); });
       LEVELS.forEach(l => { d.levels[l.key] = l.el.value; });
@@ -34005,6 +34006,8 @@ function resolveCollisions(axis, dt) {
       }
       featGroup.querySelectorAll('button').forEach(b => { if (d.feats && d.feats[b.dataset.val] != null) b.classList.toggle('active', !!d.feats[b.dataset.val]); });
       LEVELS.forEach(l => { if (d.levels && d.levels[l.key] != null) l.el.value = d.levels[l.key]; });
+      const ch = d.chars && d.chars.mode ? d.chars : { mode: 'any', ids: [] };
+      savedChars = ch; if (charPicker) charPicker.set(ch);
       syncPlatsLabel(); syncLevelLabels(); syncCheckpointRow();
     }
     function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot())); } catch (e) {} }

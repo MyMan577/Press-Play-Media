@@ -581,6 +581,7 @@
   function timeUp() {
     if (SM.net && SM.net.role === 'guest') return;                     // online: the host calls time
     var a = me.stocks, b = foe.stocks;
+    if (SM.cfg.stocks === 0) { a = -(me.falls || 0); b = -(foe.falls || 0); }   // ∞: fewer falls wins
     if (a !== b) endMatch(a > b ? 'me' : 'foe');
     else if (Math.abs(me.pct - foe.pct) > 0.5) endMatch(me.pct < foe.pct ? 'me' : 'foe');
     else endMatch('draw');
@@ -782,7 +783,9 @@
     addFx('ko', Math.max(stage.blast.left + 1, Math.min(stage.blast.right - 1, P.x)), Math.max(stage.blast.top + 1, Math.min(stage.blast.bottom - 1, P.y)), '#ff4d4d');
     g.shake(12); window._ppHitstop = 0.22;
     if (SM.net && SM.net.sendKO) SM.net.sendKO();
-    if (me.stocks <= 0) { endMatch('foe'); P.vx = P.vy = 0; P.y = -50; me.respawnHold = 99; return; }
+    me.falls = (me.falls || 0) + 1;
+    if (SM.cfg.stocks > 0 && me.stocks <= 0) { endMatch('foe'); P.vx = P.vy = 0; P.y = -50; me.respawnHold = 99; return; }
+    if (SM.cfg.stocks === 0) me.stocks = 0;   // ∞ training: never runs out
     showBanner('KO!', 0.7);
     g.resetPlayer();
     me.shield = BAL.shieldMax; me.guarding = false; me.guardBreak = 0; me.dodge = 0; me.airDodged = false;
@@ -962,6 +965,7 @@
     f.stocks--; f.pct = 0; f.hitstun = 0; f.kvx = 0; f.atk = null; f.guarding = false; releaseLedge(f);
     addFx('ko', Math.max(stage.blast.left + 1, Math.min(stage.blast.right - 1, f.x)), Math.max(stage.blast.top + 1, Math.min(stage.blast.bottom - 1, f.y)), '#ffd24d');
     g.shake(12); window._ppHitstop = 0.22;
+    f.falls = (f.falls || 0) + 1;
     if (SM.cfg.stocks > 0 && f.stocks <= 0) { endMatch('me'); f.x = stage.respawn.x; f.y = stage.respawn.y; return; }
     if (SM.cfg.stocks === 0) f.stocks = 0;
     showBanner('KO!', 0.7);
@@ -1961,6 +1965,7 @@
     var gb = document.getElementById('smGuard'); if (gb) gb.style.display = on ? 'block' : 'none';
     var rs = document.getElementById('smResult'); if (rs && !on) rs.style.display = 'none';
   }
+  function sideLine(s) { return (SM.cfg && SM.cfg.stocks === 0 ? (s.falls || 0) + ' fall' + (s.falls === 1 ? '' : 's') : Math.max(s.stocks, 0) + ' stock' + (s.stocks === 1 ? '' : 's')) + ' · ' + Math.floor(s.pct) + '%'; }
   function stocksStr(n, max) { if (max === 0) return '∞'; var s = ''; for (var i = 0; i < Math.max(n, 0); i++) s += '●'; return s; }
   function hud() {
     if (!hudEl) return;
@@ -1981,7 +1986,7 @@
     var q = el._q;
     setTxt(q.nm, name);
     setHtml(q.pc, Math.floor(s.pct) + '<small>%</small>'); setSty(q.pc, 'color', pctColor(s.pct));
-    setTxt(q.st, stocksStr(s.stocks, max));
+    setTxt(q.st, max === 0 && s.falls ? '∞ · ' + s.falls + ' KO' + (s.falls === 1 ? '' : 's') : stocksStr(s.stocks, max));
     setSty(q.sh, 'width', Math.round(Math.max(0, s.shield / BAL.shieldMax * 100)) + '%');
   }
   var bannerTO = 0;
@@ -1995,8 +2000,8 @@
     if (!el) { el = document.createElement('div'); el.id = 'smResult'; document.body.appendChild(el); }
     var guest = SM.net && SM.net.role === 'guest';
     el.innerHTML = '<div class="box"><h2>' + (w === 'me' ? '🏆 You win!' : w === 'foe' ? '💥 You lost' : '🤝 Draw') + '</h2>' +
-      '<div style="opacity:.8;font:600 14px system-ui">You: ' + Math.max(me.stocks, 0) + ' stock' + (me.stocks === 1 ? '' : 's') + ' · ' + Math.floor(me.pct) + '%<br>' +
-      (foe.kind === 'cpu' ? 'CPU' : 'Friend') + ': ' + Math.max(foe.stocks, 0) + ' stock' + (foe.stocks === 1 ? '' : 's') + ' · ' + Math.floor(foe.pct) + '%</div>' +
+      '<div style="opacity:.8;font:600 14px system-ui">You: ' + sideLine(me) + '<br>' +
+      (foe.kind === 'cpu' ? 'CPU' : 'Friend') + ': ' + sideLine(foe) + '</div>' +
       (guest && !(SM.net && SM.net.rematch) ? '' : '<button class="go" id="smAgain" type="button">Rematch</button>') + '<button class="x" id="smExit" type="button">Exit to build</button></div>';
     el.style.display = 'flex';
     var again = document.getElementById('smAgain');
@@ -2012,6 +2017,11 @@
 
   // ---- setup menu
   var sel = { stage: 'battlefield', stocks: 3, time: 180, cpu: 2, cpuChar: 'random', char: 'brawler' };
+  // the menu's picks are remembered on this device
+  var SEL_KEY = 'obby_smash_sel';
+  try { var sv = JSON.parse(localStorage.getItem(SEL_KEY) || 'null'); if (sv && typeof sv === 'object') ['stage', 'stocks', 'time', 'cpu', 'cpuChar', 'char'].forEach(function (k) { if (sv[k] != null) sel[k] = sv[k]; }); } catch (e) {}
+  if (!STAGES[sel.stage]) sel.stage = 'battlefield';
+  function saveSel() { try { localStorage.setItem(SEL_KEY, JSON.stringify(sel)); } catch (e) {} }
   function chips(id, items, key, cur) {
     return '<div class="ch" data-k="' + key + '">' + items.map(function (it) {
       return '<button type="button" class="chip' + (String(it.v) === String(cur) ? ' on' : '') + '" data-v="' + it.v + '">' + it.l + (it.s ? '<small>' + it.s + '</small>' : '') + '</button>';
@@ -2019,7 +2029,12 @@
   }
   function showMenu(opts) {
     css(); opts = opts || {};
-    var g = G(); if (isFighter(g.char)) sel.char = g.char; else if (!isFighter(sel.char)) sel.char = 'brawler';
+    var g = G();
+    if (isFighter(g.char) && g.char !== sel.gameChar) sel.char = g.char;   // picked someone else in the game since: start on them
+    sel.gameChar = g.char;
+    if (!isFighter(sel.char)) sel.char = isFighter(g.char) ? g.char : 'brawler';
+    if (sel.cpuChar !== 'random' && !isFighter(sel.cpuChar)) sel.cpuChar = 'random';
+    if (opts.online && sel.stocks === 0) sel.stocks = 3;
     var el = document.getElementById('smMenu');
     if (!el) { el = document.createElement('div'); el.id = 'smMenu'; document.body.appendChild(el); }
     var ros = roster().map(function (f) { return { v: f.id, l: f.e + ' ' + f.n }; });
@@ -2047,6 +2062,7 @@
       row.addEventListener('click', function (e) {
         var b = e.target.closest('.chip'); if (!b) return; var k = row.getAttribute('data-k'), v = b.getAttribute('data-v');
         sel[k] = (k === 'stage' || k === 'char' || k === 'cpuChar') ? v : +v;
+        if (!guestMenu) saveSel();
         row.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c === b); });
         if (k === 'char' && opts.onChar) { if (guestMenu) setReady(false); opts.onChar(v); }   // online: tell the other phone (a changed pick is not ready yet)
       });
