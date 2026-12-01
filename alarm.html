@@ -2019,11 +2019,11 @@
   /* their containers are flattened so parts and widget rows are items of one column, put in order by the layout */
   body.player-layout #pw-lib-zone, body.player-layout #pw-lib-zone > .pw-zone,
   body.player-layout .ls-set-slot[data-slot="set-top"], body.player-layout .ls-set-slot[data-slot="set-top"] > .pw-zone, body.player-layout #pp-sg-root,
-  .pw-pend-zone, .pw-pend-zone > .pw-zone, #pw-page .ppd-body, #pw-page .ppp{ display:contents !important; }
+  .pw-pend-zone, .pw-pend-zone > .pw-zone, #pw-page > .ppd > .ppd-body, #pw-page > .ppd > .ppd-body > .ppp{ display:contents !important; }
   body.player-layout #pp-sg-root > .pp-sg{ margin-left:14px; margin-right:14px; }
   body.player-layout #pp-sg-root > .pp-sg:last-of-type{ margin-bottom:18px; }
-  #pw-page .ppd{ display:flex; flex-direction:column; }
-  #pw-page .ppd > .ppp-ring{ align-self:center; }
+  #pw-page > .ppd{ display:flex; flex-direction:column; }
+  #pw-page > .ppd > .ppp-ring{ align-self:center; }
   /* while editing: faint outlines only; the one thing tapped gets a solid outline and its tag (no wall of tags) */
   body.pw-editing .pw-part-ed{ outline:1.5px dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset:3px; border-radius:calc(10px*var(--ui-round,1)); position:relative; }
   body.pw-editing .pw-part-ed :not(.pw-zone, .pw-zone *){ pointer-events:none; }
@@ -2049,6 +2049,13 @@
   .pw-ess-row svg{ width:16px; height:16px; flex:none; }
   .pw-ess-row svg:first-child{ color:var(--accent); }
   .pw-ess-row svg:last-child{ opacity:.5; }
+  /* a part of Library, Settings or Pendulum added to another screen */
+  .pw-host{ display:block; min-width:0; }
+  .pw-host > .pp-sg{ margin-left:14px; margin-right:14px; }
+  .pw-host > #action-row, .pw-host > #search-row, .pw-host > #playlist-view-row, .pw-host > #browse-row, .pw-host > #ppxp-badge-slot{ margin-left:20px; margin-right:20px; }
+  .pw-pend-part > .ppd{ padding:0 24px; }
+  .pw-pend-part > .ppd > .ppd-body, .pw-pend-part > .ppd > .ppd-body > .ppp{ display:block; }
+  .pw-pend-part .ppp-ring{ margin-left:auto; margin-right:auto; }
   /* ===== Fidgets (pp-widgets-fidgets.js) ===== */
   .pw-fd{ position:relative; width:100%; color:var(--pw-fc, var(--accent)); -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
   .pw-fd button{ -webkit-tap-highlight-color:transparent; }
@@ -3747,6 +3754,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
     minus:'<line x1="4" y1="12" x2="20" y2="12"/>',
     check:'<polyline points="20 6 9 17 4 12"/>',
+    moveto:'<path d="M14 4h6v6"/><line x1="20" y1="4" x2="11" y2="13"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
     lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     space:'<line x1="12" y1="3" x2="12" y2="21"/><polyline points="8 7 12 3 16 7"/><polyline points="8 17 12 21 16 17"/>',
     sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -6939,15 +6947,30 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   var R = 46, CIRC = 2 * Math.PI * R;
   var PEND_SEC_KEY = 'ppPendSec', pendSec = (function(){ try { return localStorage.getItem(PEND_SEC_KEY) === 'pomo' ? 'pomo' : 'alarms'; } catch(e){ return 'alarms'; } })();
   function pendGo(sec){ pendSec = sec; try { localStorage.setItem(PEND_SEC_KEY, sec); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } if (openPageId === POMO_ID) renderPage(); else openPage(POMO_ID); }
+  // A part of Pendulum placed on another screen (Edit layout > Move to): Pendulum's page is drawn for it with every
+  // other part taken out, so all the code that paints and handles the tab works on it as it is. Kept up to date as a live widget.
+  function pendPartHTML(key, sel){
+    if (PEND_OFF) return '';
+    var keep = pendSec, tmp = document.createElement('div');
+    pendSec = /^pp-/.test(key) ? 'pomo' : /^pa-/.test(key) ? 'alarms' : pendSec;
+    try { pomoPage(tmp, true); } finally { pendSec = keep; }
+    var part = tmp.querySelector(sel.replace(/^#pw-page\s*>\s*/, '')); if (!part) return '';
+    (function prune(node){ [].slice.call(node.children).forEach(function(c){ if (c === part) return; if (c.contains(part)) prune(c); else c.remove(); }); })(tmp.firstElementChild);
+    tmp.firstElementChild.classList.add('ppd-part');
+    return '<div class="pw-pend-part" data-pw-live="pendpart">' + tmp.innerHTML + '</div>';
+  }
+  T.pendpart = { name:'Pendulum', icon:'alarm', kind:'block', builtin:true, hidden:true, zones:[], render:function(){ return ''; },
+    live:function(w){ var p = w.querySelector('.ppp[data-ppp]'); if (p) poPaintTab(p); if (w.querySelector('.ppa, .ppa-next-pill')) alPaint(); } };
   // Your own widgets on Pendulum (layout zone 'pend-top', edited with the rest of the tab: Edit layout, or hold its tab).
   function pendZoneHTML(){ var has = !!(zoneItems('pend-top', false) || []).length || isEd('pend-top'); if (has) startTick(); return has ? '<div class="pw-pend-zone">' + renderZone('pend-top', null) + '</div>' : ''; }
-  function pomoPage(el){
+  function pomoPage(el, copy){
     el.innerHTML = '<div class="ppd" data-sec="' + pendSec + '"><header class="ppp-h"><div><small>Press Play</small><h1>Pendulum</h1></div>' +
-      (pendSec === 'pomo' ? '<div class="ppp-today"><b class="ppp-tn">0</b><span class="ppp-tg"></span><small>today</small></div>' : '<div class="ppa-next-pill"></div>') + '</header>' + pendZoneHTML() +
+      (pendSec === 'pomo' ? '<div class="ppp-today"><b class="ppp-tn">0</b><span class="ppp-tg"></span><small>today</small></div>' : '<div class="ppa-next-pill"></div>') + '</header>' + (copy ? '' : pendZoneHTML()) +
       '<div class="ppd-sw"><button type="button" data-pend="alarms"' + (pendSec === 'alarms' ? ' class="on"' : '') + '>' + svg('alarm') + 'Alarms</button><button type="button" data-pend="pomo"' + (pendSec === 'pomo' ? ' class="on"' : '') + '>' + svg('tomato') + 'Pomodoro</button></div>' +
       '<div class="ppd-body"></div></div>';
     var bodyEl = el.querySelector('.ppd-body');
     if (pendSec === 'pomo') pomoSection(bodyEl); else alarmsSection(bodyEl);
+    if (copy) return;
     var top = el.querySelector('.ppd'); el._pppSig = null; poPaint(); alPaint();
   }
   function pomoSection(el){
@@ -6980,7 +7003,9 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       '</div>';
   }
   function poPaint(){
-    if (openPageId === POMO_ID){ var el = pageEl.querySelector('.ppp[data-ppp]'); if (el) poPaintTab(el); }
+    document.querySelectorAll('.ppp[data-ppp]').forEach(poPaintTab);   // the tab, and any part of it placed on another screen
+    var t = poToday(), goal = +PO.s.goal || 0;
+    document.querySelectorAll('.ppd .ppp-today').forEach(function(hd){ setText(hd.querySelector('.ppp-tn'), String(t.n)); setText(hd.querySelector('.ppp-tg'), goal ? '/' + goal : ''); hd.classList.toggle('ppp-won', !!goal && t.n >= goal); });
     document.querySelectorAll('[data-pw-live="focus"]').forEach(function(w){ T.focus.live(w, null); });
   }
   function poPaintTab(el){
@@ -6989,20 +7014,18 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     setText(el.querySelector('.ppp-t'), fmtClock(left));
     setText(el.querySelector('.ppp-ph'), PO_NAME[PO.ph] + (PO.ph === 'focus' ? ' · round ' + (PO.round % every + 1) + ' of ' + every : ''));
     setText(el.querySelector('.ppp-end'), PO.run ? 'until ' + new Date(PO.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : PO.left != null ? 'Paused' : 'Ready');
-    el.querySelector('.ppp-pr').style.strokeDashoffset = (CIRC * (left / len)).toFixed(2);
+    var pr = el.querySelector('.ppp-pr'); if (pr) pr.style.strokeDashoffset = (CIRC * (left / len)).toFixed(2);
     var dots = ''; for (var k = 0; k < every; k++) dots += '<i' + (k < PO.round % every ? ' class="on"' : '') + '></i>';
-    var dd = el.querySelector('.ppp-dots'); if (dd._h !== dots){ dd._h = dots; dd.innerHTML = dots; }
+    var dd = el.querySelector('.ppp-dots'); if (dd && dd._h !== dots){ dd._h = dots; dd.innerHTML = dots; }
     el.querySelectorAll('.ppp-phases button').forEach(function(b){ b.classList.toggle('on', b.dataset.v === PO.ph); b.disabled = !!PO.run && b.dataset.v !== PO.ph; });
     var go = el.querySelector('.ppp-go'); var gl = PO.run ? 'Pause' : PO.left != null ? 'Carry on' : PO.ph === 'focus' ? 'Start focus' : 'Start break';
-    if (go._l !== gl){ go._l = gl; go.querySelector('.ppp-go-i').innerHTML = svg(PO.run ? 'pause' : 'play'); setText(go.querySelector('.ppp-go-t'), gl); }
-    var hd = pageEl.querySelector('.ppp-today');
-    if (hd){ setText(hd.querySelector('.ppp-tn'), String(t.n)); setText(hd.querySelector('.ppp-tg'), goal ? '/' + goal : ''); hd.classList.toggle('ppp-won', !!goal && t.n >= goal); }
+    if (go && go._l !== gl){ go._l = gl; go.querySelector('.ppp-go-i').innerHTML = svg(PO.run ? 'pause' : 'play'); setText(go.querySelector('.ppp-go-t'), gl); }
     var nx = poNext(); setText(el.querySelector('.ppp-next'), 'Next: ' + PO_NAME[nx].toLowerCase() + ', ' + Math.round(poLen(nx) / 60000) + ' min');
     var st = liveState(), np = st.has ? '<span>' + svg(st.playing ? 'music' : 'pause') + '</span><b>' + esc(st.t.title) + '</b><small>' + (st.playing ? 'playing' : 'paused') + '</small>' : '<small>Nothing playing. Focus can start your music.</small>';
-    var npEl = el.querySelector('.ppp-np'); if (npEl._h !== np){ npEl._h = np; npEl.innerHTML = np; }
+    var npEl = el.querySelector('.ppp-np'); if (npEl && npEl._h !== np){ npEl._h = np; npEl.innerHTML = np; }
     // the progress part changes only when a session is done
     var sig = JSON.stringify([PO.hist.length && PO.hist[0].at, t.n, dayKey(new Date())]);
-    if (el._pppSig === sig) return; el._pppSig = sig;
+    if (el._pppSig === sig || !el.querySelector('.ppp-stats')) return; el._pppSig = sig;
     var week = 0, days = [], max = 1;
     for (var i = 6; i >= 0; i--){ var d = new Date(); d.setDate(d.getDate() - i); var e = PO.log[dayKey(d)] || { n: 0, ms: 0 }; week += e.ms; days.push([d, e.n]); max = Math.max(max, e.n, goal); }
     var streak = poStreak(), total = Object.keys(PO.log).reduce(function(a, k){ return a + (PO.log[k].n || 0); }, 0);
@@ -7026,7 +7049,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var k = b.parentNode.dataset.pppSet, v = b.dataset.v; PO.s[k] = v !== '' && !isNaN(+v) ? +v : v;
     b.parentNode.querySelectorAll('button').forEach(function(x){ x.classList.toggle('on', x === b); });
     if (PO.left != null && (k === PO.ph)) PO.left = Math.min(PO.left, poLen(PO.ph));
-    poSave(); var el = pageEl.querySelector('.ppp[data-ppp]'); if (el) el._pppSig = null; poPaint();
+    poSave(); document.querySelectorAll('.ppp[data-ppp]').forEach(function(el){ el._pppSig = null; }); poPaint();
   });
   document.addEventListener('change', function(e){
     var x = e.target; if (!x.dataset || !x.dataset.pppSet || x.closest('.ppp-seg')) return;
@@ -7512,10 +7535,9 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   }
   function alPaint(){
     // the tab
-    var box = openPageId === POMO_ID ? pageEl.querySelector('.ppa') : null, nx = alSoonest();
-    var pill = openPageId === POMO_ID ? pageEl.querySelector('.ppa-next-pill') : null;
-    if (pill) setText(pill, nx ? 'Next in ' + fmtIn(nx.at - Date.now()) : 'No alarm set');
-    if (box){
+    var nx = alSoonest();
+    document.querySelectorAll('.ppd .ppa-next-pill').forEach(function(pill){ setText(pill, nx ? 'Next in ' + fmtIn(nx.at - Date.now()) : 'No alarm set'); });
+    document.querySelectorAll('.ppd .ppa').forEach(function(box){
       var ring = box.querySelector('.ppa-ring'), ra = RING && alById(RING.id);
       ring.hidden = !ra;
       if (ra && ring._id !== RING.id + RING.at){ ring._id = RING.id + RING.at;
@@ -7539,7 +7561,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
         box.querySelector('.ppa-note').insertAdjacentHTML('afterend', '<button type="button" class="ppa-acc" data-ppa-acc="' + need + '">' +
           (need === 'fullscreen' ? 'Let alarms show full screen on the lock screen' : 'Let alarms open by themselves while you use the phone') + '</button>');
       }
-    }
+    });
     document.querySelectorAll('[data-pw-live="alarm"]').forEach(function(w){ T.alarm.live(w); });
   }
   document.addEventListener('click', function(e){
@@ -7547,7 +7569,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     b = e.target.closest && e.target.closest('[data-pend]'); if (b){ pendGo(b.dataset.pend); return; }
     b = e.target.closest && e.target.closest('[data-ppa]'); if (!b || editing) return;
     var op = b.dataset.ppa, row = b.closest('[data-al]'), a = row ? alById(row.dataset.al) : null;
-    if (op === 'add'){ var n = alNew(); AL.push(n); alOpen = n.id; alSave(); alPaint(); alAccessOnce(); var r = pageEl.querySelector('[data-al="' + n.id + '"]'); if (r) r.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    if (op === 'add'){ var n = alNew(); AL.push(n); alOpen = n.id; alSave(); alPaint(); alAccessOnce(); var r = document.querySelector('.ppd [data-al="' + n.id + '"]'); if (r) r.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     if (op === 'stop' || op === 'snooze'){ alStop(op === 'snooze'); return; }
     if (!a) return;
     if (op === 'edit') alOpen = alOpen === a.id ? null : a.id;
@@ -7561,7 +7583,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       var c = JSON.parse(JSON.stringify(a)); c.id = 'a' + uid(); c.snoozeAt = null; c.snoozed = 0; c.last = Date.now();
       c.label = ((a.label || 'Alarm') + ' (copy)').slice(0, 40);
       AL.splice(AL.indexOf(a) + 1, 0, c); alOpen = c.id; alSave(); alPaint();
-      var cr = pageEl.querySelector('[data-al="' + c.id + '"]'); if (cr) cr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      var cr = document.querySelector('.ppd [data-al="' + c.id + '"]'); if (cr) cr.scrollIntoView({ block: 'center', behavior: 'smooth' });
       toast('Alarm duplicated.'); return;
     }
     else if (op === 'song'){
@@ -7922,7 +7944,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var a0 = alarmsSection; alarmsSection = function(el){ a0(el); el.insertAdjacentHTML('beforeend', rsCardHTML()); };
     var p0 = pomoSection; pomoSection = function(el){ p0(el); var c = el.querySelector('.ppp'); (c || el).insertAdjacentHTML('beforeend', rsCardHTML()); };
   })();
-  function rsCardRefresh(){ var c = pageEl.querySelector('.prs-card'); if (c){ var y = pageEl.scrollTop; c.outerHTML = rsCardHTML(); pageEl.scrollTop = y; } }
+  function rsCardRefresh(){ var y = pageEl.scrollTop; document.querySelectorAll('.ppd .prs-card').forEach(function(c){ c.outerHTML = rsCardHTML(); }); pageEl.scrollTop = y; }
   document.addEventListener('change', function(e){
     var x = e.target; if (!x.dataset || !x.dataset.prsSet || x.type !== 'checkbox') return;
     RS[x.dataset.prsSet] = x.checked; rsSave();
@@ -8212,7 +8234,9 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var items = zoneItems(zone, false) || [], ctx = { zone: zone.indexOf('page:') === 0 ? 'page' : zone };
     var rows = [], row = null, fill = 0, parts = SCREEN_PARTS[zone];
     items.forEach(function(it){
-      if (it.type === 'part'){ var pd = parts && partDef(zone, it.o && it.o.key); if (pd){ rows.push({ part:pd }); row = null; } return; }
+      var away = it.type === 'part' && it.o && it.o.src && it.o.src !== zone;   // a part brought here from another screen
+      if (it.type === 'part' && !away){ var pd = parts && partDef(zone, it.o && it.o.key); if (pd){ rows.push({ part:pd }); row = null; } return; }
+      if (away && !partKnown(it.o.src, it.o.key)) return;
       var def = T[it.type]; if (!def) return;
       var html = itemHTML(it, c, ctx);
       if (!html && !editing) return;
@@ -8222,9 +8246,10 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       if (def.kind === 'box' && o.when) sty.cls += ' pw-when-' + o.when;
       var boxHTML = '<div class="pw-box pw-w-' + w + ' pw-k-' + def.kind + ' pw-t-' + it.type + sty.cls + (editing ? ' pw-ed' : '') + '" data-wid="' + it.id + '"' + sty.style + (editing ? '' : sty.data) + '>' + html +
         (editing ? '<div class="pw-shield" data-pw-edit="' + it.id + '"></div><div class="pw-tools">' +
-          '<span class="pw-grip" data-pw-drag="' + it.id + '">' + svg('grip') + '</span><span class="pw-tname">' + esc(def.name) + (it.kids ? ' (' + it.kids.length + ')' : '') + '</span>' +
-          '<button type="button" data-pw-edit="' + it.id + '" aria-label="Settings">' + svg('gear') + '</button>' +
-          '<button type="button" data-pw-del="' + it.id + '" aria-label="Remove">' + svg('x') + '</button></div>' : '') + '</div>';
+          '<span class="pw-grip" data-pw-drag="' + it.id + '">' + svg('grip') + '</span><span class="pw-tname">' + esc(away ? partLabel(it.o.src, it.o.key) : def.name) + (it.kids ? ' (' + it.kids.length + ')' : '') + '</span>' +
+          (away ? '' : '<button type="button" data-pw-edit="' + it.id + '" aria-label="Settings">' + svg('gear') + '</button>') +
+          (away && partEssential(it.o.src, it.o.key) ? '<span class="pw-lockic" title="Always kept" aria-label="Always kept">' + svg('lock') + '</span>'
+                : '<button type="button" data-pw-del="' + it.id + '" aria-label="Remove">' + svg('x') + '</button>') + '</div>' : '') + '</div>';
       if (def.kind === 'block'){ rows.push({ block:true, html:[boxHTML] }); row = null; return; }
       if (!row || fill + size > 1.001){ row = { block:false, html:[] }; rows.push(row); fill = 0; }
       row.html.push(boxHTML); fill += size;
@@ -8237,6 +8262,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       return '<div class="pw-row' + (r.block ? ' pw-row-block' : ' pw-row-box') + '"' + (parts ? ' style="order:' + n + '"' : '') + '>' + r.html.join('') + '</div>'; }).join('');
     if (parts){ parts.forEach(function(d){ if (!placed[d[0]]) css.push(d[2] + (d[4] ? ', ' + d[4] : '') + '{display:none!important}'); }); partStyle(zone, css); }
     var ed = isEd(zone), multi = ed && !parts && (zonesOf(editing).length > 1 || zone === 'video');
+    setTimeout(adoptParts, 0);
     if (ed) out += '<button type="button" class="pw-add-big' + (multi ? ' pw-add-slim' : '') + '" data-pw-add="1"' + (parts ? ' style="order:' + (n + 1) + '"' : '') + '>' + svg('plus') + (multi ? 'Add here' : 'Add a widget') + '</button>';
     if (multi) out = '<div class="pw-zone-label">' + esc(zoneName(zone)) + '</div>' + out;
     return '<div class="pw-zone' + (ed ? ' pw-zone-ed' : '') + '" data-zone="' + esc(zone) + '">' + out + '</div>';
@@ -8526,7 +8552,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // display:contents and CSS `order` puts parts and widget rows in the list's order. A part not in the list is hidden.
   // Essential parts (E) can be moved but never removed, and are put back if they are ever missing: the way into
   // Customize, adding files, the list itself, the alarms and the Pomodoro's timer and its controls.
-  var E = true, SGS = function(id){ return '#pp-sg-root > .pp-sg[data-sg="' + id + '"]'; }, PG = '#pw-page .ppd';
+  var E = true, SGS = function(id){ return '#pp-sg-root > .pp-sg[data-sg="' + id + '"]'; }, PG = '#pw-page > .ppd';
   var SCREEN_PARTS = {
     library: [
       ['action-row', 'Add & Sort', '#sidebar-pane-playlist > #action-row', E], ['search-row', 'Search', '#sidebar-pane-playlist > #search-row'],
@@ -8547,9 +8573,79 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       ['pp-ringscr', 'Ringing screen (Pomodoro)', PG + ' .ppp > .prs-card']]
   };
   var MAIN_ZONE = { library:'library', settings:'set-top', pendulum:'pend-top' };
-  T.part = { name:'Part of the screen', icon:'grid', kind:'block', builtin:true, hidden:true, zones:[], render:function(){ return ''; } };
+  // A part on a screen that is not its own: { type:'part', o:{ key, src } }, src being its screen's zone ('library',
+  // 'set-top', 'pend-top') or 'sec' for one section of Settings. Library and Settings parts are the real thing, moved
+  // into the box (adoptParts); a Pendulum part is drawn again there (pendPartHTML in pp-widgets-pendulum.js).
+  T.part = { name:'Part of the screen', icon:'grid', kind:'block', builtin:true, hidden:true, zones:[],
+    render:function(o){
+      if (!o || !o.src) return '';
+      if (o.src === 'pend-top'){ var d = partDef('pend-top', o.key); return d ? pendPartHTML(o.key, d[2]) : ''; }
+      return '<div class="pw-host" data-pw-host="' + esc(o.src + '|' + o.key) + '"></div>';
+    } };
   function partDef(zone, key){ var l = SCREEN_PARTS[zone]; if (!l) return null; for (var i = 0; i < l.length; i++) if (l[i][0] === key) return l[i]; return null; }
   function partName(zone, key){ var d = partDef(zone, key); return d ? d[1] : key; }
+  // ---- moving parts to other screens ----
+  var SRC_NAME = { library:'Library', 'set-top':'Settings', 'pend-top':'Pendulum', sec:'Settings' };
+  function secEl(key){ var S = window.__ppSettings, all = document.querySelectorAll('.settings-section'), park = parked['sec|' + key]; if (park) return park;
+    for (var i = 0; i < all.length; i++) if (S && S.key(all[i]) === key && !(all[i].parentNode && all[i].parentNode.closest && all[i].parentNode.closest('.settings-section'))) return all[i]; return null; }
+  function secLabel(el){ var t = el && el.querySelector('.settings-section-label, .settings-row-title'); return t ? t.textContent.replace(/\s+/g, ' ').trim() : 'Settings section'; }
+  function partKnown(src, key){ return src === 'sec' ? !!key : !!partDef(src, key); }
+  function partLabel(src, key){ return src === 'sec' ? secLabel(secEl(key)) : partName(src, key); }
+  function partEssential(src, key){ if (src === 'sec'){ var e = secEl(key); return !!e && e.id === 'pw-customize-section'; } var d = partDef(src, key); return !!(d && d[3]); }
+  // where a part is now: the zone holding it (its own screen when nothing else does)
+  function partWhere(src, key){ var z = null; Object.keys(L.zones).forEach(function(zn){ (L.zones[zn] || []).forEach(function(x){ if (x && x.type === 'part' && x.o && x.o.key === key && (x.o.src || zn) === src && (x.o.src && x.o.src !== zn)) z = zn; }); }); return z; }
+  function zoneLabel(z){ return z === 'home' ? 'Home' : z === 'playlists' ? 'Playlists' : z === 'library' ? 'Library' : z === 'set-top' ? 'Settings' : z === 'pend-top' ? 'Pendulum' : z.indexOf('page:') === 0 ? ((pageById(z.slice(5)) || {}).name || 'Page') : z; }
+  function movePart(src, key, to){
+    remember();
+    Object.keys(L.zones).forEach(function(zn){ var a = L.zones[zn]; if (!Array.isArray(a)) return;
+      for (var i = a.length - 1; i >= 0; i--){ var x = a[i]; if (x && x.type === 'part' && x.o && x.o.key === key && (x.o.src || zn) === src) a.splice(i, 1); } });
+    var home = src === 'sec' ? 'set-top' : src;
+    if (to !== home) zoneItems(to, true).push({ id:uid(), type:'part', o:{ key:key, src:src } });
+    else if (src !== 'sec') zoneItems(to, true).push({ id:uid(), type:'part', o:{ key:key } });
+    save(); refreshAll(); adoptParts();
+  }
+  // Puts each moved part into its box on the screen it was moved to, and back in its own place when it returns.
+  // A part whose box isn't on the page right now (its page is closed) waits, hidden, in a parking spot, so the
+  // code that looks it up by id always finds it.
+  var parked = {}, anchors = {}, park = document.createElement('div'); park.id = 'pw-park'; park.hidden = true; body.appendChild(park);
+  function nodeFor(src, key){
+    var id = src + '|' + key; if (parked[id]) return parked[id];
+    var el = src === 'sec' ? secEl(key) : src === 'pend-top' ? null : (function(){ var d = partDef(src, key); return d ? document.querySelector(d[2]) : null; })();
+    if (!el) return null;
+    if (src !== 'sec'){ var a = document.createElement('template'); a.dataset.pwAnchor = id; el.parentNode.insertBefore(a, el); anchors[id] = a;
+    }
+    parked[id] = el; return el;
+  }
+  function adoptParts(){
+    var away = {};
+    Object.keys(L.zones).forEach(function(zn){ (L.zones[zn] || []).forEach(function(x){ if (x && x.type === 'part' && x.o && x.o.src && x.o.src !== zn && x.o.src !== 'pend-top') away[x.o.src + '|' + x.o.key] = 1; }); });
+    Object.keys(away).forEach(function(id){
+      var i = id.indexOf('|'), el = nodeFor(id.slice(0, i), id.slice(i + 1)); if (!el) return;
+      el.classList.add('pw-away');
+      var host = document.querySelector('.pw-host[data-pw-host="' + id.replace(/"/g, '\\"') + '"]');
+      var to = host || park; if (el.parentNode !== to) to.appendChild(el);
+    });
+    Object.keys(parked).forEach(function(id){
+      var el = parked[id]; if (!el || away[id]) return;
+      el.classList.remove('pw-away');
+      if (id.indexOf('sec|') === 0){ var pane = document.getElementById('sidebar-pane-settings'); if (pane && !pane.contains(el)){ pane.appendChild(el); if (window.__ppSettings) window.__ppSettings.run(); } }
+      else { var a = anchors[id]; if (a && a.parentNode && a.nextSibling !== el) a.parentNode.insertBefore(el, a.nextSibling); }
+      delete parked[id];
+    });
+  }
+  setInterval(adoptParts, 1500);
+  function fromOtherHTML(zone){
+    // every part of Library, Settings and Pendulum that isn't on this screen, to bring here
+    var out = [];
+    ['library', 'set-top', 'pend-top'].forEach(function(src){
+      if (src === zone || (src === 'pend-top' && PEND_OFF)) return;
+      SCREEN_PARTS[src].forEach(function(d){
+        var at = partWhere(src, d[0]); if (at === zone) return;
+        out.push('<button type="button" class="pw-add-tile" data-part-here="' + esc(src + '|' + d[0]) + '">' + svg(src === 'library' ? 'music' : src === 'set-top' ? 'gear' : 'alarm') + '<span><b>' + esc(d[1]) + '</b><small>' + esc(SRC_NAME[src]) + (at ? ' \u00b7 now on ' + esc(zoneLabel(at)) : '') + '</small></span></button>');
+      });
+    });
+    return out.length ? '<div class="pw-sh-h">Library, Settings and Pendulum</div><div class="pw-add-grid">' + out.join('') + '</div>' : '';
+  }
   // Older layouts: widgets that sat at the top keep their place, the parts follow in the order (and with the
   // sections hidden) that the old Arrange sheet had.
   function partsFix(zone){
@@ -8572,7 +8668,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     for (var i = 0; i < z.length; i++){ var it = z[i]; if (it.type !== 'part') continue;
       var k = it.o && it.o.key; if (!partDef(zone, k) || seen[k]){ z.splice(i, 1); i--; } else seen[k] = 1; }
     defs.forEach(function(d, di){
-      if (!d[3] || seen[d[0]]) return;
+      if (!d[3] || seen[d[0]] || partWhere(zone, d[0])) return;   // an essential that is on another screen is not missing
       var at = z.length;
       for (var j = di + 1; j < defs.length; j++){ var f = z.findIndex(function(x){ return x.type === 'part' && x.o.key === defs[j][0]; }); if (f >= 0){ at = f; break; } }
       z.splice(at, 0, { id:uid(), type:'part', o:{ key:d[0] } }); seen[d[0]] = 1;
@@ -8644,7 +8740,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var back = SCREEN_PARTS[zone].filter(function(d){ return have.indexOf(d[0]) < 0; }), ess = SCREEN_PARTS[zone].filter(function(d){ return d[3]; });
     if (zone === 'set-top') ess = ess.concat([['', 'Customize (in Appearance & layout)']]);
     return (back.length ? '<div class="pw-sh-h">Put back parts of ' + esc(sessionName(editing)) + '</div><div class="pw-add-grid">' + back.map(function(d){
-      return '<button type="button" class="pw-add-tile" data-part-back="' + esc(d[0]) + '">' + svg('plus') + '<span><b>' + esc(d[1]) + '</b><small>Removed from this screen</small></span></button>'; }).join('') + '</div>' : '') +
+      var at = partWhere(zone, d[0]);
+      return '<button type="button" class="pw-add-tile" data-part-back="' + esc(d[0]) + '">' + svg('plus') + '<span><b>' + esc(d[1]) + '</b><small>' + (at ? 'Now on ' + esc(zoneLabel(at)) : 'Removed from this screen') + '</small></span></button>'; }).join('') + '</div>' : '') +
       '<div class="pw-sh-h">Always on this screen</div><p class="pw-note">These can be moved anywhere on the screen, but never removed: without them ' + esc(sessionName(editing)) + ' would stop working.</p>' +
       '<div class="pw-ess">' + ess.map(function(d){ return '<div class="pw-ess-row">' + svg('check') + '<span>' + esc(d[1]) + '</span>' + svg('lock') + '</div>'; }).join('') + '</div>' +
       (zone === 'library' || zone === 'set-top' ? '<p class="pw-note">To take one ' + (zone === 'library' ? 'song' : 'section') + ' off, tap it, then its ✕. Removed ones stay faded while you edit; tap one to put it back.</p>' : '');
@@ -9186,10 +9283,11 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var del = t.closest('[data-pw-del]'), ed = t.closest('[data-pw-edit]'), add = t.closest('[data-pw-add]');
     if (del){
       var id = del.dataset.pwDel, i = find(id); if (i < 0) return;
-      var name = T[items()[i].type].name;
+      var dit = items()[i], name = dit.type === 'part' && dit.o.src ? partLabel(dit.o.src, dit.o.key) : T[dit.type].name;
+      if (dit.type === 'part' && dit.o.src && partEssential(dit.o.src, dit.o.key)){ toast('This one always stays. Move it anywhere instead.'); return; }
       change(function(){ items().splice(i, 1); });
       toast(name + ' removed. Undo brings it back.');
-    } else if (ed) settingsSheet(ed.dataset.pwEdit);
+    } else if (ed && !((items()[find(ed.dataset.pwEdit)] || {}).o || {}).src) settingsSheet(ed.dataset.pwEdit);
     else if (add) addSheet();
   }, true);
   // Long presses on cards would start selecting; nothing under the shields should react while editing.
@@ -9271,10 +9369,13 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     openSheet('Add to ' + (grp.length > 1 ? sessionName(editing) : zoneName(edZone || editing)),
       where + '<div class="pw-add-grid">' + fresh.map(tile).join('') + '</div>' +
       (fidg.length ? '<div class="pw-sh-h">Fidgets</div><p class="pw-note">Things to spin, pop, flick and squish. Each one can also do something in the app, and show the time, the date or a calendar.</p><div class="pw-add-grid">' + fidg.map(tile).join('') + '</div>' : '') +
-      (back.length ? '<div class="pw-sh-h">Put back built-in parts</div><div class="pw-add-grid">' + back.map(tile).join('') + '</div>' : '') + partsBackHTML());
+      (back.length ? '<div class="pw-sh-h">Put back built-in parts</div><div class="pw-add-grid">' + back.map(tile).join('') + '</div>' : '') + partsBackHTML() + (zk === 'page' || zk === 'home' ? fromOtherHTML(edZone) : ''));
+    sheetBody.querySelectorAll('[data-part-here]').forEach(function(b){ b.addEventListener('click', function(){
+      var v = b.dataset.partHere, i = v.indexOf('|'), src = v.slice(0, i), key = v.slice(i + 1), z = edZone;
+      closeSheet(); movePart(src, key, z); toast(partName(src, key) + ' added. Drag it anywhere.'); }); });
     sheetBody.querySelectorAll('[data-part-back]').forEach(function(b){ b.addEventListener('click', function(){
       var k = b.dataset.partBack, zone = partZone(); if (!zone) return; edZone = zone;
-      var it = { id:uid(), type:'part', o:{ key:k } }; change(function(){ items().push(it); }); closeSheet(); toast(partName(zone, k) + ' is back, at the bottom. Drag it anywhere.'); }); });
+      closeSheet(); movePart(zone, k, zone); toast(partName(zone, k) + ' is back, at the bottom. Drag it anywhere.'); }); });
     sheetBody.querySelectorAll('[data-where] button').forEach(function(b){ b.addEventListener('click', function(){ edZone = b.dataset.z; addSheet(); }); });
     sheetBody.querySelectorAll('.pw-add-tile[data-type]').forEach(function(b){
       b.addEventListener('click', function(){
