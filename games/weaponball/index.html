@@ -1042,15 +1042,18 @@ const BALL_TYPES = [
     weapon: { damage: [10, 19], cooldown: 80, speed: 7, color: '#ff9922', radius: 5, spread: 0.3, burst: 5 },
   },
   {
-    id: 'sniper', name: 'Ghost Sniper', icon: '🎯', desc: 'Powerful shots; gains 40% dodge chance and semi-invisibility while reloading.', isNew: true, hp: 500,
-    weapon: { damage: [86, 121], cooldown: 210, speed: 18, color: '#00ffff', radius: 5, spread: 0.01, burst: 1 },
+    id: 'sniper', name: 'Ghost Sniper', icon: '🎯', desc: 'Paints the target with a laser sight, then fires a fast, heavy round. 40% dodge chance and semi-invisible while reloading.', isNew: true, hp: 500,
+    weapon: { damage: [58, 80], cooldown: 150, speed: 18, color: '#00ffff', radius: 5, spread: 0.01, burst: 1 },
     onUpdate(ball, enemy, tick) {
-      if (ball.cooldown > 30) {
+      if (ball.cooldown > 40) {
         ball.alpha = 0.4;
         ball.isGhosting = true;
+        ball.aimTarget = null;
       } else {
         ball.alpha = 1.0;
         ball.isGhosting = false;
+        // Last ~0.7s before the shot: lock a laser sight onto the target
+        ball.aimTarget = (enemy && enemy.alive) ? enemy : null;
       }
     },
     onHit(ball, proj) {
@@ -1060,6 +1063,26 @@ const BALL_TYPES = [
         return true;
       }
       return false;
+    },
+    onDraw(ball, ctx) {
+      const t = ball.aimTarget;
+      if (!t || !t.alive || !ball.alive) return;
+      const charge = 1 - Math.max(0, ball.cooldown) / 40; // 0 → 1 as the shot nears
+      ctx.save();
+      ctx.strokeStyle = '#ff2244';
+      ctx.globalAlpha = 0.25 + charge * 0.6;
+      ctx.lineWidth = 1 + charge * 2;
+      ctx.setLineDash(charge > 0.8 ? [] : [6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(ball.x, ball.y);
+      ctx.lineTo(t.x, t.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Crosshair on the target
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.r + 8 - charge * 4, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
     }
   },
   {
@@ -1104,9 +1127,9 @@ const BALL_TYPES = [
     id: 'brawler',
     name: 'Brawler',
     icon: '🥊',
-    desc: 'Orbits the arena; 45–70 contact dmg on collision; dodges projectiles every 3s',
+    desc: 'Melee only. Lunges at the enemy whenever its fists are ready; back-to-back hits build a combo (+15% dmg per hit, up to x5). Dodges shots every 3s.',
     isNew: true,
-    hp: 643,
+    hp: 560,
     // No ranged weapon — deals damage purely through contact
     weapon: null,
 
@@ -1114,9 +1137,39 @@ const BALL_TYPES = [
       ball.dodgeCooldown = 0;
       ball.ramCooldown = 0;
       ball.lastDodgedCharge = false; // tracks whether we've already dodged the current charge
+      ball.maxSpeedOverride = 5.0;
+      ball.lungeT = 0;
+      ball.lungeCD = 60;
+      ball.combo = 0;
+      ball.lastRamTick = -999;
     },
 
-    onUpdate: null, // default movement AI (chase + bounce)
+    onUpdate(ball, enemy, tick) {
+      if (ball.lungeCD > 0) ball.lungeCD--;
+      if (ball.lungeT > 0) {
+        ball.lungeT--;
+        if (ball.lungeT <= 0) ball.maxSpeedOverride = 5.0;
+        return;
+      }
+      // Combo drops if too long since the last hit
+      if (ball.combo > 0 && tick - ball.lastRamTick > 150) ball.combo = 0;
+      if (ball.isManualControl || !enemy || !enemy.alive) return;
+      if (ball.ramCooldown > 0 || ball.lungeCD > 0) return;
+      const dx = enemy.x - ball.x, dy = enemy.y - ball.y;
+      const d = Math.sqrt(dx*dx+dy*dy)||1;
+      if (d > 280) return;
+      // Lunge at where the enemy will be
+      const lead = d / 11;
+      const px = enemy.x + enemy.vx * lead, py = enemy.y + enemy.vy * lead;
+      const lx = px - ball.x, ly = py - ball.y;
+      const ld = Math.sqrt(lx*lx+ly*ly)||1;
+      ball.vx = (lx/ld) * 11; ball.vy = (ly/ld) * 11;
+      ball.maxSpeedOverride = 11;
+      ball.lungeT = 20;
+      ball.lungeCD = 100;
+      spawnParticles(ball.x, ball.y, '#ff6600', 8);
+      sfxSwoosh();
+    },
 
     onPostUpdate(ball, enemy, tick) {
       // Dodge: scan incoming projectiles AND enemy mines, leap hard perpendicular, once every 3s
@@ -1143,7 +1196,6 @@ const BALL_TYPES = [
       } else {
         ball.lastDodgedCharge = false; // reset when charge ends
       }
-
       if (ball.dodgeCooldown <= 0) {
         let threat = null, minTime = Infinity;
         const HIT_THRESHOLD = ball.r + 10; // only dodge if shot will pass within this distance
@@ -1274,13 +1326,18 @@ const BALL_TYPES = [
 
     onContactDamage(ball, enemy) {
       if (ball.ramCooldown > 0) return;
-      const dmg = (45 + Math.random() * 25) * (ball.dmgMult || 1); // 45–70 per ram — devastating
+      ball.combo = (tick - ball.lastRamTick <= 150) ? Math.min(5, ball.combo + 1) : 1;
+      ball.lastRamTick = tick;
+      const mult = 1 + 0.15 * (ball.combo - 1);
+      const dmg = (20 + Math.random() * 10) * mult * (ball.dmgMult || 1);
       enemy.hp -= dmg;
-      ball.ramCooldown = 25;
-      spawnParticles((ball.x+enemy.x)/2, (ball.y+enemy.y)/2, '#ff6600', 22);
-      spawnHitNumber((ball.x+enemy.x)/2, (ball.y+enemy.y)/2 - 10, dmg, '#ff6600', true);
+      ball.ramCooldown = 40;
+      // End the lunge on impact and bounce back a little
+      ball.lungeT = 0; ball.maxSpeedOverride = 5.0;
+      spawnParticles((ball.x+enemy.x)/2, (ball.y+enemy.y)/2, '#ff6600', 14 + ball.combo * 4);
+      spawnHitNumber((ball.x+enemy.x)/2, (ball.y+enemy.y)/2 - 10, dmg, '#ff6600', ball.combo >= 3);
       sfxPunch();
-      log(`${ball.name} RAMS ${enemy.name} for ${Math.round(dmg)} dmg! (${Math.max(0,Math.round(enemy.hp))} HP)`, ball.name.toLowerCase());
+      log(`${ball.name} ${ball.combo > 1 ? `x${ball.combo} COMBO ` : ''}RAMS ${enemy.name} for ${Math.round(dmg)} dmg! (${Math.max(0,Math.round(enemy.hp))} HP)`, ball.name.toLowerCase());
       const dx = enemy.x - ball.x, dy = enemy.y - ball.y;
       const d = Math.sqrt(dx*dx+dy*dy)||1;
       enemy.vx += (dx/d)*8; enemy.vy += (dy/d)*8;
@@ -1293,15 +1350,23 @@ const BALL_TYPES = [
     },
 
     onDraw(ball, ctx) {
-      // Draw a fist charge indicator arc
-      if (ball.ramCooldown > 0) return;
       ctx.save();
-      ctx.strokeStyle = '#ff6600';
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = 0.6;
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.r + 6, 0, Math.PI*2);
-      ctx.stroke();
+      if (ball.combo > 1) {
+        ctx.fillStyle = '#ff6600';
+        ctx.font = 'bold 14px Orbitron, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.globalAlpha = 0.9;
+        ctx.fillText('x' + ball.combo, ball.x, ball.y - ball.r - 8);
+      }
+      // Fist ready indicator
+      if (ball.ramCooldown <= 0) {
+        ctx.strokeStyle = '#ff6600';
+        ctx.lineWidth = 2 + ball.combo;
+        ctx.globalAlpha = 0.6;
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r + 6, 0, Math.PI*2);
+        ctx.stroke();
+      }
       ctx.restore();
     },
   },
@@ -1490,38 +1555,57 @@ const BALL_TYPES = [
     id: 'fortress',
     name: 'Fortress',
     icon: '🛡️',
-    desc: 'Tanky & slow; fires heavy slugs; shield ring reflects projectiles back',
+    desc: 'Tanky. Every heavy slug kicks it backwards across the arena, slamming anything in the way. Shield ring reflects a shot every 4s.',
     isNew: true,
-    hp: 786,
-    weapon: { damage: [31, 46], cooldown: 160, speed: 5, color: '#ffd700', radius: 8, spread: 0.03, burst: 1 },
+    hp: 680,
+    weapon: { damage: [26, 36], cooldown: 95, speed: 7, color: '#ffd700', radius: 8, spread: 0.03, burst: 1 },
 
     onInit(ball) {
-      ball.maxSpeedOverride = 2.2; // very slow
+      ball.maxSpeedOverride = 3.0;
       ball.shieldAngle = 0;
       ball.shieldCooldown = 0;
       ball.shieldActive = true;
+      ball._recoilT = 0;
+      ball._slamHit = false;
     },
 
     onUpdate(ball, enemy, tick) {
       ball.shieldAngle += 0.03;
       if (ball.shieldCooldown > 0) ball.shieldCooldown--;
       else ball.shieldActive = true;
-      // Slow drift toward enemy
-      if (enemy && enemy.alive && Math.random() < 0.025) {
-        const dx = enemy.x - ball.x, dy = enemy.y - ball.y;
-        const d = Math.sqrt(dx*dx+dy*dy)||1;
-        ball.vx += (dx/d) * 0.2;
-        ball.vy += (dy/d) * 0.2;
-      }
+      // Recoil: briefly allowed to fly well past its normal top speed
+      if (ball._recoilT > 0) { ball._recoilT--; ball.maxSpeedOverride = 7.5; }
+      else { ball.maxSpeedOverride = 3.0; ball._slamHit = false; }
     },
 
     onShoot(ball, enemy) {
       if (!enemy || !enemy.alive) return;
       defaultShoot(ball, enemy);
+      // Recoil kick straight away from the target
+      const dx = enemy.x - ball.x, dy = enemy.y - ball.y;
+      const d = Math.sqrt(dx*dx+dy*dy)||1;
+      ball.vx = -(dx/d) * 7.5; ball.vy = -(dy/d) * 7.5;
+      ball._recoilT = 22;
+      ball._slamHit = false;
+      spawnParticles(ball.x - (dx/d)*ball.r, ball.y - (dy/d)*ball.r, '#ffd700', 10);
+    },
+
+    onContactDamage(ball, enemy) {
+      // Recoil slam: flying backwards into someone hurts them (once per kick)
+      if (ball._recoilT <= 0 || ball._slamHit) return;
+      ball._slamHit = true;
+      const dmg = 28 * (ball.dmgMult || 1);
+      enemy.hp -= dmg;
+      spawnParticles((ball.x+enemy.x)/2, (ball.y+enemy.y)/2, '#ffd700', 16);
+      spawnHitNumber((ball.x+enemy.x)/2, (ball.y+enemy.y)/2 - 10, dmg, '#ffd700', true);
+      sfxPunch();
+      log(`${ball.name} RECOIL-SLAMS ${enemy.name} for ${Math.round(dmg)} dmg!`, ball.name.toLowerCase());
+      updateHUD();
+      if (enemy.hp <= 0) handleBallDeath(enemy, ball);
     },
 
     onHit(ball, proj) {
-      // Reflect the projectile back if shield is active and proj comes from the right angle
+      // Reflect the projectile back if shield is active
       if (!ball.shieldActive) {
         // Reinforced Walls upgrade: reduce all incoming damage by _fortressArmor fraction
         if (ball._fortressArmor) {
@@ -1534,7 +1618,7 @@ const BALL_TYPES = [
       proj.vx *= -reflectMult; proj.vy *= -reflectMult;
       proj.owner = ball; // now owned by fortress — will hurt the enemy
       ball.shieldActive = false;
-      ball.shieldCooldown = 300;
+      ball.shieldCooldown = 240;
       spawnParticles(ball.x, ball.y, '#ffd700', 12);
       sfxReflect();
       log(`${ball.name}'s shield REFLECTS the shot!`, ball.name.toLowerCase());
@@ -1542,6 +1626,22 @@ const BALL_TYPES = [
     },
 
     onDraw(ball, ctx) {
+      if (ball._recoilT > 0) {
+        // Motion streaks while flying backwards
+        const spd = Math.sqrt(ball.vx*ball.vx + ball.vy*ball.vy) || 1;
+        const nx = ball.vx/spd, ny = ball.vy/spd;
+        ctx.save();
+        ctx.strokeStyle = '#ffd700';
+        ctx.lineWidth = 3;
+        for (let i = 1; i <= 3; i++) {
+          ctx.globalAlpha = (ball._recoilT / 22) * (4-i) * 0.15;
+          ctx.beginPath();
+          ctx.moveTo(ball.x - nx*(ball.r + i*10) - ny*12, ball.y - ny*(ball.r + i*10) + nx*12);
+          ctx.lineTo(ball.x - nx*(ball.r + i*10) + ny*12, ball.y - ny*(ball.r + i*10) - nx*12);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       if (!ball.shieldActive) return;
       ctx.save();
       ctx.strokeStyle = '#ffd700';
@@ -1643,90 +1743,116 @@ const BALL_TYPES = [
     id: 'trapmaster',
     name: 'Trap Master',
     icon: '🕸️',
-    desc: 'Deploys slow-moving proximity mines that home in on enemy and detonate',
+    desc: 'Flings mines that skid to a stop and arm, building a minefield. Touching one sets off a chain reaction through every mine nearby.',
     isNew: true,
-    hp: 471,
-    weapon: { damage: [36, 54], cooldown: 100, speed: 1.8, color: '#88ff22', radius: 7, spread: 0, burst: 1 },
+    hp: 520,
+    weapon: { damage: [30, 44], cooldown: 50, speed: 1.8, color: '#88ff22', radius: 7, spread: 0, burst: 1 },
 
     onInit(ball) {
-      ball.mines = []; // { x, y, vx, vy, life, armed (bool), armTimer }
+      ball.mines = [];      // { x, y, vx, vy, life, armed, armTimer, fuse }
+      ball.mineBlasts = []; // visual blast rings { x, y, life }
       ball.mineCooldown = 0;
     },
 
     onUpdate(ball, enemy, tick) {
-      // Move mines toward enemy once armed
+      const BLAST_R = 70, CHAIN_R = 100;
       for (let i = ball.mines.length - 1; i >= 0; i--) {
         const m = ball.mines[i];
         m.life--;
         if (m.armTimer > 0) { m.armTimer--; } else { m.armed = true; }
 
-        if (m.armed && enemy && enemy.alive) {
-          // Gentle homing
-          const dx = enemy.x - m.x, dy = enemy.y - m.y;
-          const d = Math.sqrt(dx*dx+dy*dy)||1;
-          m.vx += (dx/d)*0.15; m.vy += (dy/d)*0.15;
-          // Cap mine speed
-          const ms = Math.sqrt(m.vx*m.vx + m.vy*m.vy);
-          const mineMaxSpd = 3.3 * (ball._mineSpeedMult || 1);
-          if (ms > mineMaxSpd) { m.vx = m.vx/ms*mineMaxSpd; m.vy = m.vy/ms*mineMaxSpd; }
-
-          // Detonate on contact with enemy
-          if (d < enemy.r + 10) {
-            const dmg = (ball.weapon.damage[0] + Math.random()*(ball.weapon.damage[1]-ball.weapon.damage[0])) * (ball.dmgMult || 1);
-            enemy.hp -= dmg;
-            spawnParticles(m.x, m.y, '#88ff22', 20);
-            sfxExplosion();
-            ball.mines.splice(i, 1);
-            log(`${ball.name}'s mine DETONATES on ${enemy.name} for ${Math.round(dmg)} dmg! (${Math.max(0,Math.round(enemy.hp))} HP)`, ball.name.toLowerCase());
-            updateHUD();
-            if (enemy.hp <= 0) handleBallDeath(enemy, ball);
-            continue;
-          }
-        }
-
+        // Skid to a stop, bouncing off walls
         m.x += m.vx; m.y += m.vy;
-        // Bounce mines off walls
+        m.vx *= 0.93; m.vy *= 0.93;
         if (m.x < 8 || m.x > W-8) { m.vx *= -1; m.x = Math.max(8, Math.min(W-8, m.x)); }
         if (m.y < 8 || m.y > H-8) { m.vy *= -1; m.y = Math.max(8, Math.min(H-8, m.y)); }
 
+        // Tripped by the enemy
+        if (m.armed && m.fuse === undefined && enemy && enemy.alive) {
+          const dx = enemy.x - m.x, dy = enemy.y - m.y;
+          if (dx*dx + dy*dy < (enemy.r + 16) * (enemy.r + 16)) m.fuse = 0;
+          // Armed mines creep toward a nearby enemy
+          else if (dx*dx + dy*dy < 160*160) { const d = Math.sqrt(dx*dx+dy*dy)||1; m.vx += (dx/d)*0.12; m.vy += (dy/d)*0.12; }
+        }
+
+        // Fuse burning (chain reaction) → explode
+        if (m.fuse !== undefined) {
+          if (m.fuse > 0) { m.fuse--; continue; }
+          ball.mines.splice(i, 1);
+          ball.mineBlasts.push({ x: m.x, y: m.y, life: 18 });
+          spawnParticles(m.x, m.y, '#88ff22', 20);
+          sfxExplosion();
+          if (enemy && enemy.alive) {
+            const dx = enemy.x - m.x, dy = enemy.y - m.y;
+            const d = Math.sqrt(dx*dx+dy*dy)||1;
+            if (d < BLAST_R + enemy.r) {
+              const dmg = (ball.weapon.damage[0] + Math.random()*(ball.weapon.damage[1]-ball.weapon.damage[0])) * (ball.dmgMult || 1);
+              enemy.hp -= dmg;
+              enemy.vx += (dx/d) * 4; enemy.vy += (dy/d) * 4;
+              spawnHitNumber(enemy.x, enemy.y - enemy.r, dmg, '#88ff22', !!m.chained);
+              log(`${ball.name}'s mine ${m.chained ? 'CHAIN-' : ''}DETONATES on ${enemy.name} for ${Math.round(dmg)} dmg! (${Math.max(0,Math.round(enemy.hp))} HP)`, ball.name.toLowerCase());
+              updateHUD();
+              if (enemy.hp <= 0) handleBallDeath(enemy, ball);
+            }
+          }
+          // Light the fuse on every mine close by
+          for (const o of ball.mines) {
+            if (o.fuse !== undefined) continue;
+            const ox = o.x - m.x, oy = o.y - m.y;
+            if (ox*ox + oy*oy < CHAIN_R * CHAIN_R) { o.fuse = 7; o.chained = true; }
+          }
+          continue;
+        }
+
         if (m.life <= 0) { ball.mines.splice(i, 1); }
       }
-
-      // Normal movement
-      if (enemy && enemy.alive && Math.random() < 0.03) {
-        const dx = enemy.x - ball.x, dy = enemy.y - ball.y;
-        const d = Math.sqrt(dx*dx+dy*dy)||1;
-        ball.vx += (dx/d)*0.25; ball.vy += (dy/d)*0.25;
+      for (let i = ball.mineBlasts.length - 1; i >= 0; i--) {
+        if (--ball.mineBlasts[i].life <= 0) ball.mineBlasts.splice(i, 1);
       }
     },
 
     onShoot(ball, enemy) {
-      // Deploy a mine (or two if _minesPerShot upgrade is active)
+      // Fling a mine (or two with the Mine Field upgrade) roughly toward the enemy
       const count = ball._minesPerShot || 1;
-      for (let m = 0; m < count; m++) {
-        const angle = Math.random() * Math.PI * 2;
-        const speedMult = ball._mineSpeedMult || 1;
-        const armInstant = ball._mineArmInstant || false;
+      const speedMult = ball._mineSpeedMult || 1;
+      const armInstant = ball._mineArmInstant || false;
+      const base = enemy ? Math.atan2(enemy.y - ball.y, enemy.x - ball.x) : Math.random() * Math.PI * 2;
+      for (let n = 0; n < count; n++) {
+        const angle = base + (Math.random() - 0.5) * 2.4;
+        const spd = (5 + Math.random() * 3) * speedMult;
         ball.mines.push({
-          x: ball.x, y: ball.y,
-          vx: Math.cos(angle) * 2.25 * speedMult,
-          vy: Math.sin(angle) * 2.25 * speedMult,
-          life: 420, // 7 seconds
+          x: ball.x + Math.cos(angle) * ball.r, y: ball.y + Math.sin(angle) * ball.r,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          life: 600, // 10 seconds
           armed: armInstant,
-          armTimer: armInstant ? 0 : 50, // arm after ~0.8s (or instantly)
+          armTimer: armInstant ? 0 : 40,
         });
       }
+      // Keep the field to 8 mines: oldest go first
+      while (ball.mines.length > 8) ball.mines.shift();
       spawnParticles(ball.x, ball.y, '#88ff22', 5);
     },
 
     onDraw(ball, ctx) {
+      for (const b of ball.mineBlasts) {
+        ctx.save();
+        ctx.globalAlpha = b.life / 18 * 0.6;
+        ctx.strokeStyle = '#88ff22';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 70 * (1 - b.life / 18) + 10, 0, Math.PI*2);
+        ctx.stroke();
+        ctx.restore();
+      }
       for (const m of ball.mines) {
         ctx.save();
-        const pulse = Math.sin(Date.now() / 200) * 0.3 + 0.7;
-        ctx.globalAlpha = m.armed ? pulse : 0.4;
-        ctx.fillStyle = m.armed ? '#88ff22' : '#446622';
-        ctx.shadowColor = '#88ff22';
-        ctx.shadowBlur = m.armed ? 10 : 3;
+        const lit = m.fuse !== undefined;
+        const pulse = Math.sin((tick + m.life) * 0.2) * 0.3 + 0.7;
+        ctx.globalAlpha = lit ? 1 : (m.armed ? pulse : 0.4);
+        ctx.fillStyle = lit ? '#ffffff' : (m.armed ? '#88ff22' : '#446622');
+        ctx.shadowColor = lit ? '#ffffff' : '#88ff22';
+        ctx.shadowBlur = lit ? 16 : (m.armed ? 10 : 3);
         ctx.beginPath();
         ctx.arc(m.x, m.y, 7, 0, Math.PI*2);
         ctx.fill();
@@ -3386,30 +3512,48 @@ const BALL_TYPES = [
     id: 'juggernaut',
     name: 'Juggernaut',
     icon: '🦏',
-    desc: 'Slow but massive. Charges across the arena dealing huge contact damage. Immune to knockback.',
+    desc: 'Huge and heavy. Every 3.5s it charges and ricochets off up to 2 walls, re-aiming at the enemy each bounce; each bounce adds trample damage. Immune to knockback.',
     isNew: true,
-    hp: 929,
+    hp: 720,
     weapon: { damage: [29, 43], cooldown: 130, speed: 4, color: '#ff8800', radius: 9, spread: 0.05, burst: 1 },
 
     onInit(ball) {
-      ball.maxSpeedOverride = 1.8;
-      ball.chargeTimer = 240;
+      ball.maxSpeedOverride = 2.6;
+      ball.chargeTimer = 150;
       ball.isCharging = false;
       ball.chargeDuration = 0;
       ball.chargeVx = 0;
       ball.chargeVy = 0;
+      ball.chargeBounces = 0;
       ball.r = 36; // Extra big
     },
 
     onUpdate(ball, enemy, tick) {
       if (ball.isCharging) {
+        // Ricochet: on touching a wall mid-charge, re-aim at the enemy (max 2 times)
+        const atWall = ball.x - ball.r <= 0.5 || ball.x + ball.r >= W - 0.5 || ball.y - ball.r <= 0.5 || ball.y + ball.r >= H - 0.5;
+        if (atWall && ball._lastBounceTick !== tick - 1) {
+          if (ball.chargeBounces < 2 && enemy && enemy.alive) {
+            ball.chargeBounces++;
+            const dx = enemy.x - ball.x, dy = enemy.y - ball.y;
+            const d = Math.sqrt(dx*dx+dy*dy)||1;
+            ball.chargeVx = (dx/d) * 11; ball.chargeVy = (dy/d) * 11;
+            ball.chargeDuration = Math.max(ball.chargeDuration, 40);
+            spawnParticles(ball.x, ball.y, '#ffcc66', 18);
+            sfxWallBounce();
+            log(`${ball.name} RICOCHETS off the wall! (x${ball.chargeBounces})`, ball.name.toLowerCase());
+          } else {
+            ball.chargeDuration = 0;
+          }
+        }
+        ball._lastBounceTick = atWall ? tick : -10;
         ball.vx = ball.chargeVx;
         ball.vy = ball.chargeVy;
         ball.chargeDuration--;
         if (ball.chargeDuration <= 0) {
           ball.isCharging = false;
+          ball.maxSpeedOverride = 2.6;
           ball.vx *= 0.3; ball.vy *= 0.3;
-          log(`${ball.name} ends charge!`, ball.name.toLowerCase());
         }
         return;
       }
@@ -3418,37 +3562,36 @@ const BALL_TYPES = [
         // Charge directly at enemy
         const dx = enemy.x - ball.x, dy = enemy.y - ball.y;
         const d = Math.sqrt(dx*dx+dy*dy)||1;
-        ball.chargeVx = (dx/d) * 12;
-        ball.chargeVy = (dy/d) * 12;
+        ball.chargeVx = (dx/d) * 11;
+        ball.chargeVy = (dy/d) * 11;
         ball.isCharging = true;
-        ball.chargeDuration = 45;
-        ball.chargeTimer = Math.round(300 * (ball._chargeCooldownMult || 1));
+        ball.chargeDuration = 55;
+        ball.chargeBounces = 0;
+        ball._lastBounceTick = -10;
+        ball.chargeTimer = Math.round(210 * (ball._chargeCooldownMult || 1));
         ball.maxSpeedOverride = 99;
         spawnParticles(ball.x, ball.y, '#ff8800', 20);
         sfxPunch();
         log(`${ball.name} CHARGES!`, ball.name.toLowerCase());
-        setTimeout(() => { if (ball.alive) ball.maxSpeedOverride = 1.8; }, 800);
-      }
-      // Drift toward enemy slowly
-      if (enemy && enemy.alive && Math.random() < 0.025) {
-        const dx = enemy.x - ball.x, dy = enemy.y - ball.y;
-        const d = Math.sqrt(dx*dx+dy*dy)||1;
-        ball.vx += (dx/d)*0.18; ball.vy += (dy/d)*0.18;
       }
     },
 
     onContactDamage(ball, enemy) {
-      const dmg = ball.isCharging ? 100 : (8 * (ball.dmgMult || 1));
+      const dmg = ball.isCharging ? (40 + 15 * ball.chargeBounces) * (ball.dmgMult || 1) : (6 * (ball.dmgMult || 1));
       enemy.hp -= dmg;
       spawnParticles(ball.x, ball.y, '#ff8800', 12);
       if (ball.isCharging) {
+        spawnHitNumber((ball.x+enemy.x)/2, (ball.y+enemy.y)/2 - 10, dmg, '#ff8800', ball.chargeBounces > 0);
         sfxPunch();
-        log(`${ball.name} TRAMPLES ${enemy.name} for ${dmg} dmg!`, ball.name.toLowerCase());
-        // End charge immediately on hit
+        log(`${ball.name} TRAMPLES ${enemy.name} for ${Math.round(dmg)} dmg!${ball.chargeBounces ? ' (ricochet bonus)' : ''}`, ball.name.toLowerCase());
+        // Send the victim flying, end charge
+        const dx = enemy.x - ball.x, dy = enemy.y - ball.y;
+        const d = Math.sqrt(dx*dx+dy*dy)||1;
+        enemy.vx += (dx/d) * 9; enemy.vy += (dy/d) * 9;
         ball.isCharging = false;
         ball.chargeDuration = 0;
         ball.vx *= 0.2; ball.vy *= 0.2;
-        ball.maxSpeedOverride = 1.8;
+        ball.maxSpeedOverride = 2.6;
       }
       updateHUD();
       if (enemy.hp <= 0) handleBallDeath(enemy, ball);
@@ -3456,7 +3599,6 @@ const BALL_TYPES = [
 
     onHit(ball, proj) {
       // Immune to knockback — absorb but still take damage
-      // We return false so damage still applies, but neutralize knockback via vx/vy after
       return false;
     },
 
@@ -3466,7 +3608,7 @@ const BALL_TYPES = [
       ctx.save();
       const mag = Math.sqrt(ball.chargeVx*ball.chargeVx + ball.chargeVy*ball.chargeVy)||1;
       const nx = ball.chargeVx/mag, ny = ball.chargeVy/mag;
-      ctx.strokeStyle = '#ff8800';
+      ctx.strokeStyle = ball.chargeBounces > 0 ? '#ffcc66' : '#ff8800';
       ctx.lineWidth = 3;
       for (let i = 1; i <= 4; i++) {
         ctx.globalAlpha = (5-i)*0.12;
@@ -5437,8 +5579,8 @@ const BALL_TYPES = [
       ball.soulAngle += 0.06;
       if (ball.scytheFlash > 0) ball.scytheFlash--;
 
-      // Soul harvest countdown (AI only)
-      if (ball.isSoulForm) return; // handled separately in handleBallDeath / needsUpdateWhileDead
+      // Soul form: count down on game ticks, then revive
+      if (ball.isSoulForm) { _reaperSoulTick(ball); return; }
 
       if (ball.scytheTimer > 0) ball.scytheTimer--;
       if (!ball.isManualControl && ball.scytheTimer <= 0) {
@@ -7302,6 +7444,49 @@ function reaperSoulHarvest(reaper, enemy) {
 }
 
 // ─── SCAPEGOAT HELPERS ───────────────────────────────────────────────────────
+// ─── REAPER SOUL FORM ────────────────────────────────────────────────────────
+// Ticks the 8s soul form (runs from onUpdate while the Reaper is dead), revives
+// it, then ends the match if every enemy died while it was a soul.
+function _reaperSoulTick(ball) {
+  if (state !== 'running') return;
+  if (--ball.soulFormTimer > 0) return;
+  ball.alive = true;
+  ball.isSoulForm = false;
+  ball.hp = Math.round(ball.maxHp * 0.35);
+  ball.alpha = 1.0;
+  ball.scytheTimer = 360;
+  ball.vx = (Math.random()-0.5)*4; ball.vy = (Math.random()-0.5)*4;
+  spawnParticles(ball.x, ball.y, '#8833cc', 50);
+  spawnParticles(ball.x, ball.y, '#ffffff', 20);
+  sfxTeleport && sfxTeleport();
+  log(`${ball.name} RISES FROM THE GRAVE — back at ${Math.round(ball.hp)} HP!`, ball.name.toLowerCase());
+  updateHUD();
+  _reaperReviveCheck(ball);
+}
+function _reaperReviveCheck(reaper) {
+  const sideOf = b => b.side || (b.originalRef && b.originalRef.side) || (b._mskOriginalRef && b._mskOriginalRef.side);
+  const isFoe = b => {
+    const s = sideOf(b), r = sideOf(reaper);
+    if (!s || s === r) return false;
+    if (battleMode === '2v2' && getTeam(s) && getTeam(s) === getTeam(r)) return false;
+    return true;
+  };
+  const foeInPlay = balls.some(b => {
+    if (b === reaper || !isFoe(b)) return false;
+    if (b.alive) return true;
+    if (b.ballType && b.ballType.id === 'timewarper' && b.deathTimer > 0) return true;
+    if (b.ballType && b.ballType.id === 'phoenix' && b.isDeathEggHost && b.eggs && b.eggs.length > 0) return true;
+    if (b.ballType && b.ballType.id === 'scapegoat' && b._sgOriginalDead &&
+        ((b.sgDecoys && b.sgDecoys.some(d => d.alive)) || (b.sgRespawnQueue && b.sgRespawnQueue.length > 0))) return true;
+    if (b.ballType && b.ballType.id === 'reaper' && b.isSoulForm) return true;
+    if (b._mskOriginal && !b._mskFourthSpawned) return true;
+    return false;
+  });
+  if (foeInPlay) return;
+  if (battleMode === '2v2') endGame2v2(getTeam(reaper.side), reaper);
+  else endGame(reaper);
+}
+
 function _sgSpawnDecoy(original, maxHp, isRespawn) {
   // Apply Decoy Durability upgrade if present
   const hpMult = original._decoyHpMult || 1;
@@ -9485,6 +9670,38 @@ function closestEnemy(b) {
   return best;
 }
 
+// Keeps every AI ball moving near its top speed and gently curves it toward the
+// nearest enemy, so fights are ricochets and clashes rather than two balls
+// sniping from opposite corners. Respects each ball's own speed cap.
+const CRUISE_FRAC = 0.9;     // fraction of the ball's max speed it settles at
+const CRUISE_ACCEL = 0.06;   // how quickly a slow ball gets back up to speed
+const CRUISE_HOMING = 0.035; // how strongly the heading bends toward the enemy
+function _cruiseDrive(b, enemy) {
+  const maxSpd = (b.maxSpeedOverride || 4.5) * (b._speedBonus || 1.0);
+  if (maxSpd < 1) return; // deliberately rooted (e.g. Cannon bracing)
+  const target = maxSpd * CRUISE_FRAC;
+  let spd = Math.sqrt(b.vx*b.vx + b.vy*b.vy);
+  if (spd < 0.05) {
+    // Dead stop: launch toward the enemy (or a random direction)
+    let a = Math.random() * Math.PI * 2;
+    if (enemy && enemy.alive) a = Math.atan2(enemy.y - b.y, enemy.x - b.x);
+    b.vx = Math.cos(a) * 0.5; b.vy = Math.sin(a) * 0.5; spd = 0.5;
+  }
+  if (enemy && enemy.alive) {
+    const dx = enemy.x - b.x, dy = enemy.y - b.y;
+    const d = Math.sqrt(dx*dx + dy*dy) || 1;
+    b.vx += (dx/d) * spd * CRUISE_HOMING;
+    b.vy += (dy/d) * spd * CRUISE_HOMING;
+    spd = Math.sqrt(b.vx*b.vx + b.vy*b.vy) || 1;
+  }
+  if (spd < target) {
+    const ns = spd + (target - spd) * CRUISE_ACCEL;
+    b.vx = b.vx / spd * ns; b.vy = b.vy / spd * ns;
+  }
+}
+
+const SUDDEN_DEATH_TICK = 45 * 60;
+
 function update() {
   tick++;
 
@@ -9772,6 +9989,12 @@ function update() {
       const isPlayMode = document.getElementById('playMode' + sideCap) ? document.getElementById('playMode' + sideCap).checked : false;
       const grindingUp = b.ballType && b.ballType.id === 'grinder' && b._grindWindup > 0;
       b.isManualControl = grindingUp ? isPlayMode : (isPlayMode || b.stunned);
+
+      // ── Cruise drive: balls keep bouncing at a lively speed instead of drifting
+      // to a crawl. Runs before onUpdate so ball-specific movement still wins.
+      if (!needsUpdateWhileDead && !b.isManualControl && !b.stunned && !b._barnClung) {
+        _cruiseDrive(b, enemy);
+      }
 
       if (b.ballType.onUpdate) {
         b.ballType.onUpdate(b, enemy, tick);
@@ -10552,6 +10775,27 @@ function update() {
   // Phoenix egg collisions & projectile hits
   updatePhoenixEggCollisions();
 
+  // ── Sudden Death: after 45s every ball bleeds a growing share of its max HP,
+  // so no fight can stall. Ramps from 1%/s up to ~10%/s twenty seconds later.
+  if (tick >= SUDDEN_DEATH_TICK) {
+    if (tick === SUDDEN_DEATH_TICK) {
+      log('☠️ SUDDEN DEATH! Every ball is bleeding HP.', 'sys');
+      if (typeof sfxExplosion === 'function') sfxExplosion();
+    }
+    if (tick % 30 === 0) {
+      const secs = (tick - SUDDEN_DEATH_TICK) / 60;
+      const frac = Math.min(0.10, 0.01 + secs * 0.0045) / 2; // per half-second
+      for (const b of balls.slice()) {
+        if (!b.alive || isInvincible(b)) continue;
+        b.hp -= (b.maxHp || 400) * frac;
+        spawnParticles(b.x, b.y, '#ff2244', 3);
+        if (b.hp <= 0) handleBallDeath(b, null);
+        if (state !== 'running') break;
+      }
+      updateHUD();
+    }
+  }
+
   // ── CHARM: Black Hole — once per round at 15s (900 ticks), pull + slow all enemies ──
   if (RL.active && RL.charms.includes('black_hole') && tick === 900 && !RL._blackHoleUsed) {
     RL._blackHoleUsed = true;
@@ -11153,6 +11397,16 @@ function draw() {
   for (let y=0;y<H;y+=40) { ctx.moveTo(0,y); ctx.lineTo(W,y); }
   ctx.stroke();
 
+  // Sudden Death border
+  if (state === 'running' && tick >= SUDDEN_DEATH_TICK) {
+    ctx.save();
+    ctx.strokeStyle = '#ff2244';
+    ctx.globalAlpha = 0.35 + Math.sin(tick * 0.15) * 0.25;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
+    ctx.restore();
+  }
+
   // Arena Hazards
   hazards.forEach(h => {
     ctx.save();
@@ -11643,34 +11897,7 @@ function handleBallDeath(deadBall, killer) {
     sfxTeleport && sfxTeleport();
     log(`${deadBall.name} enters SOUL FORM — preparing to revive!`, deadBall.name.toLowerCase());
 
-    // Countdown then revive
-    let soulTick = 0;
-    const soulInterval = setInterval(() => {
-      soulTick++;
-      // Cancel if soul form was interrupted or game is no longer running
-      if (!deadBall.isSoulForm || soulTick > 480 || state !== 'running') {
-        clearInterval(soulInterval);
-        deadBall.isSoulForm = false;
-        return;
-      }
-      if (soulTick >= 480) {
-        clearInterval(soulInterval);
-        // Revive!
-        deadBall.alive = true;
-        deadBall.isSoulForm = false;
-        deadBall.hp = Math.round(deadBall.maxHp * 0.35);
-        deadBall.alpha = 1.0;
-        deadBall.scytheTimer = 360;
-        spawnParticles(deadBall.x, deadBall.y, '#8833cc', 50);
-        spawnParticles(deadBall.x, deadBall.y, '#ffffff', 20);
-        sfxTeleport && sfxTeleport();
-        log(`${deadBall.name} RISES FROM THE GRAVE — back at ${Math.round(deadBall.hp)} HP!`, deadBall.name.toLowerCase());
-        updateHUD();
-        // Re-run the death check now that the Reaper is back alive, in case
-        // all enemies died while the Reaper was in soul form
-        handleBallDeath.__soulReviveCheck && handleBallDeath.__soulReviveCheck(deadBall);
-      }
-    }, 1000/60);
+    // Countdown runs on game ticks in the Reaper's onUpdate (see _reaperSoulTick)
 
     updateHUD();
     return; // don't run normal death logic yet
@@ -13131,7 +13358,7 @@ const RL_STAT_BOOSTS = [
     apply(b){},
     applyToLiveBall(ball){ ball._minesPerShot = 2; } },
   { id:'trapmaster_minespeed', forTypes:['trapmaster'], icon:'🏃', label:'Fast Fuse',
-    desc:'Mines arm instantly and move 50% faster.',
+    desc:'Mines arm instantly and are flung 50% farther.',
     apply(b){},
     applyToLiveBall(ball){ ball._mineArmInstant = true; ball._mineSpeedMult = 1.5; } },
 
