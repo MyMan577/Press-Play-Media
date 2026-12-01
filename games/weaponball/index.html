@@ -731,6 +731,9 @@
       <label style="display:flex;align-items:center;gap:5px;cursor:pointer;" title="Tricksters swap on high-value threats (Juggernaut charge, Cannonball shot, heavy projectiles) instead of on a random timer.">
         <input type="checkbox" id="toggleTricksterLockIn"> 🎭 TRICKSTER LOCK IN
       </label>
+      <label style="display:flex;align-items:center;gap:5px;cursor:pointer;" title="On: balls keep moving and chase each other. Off: they drift like before. Online matches always use On.">
+        <input type="checkbox" id="toggleChase" checked onchange="setWbChase(this.checked)"> 🏃 CHASE
+      </label>
     </div>
     <div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-family:'Share Tech Mono',monospace;font-size:0.65rem;color:#5a6070;" title="Slow the battle down to follow it, or speed it up. Online matches always run at 1×.">
       🐢 SPEED
@@ -10872,6 +10875,19 @@ function _wbFoes(ball) {
 const CRUISE_FRAC = 0.9;     // fraction of the ball's max speed it settles at
 const CRUISE_ACCEL = 0.06;   // how quickly a slow ball gets back up to speed
 const CRUISE_HOMING = 0.035; // how strongly the heading bends toward the enemy
+// CHASE toggle: on (default) uses the cruise drive above; off, balls drift as
+// they did before it. Online matches always use the default so both phones
+// simulate the same fight.
+let _wbChase = true;
+try { if (localStorage.getItem('wbChase') === '0') _wbChase = false; } catch (e) {}
+function wbChaseOn() {
+  if (window.__wbOnline && window.__wbOnline.battle) return true;
+  return _wbChase;
+}
+function setWbChase(on) {
+  _wbChase = !!on;
+  try { localStorage.setItem('wbChase', _wbChase ? '1' : '0'); } catch (e) {}
+}
 function _cruiseDrive(b, enemy) {
   const maxSpd = (b.maxSpeedOverride || 4.5) * (b._speedBonus || 1.0);
   if (maxSpd < 1) return; // deliberately rooted (e.g. Cannon bracing)
@@ -11192,7 +11208,7 @@ function update() {
 
       // ── Cruise drive: balls keep bouncing at a lively speed instead of drifting
       // to a crawl. Runs before onUpdate so ball-specific movement still wins.
-      if (!needsUpdateWhileDead && !b.isManualControl && !b.stunned && !b._barnClung) {
+      if (!needsUpdateWhileDead && !b.isManualControl && !b.stunned && !b._barnClung && wbChaseOn()) {
         _cruiseDrive(b, enemy);
       }
 
@@ -13382,6 +13398,8 @@ function endGame2v2(winningTeam, winnerBall) {
 
 // Speed slider: show the saved speed
 (function(){ const sl = document.getElementById('speedSlider'); if (sl) { sl.value = WB_SPEED; setWbSpeed(WB_SPEED); } })();
+// Chase toggle: show the saved choice
+(function(){ const c = document.getElementById('toggleChase'); if (c) c.checked = _wbChase; })();
 
 // ─── CONTROLS ────────────────────────────────────────────────────────────────
 document.getElementById('btnStart').onclick = () => {
