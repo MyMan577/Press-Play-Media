@@ -32295,20 +32295,25 @@ function resolveCollisions(axis, dt) {
   function randSeed() { return Math.random().toString(36).slice(2, 8); }
 
   
-  const LENGTHS = { short: 16, medium: 32, long: 55, marathon: 85 };
+  // Length is the number of platforms. Epic keeps going until all three levels of the world are full.
+  const LENGTHS = { short: 14, medium: 32, long: 60, marathon: 100, epic: 9999 };
+  // Gaps are a share of the longest jump the character can make (gapLo..gapHi), so Insane
+  // really is near the limit for whoever plays it. small: the short hops inside set pieces.
+  // pad: added to the widths of set-piece platforms. crumble: blocks in a crumble bridge.
   const DIFFS = {
-    easy:   { platMin: 3, platMax: 5, gapMin: 1, gapMax: 2, dyMax: 1, hazardChance: 0.05, movingChance: 0.06 },
-    medium: { platMin: 2, platMax: 4, gapMin: 2, gapMax: 3, dyMax: 2, hazardChance: 0.15, movingChance: 0.13 },
-    hard:   { platMin: 1, platMax: 3, gapMin: 3, gapMax: 4, dyMax: 3, hazardChance: 0.27, movingChance: 0.20 },
-    insane: { platMin: 1, platMax: 2, gapMin: 3, gapMax: 5, dyMax: 4, hazardChance: 0.40, movingChance: 0.30 },
+    easy:   { platMin: 3, platMax: 6, gapLo: 0.12, gapHi: 0.30, small: [1, 1], pad: 2,  dyMax: 1, hazardChance: 0.05, movingChance: 0.05, terrain: 0.06, crumble: [2, 3], hopW: 4.0, nastyW: 0.5 },
+    medium: { platMin: 2, platMax: 4, gapLo: 0.28, gapHi: 0.50, small: [1, 2], pad: 0,  dyMax: 2, hazardChance: 0.16, movingChance: 0.13, terrain: 0.14, crumble: [3, 5], hopW: 3.0, nastyW: 1.0 },
+    hard:   { platMin: 1, platMax: 3, gapLo: 0.48, gapHi: 0.75, small: [2, 3], pad: -1, dyMax: 3, hazardChance: 0.30, movingChance: 0.22, terrain: 0.22, crumble: [4, 6], hopW: 2.4, nastyW: 1.6 },
+    insane: { platMin: 1, platMax: 2, gapLo: 0.68, gapHi: 0.95, small: [2, 4], pad: -2, dyMax: 4, hazardChance: 0.45, movingChance: 0.32, terrain: 0.30, crumble: [5, 8], hopW: 2.0, nastyW: 2.3 },
   };
-  
-  
-  const VERT_MULT  = { flat: 0.5, normal: 1, steep: 1.7 };
-  const WIDTH_ADJ  = { narrow: -1, normal: 0, wide: 1 };
-  const GAP_ADJ    = { tight: -1, normal: 0, wide: 1 };
-  
-  
+  // How much the course climbs and drops, and how often the climbing set pieces come up.
+  const VERT_MULT  = { flat: 0, normal: 1, steep: 1.8 };
+  const VERT_W     = { flat: 0.25, normal: 1, steep: 2.4 };
+  const WIDTH_ADJ  = { narrow: -1, normal: 0, wide: 2 };
+  const GAP_MULT   = { tight: 0.65, normal: 1, wide: 1.3 };
+  // The Advanced sliders: 0..4, 2 is normal.
+  const LEVEL_MULT = [0.3, 0.6, 1, 1.6, 2.4];
+  const COIN_MULT  = [0, 0.5, 1, 2, 3.2];
   const ENEMY_TABLE = {
     easy:   ['enemy_patrol_safe', 'enemy_patrol_safe', 'enemy_patrol_hurt'],
     medium: ['enemy_patrol_safe', 'enemy_patrol_hurt', 'enemy_patrol_hurt'],
@@ -32330,7 +32335,16 @@ function resolveCollisions(axis, dt) {
     hard:   { count: 4, late: 4, pool: ['enemy_walker', 'enemy_jumper', 'enemy_charger', 'enemy_shielder', 'enemy_slasher', 'enemy_bomber'] },
     insane: { count: 4, late: 4, pool: ['enemy_charger', 'enemy_shielder', 'enemy_slasher', 'enemy_vampire', 'enemy_berserker'], champion: 'enemy_boss' },
   };
-  const ARENAS_PER_LENGTH = { short: 1, medium: 1, long: 2, marathon: 3 };
+  // How the Colosseum changes with difficulty. arenas: more (or fewer) arenas than the length
+  // alone gives. boss: the chance an arena is a boss room (Insane is mostly bosses). twin: the
+  // chance a late boss room holds two bosses. hearts: heart pickups in a boss room.
+  const ARENA_DIFF = {
+    easy:   { arenas: 0.7, boss: 0,    twin: 0,    hearts: 2 },
+    medium: { arenas: 1,   boss: 0.2,  twin: 0,    hearts: 1 },
+    hard:   { arenas: 1.3, boss: 0.5,  twin: 0.15, hearts: 1 },
+    insane: { arenas: 1.6, boss: 0.8,  twin: 0.4,  hearts: 0 },
+  };
+  const ARENAS_PER_LENGTH = { short: 1, medium: 1, long: 2, marathon: 3, epic: 4 };
   // Boss rooms: one big fighter that drops the only key.
   const BOSSES = {
     easy: ['enemy_boss'], medium: ['enemy_boss'],
@@ -32466,7 +32480,9 @@ function resolveCollisions(axis, dt) {
     const prof = profileFor(opts.chars);
     const diffName = DIFFS[opts.difficulty] ? opts.difficulty : 'medium';
     const diff = DIFFS[diffName];
-    const target = LENGTHS[opts.length] || LENGTHS.medium;
+    const lengthName = LENGTHS[opts.length] ? opts.length : 'medium';
+    const epic = lengthName === 'epic' && !(opts.platforms > 0);
+    const target = epic ? LENGTHS.epic : Math.max(6, Math.round(opts.platforms > 0 ? opts.platforms : LENGTHS[lengthName]));
     const WORLD_W = window._WORLD_W || 400;
 
     // The world is 400 tiles wide, too short for a long course in one line. The course
@@ -32476,13 +32492,17 @@ function resolveCollisions(axis, dt) {
     const LANE_BASE = [60, 36, 12];
     const X_MIN = 2, X_MAX = WORLD_W - 3, TOWER_ROOM = 10;
 
-    const vertMult = VERT_MULT[opts.verticality] || 1;
+    const vertName = VERT_MULT[opts.verticality] != null ? opts.verticality : 'normal';
+    const vertMult = VERT_MULT[vertName], vertW = VERT_W[vertName];
     const widthAdj = WIDTH_ADJ[opts.platformWidth] || 0;
-    const gapAdj = GAP_ADJ[opts.gapSize] || 0;
+    const gapMult = GAP_MULT[opts.gapSize] || 1;
+    const lvl = (v) => LEVEL_MULT[v == null ? 2 : Math.max(0, Math.min(4, v | 0))];
+    const hazardMult = lvl(opts.hazardLevel), enemyMult = lvl(opts.enemyLevel), movingMult = lvl(opts.movingLevel);
+    const coinMult = COIN_MULT[opts.coinLevel == null ? 2 : Math.max(0, Math.min(4, opts.coinLevel | 0))];
+    const surface = opts.surface || 'mixed';
     const platMinBase = Math.max(1, diff.platMin + widthAdj);
     const platMaxBase = Math.max(platMinBase + 1, diff.platMax + widthAdj);
-    const gapMinBase = Math.max(1, diff.gapMin + gapAdj);
-    const gapMaxBase = Math.max(gapMinBase + 1, diff.gapMax + gapAdj);
+    const padBase = diff.pad + widthAdj;
 
     const tiles = [];
     const byKey = new Map();
@@ -32524,19 +32544,53 @@ function resolveCollisions(axis, dt) {
     function room() { return st.dir > 0 ? (X_MAX - TOWER_ROOM) - st.x : st.x - (X_MIN + TOWER_ROOM); }
     function gapCols(gap) { const out = []; for (let i = 0; i < gap; i++) out.push(col(i)); return out; }
 
+    // The longest gap every character can clear with this climb (rows up; negative = down).
+    const _gapMemo = new Map();
+    function maxGap(climb) {
+      if (_gapMemo.has(climb)) return _gapMemo.get(climb);
+      let g = 0;
+      while (g < 24 && reach(g + 1, climb, 0)) g++;
+      _gapMemo.set(climb, g);
+      return g;
+    }
+    const flatReach = Math.max(1, maxGap(0));
+
+    // The settings for the stretch of course at progress t (0 at the start, 1 at the goal).
+    // With Ramp on, the start is gentler and it builds to the full difficulty at the end.
     function params(t) {
-      const r = (b) => opts.ramp ? lerp(b * 0.55, b, t) : b;
-      const gapMin = Math.max(1, Math.round(r(gapMinBase)));
-      const gapMax = Math.max(gapMin + 1, Math.round(r(gapMaxBase)));
+      const ramp = opts.ramp ? lerp(0.6, 1, t) : 1;
+      const r = (b) => b * (opts.ramp ? lerp(0.5, 1, t) : 1);
+      const gapLo = Math.min(1, diff.gapLo * gapMult * ramp);
+      const gapHi = Math.min(1, Math.max(gapLo + 0.06, diff.gapHi * gapMult * ramp));
+      const gapMin = Math.max(1, Math.round(gapLo * flatReach));
+      const gapMax = Math.max(gapMin, Math.round(gapHi * flatReach));
+      const sAdj = gapMult < 1 ? -1 : gapMult > 1 ? 1 : 0;
+      const sMin = Math.max(1, diff.small[0] + sAdj), sMax = Math.max(sMin, diff.small[1] + sAdj);
+      const dy = diff.dyMax * vertMult * (opts.ramp ? lerp(0.6, 1, t) : 1);
+      const late = !opts.ramp || t > 0.35;
       return {
-        t: t, gapMin: gapMin, gapMax: gapMax,
-        dyMax: Math.max(1, Math.round(r(diff.dyMax) * vertMult)),
-        hazard: r(diff.hazardChance), moving: r(diff.movingChance),
-        platMin: platMinBase, platMax: platMaxBase,
+        t: t, gapLo: gapLo, gapHi: gapHi, gapMin: gapMin, gapMax: gapMax, sMin: sMin, sMax: sMax,
+        dyMax: vertMult === 0 ? 0 : Math.max(1, Math.round(dy)),
+        hazard: Math.min(0.85, r(diff.hazardChance) * hazardMult), moving: Math.min(0.8, r(diff.movingChance) * movingMult),
+        platMin: Math.max(1, platMinBase + (late ? 0 : 1)), platMax: Math.max(1, platMaxBase + (late ? 0 : 1)),
+        pad: padBase + (late ? 0 : 1),
       };
     }
+    // A gap for a jump that climbs `climb` rows: a share of the longest one possible.
+    function gapFor(P, climb) {
+      const mg = maxGap(climb);
+      if (mg < 1) return 1;
+      return Math.max(1, Math.round(lerp(P.gapLo, P.gapHi, rng()) * mg));
+    }
+    function jumpTo(P, y) { y = clampY(y); return fit(gapFor(P, st.y - y), y); }
+    function small(P) { return rnd(P.sMin, P.sMax); }
+    // A set-piece platform width: a..b, wider on Easy and Wide, narrower on Insane and Narrow.
+    function pw(P, a, b, min) { return Math.max(min || 1, rnd(a + P.pad, b + P.pad)); }
     function nextY(P) {
+      if (P.dyMax <= 0) return clampY(st.y);
       let dy = Math.round((rng() * 2 - 1) * P.dyMax);
+      // on Steep, most jumps really do climb or drop
+      if (vertMult > 1 && Math.abs(dy) < 2 && chance(0.6)) dy = (chance(0.5) ? 1 : -1) * Math.min(P.dyMax, rnd(2, 3));
       const b = band();
       if (st.y + dy < b[0] || st.y + dy > b[1]) dy = -dy;
       return clampY(st.y + dy);
@@ -32587,11 +32641,11 @@ function resolveCollisions(axis, dt) {
     }
     function decorate(p, P) {
       if (p.mat !== 'solid' && p.mat !== 'ice') return;
-      if (opts.coins && chance(0.3)) {
+      if (opts.coins && chance(0.3 * coinMult)) {
         const c = slot(p, 'mid');
         if (c != null) addTile(c, p.y - 1, 'coin');
       }
-      if (opts.enemies && p.mat === 'solid' && p.cells.length >= 4 && chance(P.hazard * 0.7)) {
+      if (opts.enemies && p.mat === 'solid' && p.cells.length >= 4 && chance(Math.min(0.9, (0.08 + P.hazard * 0.7) * enemyMult))) {
         const inner = p.cells.slice(1, -1).filter(c => !p.used.has(c));
         if (inner.length) {
           const c = pick(inner); p.used.add(c);
@@ -32599,8 +32653,17 @@ function resolveCollisions(axis, dt) {
         }
       }
     }
+    // A plain platform's material: mostly solid; Ice & Crumble mixes in more on harder settings,
+    // and the Surface setting can make a course mostly ice or mostly crumble.
+    function hopMat(P) {
+      if (!opts.terrain) return 'solid';
+      if (surface === 'ice') return chance(0.7) ? 'ice' : 'solid';
+      if (surface === 'crumble') return chance(0.55) ? 'crumble' : 'solid';
+      return chance(diff.terrain) ? pick(['ice', 'crumble']) : 'solid';
+    }
+    function coinChance(p) { return chance(Math.min(1, p * coinMult)); }
     function hop(P, mat) {
-      const f = fit(rnd(P.gapMin, P.gapMax), nextY(P));
+      const f = jumpTo(P, nextY(P));
       return plat(f.gap, f.y, rnd(P.platMin, P.platMax), mat || 'solid');
     }
 
@@ -32609,17 +32672,16 @@ function resolveCollisions(axis, dt) {
       // A plain jump, sometimes over a saw that sweeps through the jump's arc.
       hop(P) {
         const y0 = st.y;
-        const f = fit(rnd(P.gapMin, P.gapMax), nextY(P));
+        const f = jumpTo(P, nextY(P));
         const gc = gapCols(f.gap);
-        const mat = opts.terrain && chance(0.15) ? pick(['ice', 'crumble']) : 'solid';
-        const p = plat(f.gap, f.y, rnd(P.platMin, P.platMax), mat);
+        const p = plat(f.gap, f.y, rnd(P.platMin, P.platMax), hopMat(P));
         let saw = false;
-        if (opts.hazards && f.gap >= 3 && chance(P.hazard * 1.5)) {
+        if (opts.hazards && f.gap >= 3 && chance(Math.min(0.8, P.hazard * 1.5))) {
           const x0 = Math.min.apply(null, gc);
           addTile(x0, Math.min(y0, f.y) - 2, 'sawH', { sawOffset: rng() * (f.gap - 1), sawDir: chance(0.5) ? 1 : -1, sawRange: f.gap - 1 });
           saw = true;
         }
-        if (!saw && opts.coins && f.gap >= 2 && chance(0.3)) addTile(gc[Math.floor(gc.length / 2)], Math.min(y0, f.y) - 2, 'coin');
+        if (!saw && opts.coins && f.gap >= 2 && coinChance(0.3)) addTile(gc[Math.floor(gc.length / 2)], Math.min(y0, f.y) - 2, 'coin');
         decorate(p, P);
       },
 
@@ -32629,11 +32691,11 @@ function resolveCollisions(axis, dt) {
         const rise = P.dyMax >= 2 && chance(0.5) ? 2 : 1;
         const upRoom = Math.floor((st.y - b[0]) / rise), downRoom = Math.floor((b[1] - st.y) / rise);
         const up = upRoom >= 3 && (downRoom < 3 || chance(0.65));
-        const n = Math.min(rnd(3, 5), up ? upRoom : downRoom);
+        const n = Math.min(rnd(3, 5 + (vertMult > 1 ? 2 : 0)), up ? upRoom : downRoom);
         if (n < 2) return PIECES.hop(P);
         for (let i = 0; i < n; i++) {
-          const f = fit(rnd(1, 2), st.y + (up ? -rise : rise));
-          const p = plat(f.gap, f.y, 2, 'solid');
+          const f = fit(small(P), st.y + (up ? -rise : rise));
+          const p = plat(f.gap, f.y, pw(P, 2, 2), 'solid');
           if (opts.coins && i === n - 1) { const c = slot(p, 'front'); if (c != null) addTile(c, p.y - 1, 'coin'); }
         }
       },
@@ -32643,19 +32705,19 @@ function resolveCollisions(axis, dt) {
         const b = band();
         if (b[1] - st.y < 4) return PIECES.stairs(P);
         const y0 = st.y;
-        const f = fit(rnd(1, 3), Math.min(b[1], st.y + rnd(4, 7)));
+        const f = fit(rnd(P.sMin, P.sMax + 1), Math.min(b[1], st.y + rnd(4, 7)));
         const gc = gapCols(f.gap);
-        const p = plat(f.gap, f.y, rnd(Math.max(3, P.platMin), Math.max(4, P.platMax)), 'solid');
+        const p = plat(f.gap, f.y, pw(P, 3, 4), 'solid');
         if (opts.coins) for (let r = y0 + 1; r < f.y - 1; r += 2) addTile(gc[gc.length - 1], r, 'coin');
         decorate(p, P);
       },
 
       // A long platform with spikes standing on it to hop over.
       spikeRun(P) {
-        const f = fit(rnd(1, P.gapMin + 1), st.y + rnd(-1, 1));
-        const W = rnd(9, 12);
+        const f = fit(small(P), st.y + rnd(-1, 1));
+        const count = Math.max(1, Math.min(6, Math.round(P.hazard * 10)));
+        const W = Math.max(9, 4 + count * 4) + rnd(0, 2);
         const p = plat(f.gap, f.y, W, 'solid');
-        const count = Math.max(1, Math.min(3, Math.round(P.hazard * 8)));
         const wide = P.hazard > 0.25;
         let i = 2;
         for (let k = 0; k < count && i <= W - 4; k++) {
@@ -32669,15 +32731,17 @@ function resolveCollisions(axis, dt) {
 
       // Lava set into the floor: jump it, or hop a stepping stone in the middle.
       lavaMoat(P) {
-        const f = fit(rnd(1, 2), st.y + rnd(-1, 1));
-        plat(f.gap, f.y, 3, 'solid');
+        const f = fit(small(P), st.y + rnd(-1, 1));
+        plat(f.gap, f.y, pw(P, 3, 3, 2), 'solid');
         const stone = P.hazard > 0.12 && chance(0.6);
-        const pools = stone ? [rnd(2, 3), rnd(2, 3)] : [rnd(2, Math.min(4, 2 + Math.round(P.hazard * 6)))];
+        const longest = Math.max(2, Math.round(flatReach * P.gapHi));
+        const pool = () => rnd(2, Math.max(2, Math.min(longest, 2 + Math.round(P.hazard * 8))));
+        const pools = stone ? [pool(), pool()].concat(P.hazard > 0.3 && chance(0.5) ? [pool()] : []) : [pool()];
         pools.forEach((len, idx) => {
           const lf = fit(len, st.y);
           const cols = gapCols(lf.gap);
           const last = idx === pools.length - 1;
-          plat(lf.gap, lf.y, last ? 3 : 1, 'solid');
+          plat(lf.gap, lf.y, last ? pw(P, 3, 3) : 1, 'solid');
           cols.forEach(c => addTile(c, lf.y, 'lava'));
         });
         if (opts.coins && st.last) { const c = slot(st.last, 'mid'); if (c != null) addTile(c, st.y - 1, 'coin'); }
@@ -32685,28 +32749,28 @@ function resolveCollisions(axis, dt) {
 
       // A spring at the edge of a platform throws you up to a high ledge.
       springLaunch(P) {
-        const f = fit(rnd(1, 2), st.y + rnd(0, 2));
-        const p = plat(f.gap, f.y, 3, 'solid');
+        const f = fit(small(P), st.y + rnd(0, 2));
+        const p = plat(f.gap, f.y, pw(P, 3, 3, 2), 'solid');
         const front = p.cells[p.cells.length - 1];
         setTile(front, p.y, 'spring'); p.used.add(front);
         const b = band();
         const want = Math.max(b[0], st.y - rnd(5, 7));
         if (st.y - want < 4) return; // no headroom here: the spring just gives a bounce
         const y0 = st.y;
-        const g = rnd(1, 2);
+        const g = small(P);
         const lf = fit(g, want, SPRING_LAUNCH);
         const gc = gapCols(lf.gap);
-        const top = plat(lf.gap, lf.y, rnd(3, 4), 'solid', { launch: SPRING_LAUNCH, kind: 'spring' });
+        const top = plat(lf.gap, lf.y, pw(P, 3, 4), 'solid', { launch: SPRING_LAUNCH, kind: 'spring' });
         if (opts.coins) for (let r = y0 - 2; r > lf.y; r -= 2) addTile(gc[0], r, 'coin');
         decorate(top, P);
       },
 
       // A two-wide moving platform ferries you over a long gap.
       moverBridge(P) {
-        const f = fit(rnd(1, 2), st.y + rnd(-1, 1));
-        plat(f.gap, f.y, 3, 'solid');
-        const span = rnd(4, 5 + Math.round(P.moving * 10));
-        const speed = +(1.2 + P.moving * 2 + rng() * 0.5).toFixed(2);
+        const f = fit(small(P), st.y + rnd(-1, 1));
+        plat(f.gap, f.y, pw(P, 3, 3, 2), 'solid');
+        const span = rnd(4, 5 + Math.round(P.moving * 14));
+        const speed = +(1 + P.moving * 4 + rng() * 0.5).toFixed(2);
         const y = st.y;
         for (let k = 0; k < 2; k++) {
           const tx = col(k);
@@ -32717,53 +32781,56 @@ function resolveCollisions(axis, dt) {
         jumps.push({ kind: 'mover', gap: span, climb: 0 });
         st.x = col(2 + span);
         st.platforms++; st.sinceCP++;
-        const p = plat(0, y, rnd(3, 4), 'solid', { kind: 'mover-land' });
+        const p = plat(0, y, pw(P, 3, 4, 2), 'solid', { kind: 'mover-land' });
         decorate(p, P);
       },
 
       // A belt that carries you toward a longer jump.
       conveyorRun(P) {
-        const f = fit(rnd(1, 2), st.y + rnd(-1, 1));
+        const f = fit(small(P), st.y + rnd(-1, 1));
         plat(f.gap, f.y, rnd(5, 7), 'forward');
-        const lf = fit(P.gapMax + 1, nextY(P));
+        const ly = nextY(P);
+        const lf = fit(Math.round(maxGap(st.y - ly) * Math.min(1, P.gapHi + 0.1)) || 1, ly);
         const p = plat(lf.gap, lf.y, rnd(Math.max(2, P.platMin), Math.max(3, P.platMax)), 'solid');
         decorate(p, P);
       },
 
       // Single crumbling blocks: keep moving or fall.
       crumbleBridge(P) {
-        const n = rnd(3, 5);
+        const n = rnd(diff.crumble[0], diff.crumble[1]);
         for (let i = 0; i < n; i++) {
-          const f = fit(rnd(1, 2), st.y + (P.dyMax > 1 ? rnd(-1, 1) : 0));
-          plat(f.gap, f.y, 1, 'crumble');
+          const f = fit(small(P), st.y + (P.dyMax > 1 ? rnd(-1, 1) : 0));
+          plat(f.gap, f.y, diffName === 'easy' ? 2 : 1, 'crumble');
         }
-        const lf = fit(rnd(1, 2), st.y);
-        decorate(plat(lf.gap, lf.y, rnd(3, 4), 'solid'), P);
+        const lf = fit(small(P), st.y);
+        decorate(plat(lf.gap, lf.y, pw(P, 3, 4, 2), 'solid'), P);
       },
 
       // A long sheet of ice and a jump off the end of it.
       iceSlide(P) {
-        const f = fit(rnd(1, 2), st.y + rnd(0, 1));
+        const f = fit(small(P), st.y + rnd(0, 1));
         const ice = plat(f.gap, f.y, rnd(6, 9), 'ice');
         if (opts.coins) { const c = slot(ice, 'mid'); if (c != null) addTile(c, ice.y - 1, 'coin'); }
-        const lf = fit(rnd(P.gapMin, P.gapMax + 1), nextY(P));
-        decorate(plat(lf.gap, lf.y, rnd(Math.max(2, P.platMin), Math.max(3, P.platMax)), 'solid'), P);
+        const lf = jumpTo(P, nextY(P));
+        const land = plat(lf.gap, lf.y, Math.max(1, rnd(P.platMin, P.platMax) + (diffName === 'insane' ? 0 : 1)), 'solid');
+        if (opts.hazards && land.cells.length >= 3 && chance(P.hazard)) { const c = land.cells[land.cells.length - 1]; land.used.add(c); addTile(c, land.y - 1, 'spike'); }
+        decorate(land, P);
       },
 
       // Wind in the gap lifts you to a higher ledge (or, going right, pushes you across).
       windLift(P) {
         const y0 = st.y;
         if (st.dir > 0 && chance(0.4)) {
-          const lf = fit(rnd(5, 6), st.y);
+          const lf = fit(rnd(5, 6) + (diffName === 'hard' || diffName === 'insane' ? 2 : 0), st.y);
           const gc = gapCols(lf.gap);
-          const p = plat(lf.gap, lf.y, rnd(3, 4), 'solid');
+          const p = plat(lf.gap, lf.y, pw(P, 3, 4), 'solid');
           gc.slice(0, -1).forEach(c => { addTile(c, y0 - 1, 'windRight', { active: true }); addTile(c, y0 - 2, 'windRight', { active: true }); });
           return decorate(p, P);
         }
         const b = band();
         const lf = fit(rnd(2, 3), Math.max(b[0], st.y - 4));
         const gc = gapCols(lf.gap);
-        const p = plat(lf.gap, lf.y, rnd(3, 4), 'solid');
+        const p = plat(lf.gap, lf.y, pw(P, 3, 4), 'solid');
         const wc = gc[Math.floor(gc.length / 2)];
         for (let r = y0 + 1; r >= lf.y - 2; r--) addTile(wc, r, 'windUp', { active: true });
         decorate(p, P);
@@ -33106,9 +33173,15 @@ function resolveCollisions(axis, dt) {
       const late = opts.ramp ? P.t > 0.6 : true;
       let count;
       if (boss) {
-        count = 1;
-        addTile(at(LW + 10), F - 1, pick((prof.bigBoss ? BIG_BOSSES : BOSSES)[diffName]), { dropItem: 'key' });
-        addTile(at(ledges[1][0] + 1), ledgeY - 1, 'hpPickup');
+        const AD = ARENA_DIFF[diffName];
+        const bossPool = (prof.bigBoss ? BIG_BOSSES : BOSSES)[diffName];
+        count = late && chance(AD.twin) ? 2 : 1;
+        if (count === 2) {
+          addTile(at(LW + 7), F - 1, pick(bossPool), { dropItem: 'key' });
+          addTile(at(LW + 13), F - 1, pick(bossPool), { dropItem: 'key' });
+        } else addTile(at(LW + 10), F - 1, pick(bossPool), { dropItem: 'key' });
+        if (AD.hearts >= 1) addTile(at(ledges[1][0] + 1), ledgeY - 1, 'hpPickup');
+        if (AD.hearts >= 2) addTile(at(ledges[0][0] + 1), ledgeY - 1, 'hpPickup');
       } else {
         const Ro = ARENA_ROSTER[diffName];
         count = late ? Ro.late : Ro.count;
@@ -33182,44 +33255,82 @@ function resolveCollisions(axis, dt) {
     st.x = 5; st.y = base0;
     st.last = { cells: [0, 1, 2, 3, 4], y: base0, mat: 'solid', used: new Set([0, 1, 2, 3, 4]) };
 
+    // How far along the course is (0..1). Epic runs until the world is full, so it goes by
+    // how much of the three levels has been used.
+    function progress() {
+      if (!epic) return Math.min(1, st.platforms / target);
+      const across = st.dir > 0 ? (st.x - X_MIN) / (X_MAX - X_MIN) : (X_MAX - st.x) / (X_MAX - X_MIN);
+      return Math.min(1, (st.lane + Math.max(0, Math.min(1, across))) / LANE_BASE.length);
+    }
+
+    // Colosseum stops, as points along the course, each marked boss room or not.
     const arenaMarks = [];
     if (opts.arena) {
-      const n = ARENAS_PER_LENGTH[opts.length] || 1;
-      for (let i = 0; i < n; i++) arenaMarks.push(Math.round(target * (i + 0.6) / n));
+      const AD = ARENA_DIFF[diffName];
+      let n;
+      if (opts.arenaCount > 0) n = Math.min(8, opts.arenaCount | 0);
+      else {
+        const byLen = opts.platforms > 0 ? Math.max(1, Math.round(target / 30)) : (ARENAS_PER_LENGTH[lengthName] || 1);
+        n = Math.max(1, Math.min(8, Math.round(byLen * AD.arenas)));
+      }
+      const bossMode = opts.boss || 'auto';
+      const bigCourse = lengthName === 'long' || lengthName === 'marathon' || lengthName === 'epic' || target >= 55;
+      for (let i = 0; i < n; i++) {
+        const last = i === n - 1;
+        let boss;
+        if (bossMode === 'none') boss = false;
+        else if (bossMode === 'all') boss = true;
+        else if (bossMode === 'end') boss = last;
+        else boss = (last && (bigCourse || diffName === 'hard' || diffName === 'insane')) || chance(AD.boss);
+        arenaMarks.push({ at: (i + 0.6) / n, boss: boss });
+      }
     }
-    let arenasBuilt = 0, fighters = 0, lastName = '';
+    let arenasBuilt = 0, bossRooms = 0, fighters = 0, lastName = '';
 
+    // Focus: one kind of set piece comes up far more often (it still mixes with plain jumps).
+    const FOCUS_NEEDS = { sawGauntlet: 'hazards', spikeRun: 'hazards', lavaMoat: 'hazards' };
     function choosePiece(P) {
       if (opts.only && PIECES[opts.only]) return lastName === opts.only ? 'hop' : opts.only;
-      const haz = Math.min(1.2, P.hazard * 3 + 0.25);
-      const w = [['hop', 3], ['stairs', 1.3], ['drop', 0.6]];
-      if (opts.maneuver !== false) { w.push(['chimney', 1.0]); if (opts.hazards) w.push(['sawGauntlet', 0.9 * haz]); }
+      const haz = Math.min(1.6, (P.hazard * 3 + 0.25) * diff.nastyW);
+      const nasty = diff.nastyW;
+      const w = [['hop', diff.hopW], ['stairs', 1.3 * vertW], ['drop', 0.6 * vertW]];
+      if (opts.maneuver !== false) { w.push(['chimney', 1.0 * vertW]); if (opts.hazards) w.push(['sawGauntlet', 0.9 * haz]); }
       if (opts.puzzles !== false && P.t > 0.1) w.push(['laserLock', 0.8]);
       // the locked character's own rooms come up often
       prof.rooms.forEach(r => w.push([r, 2.4]));
       if (opts.hazards) { w.push(['spikeRun', 1.4 * haz]); w.push(['lavaMoat', 1.2 * haz]); }
-      if (opts.springs) w.push(['springLaunch', 1.1]);
-      if (opts.moving) { w.push(['moverBridge', 1.1]); w.push(['conveyorRun', 0.8]); }
-      if (opts.terrain) { w.push(['crumbleBridge', 1]); w.push(['iceSlide', 0.8]); }
-      if (opts.wind) w.push(['windLift', 1.1]);
-      const pool = w.filter(e => e[0] === 'hop' || e[0] !== lastName);
+      if (opts.springs) w.push(['springLaunch', 1.1 * vertW]);
+      if (opts.moving) { w.push(['moverBridge', 1.1 * movingMult]); w.push(['conveyorRun', 0.8 * movingMult]); }
+      if (opts.terrain) {
+        w.push(['crumbleBridge', (surface === 'crumble' ? 2.5 : 1) * nasty]);
+        w.push(['iceSlide', surface === 'ice' ? 2.5 : 0.8]);
+      }
+      if (opts.wind) w.push(['windLift', 1.1 * vertW]);
+      if (opts.focus && PIECES[opts.focus] && opts.focus !== 'arena' && opts.focus !== 'bossArena' && opts.focus !== 'rest') {
+        const f = w.find(e => e[0] === opts.focus);
+        let total = 0; w.forEach(e => total += e[1]);
+        if (f) f[1] += total * 2.5; else w.push([opts.focus, total * 2.5]);
+      }
+      const pool = w.filter(e => e[1] > 0 && (e[0] === 'hop' || e[0] !== lastName));
       let sum = 0; pool.forEach(e => sum += e[1]);
       let r = rng() * sum;
       for (const e of pool) { r -= e[1]; if (r <= 0) return e[0]; }
       return 'hop';
     }
 
-    let ended = false;
-    for (let guard = 0; guard < 400 && st.platforms < target; guard++) {
-      const t = Math.min(1, st.platforms / target);
+    let ended = false, forceHop = false;
+    for (let guard = 0; guard < 2000 && st.platforms < target; guard++) {
+      const t = progress();
       const P = params(t);
       let name;
-      if (arenaMarks.length && st.platforms >= arenaMarks[0]) {
+      const arenaDue = arenaMarks.length && t >= arenaMarks[0].at;
+      if (forceHop) name = 'hop';
+      else if (arenaDue) {
         // no fights for characters built for puzzles (Cloner): their own room instead
         if (prof.noFight) name = prof.rooms[0] || 'laserLock';
-        else name = arenaMarks.length === 1 && (opts.length === 'long' || opts.length === 'marathon' || diffName === 'hard' || diffName === 'insane') ? 'bossArena' : 'arena';
+        else name = arenaMarks[0].boss ? 'bossArena' : 'arena';
       }
-      else if (opts.only === 'arena' && lastName !== 'arena' && lastName !== 'rest') name = 'arena';
+      else if ((opts.only === 'arena' || opts.focus === 'arena') && lastName !== 'arena' && lastName !== 'bossArena' && lastName !== 'rest' && (opts.only === 'arena' || chance(0.35))) name = 'arena';
       else if (opts.checkpoints && st.sinceCP >= opts.checkpointEvery) name = 'rest';
       else name = choosePiece(P);
       if (room() < PIECE_ROOM[name] + 8) {
@@ -33228,11 +33339,25 @@ function resolveCollisions(axis, dt) {
         else { ended = true; break; }
       }
       const startX = st.x, startY = st.y;
+      // Harder settings make pieces longer than PIECE_ROOM guesses, so a piece that runs past
+      // the edge of the world is taken back out, and the course turns up to the next level.
+      const snap = { tiles: tiles.length, jumps: jumps.length, links: links.length, movers: moversOut.length, st: Object.assign({}, st) };
       const res = PIECES[name](P, arenasBuilt);
-      if (arenaMarks.length && st.platforms >= arenaMarks[0] && (name === 'arena' || name === 'bossArena' || prof.noFight)) {
-        arenaMarks.shift();
-        if (name === 'arena' || name === 'bossArena') { arenasBuilt++; fighters += res.fighters; }
+      let over = room() < -2;
+      for (let k = snap.tiles; k < tiles.length && !over; k++) if (tiles[k].x < X_MIN - 2 || tiles[k].x > X_MAX) over = true;
+      if (over) {
+        for (let k = tiles.length - 1; k >= snap.tiles; k--) { const t = tiles[k]; if (byKey.get(t.id) === t) byKey.delete(t.id); }
+        tiles.length = snap.tiles; jumps.length = snap.jumps; links.length = snap.links; moversOut.length = snap.movers;
+        Object.assign(st, snap.st);
+        if (st.lane + 1 < LANE_BASE.length) { tower(); lastName = 'tower'; continue; }
+        if (name !== 'hop') { forceHop = true; continue; }
+        ended = true; break;
       }
+      if (name === 'arena' || name === 'bossArena') {
+        arenasBuilt++; fighters += res.fighters;
+        if (name === 'bossArena') bossRooms++;
+      }
+      if (arenaDue && (name === 'arena' || name === 'bossArena' || prof.noFight)) arenaMarks.shift();
       pieces.push({ name: name, x: startX, y: startY, endX: st.x, endY: st.y, dir: st.dir });
       lastName = name;
     }
@@ -33258,7 +33383,10 @@ function resolveCollisions(axis, dt) {
       lengthTiles: maxX,
       lanes: st.lane + 1,
       arenas: arenasBuilt,
+      bossRooms: bossRooms,
       fighters: fighters,
+      hazards: tiles.filter(t => /^(spike|lava|saw|laser)/.test(t.type) || /^enemy_/.test(t.type)).length,
+      avgGap: (() => { const js = jumps.filter(j => j.kind === 'jump'); return js.length ? js.reduce((a, j) => a + j.gap, 0) / js.length : 0; })(),
       pieces: pieces,
       jumps: jumps,
       links: links,
@@ -33317,12 +33445,20 @@ function resolveCollisions(axis, dt) {
         <div id="obGenModalBody">
           <div class="section">
             <div class="label">Length</div>
-            <div class="toolbar" id="obGenLength">
+            <div class="toolbar" id="obGenLength" style="grid-template-columns: repeat(3, 1fr);">
               <button data-val="short">Short</button>
               <button data-val="medium" class="active">Medium</button>
               <button data-val="long">Long</button>
               <button data-val="marathon">Marathon</button>
+              <button data-val="epic">Epic</button>
             </div>
+            <div class="spacer"></div>
+            <div class="row">
+              <span class="hint" style="margin:0; white-space:nowrap;">Platforms</span>
+              <input type="range" id="obGenPlats" min="8" max="200" value="32" style="flex:1; min-width:0;">
+              <span class="hint" id="obGenPlatsVal" style="margin:0; min-width:34px; text-align:right;">32</span>
+            </div>
+            <div class="hint">Pick a length or drag for an exact number of platforms. Epic (all the way right) fills all three levels of the world.</div>
           </div>
 
           <div class="section">
@@ -33358,7 +33494,7 @@ function resolveCollisions(axis, dt) {
             <div class="spacer"></div>
             <div class="row" id="obGenCPRow">
               <span class="hint" style="margin:0; white-space:nowrap;">Checkpoint every</span>
-              <input type="range" id="obGenCPFreq" min="3" max="10" value="6" style="flex:1; min-width:0;">
+              <input type="range" id="obGenCPFreq" min="2" max="15" value="6" style="flex:1; min-width:0;">
               <span class="hint" id="obGenCPFreqVal" style="margin:0; min-width:16px; text-align:right;">6</span>
             </div>
             <div class="hint" style="margin-top:8px;">Patrol enemy danger scales with Difficulty - Easy stays mostly harmless, Insane leans deadly.</div>
@@ -33393,7 +33529,70 @@ function resolveCollisions(axis, dt) {
               <button data-val="normal" class="active">Normal</button>
               <button data-val="wide">Wide</button>
             </div>
-            <div class="hint">Width, gaps and verticality stack on top of the Difficulty preset above.</div>
+            <div class="hint">Width, gaps and verticality stack on top of the Difficulty preset above. Gaps are sized from how far the character can really jump.</div>
+          </div>
+
+          <div class="section">
+            <div class="label">Amounts</div>
+            <div class="row"><span class="hint obGenSlLab">☠️ Hazards</span><input type="range" class="obGenLvl" id="obGenHazLvl" min="0" max="4" value="2"><span class="hint obGenSlVal" id="obGenHazLvlVal"></span></div>
+            <div class="row"><span class="hint obGenSlLab">👾 Enemies</span><input type="range" class="obGenLvl" id="obGenEnemyLvl" min="0" max="4" value="2"><span class="hint obGenSlVal" id="obGenEnemyLvlVal"></span></div>
+            <div class="row"><span class="hint obGenSlLab">⚡ Moving</span><input type="range" class="obGenLvl" id="obGenMoveLvl" min="0" max="4" value="2"><span class="hint obGenSlVal" id="obGenMoveLvlVal"></span></div>
+            <div class="row"><span class="hint obGenSlLab">🪙 Coins</span><input type="range" class="obGenLvl" id="obGenCoinLvl" min="0" max="4" value="2"><span class="hint obGenSlVal" id="obGenCoinLvlVal"></span></div>
+            <div class="hint">On top of Difficulty. Each only matters while its element is switched on above.</div>
+          </div>
+
+          <div class="section">
+            <div class="label">Surface</div>
+            <div class="toolbar" id="obGenSurface" style="grid-template-columns: repeat(3, 1fr);">
+              <button data-val="mixed" class="active">Mixed</button>
+              <button data-val="ice">🧊 Icy</button>
+              <button data-val="crumble">🟫 Crumbly</button>
+            </div>
+            <div class="hint">What plain platforms are made of (needs Ice &amp; Crumble on). Icy and Crumbly also bring more ice slides or crumble bridges.</div>
+          </div>
+
+          <div class="section">
+            <div class="label">Focus</div>
+            <div class="toolbar" id="obGenFocus" style="grid-template-columns: repeat(3, 1fr);">
+              <button data-val="" class="active">Mixed</button>
+              <button data-val="hop">Jumps</button>
+              <button data-val="stairs">Stairs</button>
+              <button data-val="drop">Drops</button>
+              <button data-val="spikeRun">Spikes</button>
+              <button data-val="lavaMoat">Lava</button>
+              <button data-val="springLaunch">Springs</button>
+              <button data-val="moverBridge">Movers</button>
+              <button data-val="conveyorRun">Conveyors</button>
+              <button data-val="crumbleBridge">Crumble</button>
+              <button data-val="iceSlide">Ice slides</button>
+              <button data-val="windLift">Wind</button>
+              <button data-val="chimney">Wall jumps</button>
+              <button data-val="sawGauntlet">Saws</button>
+              <button data-val="laserLock">Laser rooms</button>
+              <button data-val="arena">Arenas</button>
+            </div>
+            <div class="hint">One kind of challenge comes up far more often, still mixed with plain jumps.</div>
+          </div>
+
+          <div class="section" id="obGenArenaSec">
+            <div class="label">Colosseum</div>
+            <div class="row">
+              <span class="hint" style="margin:0; white-space:nowrap;">Arenas</span>
+              <input type="range" id="obGenArenaCount" min="0" max="8" value="0" style="flex:1; min-width:0;">
+              <span class="hint" id="obGenArenaCountVal" style="margin:0; min-width:34px; text-align:right;">Auto</span>
+            </div>
+            <div class="spacer"></div>
+            <div class="toolbar" id="obGenBoss" style="grid-template-columns: repeat(4, 1fr);">
+              <button data-val="auto" class="active">Auto</button>
+              <button data-val="end">Last</button>
+              <button data-val="none">No boss</button>
+              <button data-val="all">All boss</button>
+            </div>
+            <div class="hint">Auto: harder courses get more arenas and more boss rooms (Insane is mostly bosses, sometimes two at once). Easy has no bosses and an extra heart.</div>
+          </div>
+
+          <div class="section">
+            <button id="obGenReset" style="width:100%;">↺ Reset all settings</button>
           </div>
 
           <div class="section">
@@ -33467,6 +33666,11 @@ function resolveCollisions(axis, dt) {
       color: var(--muted); font-size: 12px; pointer-events: none;
     }
     #obGenPreviewWrap.has-preview #obGenPreviewEmpty { display: none; }
+    #obGenModalBody .obGenLvl { flex: 1; min-width: 0; }
+    #obGenModalBody .obGenSlLab { margin: 0; min-width: 84px; white-space: nowrap; }
+    #obGenModalBody .obGenSlVal { margin: 0; min-width: 52px; text-align: right; }
+    #obGenModalBody #obGenFocus button { padding: 8px 4px; font-size: 12px; }
+    #obGenModalBody #obGenBoss button { padding: 8px 4px; font-size: 12px; }
     @media (max-width: 480px) {
       #obGenModal { border-radius: 14px; }
       #obGenModalHead { padding: 14px 14px; font-size: 15px; }
@@ -33509,6 +33713,22 @@ function resolveCollisions(axis, dt) {
     const previewCanvas = document.getElementById('obGenPreviewCanvas');
     const previewStats = document.getElementById('obGenPreviewStats');
     const pctx = previewCanvas.getContext('2d');
+    const platsRange = document.getElementById('obGenPlats');
+    const platsVal = document.getElementById('obGenPlatsVal');
+    const surfGroup = document.getElementById('obGenSurface');
+    const focusGroup = document.getElementById('obGenFocus');
+    const bossGroup = document.getElementById('obGenBoss');
+    const arenaCount = document.getElementById('obGenArenaCount');
+    const arenaCountVal = document.getElementById('obGenArenaCountVal');
+    const arenaSec = document.getElementById('obGenArenaSec');
+    const resetBtn = document.getElementById('obGenReset');
+    const LVL_NAMES = ['Very few', 'Few', 'Normal', 'Lots', 'Max'];
+    const COIN_NAMES = ['None', 'Few', 'Normal', 'Lots', 'Loads'];
+    const LEVELS = [['hazardLevel', 'obGenHazLvl', LVL_NAMES], ['enemyLevel', 'obGenEnemyLvl', LVL_NAMES],
+                    ['movingLevel', 'obGenMoveLvl', LVL_NAMES], ['coinLevel', 'obGenCoinLvl', COIN_NAMES]]
+      .map(([key, id, names]) => ({ key, el: document.getElementById(id), out: document.getElementById(id + 'Val'), names }));
+    const PRESET_PLATS = { short: 14, medium: 32, long: 60, marathon: 100 };
+    const EPIC_AT = 200;
 
     let charPicker = null;
     function mountChars() {
@@ -33545,14 +33765,40 @@ function resolveCollisions(axis, dt) {
     function syncCheckpointRow() {
       const on = !!featGroup.querySelector('button[data-val="checkpoints"].active');
       cpRow.style.display = on ? '' : 'none';
+      arenaSec.style.display = featGroup.querySelector('button[data-val="arena"].active') ? '' : 'none';
     }
     wireExclusive(lengthGroup);
     wireExclusive(diffGroup);
     wireExclusive(vertGroup);
     wireExclusive(widthGroup);
     wireExclusive(gapGroup);
+    wireExclusive(surfGroup);
+    wireExclusive(focusGroup);
+    wireExclusive(bossGroup);
     wireToggle(featGroup);
     syncCheckpointRow();
+
+    // Length buttons set the platform slider; dragging the slider lights the matching button.
+    function syncPlatsLabel() {
+      const v = +platsRange.value;
+      platsVal.textContent = v >= EPIC_AT ? 'Epic' : String(v);
+      let best = null;
+      if (v >= EPIC_AT) best = 'epic';
+      else for (const k in PRESET_PLATS) if (PRESET_PLATS[k] === v) best = k;
+      lengthGroup.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.val === best));
+    }
+    lengthGroup.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+      platsRange.value = btn.dataset.val === 'epic' ? EPIC_AT : PRESET_PLATS[btn.dataset.val];
+      syncPlatsLabel();
+    }));
+    platsRange.addEventListener('input', syncPlatsLabel);
+    function syncLevelLabels() {
+      LEVELS.forEach(l => { l.out.textContent = l.names[+l.el.value]; });
+      arenaCountVal.textContent = +arenaCount.value === 0 ? 'Auto' : arenaCount.value;
+    }
+    LEVELS.forEach(l => l.el.addEventListener('input', syncLevelLabels));
+    arenaCount.addEventListener('input', syncLevelLabels);
+    syncLevelLabels();
 
     cpFreq.addEventListener('input', () => { cpFreqVal.textContent = cpFreq.value; });
     seedRoll.addEventListener('click', () => { seedInput.value = randSeed(); });
@@ -33578,9 +33824,22 @@ function resolveCollisions(axis, dt) {
     };
     let previewOpts = null; 
 
+    // The length name for a platform count (used for the course name and the arena count).
+    function lengthFor(v) {
+      if (v >= EPIC_AT) return 'epic';
+      return v < 22 ? 'short' : v < 45 ? 'medium' : v < 80 ? 'long' : 'marathon';
+    }
     function readOpts() {
+      const plats = +platsRange.value;
       return {
-        length: currentVal(lengthGroup),
+        length: lengthFor(plats),
+        platforms: plats >= EPIC_AT ? 0 : plats,
+        hazardLevel: +LEVELS[0].el.value, enemyLevel: +LEVELS[1].el.value,
+        movingLevel: +LEVELS[2].el.value, coinLevel: +LEVELS[3].el.value,
+        surface: currentVal(surfGroup),
+        focus: currentVal(focusGroup) || '',
+        arenaCount: +arenaCount.value,
+        boss: currentVal(bossGroup),
         difficulty: currentVal(diffGroup),
         ramp: rampBox.checked,
         hazards: featureOn('hazards'),
@@ -33705,20 +33964,62 @@ function resolveCollisions(axis, dt) {
       }
       previewStats.textContent = course.platformCount + ' platforms'
         + (course.lanes > 1 ? ' · ' + course.lanes + ' levels' : '')
-        + (course.arenas ? ' · ' + course.arenas + ' colosseum' + (course.arenas > 1 ? 's' : '') + ' (' + course.fighters + ' fighters)' : '')
+        + (course.truncated ? ' (world full)' : '')
+        + ' · avg gap ' + course.avgGap.toFixed(1) + ' tiles · ' + course.hazards + ' hazards'
+        + (course.arenas ? ' · ' + course.arenas + ' colosseum' + (course.arenas > 1 ? 's' : '')
+          + ' (' + (course.bossRooms ? course.bossRooms + ' boss room' + (course.bossRooms > 1 ? 's' : '') + ', ' : '') + course.fighters + ' fighters)' : '')
         + who
         + ' · seed ' + opts.seed;
     }
 
+    // Settings are remembered on this device (not the seed or the character lock).
+    const SAVE_KEY = 'obGenSettings_v2';
+    const GROUPS = { difficulty: diffGroup, verticality: vertGroup, platformWidth: widthGroup, gapSize: gapGroup, surface: surfGroup, focus: focusGroup, boss: bossGroup };
+    const DEFAULTS = (() => {
+      const d = { platforms: platsRange.value, cp: cpFreq.value, ramp: rampBox.checked, arenaCount: arenaCount.value, groups: {}, feats: {}, levels: {} };
+      for (const k in GROUPS) d.groups[k] = currentVal(GROUPS[k]);
+      featGroup.querySelectorAll('button').forEach(b => { d.feats[b.dataset.val] = b.classList.contains('active'); });
+      LEVELS.forEach(l => { d.levels[l.key] = l.el.value; });
+      return d;
+    })();
+    function snapshot() {
+      const d = { platforms: platsRange.value, cp: cpFreq.value, ramp: rampBox.checked, arenaCount: arenaCount.value, groups: {}, feats: {}, levels: {} };
+      for (const k in GROUPS) d.groups[k] = currentVal(GROUPS[k]);
+      featGroup.querySelectorAll('button').forEach(b => { d.feats[b.dataset.val] = b.classList.contains('active'); });
+      LEVELS.forEach(l => { d.levels[l.key] = l.el.value; });
+      return d;
+    }
+    function apply(d) {
+      if (!d) return;
+      if (d.platforms != null) platsRange.value = d.platforms;
+      if (d.cp != null) { cpFreq.value = d.cp; cpFreqVal.textContent = cpFreq.value; }
+      if (d.ramp != null) rampBox.checked = !!d.ramp;
+      if (d.arenaCount != null) arenaCount.value = d.arenaCount;
+      for (const k in GROUPS) {
+        if (d.groups && d.groups[k] != null) {
+          const btn = Array.from(GROUPS[k].querySelectorAll('button')).find(b => b.dataset.val === d.groups[k]);
+          if (btn) GROUPS[k].querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+        }
+      }
+      featGroup.querySelectorAll('button').forEach(b => { if (d.feats && d.feats[b.dataset.val] != null) b.classList.toggle('active', !!d.feats[b.dataset.val]); });
+      LEVELS.forEach(l => { if (d.levels && d.levels[l.key] != null) l.el.value = d.levels[l.key]; });
+      syncPlatsLabel(); syncLevelLabels(); syncCheckpointRow();
+    }
+    function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot())); } catch (e) {} }
+    try { apply(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')); } catch (e) {}
+    syncPlatsLabel();
+    resetBtn.addEventListener('click', () => { apply(DEFAULTS); save(); schedulePreview(); });
+
     let previewTimer = null;
     function schedulePreview() {
       if (previewTimer) clearTimeout(previewTimer);
-      previewTimer = setTimeout(drawPreview, 120);
+      previewTimer = setTimeout(() => { save(); drawPreview(); }, 120);
     }
 
-    [lengthGroup, diffGroup, featGroup, vertGroup, widthGroup, gapGroup].forEach(group => {
+    [lengthGroup, diffGroup, featGroup, vertGroup, widthGroup, gapGroup, surfGroup, focusGroup, bossGroup].forEach(group => {
       group.querySelectorAll('button').forEach(btn => btn.addEventListener('click', schedulePreview));
     });
+    [platsRange, arenaCount].concat(LEVELS.map(l => l.el)).forEach(el => el.addEventListener('input', schedulePreview));
     rampBox.addEventListener('change', schedulePreview);
     cpFreq.addEventListener('input', schedulePreview);
     seedInput.addEventListener('input', schedulePreview);
