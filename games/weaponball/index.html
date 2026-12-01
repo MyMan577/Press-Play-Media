@@ -732,6 +732,11 @@
         <input type="checkbox" id="toggleTricksterLockIn"> 🎭 TRICKSTER LOCK IN
       </label>
     </div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-family:'Share Tech Mono',monospace;font-size:0.65rem;color:#5a6070;" title="Slow the battle down to follow it, or speed it up. Online matches always run at 1×.">
+      🐢 SPEED
+      <input type="range" id="speedSlider" min="0.25" max="2" step="0.25" value="1" style="flex:1;max-width:180px;accent-color:#e02020;" oninput="setWbSpeed(this.value)">
+      <span id="speedVal" style="min-width:34px;font-weight:bold;color:#333;">1×</span>
+    </div>
     
 
 
@@ -10353,6 +10358,7 @@ function initGame() {
   slashAnims = [];
   hazards = [];
   powerups = [];
+  WB_ACTIONS.length = 0;
   tick = 0;
   updateHUD();
 }
@@ -10388,6 +10394,268 @@ function updateHUD() {
 }
 
 // ─── LOG ─────────────────────────────────────────────────────────────────────
+// ─── BALL ACTION ANIMATIONS ──────────────────────────────────────────────────
+// When a ball does something (the moments the battle log announces), a short
+// animation plays on that ball: Juliet tips back her bottle, a Guardian's
+// barrier snaps together, a summoner draws a rune circle, and so on. Timed in
+// game ticks, so the speed slider slows them too. Drawing only.
+const WB_ACTIONS = [];
+const WB_ACTION_DUR = { drink: 48, eat: 40, heal: 42, shield: 30, charge: 22, stomp: 30, summon: 46, revive: 54, teleport: 26, enrage: 40, zap: 26, throw: 20, cast: 46 };
+const WB_ACTION_RULES = [
+  [/drinks|swig|potion/i, 'drink'],
+  [/eats the snack/i, 'eat'],
+  [/heals for|MED KIT|picks up (FULL|QUICK) HEAL|LANDSCAPE \(Healing\)|TRIAGE|regenerat/i, 'heal'],
+  [/BARRIER|PRISM SHIELD|shield REFLECTS|REFLECTS a projectile|has a shield|TEMP SHIELD|Rune of WARDING|NEGATES/i, 'shield'],
+  [/RISES FROM THE GRAVE|SOUL FORM|pops open|HATCHES|SOLID GOLD|Merging in/i, 'revive'],
+  [/CHARGES!|BLADE DASH|CRITICAL VELOCITY|LAUNCHES a wall-slam|RECOIL-SLAMS|COMBO RAMS|leaps back|flash-steps|RICOCHETS/i, 'charge'],
+  [/SHOCKWAVE hits|TRAMPLES|SONIC BLAST|SUPERNOVA|TIDAL WAVE|DEVASTATOR|BUMPER PARTY|SPATULA SMACKS/i, 'stomp'],
+  [/summons|spawns a Clone|deploys|joins|ORB TURRET|releases the SWARM|launches an Interceptor|DEATH EGG|answers the call|sprinkles a seed|places a mirror|DANGER ROUTE|RAIL LINE!|SNACK TRAP|BIG BUBBLE|creates a SINGULARITY|LANDSCAPE/i, 'summon'],
+  [/teleports|SWAPS|vanishes|is hidden|phases through|flickers into view|dodges/i, 'teleport'],
+  [/grinds up|charges up! Stack|RAGE|BERSERK|winds up/i, 'enrage'],
+  [/Lightning strikes|chain burns|SEARCHLIGHT/i, 'zap'],
+  [/hurls a FLASK|throws a Holy Spear|launches a PARASITE|METEOR STRIKE|QUICK DRAW|laser chain|TETHERS|LOCKDOWN|encases/i, 'throw'],
+  [/witch speaks|LINKS|prophecy/i, 'cast'],
+];
+
+function wbBallAction(ball, kind, color) {
+  if (!ball || !WB_ACTION_DUR[kind]) return;
+  ball._actLast = ball._actLast || {};
+  const last = ball._actLast[kind];
+  if (last !== undefined && tick - last < 30) return;           // same move: at most twice a second
+  if (ball._actAny !== undefined && tick - ball._actAny < 8) return;
+  ball._actLast[kind] = tick; ball._actAny = tick;
+  // Keep at most 2 running on a ball
+  const mine = WB_ACTIONS.filter(a => a.ball === ball);
+  if (mine.length >= 2) WB_ACTIONS.splice(WB_ACTIONS.indexOf(mine[0]), 1);
+  WB_ACTIONS.push({ ball, kind, start: tick, dur: WB_ACTION_DUR[kind], color: color || ball.color, x: ball.x, y: ball.y, r: ball.r || 30,
+                    dir: Math.atan2(ball.vy || 0, ball.vx || 1) });
+}
+
+// Called from log(): find the acting ball and pick an animation for the message
+function wbActionFromLog(msg, cls) {
+  if (!cls || cls === 'sys' || typeof balls === 'undefined' || !balls) return;
+  const text = String(msg);
+  if (/ hits .* for \d|haunts|\bclips\b|swings back into/i.test(text) && !/SHOCKWAVE/.test(text)) return; // plain hits
+  let kind = null;
+  for (const [re, k] of WB_ACTION_RULES) if (re.test(text)) { kind = k; break; }
+  if (!kind) return;
+  const ball = balls.find(b => b.name && b.name.toLowerCase() === cls && (b.alive || kind === 'revive'))
+            || balls.find(b => b.name && b.name.toLowerCase() === cls);
+  if (!ball) return;
+  const color = kind === 'drink' ? (/poison/i.test(text) ? '#66dd66' : '#ff9a3a') : null;
+  wbBallAction(ball, kind, color);
+}
+
+function drawBallActions() {
+  for (let i = WB_ACTIONS.length - 1; i >= 0; i--) {
+    const a = WB_ACTIONS[i];
+    const k = (tick - a.start) / a.dur;
+    if (k >= 1 || k < 0) { WB_ACTIONS.splice(i, 1); continue; }
+    const b = a.ball;
+    if (b && b.alive) { a.x = b.x; a.y = b.y; a.r = b.r || a.r; }
+    ctx.save();
+    try { _WB_DRAW[a.kind](a, k, a.x, a.y, a.r); } catch (e) {}
+    ctx.restore();
+  }
+}
+
+function _wbBolt(x1, y1, x2, y2, jag) {
+  ctx.beginPath(); ctx.moveTo(x1, y1);
+  for (let i = 1; i < 5; i++) {
+    const t = i / 5;
+    ctx.lineTo(x1 + (x2 - x1) * t + (Math.random() - 0.5) * jag, y1 + (y2 - y1) * t + (Math.random() - 0.5) * jag);
+  }
+  ctx.lineTo(x2, y2); ctx.stroke();
+}
+
+const _WB_DRAW = {
+  // A bottle tips until its mouth faces the ball, liquid pours in, bubbles rise
+  drink(a, k, x, y, r) {
+    const ang = -Math.PI / 4, ux = Math.cos(ang), uy = Math.sin(ang);
+    const tilt = Math.min(1, k / 0.35);
+    const d = r + 14 - tilt * 4;
+    const bx = x + ux * d, by = y + uy * d;
+    const fade = k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1;
+    ctx.globalAlpha = fade;
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate((Math.atan2(-uy, -ux) + Math.PI / 2) * tilt);
+    ctx.fillStyle = a.color; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 4, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();   // round flask body
+    ctx.fillStyle = '#dfe9f5'; ctx.fillRect(-2.5, -8, 5, 7); ctx.strokeRect(-2.5, -8, 5, 7);  // neck
+    ctx.fillStyle = '#8a5a2a'; ctx.fillRect(-3, -10, 6, 3);                           // cork
+    ctx.restore();
+    if (tilt >= 1 && k < 0.75) {           // stream into the ball
+      ctx.fillStyle = a.color;
+      for (let i = 0; i < 4; i++) {
+        const f = ((k * 5 + i / 4) % 1);
+        const mx = bx - ux * 12, my = by - uy * 12;
+        ctx.globalAlpha = fade * (1 - f);
+        ctx.beginPath(); ctx.arc(mx + (x - mx) * f * 0.6, my + (y - my) * f * 0.6, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (k > 0.55) {                        // gulp: bubbles rise off the ball, a pulse ring
+      const g = (k - 0.55) / 0.45;
+      ctx.fillStyle = a.color; ctx.strokeStyle = a.color;
+      for (let i = 0; i < 4; i++) {
+        ctx.globalAlpha = (1 - g) * 0.9;
+        ctx.beginPath(); ctx.arc(x + (i - 1.5) * r * 0.35, y - r * 0.4 - g * r * (0.8 + i * 0.15), 2.5 + i % 2, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.globalAlpha = (1 - g) * 0.6; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(x, y, r + 2 + g * 10, 0, Math.PI * 2); ctx.stroke();
+    }
+  },
+  // A sandwich is pulled into the ball, crumbs fly
+  eat(a, k, x, y, r) {
+    const d = r + 18 - Math.min(1, k / 0.5) * 18;
+    const sx = x + d * 0.7, sy = y - d * 0.7;
+    if (k < 0.55) {
+      ctx.save(); ctx.translate(sx, sy); ctx.rotate(-0.4);
+      ctx.fillStyle = '#e8c07a'; ctx.fillRect(-9, -5, 18, 3);
+      ctx.fillStyle = '#5fbf4a'; ctx.fillRect(-9, -2, 18, 2);
+      ctx.fillStyle = '#c0392b'; ctx.fillRect(-8, 0, 16, 2);
+      ctx.fillStyle = '#e8c07a'; ctx.fillRect(-9, 2, 18, 3);
+      ctx.restore();
+    } else {
+      const g = (k - 0.55) / 0.45;
+      ctx.fillStyle = '#e8c07a';
+      for (let i = 0; i < 6; i++) {
+        const an = -Math.PI / 4 + (i - 2.5) * 0.4;
+        ctx.globalAlpha = 1 - g;
+        ctx.fillRect(x + Math.cos(an) * (r + g * 18), y + Math.sin(an) * (r + g * 18), 3, 3);
+      }
+    }
+  },
+  heal(a, k, x, y, r) {
+    ctx.globalAlpha = (1 - k) * 0.35; ctx.fillStyle = '#44ff88';
+    ctx.beginPath(); ctx.arc(x, y, r + 6, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1 - k; ctx.fillStyle = '#2ecc71';
+    for (let i = 0; i < 4; i++) {
+      const an = i * Math.PI / 2 + 0.6;
+      const px = x + Math.cos(an) * r * 0.9, py = y + Math.sin(an) * r * 0.5 - k * r * 1.4 - i * 3;
+      ctx.fillRect(px - 5, py - 1.5, 10, 3); ctx.fillRect(px - 1.5, py - 5, 3, 10);
+    }
+  },
+  // Six hexagon pieces fly in and lock, then flash
+  shield(a, k, x, y, r) {
+    const R = r + 10, lock = Math.min(1, k / 0.45);
+    ctx.strokeStyle = '#7fd4ff'; ctx.lineWidth = 3; ctx.shadowColor = '#7fd4ff'; ctx.shadowBlur = 8;
+    for (let i = 0; i < 6; i++) {
+      const a0 = i * Math.PI / 3, a1 = a0 + Math.PI / 3, out = (1 - lock) * 22;
+      const mid = (a0 + a1) / 2;
+      const ox = Math.cos(mid) * out, oy = Math.sin(mid) * out;
+      ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+      ctx.beginPath(); ctx.moveTo(x + ox + Math.cos(a0) * R, y + oy + Math.sin(a0) * R); ctx.lineTo(x + ox + Math.cos(a1) * R, y + oy + Math.sin(a1) * R); ctx.stroke();
+    }
+    if (lock >= 1 && k < 0.7) { ctx.globalAlpha = 0.3 * (1 - (k - 0.45) / 0.25); ctx.fillStyle = '#bfe8ff'; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill(); }
+  },
+  // Speed streaks behind the ball and dust kicked up
+  charge(a, k, x, y, r) {
+    const b = a.ball, dir = b && (b.vx || b.vy) ? Math.atan2(b.vy, b.vx) : a.dir;
+    const bx = -Math.cos(dir), by = -Math.sin(dir), px = -by, py = bx;
+    ctx.strokeStyle = '#ffffff'; ctx.lineCap = 'round';
+    for (let i = -2; i <= 2; i++) {
+      ctx.globalAlpha = (1 - k) * 0.8; ctx.lineWidth = 3 - Math.abs(i) * 0.6;
+      const sx = x + bx * r + px * i * r * 0.35, sy = y + by * r + py * i * r * 0.35, L = r * (0.9 + (2 - Math.abs(i)) * 0.3) * (1 - k * 0.5);
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + bx * L, sy + by * L); ctx.stroke();
+    }
+    ctx.fillStyle = '#c8b89a';
+    for (let i = 0; i < 3; i++) { ctx.globalAlpha = (1 - k) * 0.5; ctx.beginPath(); ctx.arc(x + bx * (r + k * 20) + px * (i - 1) * 10, y + by * (r + k * 20) + py * (i - 1) * 10, 4 + k * 6, 0, Math.PI * 2); ctx.fill(); }
+  },
+  // Ground rings and flying debris
+  stomp(a, k, x, y, r) {
+    ctx.strokeStyle = a.color; ctx.lineWidth = 3;
+    for (let i = 0; i < 2; i++) {
+      const kk = Math.max(0, k - i * 0.2) / (1 - i * 0.2);
+      if (kk <= 0) continue;
+      ctx.globalAlpha = (1 - kk) * 0.8;
+      ctx.beginPath(); ctx.ellipse(x, y + r * 0.5, r + kk * 70, (r + kk * 70) * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.fillStyle = '#8a7a66';
+    for (let i = 0; i < 8; i++) {
+      const an = i * Math.PI / 4 + 0.3, d = r + k * 50;
+      ctx.globalAlpha = 1 - k;
+      ctx.fillRect(x + Math.cos(an) * d, y + Math.sin(an) * d * 0.6 - Math.sin(k * Math.PI) * 14, 4, 4);
+    }
+  },
+  // A rune circle opens under the ball, sparkles rise
+  summon(a, k, x, y, r) {
+    const open = Math.min(1, k / 0.3), R = (r + 16) * open;
+    ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1;
+    ctx.strokeStyle = a.color; ctx.lineWidth = 2; ctx.shadowColor = a.color; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.ellipse(x, y + r * 0.55, R, R * 0.4, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([4, 5]); ctx.lineDashOffset = -tick * 0.8;
+    ctx.beginPath(); ctx.ellipse(x, y + r * 0.55, R * 0.75, R * 0.3, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 6; i++) {
+      const an = i * Math.PI / 3 + tick * 0.05;
+      ctx.beginPath(); ctx.arc(x + Math.cos(an) * R, y + r * 0.55 + Math.sin(an) * R * 0.4 - k * 26 * ((i % 3) + 1) / 3, 1.8, 0, Math.PI * 2); ctx.fill();
+    }
+  },
+  // A pillar of light, a spiral, then a white flash
+  revive(a, k, x, y, r) {
+    const g = ctx.createLinearGradient(x, y - r * 4, x, y + r);
+    g.addColorStop(0, 'rgba(255,255,220,0)'); g.addColorStop(1, 'rgba(255,255,200,0.55)');
+    ctx.globalAlpha = Math.sin(k * Math.PI); ctx.fillStyle = g;
+    ctx.fillRect(x - r * 0.7, y - r * 4, r * 1.4, r * 5);
+    ctx.fillStyle = '#fff6b0';
+    for (let i = 0; i < 10; i++) {
+      const an = i * 0.9 + k * 10, h = (i / 10 + k) % 1;
+      ctx.beginPath(); ctx.arc(x + Math.cos(an) * r * 0.9, y + r * 0.6 - h * r * 3, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+    if (k > 0.8) { ctx.globalAlpha = (1 - k) / 0.2 * 0.7; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y, r + 4, 0, Math.PI * 2); ctx.fill(); }
+  },
+  // Swirl lines collapse into the ball, then a puff
+  teleport(a, k, x, y, r) {
+    ctx.strokeStyle = a.color; ctx.lineWidth = 2;
+    const R = r + 26 * (1 - k);
+    for (let i = 0; i < 8; i++) {
+      const an = i * Math.PI / 4 + k * 5;
+      ctx.globalAlpha = (1 - k) * 0.9;
+      ctx.beginPath(); ctx.arc(x, y, R, an, an + 0.5); ctx.stroke();
+    }
+    if (k > 0.6) { ctx.globalAlpha = (1 - k) / 0.4 * 0.5; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y, r * (1 + (k - 0.6)), 0, Math.PI * 2); ctx.fill(); }
+  },
+  // Red aura and steam puffs
+  enrage(a, k, x, y, r) {
+    ctx.globalAlpha = (0.25 + 0.2 * Math.sin(k * 30)) * (1 - k); ctx.fillStyle = '#ff3322';
+    ctx.beginPath(); ctx.arc(x, y, r + 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8e8e8';
+    for (const s of [-1, 1]) {
+      const g = (k * 2) % 1;
+      ctx.globalAlpha = (1 - g) * 0.7 * (1 - k);
+      ctx.beginPath(); ctx.arc(x + s * r * 0.6 + s * g * 8, y - r - g * 16, 4 + g * 6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 2.5;   // anger mark
+    const mx = x + r * 0.7, my = y - r * 0.8;
+    for (let i = 0; i < 4; i++) { const an = i * Math.PI / 2 + Math.PI / 4; ctx.beginPath(); ctx.arc(mx + Math.cos(an) * 5, my + Math.sin(an) * 5, 3, an + Math.PI * 0.75, an + Math.PI * 1.25); ctx.stroke(); }
+  },
+  zap(a, k, x, y, r) {
+    ctx.strokeStyle = '#fff3a0'; ctx.lineWidth = 2; ctx.shadowColor = '#ffe14a'; ctx.shadowBlur = 10;
+    ctx.globalAlpha = 1 - k;
+    for (let i = 0; i < 4; i++) {
+      const an = i * Math.PI / 2 + k * 3;
+      _wbBolt(x + Math.cos(an) * r, y + Math.sin(an) * r, x + Math.cos(an + 0.6) * (r + 16), y + Math.sin(an + 0.6) * (r + 16), 8);
+    }
+  },
+  // Wind-up swoosh behind, release flash in front
+  throw(a, k, x, y, r) {
+    const b = a.ball, dir = b && (b.vx || b.vy) ? Math.atan2(b.vy, b.vx) : a.dir;
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.globalAlpha = (1 - k) * 0.85;
+    ctx.beginPath(); ctx.arc(x, y, r + 8, dir + Math.PI - 1.4 + k * 2.2, dir + Math.PI - 0.4 + k * 2.4); ctx.stroke();
+    if (k > 0.5) { ctx.globalAlpha = (1 - k) / 0.5; ctx.fillStyle = '#fff6c0'; ctx.beginPath(); ctx.arc(x + Math.cos(dir) * (r + 6), y + Math.sin(dir) * (r + 6), 7 * (1 - k) + 3, 0, Math.PI * 2); ctx.fill(); }
+  },
+  // A glowing ring with orbiting sparks
+  cast(a, k, x, y, r) {
+    ctx.globalAlpha = Math.sin(k * Math.PI); ctx.strokeStyle = '#d6a6ff'; ctx.lineWidth = 2.5; ctx.shadowColor = '#b06cff'; ctx.shadowBlur = 12;
+    ctx.beginPath(); ctx.arc(x, y, r + 10, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 3; i++) { const an = k * 8 + i * Math.PI * 2 / 3; ctx.beginPath(); ctx.arc(x + Math.cos(an) * (r + 10), y + Math.sin(an) * (r + 10), 3, 0, Math.PI * 2); ctx.fill(); }
+  },
+};
+
 function log(msg, cls='sys') {
   const box = document.getElementById('logBox');
   const d = document.createElement('div');
@@ -10395,6 +10663,7 @@ function log(msg, cls='sys') {
   d.textContent = `[${String(Math.floor(tick/60)).padStart(3,'0')}s] ${msg}`;
   box.appendChild(d);
   box.scrollTop = box.scrollHeight;
+  wbActionFromLog(msg, cls);
 }
 
 // ─── PARTICLES ───────────────────────────────────────────────────────────────
@@ -12627,18 +12896,28 @@ function draw() {
     ctx.fillText(n.text, n.x, n.y);
     ctx.restore();
   });
+  drawBallActions();
 }
 
 // Fixed-timestep loop: game logic always runs at 60 updates/sec,
 // regardless of display refresh rate (60/120/144Hz etc).
 const _STEP_MS = 1000 / 60;
+// Game speed (Speed slider): scales how fast the fixed 60/s steps are taken.
+// Only the solo loop uses it; online matches step at a fixed rate on their own.
+let WB_SPEED = 1;
+try { const v = parseFloat(localStorage.getItem('wbSpeed')); if (v >= 0.25 && v <= 2) WB_SPEED = v; } catch (e) {}
+function setWbSpeed(v) {
+  WB_SPEED = Math.max(0.25, Math.min(2, +v || 1));
+  try { localStorage.setItem('wbSpeed', String(WB_SPEED)); } catch (e) {}
+  const lab = document.getElementById('speedVal'); if (lab) lab.textContent = WB_SPEED + '×';
+}
 let _lastLoopTime = 0;
 let _loopAccum = 0;
 function loop(ts) {
   if (typeof ts !== 'number') ts = performance.now();
   // Restart (called directly, or after a long pause): reset the clock
   if (!_lastLoopTime || ts - _lastLoopTime > 250) { _lastLoopTime = ts; _loopAccum = _STEP_MS; }
-  _loopAccum += ts - _lastLoopTime;
+  _loopAccum += (ts - _lastLoopTime) * WB_SPEED;
   _lastLoopTime = ts;
   let steps = 0;
   // Small tolerance so 60Hz displays get exactly one update per frame
@@ -13100,6 +13379,9 @@ function endGame2v2(winningTeam, winnerBall) {
   draw();
   // Update coin display after bet settlement
 }
+
+// Speed slider: show the saved speed
+(function(){ const sl = document.getElementById('speedSlider'); if (sl) { sl.value = WB_SPEED; setWbSpeed(WB_SPEED); } })();
 
 // ─── CONTROLS ────────────────────────────────────────────────────────────────
 document.getElementById('btnStart').onclick = () => {
