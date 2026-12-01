@@ -8327,27 +8327,68 @@ function _rjDrawSideRing(b, ctx) {
 }
 // Final scene: Romeo tips a poison vial, Juliet raises the dagger; the ball greys out.
 function _rjDrawGrief(b, ctx) {
-  const k = 1 - b._rjGrief / RJ_GRIEF_TIME; // 0 → 1
+  const k = 1 - b._rjGrief / RJ_GRIEF_TIME; // 0 → 1 over the scene
+  const r = b.r;
   ctx.save();
   // Broken heart, high enough to clear the HP bar
   ctx.globalAlpha = 1 - k * 0.3; ctx.font = '22px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('💔', b.x, b.y - b.r - 36 - k * 6);
+  ctx.fillText('💔', b.x, b.y - r - 36 - k * 6);
   ctx.globalAlpha = 1;
-  const ox = b.x + b.r + 10, oy = b.y - b.r + 4;
+  // The prop sits up and to the right, and always faces the ball's centre
+  const dirA = -Math.PI / 4;                       // where it comes from (up-right of the ball)
+  const ux = Math.cos(dirA), uy = Math.sin(dirA);  // unit vector from centre out to the prop
+  const aimA = Math.atan2(-uy, -ux);               // pointing back at the centre
   if (b._rjRole === 'romeo') {
-    // Poison vial tipping toward Romeo
-    ctx.translate(ox, oy); ctx.rotate(-0.4 - k * 1.4); ctx.scale(1.6, 1.6);
-    ctx.fillStyle = '#66dd66'; ctx.fillRect(-4, -9, 8, 13);
-    ctx.fillStyle = '#ddeeff'; ctx.fillRect(-2, -14, 4, 5);
-    ctx.strokeStyle = '#2a6a2a'; ctx.lineWidth = 1; ctx.strokeRect(-4, -9, 8, 13);
+    // Poison vial: lifted, tilted until its mouth faces Romeo, drops fall into him
+    const tilt = Math.min(1, k / 0.45);           // 0 upright → 1 fully tipped
+    const d = r + 16 - tilt * 6;
+    const px = b.x + ux * d, py = b.y + uy * d;
+    ctx.save();
+    ctx.translate(px, py);
+    // Upright the mouth points up (-y); tip it round until the mouth faces the centre
+    ctx.rotate((aimA + Math.PI / 2) * tilt);
+    ctx.scale(1.5, 1.5);
+    ctx.fillStyle = '#66dd66'; ctx.fillRect(-4, -4, 8, 12);
+    ctx.strokeStyle = '#2a6a2a'; ctx.lineWidth = 1; ctx.strokeRect(-4, -4, 8, 12);
+    ctx.fillStyle = '#ddeeff'; ctx.fillRect(-2, -9, 4, 5);
+    ctx.restore();
+    // Drops from the mouth toward the centre
+    if (tilt >= 1 && k < 0.9) {
+      ctx.fillStyle = '#66dd66';
+      for (let i = 0; i < 3; i++) {
+        const f = ((k * 6 + i / 3) % 1);
+        const mx = px - ux * 14, my = py - uy * 14;
+        const dx = mx + (b.x - mx) * f * 0.7, dy = my + (b.y - my) * f * 0.7;
+        ctx.globalAlpha = 0.9 * (1 - f);
+        ctx.beginPath(); ctx.arc(dx, dy, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
   } else {
-    // Romeo's dagger, raised and then brought in at the end
-    const drop = k < 0.7 ? 0 : (k - 0.7) / 0.3;
-    ctx.translate(ox - drop * 10, oy - 6 + drop * 10); ctx.rotate(Math.PI * 0.8); ctx.scale(1.6, 1.6);
-    ctx.fillStyle = '#e8e8f0'; ctx.fillRect(-2, -16, 4, 16);
-    ctx.strokeStyle = '#8888a0'; ctx.lineWidth = 0.8; ctx.strokeRect(-2, -16, 4, 16);
-    ctx.fillStyle = '#c8a020'; ctx.fillRect(-6, 0, 12, 3);
-    ctx.fillStyle = '#6a4a20'; ctx.fillRect(-2, 3, 4, 7);
+    // Romeo's dagger: turns to face her, trembles, draws back, then thrusts in
+    let d;
+    if (k < 0.55)      d = r + 24;                                  // raised, trembling
+    else if (k < 0.72) d = r + 24 + (k - 0.55) / 0.17 * 10;         // draws back
+    else if (k < 0.8)  d = r + 34 - (k - 0.72) / 0.08 * 34;         // fast thrust
+    else               d = r;                                       // held in place
+    const shake = k < 0.55 ? Math.sin(k * 90) * 1.6 : 0;
+    const px = b.x + ux * d + shake, py = b.y + uy * d;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(aimA);                  // local +x now points at the centre: the blade tip leads
+    ctx.scale(1.5, 1.5);
+    ctx.fillStyle = '#e8e8f0'; ctx.strokeStyle = '#8888a0'; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(16, 0); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c8a020'; ctx.fillRect(-2, -5, 3, 10);        // crossguard
+    ctx.fillStyle = '#6a4a20'; ctx.fillRect(-9, -1.6, 7, 3.2);     // grip
+    ctx.restore();
+    // A small white flash at the moment it lands
+    if (k >= 0.78 && k < 0.86) {
+      ctx.globalAlpha = 1 - (k - 0.78) / 0.08;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(b.x + ux * r, b.y + uy * r, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
   }
   ctx.restore();
 }
