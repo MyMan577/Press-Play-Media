@@ -1829,10 +1829,6 @@ const CARDS = [
   // Buffed: +50% on both basic attack and charge damage (368 / 735).
   { id:'prince', name:'Prince', emoji:'🤴⚔️', cost:5, hp:1749, dmg:368, speed:0.67, attackSpeed:1.4, range:1.8, type:'melee', color:'#c8a060', size:16, deployDelay:1.0, windup:0.4,
     isPrince:true, chargeDmg:735, chargeSpeed:1.76, chargeRange:2.75, chargeRangeMin:2.0, groundOnly:true, jumpsRiver:true, saviorAbilityName:'Grand Entry', saviorAbilityCost:2 },
-  { id: 'giantskeleton', name: 'Giant Skeleton', emoji: '💀', cost: 6, hp: 2800, dmg: 172, speed: 1.0, attackSpeed: 1.5, range: 1.2, type: 'melee', color: '#d0d0d0', size: 18, deathAoeRadius: 3.5, deathDmg: 688, deathFuseTime: 3.0, saviorAbilityName: 'Final Run', saviorAbilityCost: 2, isGiantSkeleton: true, hidden: true },
-  { id: 'sparky', name: 'Volt Cart', emoji: '⚡', cost: 6, hp: 1200, dmg: 1100, speed: 0.8, attackSpeed: 4.0, range: 4.5, type: 'ranged', color: '#ffe060', size: 16, chargeTime: 4.0, aoeRadius: 2.5, saviorAbilityName: 'Tesla Overload', saviorAbilityCost: 2, isSparky: true, hidden: true },
-  { id: 'infernodragon', name: 'Blaze Drake', emoji: '🔥🐉', cost: 4, hp: 1000, dmg: 35, speed: 1.2, attackSpeed: 0.4, range: 3.5, type: 'ranged', color: '#ff6600', size: 12, isFlying: true, infernoRampTime: 2.0, infernoDmgStages: [35, 70, 140, 280, 560], saviorAbilityName: 'Meltdown', saviorAbilityCost: 2, isInfernoDragon: true, hidden: true },
-  { id: 'balloon', name: 'Balloon', emoji: '🎈', cost: 5, hp: 1396, dmg: 798, speed: 0.75, attackSpeed: 3.0, range: 1.2, type: 'melee', color: '#ff4488', size: 15, isFlying: true, isBuildingTarget: true, deathAoeRadius: 3.5, deathDmg: 400, deathFuseTime: 3.0, saviorAbilityName: 'Bombardment', saviorAbilityCost: 2, isBalloon: true, hidden: true },
   // Blaze Tower: 5 elixir building, single-target, ramping laser damage (resets on target switch).
   // Lv11: HP 1749, Hit Speed 0.4s, Range 6 tiles, Lifetime 30s, hits air+ground.
   // 3 damage stages over ~4s: Stage1 ~42 dmg, Stage2 ~159 dmg, Stage3 ~848 dmg (per hit).
@@ -7030,19 +7026,22 @@ function placeSelectedCard(mx, my) {
   if (card.isMirror) {
     const mirrorSource = (state.isMultiplayer ? state.myLastPlayedCard : state.lastPlayedCard);
     if (!mirrorSource) return; // nothing played yet
+    // One mirror per real play: play another card before mirroring again
+    if (state._mirrorUsedOn === mirrorSource) { addFloatText(L.W / 2, L.ARENA_H * 0.8, '🪞 Play a new card first', '#88ccff'); state.selectedCard = null; return; }
     const base = mirrorSource;
     const mirrorCost = base.cost + 1;
     if (state.elixir < mirrorCost) return;
     const mirrored = {
       ...base,
       cost: mirrorCost,
-      hp:          base.hp   ? Math.round(base.hp   * 1.3) : 0,
-      dmg:         base.dmg  ? Math.round(base.dmg  * 1.3) : 0,
-      maxHp:       base.maxHp ? Math.round(base.maxHp * 1.3) : 0,
+      hp:          base.hp   ? Math.round(base.hp   * 1.15) : 0,
+      dmg:         base.dmg  ? Math.round(base.dmg  * 1.15) : 0,
+      maxHp:       base.maxHp ? Math.round(base.maxHp * 1.15) : 0,
       _mirrored: true,
     };
     playCard(mirrored, mx, my, 'player');
     state.elixir -= mirrorCost;
+    state._mirrorUsedOn = mirrorSource;
     // Mirror does NOT update lastPlayedCard — it mirrors the card before it
     // Cycle mirror card back into deck normally
     state.deck.push({...card});
@@ -13252,7 +13251,7 @@ function updateUnits(dt) {
     }
 
     // ── Bone Balloon: crash-explode when reaching a tower or building ──
-    if (u.isSkelBarrel && u.hp > 0) {
+    if (u.isSkelBarrel && u.hp > 0 && !(u.deployCd > 0)) {
       const tileScale_sb = L.ARENA_H / 32;
       // Use the same generous attack range the normal attack system uses,
       // so crash fires on the same frame the barrel would "attack" — preventing
@@ -13271,6 +13270,13 @@ function updateUnits(dt) {
           const crashRange = u.range * tileScale_sb + o.size + 10;
           if (dist(u, o) < crashRange) crashTarget = { x: o.x, y: o.y, isTower: false, ref: o };
         });
+      }
+      // Over the target: drop for 0.7s (shake + warning), then pop
+      if (crashTarget && !(u._sbDropT >= 0.7)) {
+        if (u._sbDropT == null) { u._sbDropT = 0; addFloatText(u.x, u.y - 20, '⬇️ DROP!', '#cc88ff'); }
+        u._sbDropT += dt;
+        u.vx = 0; u.vy = 0; u._sbShake = true;
+        return;
       }
       if (crashTarget) {
         // Explode: 200 dmg AOE to all nearby enemies
@@ -17451,7 +17457,8 @@ function updateUnits(dt) {
     }
   });
 
-    if (u.hp<=0 && u.id && u.deathDmg && !u.deathProcessed) {
+    // (Balloon and Giant Skeleton drop fused bombs instead; see their handlers)
+    if (u.hp<=0 && u.id && u.deathDmg && !u.deathProcessed && !u.isGiantSkeleton && !u.isBalloon) {
       u.deathProcessed = true;
       const tileScale = layout().ARENA_H / 32; // px per tile
       const blastR = (u.aoeRadius || 2.5) * tileScale;
@@ -17491,24 +17498,18 @@ function updateUnits(dt) {
         addFloatText(u.x, u.y, '🥚 EGG!', '#ffcc00');
       }
 
-      // Giant Skeleton: Death Bomb
+      // Giant Skeleton: drops a 3s fused bomb on death (the bomb deals the damage)
       if (u.isGiantSkeleton && !u._bombExploded) {
         u._bombExploded = true;
-        const blastR = u.deathAoeRadius * tileScale;
-        const enemyTeam = u.team === 'player' ? 'enemy' : 'player';
-        spawnParticles(u.x, u.y, '#555555', 30);
-        spawnParticles(u.x, u.y, '#ff3300', 20);
-        addFloatText(u.x, u.y, '💣 BOOM!', '#ff3300');
-        state.units.forEach(o => {
-          if (o.team === enemyTeam && o.hp > 0 && dist(u, o) < blastR) {
-            damageUnit(o, u.deathDmg);
-            addFloatText(o.x, o.y, `-${u.deathDmg}`, '#ff3300');
-          }
-        });
-        Object.values(state.towers).forEach(t => {
-          if (t.team === enemyTeam && t.hp > 0 && dist(u, t) < blastR + t.size) {
-            damageTower(t, u.deathDmg * 2, u.team);
-          }
+        u.deathProcessed = true; // the generic death-bomb handler must not hit as well
+        spawnParticles(u.x, u.y, '#555555', 20);
+        addFloatText(u.x, u.y - 20, '💣 FUSE!', '#ff3300');
+        state.projectiles.push({
+          type: 'balloonBomb', big: true,
+          x: u.x, y: u.y, team: u.team,
+          elapsed: 0, fuseTime: u.deathFuseTime || 3.0,
+          dmg: u.deathDmg || 688, aoeRadius: u.deathAoeRadius || 3.5,
+          towerMult: 2, done: false,
         });
       }
     }
@@ -19934,6 +19935,7 @@ const _hpTrail = new WeakMap();
 const TOWER_DRAW_SCALE = 0.85;
 const HP_COLS = { player: ['#7cc4ff', '#2f7fe8', '#1b4f9c'], enemy: ['#ff8a8a', '#e3354a', '#8f1626'] };
 function drawHpBar(obj, x, y, w, h, pct, team) {
+  if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h)) return; // never let a bad position stop the frame
   pct = Math.max(0, Math.min(1, pct || 0));
   const now = performance.now();
   let tr = _hpTrail.get(obj);
@@ -23427,25 +23429,6 @@ if (p.isDaVinciPellet) {
       return;
     }
 
-    if (p.type === 'balloonBomb') {
-      const frac = p.elapsed / p.fuseTime;
-      // Pulsing bomb icon
-      ctx.save();
-      const pulse = 1 + 0.15 * Math.sin(p.elapsed * 12);
-      ctx.font = `${28 * pulse}px serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('💣', p.x, p.y);
-      // Countdown arc
-      ctx.strokeStyle = '#ff4488';
-      ctx.lineWidth = 3;
-      ctx.globalAlpha = 0.7;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 20, -Math.PI/2, -Math.PI/2 + Math.PI*2*frac);
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-
     if (p.type === 'lasso') {
       p.elapsed += dt;
       if (p.elapsed >= p.duration) p.done = true;
@@ -23474,7 +23457,7 @@ if (p.isDaVinciPellet) {
         });
         Object.values(state.towers).forEach(t => {
           if (t.team !== targetTeam || t.hp <= 0) return;
-          if (dist({x:p.x,y:p.y}, t) < blastR) damageTower(t, p.dmg * 0.25, p.team);
+          if (dist({x:p.x,y:p.y}, t) < blastR + (p.big ? t.size : 0)) damageTower(t, p.dmg * (p.towerMult != null ? p.towerMult : 0.25), p.team);
         });
       }
       return;
@@ -24441,7 +24424,8 @@ if (p.isDaVinciPellet) {
     const friendlyTeam = p.team;
     spawnParticles(p.tx, p.ty, '#88ddff', 30);
     addFloatText(p.tx, p.ty, '👥 CLONE!', '#88ddff');
-    const toClone = state.units.filter(u => u.team === friendlyTeam && u.hp > 0 && !u.isBuilding && dist({x: p.tx, y: p.ty}, u) < p.aoeRadius);
+    // Clones can't be cloned again (stops exponential swarms)
+    const toClone = state.units.filter(u => u.team === friendlyTeam && u.hp > 0 && !u.isBuilding && !u._isClone && dist({x: p.tx, y: p.ty}, u) < p.aoeRadius);
     toClone.forEach(original => {
       const clone = { ...original, id: rng(), _isClone: true, hp: 1, maxHp: 1 };
       if (clone._shieldHp) clone._shieldHp = 1;
@@ -24493,13 +24477,18 @@ if (p.isDaVinciPellet) {
     const friendlyTeam = p.team;
     spawnParticles(p.tx, p.ty, '#ffee88', 24);
     spawnParticles(p.tx, p.ty, '#ffffff', 12);
-    state.units.forEach(u => {
-      if (u.team !== friendlyTeam || u.hp <= 0 || u.isBuilding) return;
-      if (dist({x: p.tx, y: p.ty}, u) < p.aoeRadius + u.size) {
-        u._shieldHp = (u._shieldHp || 0) + p.awShieldAmt;
-        u._maxShieldHp = u._shieldHp;
-        addFloatText(u.x, u.y - 15, `🛡️ +${p.awShieldAmt}`, '#ffee88');
-      }
+    // One pool of shield (3x the card amount) split across everything it
+    // touches, at most the card amount each. Recasting tops up, never stacks,
+    // so a swarm of clones gets a little each instead of +300 apiece.
+    const hit = state.units.filter(u => u.team === friendlyTeam && u.hp > 0 && !u.isBuilding
+      && dist({x: p.tx, y: p.ty}, u) < p.aoeRadius + u.size);
+    const each = hit.length ? Math.min(p.awShieldAmt, Math.round(p.awShieldAmt * 3 / hit.length)) : 0;
+    hit.forEach(u => {
+      const before = u._shieldHp || 0;
+      if (before >= each) return;
+      u._shieldHp = each;
+      u._maxShieldHp = Math.max(u._maxShieldHp || 0, each);
+      addFloatText(u.x, u.y - 15, `🛡️ +${Math.round(each - before)}`, '#ffee88');
     });
   });
 
@@ -24730,6 +24719,24 @@ function drawProjectiles() {
     }
 
     // ── Unit Projectiles ─────────────────────────────────────────────
+
+    // Fused death bombs (Balloon, Giant Skeleton): pulsing bomb + countdown ring
+    if (p.type === 'balloonBomb' && !p.done) {
+      const frac = Math.min(1, p.elapsed / p.fuseTime);
+      ctx.save();
+      const pulse = 1 + (0.1 + frac * 0.2) * Math.sin(p.elapsed * (8 + frac * 18));
+      ctx.font = `${(p.big ? 32 : 26) * pulse}px serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('💣', p.x, p.y);
+      ctx.strokeStyle = p.big ? '#ff3300' : '#ff4488';
+      ctx.lineWidth = 3; ctx.globalAlpha = 0.75;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 20, -Math.PI/2, -Math.PI/2 + Math.PI*2*frac); ctx.stroke();
+      // Blast radius warning
+      ctx.globalAlpha = 0.12 + frac * 0.18; ctx.setLineDash([5, 5]);
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.aoeRadius * (layout().ARENA_H / 32), 0, Math.PI*2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
 
     if (p.type === 'unitProj' && !p.done) {
       const t = p.flightTime > 0 ? Math.min(p.elapsed / p.flightTime, 1) : 1;
