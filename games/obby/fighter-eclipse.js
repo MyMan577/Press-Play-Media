@@ -62,6 +62,7 @@
   function boom(big) { FK.thud(big); burn(); }
   function gain(S, n) {
     if (ecl(S) || S.corona) return;
+    if (starOn(S, 'lyra')) n *= 1.3;
     const was = S.tot; S.tot = Math.min(100, S.tot + n);
     if (was < 100 && S.tot >= 100) { S.totReady = 1; chime(true); }
   }
@@ -78,14 +79,19 @@
     // in ECLIPSE full brands burst on their own (a little Corona)
     if (ecl(S) && b.sun >= BR_MAX && b.moon >= BR_MAX) {
       M.delete(e);
-      FK.hit(S, e, 4, { kx: (Math.sign(ex(e) - S.px) || 1) * 7, ky: -8, stun: 0.5, c: C_ECL, big: true, stop: 0.06 });
+      FK.hit(S, e, 3, { kx: (Math.sign(ex(e) - S.px) || 1) * 7, ky: -8, stun: 0.5, c: C_ECL, big: true, stop: 0.06 });
       S.fx.push({ k: 'corona', x: ex(e), y: ey(e), R: 1.4, t: 0, life: 0.45 });
       chime(false);
     }
   }
   // a hit by Eclipse: stronger in ECLIPSE, leaves a brand, fills Totality
   function hitB(S, e, dmg, o, form) {
-    const m = ecl(S) ? 1.3 : 1;
+    const fm = form || S.form;
+    let m = ecl(S) ? 1.2 : 1;
+    if (fm === 'sun' && tal(S, 'sun5')) m *= 1.1;
+    if (starOn(S, 'draco')) m *= 1.1;
+    if (fm === 'moon' && starOn(S, 'orion')) dmg += 1;
+    if (starOn(S, 'scorpius') && !S.psn.has(e)) poison(S, e, 1.5);
     FK.hit(S, e, dmg * m, Object.assign({ c: ecl(S) ? C_ECL : FORM[form || S.form].c }, o));
     if (o && o.noBrand) return;
     addBrand(S, e, form || S.form, 1);
@@ -98,19 +104,21 @@
       const n = b[form]; if (!n || e.dead) continue;
       b[form] = 0; any += n;
       if (form === 'sun') {
-        FK.hit(S, e, 2 + 2 * n, { kx: (Math.sign(ex(e) - pcx(p)) || 1) * (4 + 2 * n), ky: -6 - 2.5 * n, stun: 0.5, c: C_SUN2, big: n >= 2, stop: n >= 3 ? 0.1 : 0.04 });
+        const fb = tal(S, 'sun2') ? 1 : 0;
+        FK.hit(S, e, 1 + (1.5 + 0.5 * fb) * n, { kx: (Math.sign(ex(e) - pcx(p)) || 1) * (4 + 2 * n), ky: -6 - (2.5 + 1.5 * fb) * n, stun: 0.5, c: C_SUN2, big: n >= 2, stop: n >= 3 ? 0.1 : 0.04 });
         S.fx.push({ k: 'flare', x: ex(e), y: ey(e), R: 0.9 + 0.35 * n, t: 0, life: 0.5 });
       } else {
         // pulled toward her and held a moment
-        const goal = pcx(p) + (Math.sign(ex(e) - pcx(p)) || 1) * 1.2, dx = goal - ex(e), step = Math.sign(dx) * Math.min(Math.abs(dx), 1.2 + 0.9 * n);
+        const goal = pcx(p) + (Math.sign(ex(e) - pcx(p)) || 1) * 1.2, dx = goal - ex(e), deep = tal(S, 'moon2') ? 1.5 : 1, step = Math.sign(dx) * Math.min(Math.abs(dx), (1.2 + 0.9 * n) * deep);
         for (let k = 8; k >= 1; k--) { const nx = e.x + step * k / 8; if (!FK.blocked(nx, e.y, e.w || 0.9, e.h || 0.9)) { e.x = nx; break; } }
-        FK.hit(S, e, n, { kx: -Math.sign(step) * 1, ky: -2, stun: 0.45 + 0.2 * n, c: C_MOON, big: n >= 3 });
+        FK.hit(S, e, Math.max(1, n - 1), { kx: -Math.sign(step) * 1, ky: -2, stun: (0.45 + 0.2 * n) * deep, c: C_MOON, big: n >= 3 });
         S.fx.push({ k: 'tide', x: ex(e), y: ey(e), R: 0.9 + 0.3 * n, t: 0, life: 0.5 });
       }
       if (!b.sun && !b.moon) brands(S).delete(e);
     }
     if (any) {
       gain(S, 11 * any);
+      if (!S.cpu) { track(S, 'det', any); addXP(2 * any); }
       FK.label(S, p, form === 'sun' ? 'SOLAR FLARE ×' + any : 'LUNAR TIDE ×' + any, form === 'sun' ? C_SUN : C_MOON, any >= 3);
       if (form === 'sun') boom(any >= 3); else { chime(false); FK.tone(220, { type: 'sine', dur: 0.4, slide: 110, vol: 0.12 }); }
       if (any >= 3) FK.shake(8);
@@ -123,9 +131,10 @@
     const hitConfirm = S.lastHit < 0.35;
     if (S.seq && !hitConfirm) { S.swQ = 0.5; return; }   // only a hit lets her cancel a move: otherwise the switch waits for the move to end
     const from = S.form;
-    S.swQ = 0; S.form = from === 'sun' ? 'moon' : 'sun'; S.swCD = SW_CD; S.swFx = 0.35; syncMoves(S);
+    S.swQ = 0; S.form = from === 'sun' ? 'moon' : 'sun'; S.swCD = tal(S, 'ecl1') ? 0.3 : SW_CD; S.swFx = 0.35; syncMoves(S);
     if (S.seq && hitConfirm) { S.seq = null; FK.label(S, p, 'TWIN CANCEL', C_ECL); }
     if (!ecl(S)) detonate(S, p, from);
+    else if (tal(S, 'ecl6')) { const a = detonate(S, p, 'sun') + detonate(S, p, 'moon'); if (a) FK.label(S, p, 'SYZYGY', C_ECL, true); }
     S.fx.push({ k: 'swap', x: pcx(p), y: pcy(p), to: S.form, t: 0, life: 0.35 });
     FK.tone(S.form === 'sun' ? 520 : 780, { type: 'triangle', dur: 0.12, slide: S.form === 'sun' ? 380 : 1100, vol: 0.1 });
   }
@@ -134,7 +143,7 @@
     if (S.corona) return;
     if (ecl(S)) { startCorona(S, p); return; }
     if (S.tot < 100) { FK.label(S, p, 'TOTALITY ' + Math.floor(S.tot) + '%', C_ECL); return; }
-    S.tot = 0; S.totReady = 0; S.ecl = ECL_T; S.seq = null;
+    S.tot = 0; S.totReady = 0; S.eclMax = tal(S, 'ecl3') ? 10 : ECL_T; S.ecl = S.eclMax; S.seq = null;
     FK.label(S, p, 'ECLIPSE', C_ECL, true); FK.shake(10); FK.hitstop(0.15);
     S.fx.push({ k: 'corona', x: pcx(p), y: pcy(p), R: 3.2, t: 0, life: 0.8 });
     [196, 247, 294, 392].forEach((f, i) => FK.tone(f, { type: 'sawtooth', dur: 0.9, vol: 0.05, delay: i * 0.06 }));
@@ -154,7 +163,8 @@
     S.target = C.t < 0.55 ? PO.cast : PO.corona; S.rate = 40;
     if (C.t < 0.55) { p.vx = 0; p.vy = Math.min(p.vy, 0) * 0.5; if (!C.snd) { C.snd = 1; FK.tone(55, { type: 'sine', dur: 0.6, vol: 0.2 }); } return; }   // the frame holds: the title card
     const e = C.tgt && !C.tgt.dead ? C.tgt : null;
-    if (C.t < 1.35) {
+    const END = tal(S, 'ecl5') ? 1.6 : 1.35;
+    if (C.t < END) {
       if (e) {
         // cross to them, then cut around them
         const side = C.cuts % 2 ? 1 : -1, gx = ex(e) + side * 0.9 - p.w / 2, gy = e.y + (e.h || 0.9) - p.h;
@@ -163,22 +173,24 @@
         e.vx = 0; e.vy = 0; e._held = true; e.stunTimer = Math.max(e.stunTimer || 0, 0.4);
       } else { p.vx = 0; p.vy = 0; }
       const n = Math.floor((C.t - 0.55) / 0.13);
-      if (n > C.cuts - 1 && C.cuts < 6) {
+      const CUTS = tal(S, 'ecl5') ? 8 : 6;
+      if (n > C.cuts - 1 && C.cuts < CUTS) {
         C.cuts++;
         const sun = C.cuts % 2 === 1;
-        if (e) { FK.hit(S, e, 2, { kx: 0, ky: 0, stun: 0.4, c: sun ? C_SUN : C_MOON, stop: 0.03 }); }
+        if (e) { FK.hit(S, e, 1, { kx: 0, ky: 0, stun: 0.4, c: sun ? C_SUN : C_MOON, stop: 0.03 }); }
         S.fx.push({ k: 'cut', x: e ? ex(e) : pcx(p) + C.f, y: e ? ey(e) : pcy(p), a: C.cuts * 1.9, sun, t: 0, life: 0.3 });
         slash(C.cuts >= 5); if (sun) burn(); else FK.tone(1100, { dur: 0.08, slide: 1600, vol: 0.06 });
       }
     } else if (!C.done) {
       C.done = 1; if (e) e._held = false;
       const cx = e ? ex(e) : pcx(p) + C.f * 1.2, cy = e ? ey(e) : pcy(p);
-      for (const f of FK.foes()) { const d = Math.hypot(ex(f) - cx, ey(f) - cy); if (d < 2.8) { brands(S).delete(f); FK.hit(S, f, f === e ? 12 : 6, { kx: (Math.sign(ex(f) - pcx(p)) || C.f) * 13, ky: -16, stun: 0.9, c: C_ECL, big: true, stop: 0.2, shake: 16 }); } }
+      for (const f of FK.foes()) { const d = Math.hypot(ex(f) - cx, ey(f) - cy); if (d < 2.8) { brands(S).delete(f); FK.hit(S, f, (f === e ? 12 : 6) + (tal(S, 'ecl5') ? 3 : 0), { kx: (Math.sign(ex(f) - pcx(p)) || C.f) * 13, ky: -16, stun: 0.9, c: C_ECL, big: true, stop: 0.2, shake: 16 }); } }
       S.fx.push({ k: 'corona', x: cx, y: cy, R: 3.4, t: 0, life: 0.9 });
       S.fx.push({ k: 'flash', x: cx, y: cy, R: 2.4, c: '#fff4f0', t: 0, life: 0.35 });
       FK.label(S, p, 'CORONA', C_ECL, true); boom(true); chime(true); FK.shake(16);
+      if (e && !S.cpu) { track(S, 'corona', 1); addXP(15, '🌘 CORONA landed: +15 XP'); }
     }
-    if (C.t > 1.75) { S.corona = null; p.vy = -6; }
+    if (C.t > END + 0.4) { S.corona = null; p.vy = -6; }
   }
 
   // crescents, moons and stars in flight
@@ -364,7 +376,7 @@
     },
     parry(p, dt, S, q) {   // TIDE PARRY: a still moment; a hit is countered (and Totality jumps)
       S.target = PO.parry; S.rate = 50;
-      if (!q.go) { q.go = 1; p._parryT = 0.32; FK.tone(1500, { type: 'sine', dur: 0.15, vol: 0.06 }); }
+      if (!q.go) { q.go = 1; p._parryT = tal(S, 'moon4') ? 0.42 : 0.32; FK.tone(1500, { type: 'sine', dur: 0.15, vol: 0.06 }); }
       p.vx = 0;
       if (q.t > 0.45) S.seq = null;
     },
@@ -443,16 +455,19 @@
     },
   };
 
-  const MOVES = {
-    sun: {
-      ground: { neutral: { name: 'Solar Edge', cd: 0.2 }, side: { name: 'Flare Rush', cd: 0.4 }, up: { name: 'Sunrise', cd: 0.35 }, down: { name: 'Scorch Ring', cd: 0.4 } },
-      air:    { neutral: { name: 'Halo Spin', cd: 0.3 }, side: { name: 'Comet Slash', cd: 0.35 }, up: { name: 'Ascension', cd: 0.3 }, down: { name: 'Sunfall', cd: 0.35 } },
-    },
-    moon: {
-      ground: { neutral: { name: 'Crescent Toss', cd: 0.35 }, side: { name: 'Moonstep', cd: 0.4 }, up: { name: 'Moonrise', cd: 0.35 }, down: { name: 'Tide Parry', cd: 0.5 } },
-      air:    { neutral: { name: 'New Moon', cd: 0.35 }, side: { name: 'Lunar Glide', cd: 0.35 }, up: { name: 'Moonlift', cd: 0.3 }, down: { name: 'Tidefall', cd: 0.4 } },
-    },
+  // ------------------------------------------------------------------ the move lists
+  const NAME = {
+    edge: 'Solar Edge', rush: 'Flare Rush', sunrise: 'Sunrise', scorch: 'Scorch Ring', halo: 'Halo Spin', comet: 'Comet Slash', ascend: 'Ascension', sunfall: 'Sunfall',
+    toss: 'Crescent Toss', moonstep: 'Moonstep', moonrise: 'Moonrise', parry: 'Tide Parry', newmoon: 'New Moon', glide: 'Lunar Glide', moonlift: 'Moonlift', tidefall: 'Tidefall',
+    // Skill Tree alternatives
+    cleave: 'Dawn Cleave', wheel: 'Helio Wheel', twin: 'Twin Crescents', phase: 'Phase Swap',
+    // constellation moves
+    pounce: "Lion's Pounce", roar: 'Mane Roar', stinger: 'Stinger Dive', taillash: 'Tail Lash', swan: 'Swan Glide', wingbeat: 'Wingbeat',
+    arrow: "Hunter's Arrow", belt: 'Belt Strike', chord: 'Harp Chord', lullaby: 'Lullaby', breath: "Dragon's Breath", serpent: 'Serpent Rise',
   };
+  const CD = { edge: 0.2, rush: 0.4, sunrise: 0.35, scorch: 0.4, halo: 0.3, comet: 0.35, ascend: 0.3, sunfall: 0.35, toss: 0.35, moonstep: 0.4, moonrise: 0.35, parry: 0.5,
+    newmoon: 0.35, glide: 0.35, moonlift: 0.3, tidefall: 0.4, cleave: 0.45, wheel: 0.35, twin: 0.35, phase: 0.6, pounce: 0.45, roar: 0.6, stinger: 0.35, taillash: 0.5,
+    swan: 0.4, wingbeat: 0.15, arrow: 0.3, belt: 0.45, chord: 0.55, lullaby: 0.45, breath: 0.5, serpent: 0.45 };
   const KIND = {
     sun:  { ground_neutral: 'edge', ground_side: 'rush', ground_up: 'sunrise', ground_down: 'scorch', air_neutral: 'halo', air_side: 'comet', air_up: 'ascend', air_down: 'sunfall' },
     moon: { ground_neutral: 'toss', ground_side: 'moonstep', ground_up: 'moonrise', ground_down: 'parry', air_neutral: 'newmoon', air_side: 'glide', air_up: 'moonlift', air_down: 'tidefall' },
@@ -461,18 +476,305 @@
     sun:  { neutral: ['supernova', 'SUPERNOVA'], side: ['lance', 'SOLAR LANCE'], up: ['zenith', 'ZENITH'], down: ['meteorbrand', 'METEOR BRAND'] },
     moon: { neutral: ['fullmoon', 'FULL MOON'], side: ['volley', 'WANING VOLLEY'], up: ['starfall', 'STARFALL'], down: ['gtide', 'GRAVITY TIDE'] },
   };
-  // the move list the kit shows shifts with her form: FKit reads C.moves[stance][dir] for names and cooldowns
+  // slots with a choice (picked in the Skill Tree's Moves tab once the node that teaches the other is bought)
+  const LOAD = {
+    'sun.ground_neutral':  [{ id: 'edge' }, { id: 'cleave', node: 'sun1', desc: 'One slow, huge two-handed cleave. Brands twice.' }],
+    'sun.air_neutral':     [{ id: 'halo' }, { id: 'wheel', node: 'sun3', desc: 'She rolls forward as a wheel of fire, hitting all the way.' }],
+    'moon.ground_neutral': [{ id: 'toss' }, { id: 'twin', node: 'moon1', desc: 'Two crescents at once, one high and one low. They do not come back.' }],
+    'moon.ground_side':    [{ id: 'moonstep' }, { id: 'phase', node: 'moon3', desc: 'Swap places with the nearest foe (6 tiles) and leave them dazed.' }],
+  };
+
+  // ------------------------------------------------------------------ CONSTELLATIONS: mini-forms (G, or the ✦ button)
+  // Each swaps one move in each soul and adds a passive for a while. They're earned in different ways.
+  // pts: the star figure in unit space (x right, y down), lines: pairs of indexes
+  const CONS = {
+    leo: { name: 'Leo', glyph: '♌', c: '#ffcf5a', how: 'Reach Level 5', moves: { 'sun.ground_side': 'pounce', 'moon.ground_neutral': 'roar' }, passive: '+12% speed',
+      pts: [[-1, -0.6], [-0.6, -1], [-0.1, -0.9], [0.1, -0.4], [-0.3, 0], [0.6, 0.1], [1.1, 0.3], [0.9, 0.9], [0.2, 0.7]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [3, 5], [5, 6], [6, 7], [5, 8], [8, 4]] },
+    scorpius: { name: 'Scorpius', glyph: '♏', c: '#ff6a6a', how: 'Land 3 CORONAs', moves: { 'sun.air_down': 'stinger', 'moon.ground_side': 'taillash' }, passive: 'Hits poison (a little damage over time)',
+      pts: [[-1.1, -0.9], [-0.8, -0.6], [-0.5, -0.3], [-0.2, 0.1], [0.1, 0.5], [0.5, 0.8], [0.9, 0.7], [1.1, 0.3], [0.95, 0.0]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8]] },
+    cygnus: { name: 'Cygnus', glyph: '🦢', c: '#bfe6ff', how: 'Beat a level 3 CPU in Smash as Eclipse', moves: { 'moon.air_side': 'swan', 'sun.air_up': 'wingbeat' }, passive: 'A third jump',
+      pts: [[0, -1.1], [0, -0.5], [0, 0], [0, 0.6], [0, 1.1], [-1.1, -0.2], [-0.55, -0.1], [0.55, -0.1], [1.1, -0.2]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [5, 6], [6, 2], [2, 7], [7, 8]] },
+    orion: { name: 'Orion', glyph: '🏹', c: '#9fc4ff', how: 'Detonate 60 brands', moves: { 'moon.ground_neutral': 'arrow', 'sun.ground_up': 'belt' }, passive: 'Moon hits +1 damage',
+      pts: [[-0.6, -1.1], [0.7, -1], [-0.25, 0], [0, 0.05], [0.25, 0.1], [-0.7, 1.1], [0.8, 1], [0.1, -1.4]], lines: [[0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6], [0, 7], [7, 1]] },
+    lyra: { name: 'Lyra', glyph: '🎵', c: '#e0a8ff', how: 'Play as Eclipse for 60 s while a song plays in Press Play', moves: { 'sun.ground_down': 'chord', 'moon.air_neutral': 'lullaby' }, passive: 'Totality fills 30% faster',
+      pts: [[0, -1.1], [-0.35, -0.4], [0.35, -0.4], [-0.45, 0.6], [0.45, 0.6]], lines: [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4]] },
+    draco: { name: 'Draco', glyph: '🐉', c: '#7cf0b0', how: 'Earn the other five constellations', moves: { 'sun.ground_neutral': 'breath', 'moon.ground_up': 'serpent' }, passive: 'All hits +10% damage',
+      pts: [[-1.1, -0.9], [-0.7, -1.1], [-0.5, -0.7], [-0.9, -0.6], [-0.2, -0.2], [0.3, 0.1], [0.1, 0.6], [0.6, 0.9], [1.1, 0.6], [0.9, 0.1]], lines: [[0, 1], [1, 2], [2, 3], [3, 0], [2, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9]] },
+  };
+  const CONS_IDS = Object.keys(CONS);
+
+  // ------------------------------------------------------------------ levels, Stars (✦) and the Skill Tree
+  const STORE = 'obby_eclipse_prog', MAXLV = 30;
+  const need = lv => 40 + lv * 15;
+  const NODES = {
+    // SUN
+    sun1: { br: 'sun', lv: 2, cost: 2, icon: '🌅', name: 'Dawn Cleave', desc: 'Teaches Dawn Cleave: a choice for Sun\'s ground neutral (Moves tab).' },
+    sun2: { br: 'sun', lv: 4, cost: 2, icon: '💥', name: 'Flare Burst', parent: 'sun1', desc: 'Solar Flares hit harder and launch higher.' },
+    sun3: { br: 'sun', lv: 8, cost: 3, icon: '🎡', name: 'Helio Wheel', parent: 'sun2', desc: 'Teaches Helio Wheel: a choice for Sun\'s air neutral.' },
+    sun4: { br: 'sun', lv: 12, cost: 3, icon: '🔥', name: 'Smoulder', parent: 'sun3', desc: 'Sunbrands burn: a foe carrying them takes 1 damage every 2 s.' },
+    sun5: { br: 'sun', lv: 20, cost: 4, icon: '👑', name: 'Solar Crown', parent: 'sun4', desc: 'Every Sun hit does +10% damage.' },
+    // MOON
+    moon1: { br: 'moon', lv: 2, cost: 2, icon: '🌗', name: 'Twin Crescents', desc: 'Teaches Twin Crescents: a choice for Moon\'s ground neutral.' },
+    moon2: { br: 'moon', lv: 4, cost: 2, icon: '🌊', name: 'Deep Tide', parent: 'moon1', desc: 'Lunar Tides pull farther and hold 50% longer.' },
+    moon3: { br: 'moon', lv: 8, cost: 3, icon: '🔁', name: 'Phase Swap', parent: 'moon2', desc: 'Teaches Phase Swap: a choice for Moon\'s ground side.' },
+    moon4: { br: 'moon', lv: 12, cost: 3, icon: '🪞', name: 'Moonlit Counter', parent: 'moon3', desc: 'Tide Parry stays up longer, and a counter gives +35% Totality.' },
+    moon5: { br: 'moon', lv: 20, cost: 4, icon: '🥈', name: 'Silver Return', parent: 'moon4', desc: 'Crescents brand twice, and hit twice as hard on the way back.' },
+    // ECLIPSE
+    ecl1: { br: 'ecl', lv: 3, cost: 2, icon: '🌆', name: 'Twilight Step', desc: 'Switching souls is faster (cooldown 0.45 → 0.3 s).' },
+    ecl2: { br: 'ecl', lv: 6, cost: 2, icon: '🌑', name: 'Umbra', parent: 'ecl1', desc: 'Start every fight with 25% Totality.' },
+    ecl3: { br: 'ecl', lv: 10, cost: 3, icon: '🌘', name: 'Penumbra', parent: 'ecl2', desc: 'ECLIPSE lasts 10 s instead of 8.' },
+    ecl4: { br: 'ecl', lv: 15, cost: 3, icon: '✨', name: 'Starlit', parent: 'ecl3', desc: 'Constellations last 50% longer and come back 5 s sooner.' },
+    ecl5: { br: 'ecl', lv: 18, cost: 3, icon: '☀️', name: 'Corona Crown', parent: 'ecl4', desc: 'CORONA cuts 8 times and its blast hits harder.' },
+    ecl6: { br: 'ecl', lv: 25, cost: 4, icon: '🪐', name: 'Syzygy', parent: 'ecl5', desc: 'In ECLIPSE, switching souls detonates both kinds of brand at once.' },
+  };
+  const BRANCH = { sun: { name: 'Sun', c: C_SUN }, moon: { name: 'Moon', c: C_MOON }, ecl: { name: 'Eclipse', c: C_ECL } };
+  function loadProg() {
+    let j = null; try { j = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) {}
+    const d = { lv: 1, xp: 0, stars: 0, tal: {}, load: {}, cons: [], equip: null, st: { det: 0, corona: 0, win3: 0, song: 0 } };
+    if (!j || typeof j !== 'object') return d;
+    return Object.assign(d, j, { tal: j.tal || {}, load: j.load || {}, cons: j.cons || [], st: Object.assign(d.st, j.st || {}) });
+  }
+  const PROG = loadProg();
+  function saveProg() { try { localStorage.setItem(STORE, JSON.stringify(PROG)); } catch (e) {} }
+  let liveS = null;   // the player's own state (the CPU's has S.cpu)
+  // what a state has: the player's progress, or a CPU's own roll
+  const tal = (S, id) => S && S.cpu ? !!(S.tal && S.tal[id]) : !!PROG.tal[id];
+  const conOwned = (S, id) => S && S.cpu ? S.cons === id : PROG.cons.indexOf(id) >= 0;
+  function addXP(n, why) {
+    if (!(n > 0) || PROG.lv >= MAXLV) return;
+    PROG.xp += Math.round(n); let ups = 0;
+    while (PROG.lv < MAXLV && PROG.xp >= need(PROG.lv)) { PROG.xp -= need(PROG.lv); PROG.lv++; ups++; PROG.stars += 2 + (PROG.lv % 5 === 0 ? 2 : 0); }
+    if (PROG.lv >= MAXLV) PROG.xp = 0;
+    saveProg();
+    if (ups) {
+      const p = window._gamePlayer;
+      if (liveS && liveS.active && p && window.selectedCharacter === ID && !window._fighterPass) FK.label(liveS, p, 'LEVEL ' + PROG.lv + '!', C_GOLD, true);
+      [523, 659, 784, 1047].forEach((f, i) => FK.tone(f, { dur: 0.22, vol: 0.1, delay: i * 0.09, type: 'triangle' }));
+      FK.msg('🌘 Eclipse reached Level ' + PROG.lv + '! +' + (PROG.lv % 5 === 0 ? 4 : 2) + ' ✦ for the Skill Tree');
+      checkCons();
+    } else if (why) FK.msg(why);
+    refreshPanel();
+  }
+  // progress for the player's own Eclipse only (not a CPU's)
+  function track(S, key, n) { if (!S || S.cpu) return; PROG.st[key] = (PROG.st[key] || 0) + n; if (key !== 'song' || PROG.st.song % 10 === 0) saveProg(); checkCons(); }
+  function checkCons() {
+    const has = id => PROG.cons.indexOf(id) >= 0, got = [];
+    const want = { leo: PROG.lv >= 5, scorpius: PROG.st.corona >= 3, cygnus: PROG.st.win3 >= 1, orion: PROG.st.det >= 60, lyra: PROG.st.song >= 60 };
+    for (const id in want) if (want[id] && !has(id)) { PROG.cons.push(id); got.push(id); }
+    if (!has('draco') && ['leo', 'scorpius', 'cygnus', 'orion', 'lyra'].every(has)) { PROG.cons.push('draco'); got.push('draco'); }
+    if (!got.length) return;
+    if (!PROG.equip) PROG.equip = got[0];
+    saveProg();
+    const C = CONS[got[0]], p = window._gamePlayer;
+    FK.msg('✦ NEW CONSTELLATION: ' + C.glyph + ' ' + C.name + '! Equip it in Upgrades, then G (or ✦) in a fight.');
+    if (liveS && liveS.active && p && window.selectedCharacter === ID) { FK.label(liveS, p, '✦ ' + C.name.toUpperCase(), C.c, true); liveS.fx.push({ k: 'conshow', id: got[0], x: pcx(p), y: pcy(p) - 1.5, t: 0, life: 2.2 }); }
+    [784, 988, 1175, 1568].forEach((f, i) => FK.tone(f, { type: 'sine', dur: 0.4, vol: 0.08, delay: i * 0.12 }));
+    refreshPanel();
+  }
+  // the move in a slot right now: a constellation's, else the one chosen in the loadout, else the base
+  function kindFor(S, key) {
+    const slot = S.form + '.' + key;
+    if (S.star && S.star.t > 0) { const m = CONS[S.star.id].moves[slot]; if (m) return m; }
+    const L = LOAD[slot]; if (L) { const pick = S.cpu ? (S.load || {})[slot] : PROG.load[slot]; const o = L.find(x => x.id === pick); if (o && (!o.node || tal(S, o.node))) return o.id; }
+    return KIND[S.form][key];
+  }
+  const starOn = (S, id) => !!(S.star && S.star.t > 0 && (!id || S.star.id === id));
+  const STAR_T = S => tal(S, 'ecl4') ? 18 : 12, STAR_CD = S => tal(S, 'ecl4') ? 13 : 18;
+  function pressG(S, p) {
+    if (!S || !p || S.corona) return;
+    const id = S.cpu ? S.cons : PROG.equip;
+    if (!id || !conOwned(S, id)) { FK.label(S, p, PROG.cons.length ? 'EQUIP A CONSTELLATION (Upgrades)' : 'NO CONSTELLATION YET', '#cfd6ff'); return; }
+    if (starOn(S)) return;
+    if (S.starCD > 0) { FK.label(S, p, CONS[id].name.toUpperCase() + ' ' + Math.ceil(S.starCD) + 's', '#cfd6ff'); return; }
+    S.star = { id, t: STAR_T(S) };
+    const C = CONS[id];
+    FK.label(S, p, C.glyph + ' ' + C.name.toUpperCase(), C.c, true);
+    S.fx.push({ k: 'conshow', id, x: pcx(p), y: pcy(p) - 1.2, t: 0, life: 1.2 });
+    [659, 880, 1175].forEach((f, i) => FK.tone(f, { type: 'sine', dur: 0.35, vol: 0.08, delay: i * 0.07 }));
+  }
+
+  // ------------------------------------------------------------------ the extra moves (Skill Tree and constellations)
+  Object.assign(SEQ, {
+    cleave(p, dt, S, q) {   // DAWN CLEAVE
+      const f = q.f;
+      if (q.t < 0.2) { S.target = PO.wind; S.rate = 30; return; }
+      S.target = PO.cutC; S.rate = 50;
+      if (!q.go) {
+        q.go = 1; slash(true); burn();
+        for (const e of FK.foes()) { const al = (ex(e) - pcx(p)) * f; if (al > -0.4 && al < 2.2 && Math.abs(ey(e) - pcy(p)) < 1.3) { hitB(S, e, 5, { kx: f * 9, ky: -6, stun: 0.55, big: true, stop: 0.09 }, 'sun'); addBrand(S, e, 'sun', 1); } }
+        S.fx.push({ k: 'arcS', x: pcx(p) + f * 0.6, y: pcy(p) - 0.1, f, R: 2.2, a: 2, sun: 1, t: 0, life: 0.3 });
+        FK.shake(5);
+      }
+      if (q.t > 0.55) S.seq = null;
+    },
+    wheel(p, dt, S, q) {   // HELIO WHEEL
+      const f = q.f;
+      S.target = PO.spin; S.rate = 50; S.spin = q.t * 34;
+      p.vx = f * 9; p.vy = Math.min(p.vy, 3); S.selfMove = true;
+      if (Math.floor(q.t / 0.11) !== q.tick) { q.tick = Math.floor(q.t / 0.11); q.hits = new Set(); burn(); }
+      for (const e of FK.within(pcx(p), pcy(p), 1.2)) { if (q.hits.has(e)) continue; q.hits.add(e); hitB(S, e, 1, { kx: f * 4, ky: -4, stun: 0.3 }, 'sun'); }
+      S.fx.push({ k: 'ember', x: pcx(p), y: pcy(p) + 0.3, vx: -f * 2, vy: -1, t: 0, life: 0.35 });
+      if (q.t > 0.42) { S.seq = null; S.spin = 0; }
+    },
+    twin(p, dt, S, q) {   // TWIN CRESCENTS
+      const f = q.f;
+      S.target = q.t < 0.07 ? PO.wind : PO.throw; S.rate = 50;
+      if (!q.go && q.t > 0.07) { q.go = 1; for (const a of [-0.22, 0.22]) shot(S, { k: 'cres', x: pcx(p) + f * 0.6, y: pcy(p) - 0.15, vx: f * 14 * Math.cos(a), vy: 14 * Math.sin(a), f, life: 0.7, dmg: 2 }); FK.whoosh(false, false); }
+      if (q.t > 0.28) S.seq = null;
+    },
+    phase(p, dt, S, q) {   // PHASE SWAP
+      S.target = PO.float; S.rate = 50;
+      if (!q.go) {
+        q.go = 1; let best = null, bd = 6;
+        for (const e of FK.foes()) { const d = Math.hypot(ex(e) - pcx(p), ey(e) - pcy(p)); if (d < bd) { bd = d; best = e; } }
+        if (!best) { FK.label(S, p, 'NO ONE TO SWAP', C_MOON); S.seq = null; return; }
+        const px0 = p.x, py0 = p.y, ex0 = best.x, ey0 = best.y;
+        if (FK.blocked(ex0, ey0 + (best.h || 0.9) - p.h, p.w, p.h - 0.05) || FK.blocked(px0, py0 + p.h - (best.h || 0.9), best.w || 0.9, (best.h || 0.9) - 0.05)) { S.seq = null; return; }
+        p.x = ex0 + ((best.w || 0.9) - p.w) / 2; p.y = ey0 + (best.h || 0.9) - p.h; best.x = px0 + (p.w - (best.w || 0.9)) / 2; best.y = py0 + p.h - (best.h || 0.9);
+        p.vx = 0; p.vy = 0; S.selfMove = true; S.lastPX = p.x; S.lastPY = p.y;
+        S.fx.push({ k: 'blink', x0: ex(best), y0: ey(best), x1: pcx(p), y1: pcy(p), t: 0, life: 0.35 });
+        hitB(S, best, 3, { kx: 0, ky: -3, stun: 0.7 }, 'moon'); chime(true);
+      }
+      if (q.t > 0.3) S.seq = null;
+    },
+    // ---- LEO
+    pounce(p, dt, S, q) {
+      const f = q.f;
+      S.target = q.t < 0.32 ? PO.rush : PO.cutC; S.rate = 45;
+      if (!q.go) { q.go = 1; p.vy = -8; p.vx = f * 12; p.onGround = false; FK.whoosh(true, true); FK.tone(130, { type: 'sawtooth', dur: 0.25, slide: 90, vol: 0.12 }); }
+      if (q.t < 0.45) { p.vx = f * 12; S.selfMove = true; for (const e of FK.foes()) { if (q.hits.has(e)) continue; if (Math.abs(ex(e) - pcx(p)) < 1.0 && Math.abs(ey(e) - pcy(p)) < 1.0) { q.hits.add(e); hitB(S, e, 4, { kx: f * 7, ky: -7, stun: 0.5, big: true, stop: 0.07 }, 'sun'); S.fx.push({ k: 'claw', x: ex(e), y: ey(e), f, t: 0, life: 0.3 }); slash(true); } } }
+      if ((p.onGround && q.t > 0.12) || q.t > 0.7) S.seq = null;
+    },
+    roar(p, dt, S, q) {
+      const f = q.f;
+      S.target = PO.ring; S.rate = 40;
+      if (!q.go && q.t > 0.08) {
+        q.go = 1;
+        for (const e of FK.foes()) { const al = (ex(e) - pcx(p)) * f, dy = Math.abs(ey(e) - pcy(p)); if (al > -0.3 && al < 3.2 && dy < 0.6 + al * 0.45) hitB(S, e, 2, { kx: f * 5, ky: -3, stun: 0.95 }, 'moon'); }
+        S.fx.push({ k: 'roar', x: pcx(p) + f * 0.5, y: pcy(p) - 0.2, f, t: 0, life: 0.45 });
+        FK.tone(90, { type: 'sawtooth', dur: 0.45, slide: 60, vol: 0.18 }); FK.noise({ dur: 0.4, cut: 500, q: 0.7, vol: 0.25 }); FK.shake(5);
+      }
+      if (q.t > 0.5) S.seq = null;
+    },
+    // ---- SCORPIUS
+    stinger(p, dt, S, q) {
+      const f = q.f;
+      S.target = PO.dive; S.rate = 40;
+      if (q.t < 0.08) { p.vy = -2; return; }
+      p.vy = 27; p.vx = f * 4;
+      for (const e of FK.foes()) { if (q.hits.has(e)) continue; if (Math.abs(ex(e) - pcx(p)) < 0.9 && ey(e) > p.y + p.h * 0.3 && ey(e) < p.y + p.h + 0.9) { q.hits.add(e); hitB(S, e, 4, { kx: f * 2, ky: 13, stun: 0.5, big: true, stop: 0.07 }, 'sun'); poison(S, e, 3); } }
+      if (p.onGround && q.t > 0.1) { S.fx.push({ k: 'ring', x: pcx(p), y: p.y + p.h, R: 1.2, c: '#ff6a6a', t: 0, life: 0.3 }); FK.thud(false); S.seq = null; }
+      if (q.t > 1.3) S.seq = null;
+    },
+    taillash(p, dt, S, q) {
+      const f = q.f;
+      S.target = q.got ? PO.parry : PO.throw; S.rate = 45;
+      if (!q.go) {
+        q.go = 1; let best = null, bd = 4;
+        for (const e of FK.foes()) { const al = (ex(e) - pcx(p)) * f; if (al > 0.2 && al < bd && Math.abs(ey(e) - pcy(p)) < 1.1) { bd = al; best = e; } }
+        q.len = best ? bd : 3.8; q.got = best;
+        if (best) { hitB(S, best, 3, { kx: -f * 2, ky: -3, stun: 0.6 }, 'moon'); poison(S, best, 2.5); FK.smack(true); }
+        FK.whoosh(false, false);
+      }
+      if (q.got && !q.got.dead && q.t < 0.2) { const e = q.got, goal = pcx(p) + f * 1.0 - (e.w || 0.9) / 2, nx = e.x + (goal - e.x) * Math.min(1, dt * 16); if (!FK.blocked(nx, e.y, e.w || 0.9, e.h || 0.9)) e.x = nx; q.len = Math.max(0.6, (ex(e) - pcx(p)) * f); }
+      if (q.t > 0.35) S.seq = null;
+    },
+    // ---- CYGNUS
+    swan(p, dt, S, q) {
+      const f = q.f;
+      S.target = PO.float; S.rate = 40;
+      if (!q.go) { q.go = 1; FK.whoosh(false, true); chime(false); }
+      if (q.t < 0.8) {
+        p.vx = f * 11; p.vy = Math.min(1.2, (p.vy || 0)); S.selfMove = true;
+        if (Math.floor(q.t / 0.16) !== q.tick) { q.tick = Math.floor(q.t / 0.16); q.hits = new Set(); }
+        for (const e of FK.foes()) { if (q.hits.has(e)) continue; if (Math.abs(ex(e) - pcx(p)) < 1.1 && Math.abs(ey(e) - pcy(p)) < 1.0) { q.hits.add(e); hitB(S, e, 2, { kx: f * 5, ky: -4, stun: 0.35 }, 'moon'); } }
+        if (Math.random() < 0.6) S.fx.push({ k: 'feather', x: pcx(p) - f * 0.5, y: pcy(p), vx: -f, vy: 0.8, rot: Math.random() * 6, t: 0, life: 0.8 });
+      } else S.seq = null;
+    },
+    wingbeat(p, dt, S, q) {
+      if (!q.go) {
+        q.go = 1; S.wings = (S.wings || 0) + 1; if (S.wings < 2) S.airUp = false;   // twice per jump
+        p.vy = -13.5; p.onGround = false; FK.whoosh(true, false);
+        for (let i = 0; i < 5; i++) S.fx.push({ k: 'feather', x: pcx(p) + (Math.random() - 0.5), y: p.y + p.h, vx: (Math.random() - 0.5) * 2, vy: 1.5, rot: Math.random() * 6, t: 0, life: 0.8 });
+        for (const e of FK.within(pcx(p), p.y, 1.2)) hitB(S, e, 2, { kx: q.f * 1.5, ky: -9, stun: 0.4 }, 'sun');
+      }
+      S.target = PO.jump; S.rate = 40;
+      if (q.t > 0.15) S.seq = null;
+    },
+    // ---- ORION
+    arrow(p, dt, S, q) {
+      const f = q.f;
+      S.target = q.t < 0.12 ? PO.wind : PO.throw; S.rate = 50;
+      if (!q.go && q.t > 0.12) { q.go = 1; shot(S, { k: 'arrow', x: pcx(p) + f * 0.6, y: pcy(p) - 0.15, vx: f * 26, vy: 0, f, life: 0.42, dmg: 3 }); FK.tone(1800, { type: 'triangle', dur: 0.08, slide: 700, vol: 0.08 }); FK.whoosh(false, false); }
+      if (q.t > 0.3) S.seq = null;
+    },
+    belt(p, dt, S, q) {
+      const f = q.f, n = Math.floor(q.t / 0.11);
+      S.target = PO.rise; S.rate = 45;
+      if (n !== q.last && n < 3) {
+        q.last = n; const x = pcx(p) + f * 0.9, y = pcy(p) - 0.5 - n * 0.9;
+        S.fx.push({ k: 'beltstar', x, y, t: 0, life: 0.35 }); chime(n === 2);
+        for (const e of FK.foes()) if (Math.abs(ex(e) - x) < 0.9 && Math.abs(ey(e) - y) < 0.9) hitB(S, e, n === 2 ? 4 : 2, { kx: f, ky: n === 2 ? -14 : -7, stun: 0.45, big: n === 2, stop: n === 2 ? 0.07 : 0 }, 'sun');
+      }
+      if (q.t > 0.45) S.seq = null;
+    },
+    // ---- LYRA
+    chord(p, dt, S, q) {
+      S.target = PO.cast; S.rate = 40;
+      const n = Math.floor(q.t / 0.15);
+      if (n !== q.last && n < 3) {
+        q.last = n; const R = 1.2 + n * 0.8;
+        S.fx.push({ k: 'chord', x: pcx(p), y: pcy(p), R, t: 0, life: 0.4 });
+        FK.tone([523, 659, 784][n], { type: 'triangle', dur: 0.5, vol: 0.12 });
+        for (const e of FK.foes()) { const d = Math.hypot(ex(e) - pcx(p), ey(e) - pcy(p)); if (d < R + 0.3 && d > R - 1.1) hitB(S, e, 2, { kx: (Math.sign(ex(e) - pcx(p)) || 1) * (3 + n), ky: -4 - n, stun: 0.4 }, 'sun'); }
+      }
+      if (q.t > 0.55) S.seq = null;
+    },
+    lullaby(p, dt, S, q) {
+      S.target = PO.float; S.rate = 40;
+      p.vy = Math.min(p.vy, 1.2);
+      if (Math.floor(q.t / 0.15) !== q.tick) { q.tick = Math.floor(q.t / 0.15); q.hits = new Set(); FK.tone([784, 659, 587, 523][q.tick % 4], { type: 'sine', dur: 0.2, vol: 0.07 }); }
+      for (let i = 0; i < 3; i++) { const an = q.t * 9 + i * 2.09, x = pcx(p) + Math.cos(an) * 1.3, y = pcy(p) + Math.sin(an) * 1.0; for (const e of FK.foes()) { if (q.hits.has(e)) continue; if (Math.abs(ex(e) - x) < 0.7 && Math.abs(ey(e) - y) < 0.7) { q.hits.add(e); hitB(S, e, 1, { kx: 0, ky: -2, stun: 0.9 }, 'moon'); } } }
+      if (q.t > 0.6) S.seq = null;
+    },
+    // ---- DRACO
+    breath(p, dt, S, q) {
+      const f = q.f;
+      S.target = PO.cutC; S.rate = 45;
+      if (q.t < 0.55) {
+        if (Math.floor(q.t / 0.1) !== q.tick) { q.tick = Math.floor(q.t / 0.1); burn(); for (const e of FK.foes()) { const al = (ex(e) - pcx(p)) * f, dy = Math.abs(ey(e) - pcy(p)); if (al > 0 && al < 3 && dy < 0.4 + al * 0.35) hitB(S, e, 1, { kx: f * 2.5, ky: -1.5, stun: 0.25 }, 'sun'); } }
+        for (let i = 0; i < 2; i++) { const a = (Math.random() - 0.5) * 0.6; S.fx.push({ k: 'ember', x: pcx(p) + f * 0.6, y: pcy(p) - 0.2, vx: f * 7 * Math.cos(a), vy: 7 * Math.sin(a), t: 0, life: 0.4 }); }
+      } else if (q.t > 0.7) S.seq = null;
+    },
+    serpent(p, dt, S, q) {
+      const f = q.f;
+      S.target = PO.cast; S.rate = 45;
+      if (!q.go && q.t > 0.08) { q.go = 1; shot(S, { k: 'serpent', x: pcx(p) + f * 0.4, y: pcy(p), vx: f * 4, vy: -11, f, life: 0.7, dmg: 4, up: 1, big: 1, x0: pcx(p) }); FK.tone(220, { type: 'sawtooth', dur: 0.4, slide: 660, vol: 0.1 }); }
+      if (q.t > 0.35) S.seq = null;
+    },
+  });
+  // Scorpius' poison: a little damage over time (no knockback)
+  function poison(S, e, secs) { const P2 = S.psn || (S.psn = new Map()); P2.set(e, { t: secs, tick: 0 }); }
+
+  // the move list FKit shows follows her soul, constellation and loadout
   const LIVE_MOVES = { ground: {}, air: {} };
-  function syncMoves(S) { const M = MOVES[(S && S.form) || 'sun']; for (const st of ['ground', 'air']) for (const d in M[st]) LIVE_MOVES[st][d] = M[st][d]; }
+  function syncMoves(S) {
+    for (const st of ['ground', 'air']) for (const d of ['neutral', 'side', 'up', 'down']) {
+      const kind = S ? kindFor(S, st + '_' + d) : KIND.sun[st + '_' + d];
+      const o = LIVE_MOVES[st][d] || (LIVE_MOVES[st][d] = {}); o.name = NAME[kind]; o.cd = CD[kind] || 0.3;
+    }
+  }
   syncMoves(null);
   const FD = { windup: 0.02, active: 0.06, endlag: 0.04, root: false };
   const MFD = {}; for (const st of ['ground', 'air']) for (const d of ['neutral', 'side', 'up', 'down']) MFD[st + '_' + d] = FD;
   const act = {};
   for (const key of Object.keys(KIND.sun)) act[key] = (p, f, pw, S) => {
+    const kind = kindFor(S, key);
     if (key === 'air_up') S.airUp = true;
     if (key === 'air_side') S.airSide = true;
-    startSeq(S, KIND[S.form][key], { f });
-    return ecl(S) ? MOVES[S.form][key.split('_')[0]][key.split('_')[1]].name.toUpperCase() + ' ✦' : null;
+    startSeq(S, kind, { f });
+    const con = S.star && S.star.t > 0 && CONS[S.star.id].moves[S.form + '.' + key] === kind;
+    return con ? CONS[S.star.id].glyph + ' ' + NAME[kind].toUpperCase() : ecl(S) ? NAME[kind].toUpperCase() + ' ✦' : null;
   };
   const charged = {};
   for (const d of ['neutral', 'side', 'up', 'down']) charged[d] = (p, f, S, air) => { if (air && d === 'up') S.airUp = true; const c = CHG[S.form][d]; startSeq(S, c[0], { f, air }); return c[1]; };
@@ -484,18 +786,30 @@
       desc: 'A duelist with two souls. F (or the ☀️/🌙 button) swaps them: SUN fights up close with twin burning blades, MOON fights from range with crescents that come back, blinks and a parry. Every hit brands the foe with the soul that landed it; switching DETONATES the brands of the soul you leave (Sunbrands burst and launch, Moonbrands pull the foe in and hold them), and switching right after a hit cancels your move (Twin Cancel). Detonations fill TOTALITY. At 100%, K starts ECLIPSE: 8 seconds with both souls fused, stronger hits that brand both ways and burst on their own, ending in CORONA, six cuts and a blast. 16 moves and 8 charged specials.' },
     stats: { speed: 1.08, jump: 1.08, maxJumps: 2, maxDashes: 1, hp: 3 },
     moves: LIVE_MOVES, mfd: MFD,
-    fresh: () => ({ seq: null, pose: PO.idle, target: PO.idle, rate: 18, run: 0, form: 'sun', tot: 0, totReady: 0, ecl: 0, corona: null, swCD: 0, swFx: 0, swQ: 0, lastHit: 9, br: new Map(), brandList: [], shots: [], fields: [], drift: 0, airUp: false, airSide: false, spin: 0, px: 0 }),
+    fresh: () => ({ seq: null, pose: PO.idle, target: PO.idle, rate: 18, run: 0, form: 'sun', tot: 0, totReady: 0, ecl: 0, corona: null, swCD: 0, swFx: 0, swQ: 0, lastHit: 9, br: new Map(), brandList: [], shots: [], fields: [], drift: 0, airUp: false, airSide: false, spin: 0, px: 0, star: null, starCD: 0, wings: 0, psn: new Map(), init: 0, eclMax: ECL_T }),
+    statMod: S => { const o = {}; if (starOn(S, 'leo')) o.speed = 1.08 * 1.12; if (starOn(S, 'cygnus')) o.maxJumps = 3; return o; },
     busy: S => !!S.seq || !!S.corona,
     charged,
     can(key, S) {
       if (S.corona) return '...';
-      if (key === 'air_up' && S.airUp) return MOVES[S.form].air.up.name + ' comes back when you land';
-      if (key === 'air_side' && S.airSide) return MOVES[S.form].air.side.name + ' comes back when you land';
+      if (key === 'air_up' && S.airUp) return NAME[kindFor(S, key)] + ' comes back when you land';
+      if (key === 'air_side' && S.airSide) return NAME[kindFor(S, key)] + ' comes back when you land';
       return null;
     },
     act,
     onTeleport(p, S) { if (S.selfMove) return; S.seq = null; S.shots.length = 0; S.fields.length = 0; S.corona = null; brands(S).clear(); },
     step(p, dt, S, k) {
+      if (!S.cpu && !window._fighterPass) liveS = S;
+      if (!S.init) { S.init = 1; if (tal(S, 'ecl2')) S.tot = Math.max(S.tot, 25); }
+      // the constellation mini-form
+      if (S.star) { S.star.t -= dt; if (S.star.t <= 0) { S.star = null; S.starCD = STAR_CD(S); FK.label(S, p, 'THE STARS FADE', '#cfd6ff'); } }
+      else if (S.starCD > 0) S.starCD -= dt;
+      if (p.onGround) S.wings = 0;
+      // poison (Scorpius) and burning Sunbrands (Smoulder)
+      for (const [e, v] of S.psn) { v.t -= dt; v.tick += dt; if (e.dead || v.t <= 0) { S.psn.delete(e); continue; } if (v.tick >= 0.6) { v.tick = 0; FK.chip(S, e, 1, '#c86aff'); } }
+      if (tal(S, 'sun4')) { S.smT = (S.smT || 0) + dt; if (S.smT >= 2) { S.smT = 0; for (const [e, b] of brands(S)) if (b.sun > 0 && !e.dead) FK.chip(S, e, 1, C_SUN2); } }
+      // Lyra: time played while a song plays in Press Play
+      if (!S.cpu && !window._fighterPass) { S.songT = (S.songT || 0) + dt; if (S.songT >= 1) { S.songT = 0; let sg = null; try { sg = window.PPHub && window.PPHub.song(); } catch (e) {} if (sg && sg.playing) track(S, 'song', 1); } }
       syncMoves(S);
       S.px = pcx(p);
       if (S.swCD > 0) S.swCD -= dt; if (S.swFx > 0) S.swFx -= dt;
@@ -507,7 +821,7 @@
       if (p.onGround) { S.airUp = false; S.airSide = false; S.drift = 0; }
       if (S.swQ > 0) { S.swQ -= dt; if (!S.seq && !S.corona) switchForm(S, p); }   // a switch pressed mid-move
       // a parry that landed: Totality jumps
-      if (p._parried > 0 && !S._parriedSeen) { S._parriedSeen = 1; gain(S, 20); FK.label(S, p, 'MOONLIT COUNTER', C_MOON, true); chime(true); }
+      if (p._parried > 0 && !S._parriedSeen) { S._parriedSeen = 1; gain(S, tal(S, 'moon4') ? 35 : 20); if (!S.cpu) addXP(4); FK.label(S, p, 'MOONLIT COUNTER', C_MOON, true); chime(true); }
       if (!(p._parried > 0)) S._parriedSeen = 0;
       // ECLIPSE runs out into CORONA
       if (S.ecl > 0) { S.ecl -= dt; if (S.ecl <= 0 && !S.corona) startCorona(S, p); if (Math.random() < dt * 20) S.fx.push({ k: 'ember', x: pcx(p) + (Math.random() - 0.5) * 1.2, y: pcy(p) + (Math.random() - 0.5) * 1.4, vx: 0, vy: -1.2, t: 0, life: 0.5, moon: Math.random() < 0.5 }); }
@@ -545,7 +859,9 @@
             if (b.hs.has(e)) continue;
             if (Math.abs(ex(e) - b.x) < R + (e.w || 0.9) / 2 && Math.abs(ey(e) - b.y) < R + (e.h || 0.9) / 2) {
               b.hs.add(e);
-              hitB(S, e, b.dmg, { kx: b.down ? b.f * 1 : (b.up ? b.f * 1 : (b.vx >= 0 ? 1 : -1) * 4), ky: b.down ? 10 : b.up ? -11 : -4, stun: 0.4, big: !!b.big || b.dmg >= 3 }, b.k === 'star' ? 'moon' : 'moon');
+              const silver = b.turned && tal(S, 'moon5');
+              if (b.k === 'cres' && tal(S, 'moon5')) addBrand(S, e, 'moon', 1);
+              hitB(S, e, b.dmg * (silver ? 2 : 1), { kx: b.down ? b.f * 1 : (b.up ? b.f * 1 : (b.vx >= 0 ? 1 : -1) * 4), ky: b.down ? 10 : b.up ? -11 : -4, stun: 0.4, big: !!b.big || b.dmg >= 3 }, b.k === 'star' ? 'moon' : 'moon');
               if (b.k === 'wave') { const nx2 = e.x - b.f * 0.6; if (!FK.blocked(nx2, e.y, e.w || 0.9, e.h || 0.9)) e.x = nx2; }
               if (b.k === 'star') { b.t = b.life; S.fx.push({ k: 'ring', x: b.x, y: b.y, R: 0.7, c: C_SILVER, t: 0, life: 0.25 }); }
             }
@@ -616,7 +932,7 @@
       const p = V.p, T = V.T;
       // ECLIPSE: the sky darkens around her, a corona behind her
       if (S.ecl > 0 || (S.corona && S.corona.t < 1.5)) {
-        const cv = ctx.canvas, x = V.SX(pcx(p)), y = V.SY(pcy(p)), k = S.corona ? Math.min(1, S.corona.t / 0.2) : Math.min(1, (ECL_T - S.ecl) / 0.4);
+        const cv = ctx.canvas, x = V.SX(pcx(p)), y = V.SY(pcy(p)), k = S.corona ? Math.min(1, S.corona.t / 0.2) : Math.max(0, Math.min(1, ((S.eclMax || ECL_T) - S.ecl) / 0.4));
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
         const sc = (cv.width / (cv.clientWidth || cv.width)) || 1, R = Math.max(cv.width, cv.height);
         const g = ctx.createRadialGradient(x * sc, y * sc, T * 1.6 * sc, x * sc, y * sc, R * 0.7);
@@ -651,9 +967,18 @@
           ctx.beginPath(); ctx.arc(x, y, r * 1.3, 0, Math.PI * 2); FK.glow(ctx, C_MOON, 0.25); ctx.fill();
         }
         else if (b.k === 'star') { const pts = []; for (let j = 0; j <= 6; j++) pts.push([x - (b.vx || 0) * j * 0.02 * T / 4, y - j * T * 0.25]); FK.taper(ctx, pts, T * 0.12, C_MOON, 0.7, false); FK.star(ctx, x, y, T * 0.3, V.now * 6, '#ffffff', 1, 5); }
+        else if (b.k === 'arrow') { const pts = []; for (let j = 0; j <= 6; j++) pts.push([x - b.f * j * T * 0.3, y]); FK.taper(ctx, pts, T * 0.1, '#9fc4ff', 0.8); FK.solid(ctx, '#ffffff', 1); ctx.beginPath(); ctx.moveTo(x + b.f * T * 0.3, y); ctx.lineTo(x - b.f * T * 0.05, y - T * 0.12); ctx.lineTo(x - b.f * T * 0.05, y + T * 0.12); ctx.closePath(); ctx.fill(); }
+        else if (b.k === 'serpent') { const pts = []; for (let j = 0; j <= 10; j++) { const tt = Math.max(0, b.t - j * 0.025); pts.push([V.SX(b.x0 + b.vx * tt + Math.sin(tt * 18) * 0.5), V.SY(b.y - b.vy * (b.t - tt))]); } FK.taper(ctx, pts, T * 0.3, '#7cf0b0', 0.85); FK.solid(ctx, '#0b3a22', 1); ctx.beginPath(); ctx.arc(pts[0][0] + b.f * T * 0.08, pts[0][1] - T * 0.05, T * 0.05, 0, Math.PI * 2); ctx.fill(); }
         else if (b.k === 'wave') { const h = T * 0.9 * (1 - b.t / b.life * 0.5); ctx.beginPath(); ctx.moveTo(x - b.f * T * 0.8, V.SY(b.fy)); ctx.quadraticCurveTo(x, V.SY(b.fy) - h * 1.4, x + b.f * T * 0.3, V.SY(b.fy)); FK.glow(ctx, C_MOON, 0.7); ctx.fill(); FK.glow(ctx, '#ffffff', 0.8); ctx.lineWidth = 2; ctx.stroke(); }
       }
+      // the constellation: its stars and lines behind her, and poison on foes
+      if (S.star && S.star.t > 0) drawCons(ctx, S.star.id, V.SX(pcx(p)), V.SY(pcy(p)) - T * 0.3, T * 1.25, V.now, Math.min(1, S.star.t / 0.6), true);
+      for (const [e] of S.psn || []) { if (e.dead) continue; for (let i = 0; i < 3; i++) { const yy = V.SY(e.y) - ((V.now * 1.3 + i / 3) % 1) * T * 0.6; ctx.beginPath(); ctx.arc(V.SX(ex(e)) + Math.sin(V.now * 4 + i * 2) * T * 0.2, yy, T * 0.06, 0, Math.PI * 2); FK.glow(ctx, '#c86aff', 0.8); ctx.fill(); } }
       const q = S.seq;
+      if (q && q.kind === 'taillash' && q.len && q.t < 0.3) { const f = q.f, x0 = V.SX(pcx(p) + f * 0.5), y0 = V.SY(pcy(p) - 0.1), x1 = V.SX(pcx(p) + f * q.len), pts = []; for (let j = 0; j <= 10; j++) { const u = j / 10; pts.push([x0 + (x1 - x0) * u, y0 - Math.sin(u * Math.PI) * T * 0.8]); } FK.taper(ctx, pts.reverse(), T * 0.12, '#ff6a6a', 0.85); FK.star(ctx, x1, y0, T * 0.25, V.now * 8, '#ffb0b0', 1, 3); }
+      if (q && q.kind === 'breath' && q.t < 0.55) { const f = q.f, x = V.SX(pcx(p) + f * 0.6), y = V.SY(pcy(p) - 0.2); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + f * T * 3, y - T * 1.1); ctx.lineTo(x + f * T * 3, y + T * 1.1); ctx.closePath(); const g = ctx.createLinearGradient(x, 0, x + f * T * 3, 0); g.addColorStop(0, 'rgba(255,240,200,0.8)'); g.addColorStop(0.4, 'rgba(255,140,40,0.55)'); g.addColorStop(1, 'rgba(124,240,176,0)'); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fill(); }
+      if (q && q.kind === 'lullaby') for (let i = 0; i < 3; i++) { const an = q.t * 9 + i * 2.09, x = V.SX(pcx(p) + Math.cos(an) * 1.3), y = V.SY(pcy(p) + Math.sin(an) * 1.0); FK.solid(ctx, '#e0a8ff', 1); ctx.font = '900 ' + Math.round(T * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(i % 2 ? '♪' : '♫', x, y); }
+      if (q && q.kind === 'wheel') { const x = V.SX(pcx(p)), y = V.SY(pcy(p)); ctx.beginPath(); ctx.arc(x, y, T * 0.95, 0, Math.PI * 2); FK.glow(ctx, C_SUN2, 0.35); ctx.fill(); for (let i = 0; i < 8; i++) { const an = q.t * 30 + i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(x + Math.cos(an) * T * 0.5, y + Math.sin(an) * T * 0.5); ctx.lineTo(x + Math.cos(an) * T * 1.15, y + Math.sin(an) * T * 1.15); FK.glow(ctx, C_GOLD, 0.8); ctx.lineWidth = 3; ctx.stroke(); } }
       if (q && q.kind === 'halo' || q && q.kind === 'ascend') for (let i = 0; i < 2; i++) { const an = V.now * 20 + i * Math.PI; FK.crescent(ctx, V.SX(pcx(p)), V.SY(pcy(p)), T * 1.45, an, an + 1.4, T * 0.3, i ? C_GOLD : C_SUN2, 0.6); }
       if (q && q.kind === 'rush' && q.t < 0.3) { const f = q.f; for (let i = -1; i <= 1; i++) { const pts = []; for (let j = 0; j <= 8; j++) pts.push([V.SX(pcx(p)) - f * j * T * 0.4, V.SY(pcy(p)) + i * T * 0.28]); FK.taper(ctx, pts, T * 0.13, i ? C_SUN : C_SUN2, 0.6); } }
       if (q && q.kind === 'sunrise' && q.t > 0.08 && q.t < 0.3) FK.crescent(ctx, V.SX(pcx(p)), V.SY(pcy(p)), T * 1.6, -Math.PI / 2 - 1.2, -Math.PI / 2 + 0.8, T * 0.4, C_SUN, 0.7);
@@ -662,7 +987,7 @@
       // the swap: a quick ring in the new soul's colour
       if (S.swFx > 0) { const u = 1 - S.swFx / 0.35; ctx.beginPath(); ctx.arc(V.SX(pcx(p)), V.SY(pcy(p)), T * (0.5 + u * 1.2), 0, Math.PI * 2); FK.glow(ctx, S.form === 'sun' ? C_SUN : C_MOON, 1 - u); ctx.lineWidth = 4; ctx.stroke(); }
       // the Totality meter under her feet (and the ECLIPSE timer)
-      const bx = V.SX(pcx(p)) - T * 0.55, by = V.SY(p.y + p.h) + 7, bw = T * 1.1, k2 = S.ecl > 0 ? S.ecl / ECL_T : S.tot / 100;
+      const bx = V.SX(pcx(p)) - T * 0.55, by = V.SY(p.y + p.h) + 7, bw = T * 1.1, k2 = S.ecl > 0 ? S.ecl / (S.eclMax || ECL_T) : S.tot / 100;
       if (k2 > 0 || S.ecl > 0) {
         FK.solid(ctx, '#000000', 0.45); ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
         FK.solid(ctx, S.ecl > 0 || S.tot >= 100 ? C_ECL : S.form === 'sun' ? C_SUN : C_MOON, 1); ctx.fillRect(bx, by, bw * k2, 3);
@@ -698,6 +1023,12 @@
       if (f.k === 'cut') { const x = V.SX(f.x), y = V.SY(f.y), L = T * 1.6 * FK.easeOut(Math.min(1, u * 4)), an = f.a; ctx.save(); ctx.translate(x, y); ctx.rotate(an); FK.taper(ctx, [[-L, 0], [-L * 0.3, -T * 0.05], [L * 0.4, -T * 0.02], [L, 0]], T * 0.16, f.sun ? C_SUN : C_MOON, a); ctx.restore(); return true; }
       if (f.k === 'blink') { const x0 = V.SX(f.x0), y0 = V.SY(f.y0), x1 = V.SX(f.x1), y1 = V.SY(f.y1); for (let i = 0; i < 5; i++) { const k = i / 4; ctx.beginPath(); ctx.arc(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, T * 0.3 * (1 - k * 0.5) * a, 0, Math.PI * 2); FK.glow(ctx, C_MOON, a * 0.4); ctx.fill(); } ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); FK.glow(ctx, C_SILVER, a); ctx.lineWidth = 2; ctx.stroke(); return true; }
       if (f.k === 'swap') return true;
+      if (f.k === 'conshow') { const k = Math.min(1, u * 4) * (u > 0.7 ? (1 - u) / 0.3 : 1); drawCons(ctx, f.id, V.SX(f.x), V.SY(f.y), T * (1.6 + u * 0.6), V.now, k, false); return true; }
+      if (f.k === 'claw') { const x = V.SX(f.x), y = V.SY(f.y); for (let i = -1; i <= 1; i++) { ctx.save(); ctx.translate(x + i * T * 0.22, y); ctx.rotate(0.5 * f.f); FK.taper(ctx, [[0, -T * 0.6], [0, 0], [0, T * 0.6]], T * 0.08, C_GOLD, a); ctx.restore(); } return true; }
+      if (f.k === 'roar') { const x = V.SX(f.x), y = V.SY(f.y); for (let i = 0; i < 3; i++) { const r = T * (0.6 + (u + i * 0.25) * 3); ctx.beginPath(); ctx.arc(x, y, r, f.f > 0 ? -0.6 : Math.PI - 0.6, f.f > 0 ? 0.6 : Math.PI + 0.6); FK.glow(ctx, '#ffcf5a', a * (1 - i * 0.25)); ctx.lineWidth = 4; ctx.stroke(); } return true; }
+      if (f.k === 'feather') { const x = V.SX(f.x + f.vx * f.t), y = V.SY(f.y + f.vy * f.t); ctx.save(); ctx.translate(x, y); ctx.rotate(f.rot + Math.sin(f.t * 6) * 0.6); FK.solid(ctx, '#ffffff', a); ctx.beginPath(); ctx.ellipse(0, 0, T * 0.16, T * 0.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); return true; }
+      if (f.k === 'beltstar') { FK.star(ctx, V.SX(f.x), V.SY(f.y), T * (0.4 + u * 0.4), u * 3, '#ffffff', a, 4); ctx.beginPath(); ctx.arc(V.SX(f.x), V.SY(f.y), T * 0.7 * (0.5 + u), 0, Math.PI * 2); FK.glow(ctx, '#9fc4ff', a); ctx.lineWidth = 3; ctx.stroke(); return true; }
+      if (f.k === 'chord') { const x = V.SX(f.x), y = V.SY(f.y), R = T * f.R * (0.6 + 0.4 * FK.easeOut(u)); for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(x, y, R - i * 3, 0, Math.PI * 2); FK.glow(ctx, i % 2 ? '#e0a8ff' : '#ffffff', a * 0.6); ctx.lineWidth = 1.5; ctx.stroke(); } FK.solid(ctx, '#e0a8ff', a); ctx.font = '900 ' + Math.round(T * 0.45) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; for (let i = 0; i < 4; i++) { const an = i * Math.PI / 2 + u; ctx.fillText('♪', x + Math.cos(an) * R, y + Math.sin(an) * R); } return true; }
       if (f.k === 'corona') {
         const x = V.SX(f.x), y = V.SY(f.y), R = T * f.R * (0.3 + 0.7 * FK.easeOut(u));
         ctx.beginPath(); ctx.arc(x, y, R * 0.45, 0, Math.PI * 2); FK.solid(ctx, C_VOID, a * 0.9); ctx.fill();
@@ -710,7 +1041,9 @@
     // Smash CPU: weave the two souls, detonate what's branded, save ECLIPSE for kill range
     ai(I) {
       const S = I.S || {};
+      if (!S.cpu && I.S) rollCpu(S, I.lvl || 2);
       if (S.seq || S.corona) return null;
+      if (S.cons && !starOn(S) && !(S.starCD > 0) && I.adx < 5 && Math.random() < 0.3) return { type: 'key', key: 'g' };   // its constellation
       let mine = 0; for (const b of S.brandList || []) mine = Math.max(mine, S.form === 'sun' ? b.s : b.m);
       if (S.ecl > 0 && (I.killy || S.ecl < 1.5) && I.adx < 8) return { type: 'key', key: 'k' };      // CORONA now
       if (S.tot >= 100 && I.adx < 6) return { type: 'key', key: 'k' };                                    // ECLIPSE
@@ -737,10 +1070,21 @@
       return null;
     },
     keys: {
+      g: () => pressG(H.state(), window._gamePlayer),
       f: () => switchForm(H.state(), window._gamePlayer),
       k: () => pressK(H.state(), window._gamePlayer),
     },
   });
+
+  // a Smash CPU's own Eclipse: level, talents, loadout and a constellation by its difficulty
+  function rollCpu(S, lvl) {
+    S.cpu = true; S.tal = {}; S.load = {};
+    const ids = Object.keys(NODES), lv = lvl <= 1 ? 3 : lvl === 2 ? 10 : 20;
+    for (const id of ids) if (NODES[id].lv <= lv && Math.random() < (lvl >= 3 ? 0.75 : 0.5)) S.tal[id] = 1;
+    for (const slot in LOAD) { const ok = LOAD[slot].filter(o => !o.node || S.tal[o.node]); S.load[slot] = ok[Math.floor(Math.random() * ok.length)].id; }
+    S.cons = lvl >= 2 ? CONS_IDS[Math.floor(Math.random() * CONS_IDS.length)] : null;
+    if (S.tal.ecl2) S.tot = Math.max(S.tot || 0, 25);
+  }
 
   // ------------------------------------------------------------------ drawing parts
   function blade(ctx, arm, ang, s, t, col, back) {   // a curved burning blade from the hand
@@ -762,6 +1106,13 @@
     ctx.shadowBlur = 0; ctx.strokeStyle = C_MOON2; ctx.lineWidth = r * 0.08; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
+  // a constellation's figure: lines between stars, the stars twinkling
+  function drawCons(ctx, id, x, y, R, now, a, small) {
+    const C = CONS[id]; if (!C) return;
+    const pt = i => [x + C.pts[i][0] * R, y + C.pts[i][1] * R];
+    for (const [i, j] of C.lines) { const A = pt(i), B = pt(j); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); FK.glow(ctx, C.c, 0.45 * a); ctx.lineWidth = small ? 1.5 : 2.5; ctx.stroke(); }
+    C.pts.forEach((q, i) => { const P2 = pt(i), tw = 0.75 + 0.25 * Math.sin(now * 5 + i * 1.7); FK.star(ctx, P2[0], P2[1], R * (small ? 0.12 : 0.16) * tw, now + i, '#ffffff', a, 4); ctx.beginPath(); ctx.arc(P2[0], P2[1], R * 0.07, 0, Math.PI * 2); FK.glow(ctx, C.c, a); ctx.fill(); });
+  }
   function crescent(ctx, x, y, r, rot, col, a) {   // a flying crescent (screen space)
     a = a == null ? 1 : a;
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
@@ -780,8 +1131,9 @@
     const k = e.key.toLowerCase();
     if (k === 'f') switchForm(H.state(), window._gamePlayer);
     else if (k === 'k') pressK(H.state(), window._gamePlayer);
+    else if (k === 'g') pressG(H.state(), window._gamePlayer);
   });
-  let btnF = null, btnK = null;
+  let btnF = null, btnK = null, btnG = null;
   function mkBtn(id, top, html, col) {
     const b = document.createElement('button'); b.id = id;
     b.style.cssText = 'position:absolute;right:16px;top:' + top + 'px;z-index:100;width:54px;height:54px;border-radius:50%;display:none;flex-direction:column;align-items:center;justify-content:center;font-size:20px;line-height:1;color:#fff;border:2px solid ' + col + ';background:rgba(16,12,40,0.78);box-shadow:0 0 12px ' + col + '66;touch-action:none;-webkit-user-select:none;user-select:none;padding:0;';
@@ -795,11 +1147,21 @@
       btnF.addEventListener('touchstart', sw, { passive: false }); btnF.addEventListener('mousedown', sw);
       const k = ev => { ev.preventDefault(); ev.stopPropagation(); if (playing()) pressK(H.state(), window._gamePlayer); };
       btnK.addEventListener('touchstart', k, { passive: false }); btnK.addEventListener('mousedown', k);
+      btnG = mkBtn('ecStarBtn', 256, '✦<small style="font-size:8px;font-weight:800;margin-top:2px">STARS</small>', '#cfd6ff');
+      const g = ev => { ev.preventDefault(); ev.stopPropagation(); if (playing()) pressG(H.state(), window._gamePlayer); };
+      btnG.addEventListener('touchstart', g, { passive: false }); btnG.addEventListener('mousedown', g);
     }
     const S = playing() ? H.state() : null, on = !!(S && S.active), d = on ? 'flex' : 'none';
     if (btnF.style.display !== d) btnF.style.display = d;
     if (btnK.style.display !== d) btnK.style.display = d;
+    const dg = on && PROG.equip ? 'flex' : 'none'; if (btnG.style.display !== dg) btnG.style.display = dg;
     if (!on) return;
+    if (PROG.equip) {
+      const C = CONS[PROG.equip], ig = btnG.firstChild, sg = btnG.querySelector('small'), lg = starOn(S) ? Math.ceil(S.star.t) + 's' : S.starCD > 0 ? Math.ceil(S.starCD) + 's' : C.name.toUpperCase();
+      if (ig && ig.nodeType === 3 && ig.textContent !== C.glyph) { ig.textContent = C.glyph; btnG.style.borderColor = C.c; btnG.style.boxShadow = '0 0 12px ' + C.c + '66'; }
+      if (sg.textContent !== lg) sg.textContent = lg;
+      const og = starOn(S) || !(S.starCD > 0) ? '1' : '0.55'; if (btnG.style.opacity !== og) btnG.style.opacity = og;
+    }
     const F = FORM[S.form], sf = btnF.querySelector('small'), ic = btnF.firstChild, lab = S.ecl > 0 ? 'FUSED' : F.name;
     if (sf.textContent !== lab) sf.textContent = lab;
     if (ic && ic.nodeType === 3 && ic.textContent !== F.icon) { ic.textContent = F.icon; btnF.style.borderColor = F.c; btnF.style.boxShadow = '0 0 12px ' + F.c + '66'; }
@@ -809,4 +1171,164 @@
     const ok = S.ecl > 0 || S.tot >= 100 ? '1' : '0.6'; if (btnK.style.opacity !== ok) btnK.style.opacity = ok;
   }
   (window._rafHubTickers = window._rafHubTickers || []).push(() => { try { syncBtns(); } catch (e) {} });
+
+  // ------------------------------------------------------------------ XP from winning
+  // a level beaten as her (index.html calls this)
+  window.__eclipseOnWin = function () { addXP(20 + 3 * PROG.lv, '🌘 +' + (20 + 3 * PROG.lv) + ' Eclipse XP'); };
+  // a Smash match won as her: XP, and Cygnus for beating a level 3 CPU
+  let smashSeen = false;
+  (window._rafHubTickers = window._rafHubTickers || []).push(() => {
+    const SM = window.__smash; if (!SM) return;
+    if (SM.active && SM.phase === 'over' && SM.cfg && SM.cfg.char === ID && !SM.cfg.online) {
+      if (smashSeen) return; smashSeen = true;
+      if (SM.over === 'me') { const lv = SM.cfg.cpu || 0; addXP(25 + 15 * lv, '🌘 Smash win: +' + (25 + 15 * lv) + ' Eclipse XP'); if (lv >= 3) { PROG.st.win3 = (PROG.st.win3 || 0) + 1; saveProg(); checkCons(); } }
+    } else smashSeen = false;
+  });
+
+  // ------------------------------------------------------------------ the Upgrades panel and the Skill Tree
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  let panelEl = null, tab = 'tree';
+  function refreshPanel() {
+    if (panelEl && document.body.contains(panelEl)) renderPanel(panelEl);
+    const ov = document.getElementById('ecTree'); if (ov && ov.style.display !== 'none') renderTree();
+  }
+  function css() {
+    if (document.getElementById('ecCss')) return;
+    const st = document.createElement('style'); st.id = 'ecCss';
+    st.textContent = `
+.ec { display:flex; flex-direction:column; gap:12px; color:#eee8ff; }
+.ec-card { background:rgba(255,122,217,0.07); border:1px solid rgba(255,122,217,0.25); border-radius:12px; padding:10px; }
+.ec-h { font-weight:900; font-size:14px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.ec-sub { font-size:11px; opacity:.78; margin-top:3px; line-height:1.35; }
+.ec-bar { height:8px; border-radius:6px; background:rgba(0,0,0,0.35); overflow:hidden; margin-top:6px; }
+.ec-bar > div { height:100%; background:linear-gradient(90deg,#ffb43a,#ff7ad9,#b9c8ff); }
+.ec-row { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+.ec-btn { flex:1; min-width:70px; border-radius:8px; border:1px solid rgba(255,122,217,0.5); background:rgba(255,122,217,0.12); color:#ffc3ec; font-weight:800; font-size:12px; padding:8px 6px; cursor:pointer; }
+.ec-btn:disabled { opacity:.45; cursor:default; }
+.ec-big { width:100%; border-radius:12px; border:1px solid rgba(255,122,217,0.6); background:linear-gradient(135deg,rgba(255,180,58,0.18),rgba(255,122,217,0.18),rgba(185,200,255,0.18)); color:#fff; font-weight:900; font-size:14px; padding:12px; cursor:pointer; display:flex; flex-direction:column; gap:2px; }
+.ec-big small { font-weight:700; font-size:11px; opacity:.8; }
+.ec-con { display:flex; gap:8px; align-items:flex-start; padding:7px; border-radius:10px; border:1px solid rgba(255,255,255,0.1); margin-top:6px; background:rgba(0,0,0,0.2); font-size:11px; line-height:1.35; }
+.ec-con.on { border-color:#ffe08a; box-shadow:0 0 0 1px #ffe08a inset; }
+.ec-con.off { opacity:.55; }
+.ec-con .g { font-size:22px; width:28px; text-align:center; }
+.ec-con button { margin-left:auto; }
+#ecTree { position:fixed; inset:0; z-index:9000; background:rgba(6,4,18,0.88); display:none; align-items:center; justify-content:center; padding:12px; }
+#ecTree .box { width:min(560px,100%); max-height:92vh; overflow:auto; background:#120e2a; border:1px solid rgba(255,122,217,0.35); border-radius:16px; padding:12px; color:#eee8ff; box-sizing:border-box; }
+#ecTree .tabs { display:flex; gap:6px; margin:8px 0; }
+#ecTree .tabs button { flex:1; border-radius:8px; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.05); color:#eee8ff; font-weight:800; padding:8px 4px; font-size:12px; cursor:pointer; }
+#ecTree .tabs button.on { border-color:#ff7ad9; background:rgba(255,122,217,0.18); }
+.ec-br { margin-top:10px; }
+.ec-br-t { font-weight:900; font-size:12px; letter-spacing:.05em; margin-bottom:4px; }
+.ec-node { display:flex; gap:8px; align-items:center; padding:8px; border-radius:10px; border:1px solid rgba(255,255,255,0.12); background:rgba(0,0,0,0.25); margin-top:5px; font-size:11px; line-height:1.35; position:relative; }
+.ec-node .i { font-size:20px; width:26px; text-align:center; }
+.ec-node.own { border-color:currentColor; }
+.ec-node.lock { opacity:.5; }
+.ec-node + .ec-node::before { content:''; position:absolute; left:20px; top:-7px; height:7px; border-left:2px solid rgba(255,255,255,0.2); }
+.ec-node button { margin-left:auto; white-space:nowrap; }
+.ec-opt { display:block; width:100%; text-align:left; border-radius:10px; border:1px solid rgba(255,255,255,0.12); background:rgba(0,0,0,0.25); color:#eee8ff; padding:8px; cursor:pointer; font-size:11px; line-height:1.3; margin-top:5px; }
+.ec-opt.on { border-color:#ffe08a; box-shadow:0 0 0 1px #ffe08a inset; }
+.ec-opt:disabled { opacity:.5; cursor:default; }
+.ec-x { float:right; border:none; background:none; color:#fff; font-size:20px; cursor:pointer; }`;
+    document.head.appendChild(st);
+  }
+  function keepScroll(el, draw) { const y = el.scrollTop, py = el.parentElement ? el.parentElement.scrollTop : 0; draw(); el.scrollTop = y; if (el.parentElement) el.parentElement.scrollTop = py; }
+  function renderPanel(list) {
+    css(); panelEl = list;
+    const lv = PROG.lv, maxed = lv >= MAXLV, nd = need(lv), pct = maxed ? 100 : Math.round(PROG.xp / nd * 100), coins = window._mboxGetCoins ? window._mboxGetCoins() : 0;
+    const owned = Object.keys(NODES).filter(k => PROG.tal[k]).length;
+    let h = '<div class="ec">';
+    h += `<div class="ec-card"><div class="ec-h"><span>🌘 Eclipse · Level ${lv}${maxed ? ' (MAX)' : ''}</span><span style="color:#ffe08a">✦ ${PROG.stars}</span></div>
+      <div class="ec-bar"><div style="width:${pct}%"></div></div>
+      <div class="ec-sub">${maxed ? 'Max level.' : `${PROG.xp} / ${nd} XP to Level ${lv + 1}`} · XP: detonate brands, land CORONA, win Smash matches and beat levels as her, or spend coins (🪙 ${coins}).</div>
+      ${maxed ? '' : `<div class="ec-row"><button class="ec-btn" data-xp="10" ${coins >= 1 ? '' : 'disabled'}>🪙 10 → XP</button><button class="ec-btn" data-xp="50" ${coins >= 1 ? '' : 'disabled'}>🪙 50 → XP</button><button class="ec-btn" data-xp="200" ${coins >= 1 ? '' : 'disabled'}>🪙 200 → XP</button></div>`}
+      <div class="ec-sub">Every level: +2 ✦ (+4 on every 5th) for the Skill Tree.</div></div>`;
+    h += `<button class="ec-big" data-tree="tree">🌳 Skill Tree · Moves · Constellations<small>${owned} / ${Object.keys(NODES).length} nodes · ✦ ${PROG.stars} to spend · ${PROG.cons.length} / ${CONS_IDS.length} constellations</small></button>`;
+    h += '<div class="ec-card"><div class="ec-h"><span>✦ Constellation · G (or ✦) in a fight</span></div>';
+    for (const id of CONS_IDS) {
+      const C = CONS[id], has = PROG.cons.indexOf(id) >= 0, eq = PROG.equip === id;
+      h += `<div class="ec-con${eq ? ' on' : ''}${has ? '' : ' off'}"><span class="g">${C.glyph}</span><div><b style="color:${C.c}">${C.name}</b> ${has ? '' : '🔒 ' + esc(C.how)}<br>${esc(swapText(id))} · ${esc(C.passive)}</div>${has ? `<button class="ec-btn" style="flex:0" data-eq="${id}">${eq ? 'Equipped' : 'Equip'}</button>` : ''}</div>`;
+    }
+    h += '</div></div>';
+    keepScroll(list, () => { list.innerHTML = h; });
+    list.querySelectorAll('[data-xp]').forEach(b => b.addEventListener('click', () => buyXP(parseInt(b.getAttribute('data-xp'), 10))));
+    list.querySelectorAll('[data-tree]').forEach(b => b.addEventListener('click', () => openTree(b.getAttribute('data-tree'))));
+    list.querySelectorAll('[data-eq]').forEach(b => b.addEventListener('click', () => { PROG.equip = b.getAttribute('data-eq'); saveProg(); refreshPanel(); }));
+  }
+  function swapText(id) { const C = CONS[id]; return Object.keys(C.moves).map(slot => { const [f, key] = slot.split('.'); const [st, d] = key.split('_'); return (f === 'sun' ? '☀️ ' : '🌙 ') + (st === 'air' ? 'air ' : '') + d + ' → ' + NAME[C.moves[slot]]; }).join(', '); }
+  function buyXP(n) {
+    if (!(n > 0) || !window._mboxGetCoins || !window._mboxSpendCoins) return;
+    const spend = Math.min(n, window._mboxGetCoins()); if (spend <= 0) return;
+    window._mboxSpendCoins(spend); addXP(spend); refreshPanel();
+  }
+  const nodeOpen = id => { const n = NODES[id]; return (!n.parent || !!PROG.tal[n.parent]) && PROG.lv >= n.lv; };
+  function buyNode(id) {
+    const n = NODES[id]; if (!n || PROG.tal[id] || !nodeOpen(id) || PROG.stars < n.cost) return;
+    PROG.stars -= n.cost; PROG.tal[id] = 1;
+    const L = Object.keys(LOAD).find(k => LOAD[k].some(o => o.node === id)); if (L) PROG.load[L] = LOAD[L].find(o => o.node === id).id;   // a new move is equipped straight away
+    saveProg(); FK.tone(880, { type: 'triangle', dur: 0.2, vol: 0.1 }); FK.tone(1320, { type: 'triangle', dur: 0.25, vol: 0.08, delay: 0.08 });
+    refreshPanel();
+  }
+  function openTree(t) {
+    css();
+    let ov = document.getElementById('ecTree');
+    if (!ov) { ov = document.createElement('div'); ov.id = 'ecTree'; ov.addEventListener('click', e => { if (e.target === ov) ov.style.display = 'none'; }); document.body.appendChild(ov); }
+    if (t) tab = t;
+    ov.style.display = 'flex'; renderTree();
+  }
+  function renderTree() {
+    const ov = document.getElementById('ecTree'); if (!ov) return;
+    let h = `<div class="box"><button class="ec-x" data-close>✕</button><div class="ec-h"><span>🌘 Eclipse · Lv ${PROG.lv}</span><span style="color:#ffe08a">✦ ${PROG.stars}</span></div>
+      <div class="tabs"><button data-tab="tree" class="${tab === 'tree' ? 'on' : ''}">🌳 Skill Tree</button><button data-tab="moves" class="${tab === 'moves' ? 'on' : ''}">⚔️ Moves</button><button data-tab="stars" class="${tab === 'stars' ? 'on' : ''}">✦ Constellations</button></div>`;
+    if (tab === 'tree') {
+      for (const br of ['sun', 'moon', 'ecl']) {
+        const B = BRANCH[br];
+        h += `<div class="ec-br"><div class="ec-br-t" style="color:${B.c}">${br === 'sun' ? '☀️' : br === 'moon' ? '🌙' : '🌘'} ${B.name.toUpperCase()}</div>`;
+        for (const id of Object.keys(NODES).filter(k => NODES[k].br === br)) {
+          const n = NODES[id], own = !!PROG.tal[id], open = nodeOpen(id), can = !own && open && PROG.stars >= n.cost;
+          const why = own ? '✓ Learned' : PROG.lv < n.lv ? '🔒 Level ' + n.lv : n.parent && !PROG.tal[n.parent] ? '🔒 Learn ' + NODES[n.parent].name + ' first' : '';
+          h += `<div class="ec-node${own ? ' own' : ''}${open || own ? '' : ' lock'}" style="color:${own ? B.c : 'inherit'}"><span class="i">${n.icon}</span><div style="color:#eee8ff"><b>${esc(n.name)}</b> <span style="opacity:.7">· Lv ${n.lv}</span><br>${esc(n.desc)}${why ? '<br><i style="opacity:.75">' + why + '</i>' : ''}</div>${own ? '' : `<button class="ec-btn" style="flex:0" data-buy="${id}" ${can ? '' : 'disabled'}>✦ ${n.cost}</button>`}</div>`;
+        }
+        h += '</div>';
+      }
+    } else if (tab === 'moves') {
+      h += '<div class="ec-sub">Slots with a choice. A new move is learned in the Skill Tree.</div>';
+      for (const slot in LOAD) {
+        const [f, key] = slot.split('.'), [st, d] = key.split('_');
+        h += `<div class="ec-br"><div class="ec-br-t" style="color:${f === 'sun' ? C_SUN : C_MOON}">${f === 'sun' ? '☀️ SUN' : '🌙 MOON'} · ${st.toUpperCase()} ${d.toUpperCase()}</div>`;
+        const cur = PROG.load[slot] && LOAD[slot].some(o => o.id === PROG.load[slot] && (!o.node || PROG.tal[o.node])) ? PROG.load[slot] : LOAD[slot][0].id;
+        for (const o of LOAD[slot]) {
+          const ok = !o.node || PROG.tal[o.node];
+          h += `<button class="ec-opt${cur === o.id ? ' on' : ''}" data-slot="${slot}" data-pick="${o.id}" ${ok ? '' : 'disabled'}><b>${esc(NAME[o.id])}</b>${ok ? '' : ' 🔒 ' + esc(NODES[o.node].name) + ' (Skill Tree)'}<br>${esc(o.desc || 'Her first move for this slot.')}</button>`;
+        }
+        h += '</div>';
+      }
+    } else {
+      h += '<div class="ec-sub">Mini-forms: press G (or ✦) in a fight. For a while each one swaps a move in each soul and adds a passive. Then it rests. Equip one at a time.</div>';
+      for (const id of CONS_IDS) {
+        const C = CONS[id], has = PROG.cons.indexOf(id) >= 0, eq = PROG.equip === id;
+        h += `<div class="ec-con${eq ? ' on' : ''}${has ? '' : ' off'}"><canvas data-cv="${id}" width="64" height="64" style="width:48px;height:48px;flex:0 0 auto"></canvas><div><b style="color:${C.c}">${C.glyph} ${C.name}</b><br>${esc(swapText(id))}<br>${esc(C.passive)}<br><i style="opacity:.8">${has ? '✓ Earned' : '🔒 ' + esc(C.how) + progText(id)}</i></div>${has ? `<button class="ec-btn" style="flex:0" data-eq="${id}">${eq ? 'Equipped' : 'Equip'}</button>` : ''}</div>`;
+      }
+    }
+    h += '</div>';
+    const box = ov.querySelector('.box'), y = box ? box.scrollTop : 0;
+    ov.innerHTML = h; const nb = ov.querySelector('.box'); if (nb) nb.scrollTop = y;
+    ov.querySelector('[data-close]').addEventListener('click', () => { ov.style.display = 'none'; });
+    ov.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { tab = b.getAttribute('data-tab'); renderTree(); }));
+    ov.querySelectorAll('[data-buy]').forEach(b => b.addEventListener('click', () => buyNode(b.getAttribute('data-buy'))));
+    ov.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => { PROG.load[b.getAttribute('data-slot')] = b.getAttribute('data-pick'); saveProg(); refreshPanel(); }));
+    ov.querySelectorAll('[data-eq]').forEach(b => b.addEventListener('click', () => { PROG.equip = b.getAttribute('data-eq'); saveProg(); refreshPanel(); }));
+    ov.querySelectorAll('[data-cv]').forEach(cv => { const c2 = cv.getContext('2d'), has = PROG.cons.indexOf(cv.getAttribute('data-cv')) >= 0; c2.fillStyle = '#0b0820'; c2.fillRect(0, 0, 64, 64); c2.save(); drawCons(c2, cv.getAttribute('data-cv'), 32, 32, 22, 1, has ? 1 : 0.35, true); c2.restore(); });
+  }
+  function progText(id) {
+    const st = PROG.st;
+    if (id === 'leo') return ' (Lv ' + PROG.lv + ' / 5)';
+    if (id === 'scorpius') return ' (' + (st.corona || 0) + ' / 3)';
+    if (id === 'orion') return ' (' + (st.det || 0) + ' / 60)';
+    if (id === 'lyra') return ' (' + Math.floor(st.song || 0) + ' / 60 s)';
+    if (id === 'draco') return ' (' + PROG.cons.filter(x => x !== 'draco').length + ' / 5)';
+    return '';
+  }
+  window.__eclipsePanel = renderPanel;
+  setTimeout(checkCons, 1500);   // anything earned while away (e.g. a level reached on another build)
 })();
+
