@@ -6043,6 +6043,13 @@ const BALL_TYPES = [
       log(`💞 ${ball.name} LINKS ${members.length === 3 ? 'Juliet and an ally' : 'with Juliet'}: damage is shared for 5s!`, ball.name.toLowerCase());
     },
 
+    onShoot(ball, enemy) {
+      if (!enemy || !enemy.alive) return;
+      const n0 = projectiles.length;
+      defaultShoot(ball, enemy);
+      for (let i = n0; i < projectiles.length; i++) projectiles[i].wbStyle = 'heart';
+    },
+
     onHit(ball, proj) { return !!ball._rjGrief; },
 
     onDraw(ball, ctx) {
@@ -6142,16 +6149,6 @@ const BALL_TYPES = [
         if (ball.mbProphecy === 3) label += ` +${Math.round(ball.mbPower * 100)}%${ball.mbPowerDone ? ' (ended)' : ''}`;
         if (ball.mbProphecy === 1 && !_mbFoeStrong(ball)) label += ' (broken)';
         ctx.fillText(label, ball.x, ball.y + ball.r + 18);
-      }
-      // Sword swing arc
-      if (ball.mbSwing > 0) {
-        const k = 1 - ball.mbSwing / 12;
-        const a0 = ball.mbSwingAngle - 1.1 + k * 2.2;
-        ctx.globalAlpha = 0.85; ctx.strokeStyle = '#e8e8f0'; ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(ball.x + Math.cos(a0) * (ball.r - 4), ball.y + Math.sin(a0) * (ball.r - 4));
-        ctx.lineTo(ball.x + Math.cos(a0) * (ball.r + 28), ball.y + Math.sin(a0) * (ball.r + 28));
-        ctx.stroke();
       }
       ctx.restore();
       _mbDrawWitch(ball, ctx);
@@ -7878,6 +7875,7 @@ function heraldBlow(herald) {
 // ─── REAPER HELPERS ───────────────────────────────────────────────────────────
 function reaperSoulHarvest(reaper, enemy) {
   reaper.scytheFlash = 25;
+  wbBallAction(reaper, 'scythe');
   spawnParticles(reaper.x, reaper.y, '#8833cc', 20);
   sfxShoot('necromancer');
 
@@ -7993,6 +7991,7 @@ function _mbSlash(ball, enemy, nx, ny) {
   ball.mbSlashCD = 40;
   ball.mbSwing = 12;
   ball.mbSwingAngle = Math.atan2(ny, nx);
+  wbBallAction(ball, 'crescent', null, ball.mbSwingAngle);
   const dmg = (24 + Math.random() * 8) * (ball.dmgMult || 1) * (1 + ball.mbPower);
   enemy.hp -= dmg;
   const kb = ball.mbProphecy === 2 ? 11 : 6;
@@ -8172,7 +8171,9 @@ function _rjSpawnJuliet(romeo) {
     },
     onShoot(b, enemy) {
       if (!enemy || !enemy.alive) return;
+      const n0 = projectiles.length;
       defaultShoot(b, enemy);
+      for (let i = n0; i < projectiles.length; i++) projectiles[i].wbStyle = 'dagger';
       b.rjDaggers++;
       if (b.rjDaggers % 4 === 0) {
         if (b.rjBottles.length >= RJ_POISON_MAX) b.rjBottles.sort((x, y) => x - y).shift();
@@ -8755,6 +8756,7 @@ function _mskAttackerShoot(ball, enemy) {
   const dist = Math.sqrt(dx*dx+dy*dy)||1;
   const bx = dx/dist, by = dy/dist;
   const angle = Math.atan2(by, bx) + (Math.random()-0.5)*w.spread*2;
+  wbBallAction(ball, 'musket', null, Math.atan2(by, bx));
   const spd = w.speed * (0.9+Math.random()*0.2);
   projectiles.push({
     x: ball.x + bx*ball.r,
@@ -10420,7 +10422,7 @@ const WB_ACTION_RULES = [
   [/witch speaks|LINKS|prophecy/i, 'cast'],
 ];
 
-function wbBallAction(ball, kind, color) {
+function wbBallAction(ball, kind, color, dir) {
   if (!ball || !WB_ACTION_DUR[kind]) return;
   ball._actLast = ball._actLast || {};
   const last = ball._actLast[kind];
@@ -10431,7 +10433,7 @@ function wbBallAction(ball, kind, color) {
   const mine = WB_ACTIONS.filter(a => a.ball === ball);
   if (mine.length >= 2) WB_ACTIONS.splice(WB_ACTIONS.indexOf(mine[0]), 1);
   WB_ACTIONS.push({ ball, kind, start: tick, dur: WB_ACTION_DUR[kind], color: color || ball.color, x: ball.x, y: ball.y, r: ball.r || 30,
-                    dir: Math.atan2(ball.vy || 0, ball.vx || 1) });
+                    sx: ball.x, sy: ball.y, dir: dir != null ? dir : Math.atan2(ball.vy || 0, ball.vx || 1) });
 }
 
 // Called from log(): find the acting ball and pick an animation for the message
@@ -10439,12 +10441,14 @@ function wbActionFromLog(msg, cls) {
   if (!cls || cls === 'sys' || typeof balls === 'undefined' || !balls) return;
   const text = String(msg);
   if (/ hits .* for \d|haunts|\bclips\b|swings back into/i.test(text) && !/SHOCKWAVE/.test(text)) return; // plain hits
-  let kind = null;
-  for (const [re, k] of WB_ACTION_RULES) if (re.test(text)) { kind = k; break; }
-  if (!kind) return;
-  const ball = balls.find(b => b.name && b.name.toLowerCase() === cls && (b.alive || kind === 'revive'))
+  const ball = balls.find(b => b.name && b.name.toLowerCase() === cls && b.alive)
             || balls.find(b => b.name && b.name.toLowerCase() === cls);
   if (!ball) return;
+  let kind = null;
+  const uniq = ball.ballType && WB_UNIQUE_RULES[ball.ballType.id];
+  if (uniq) for (const [re, k] of uniq) if (re.test(text)) { kind = k; break; }
+  if (!kind) for (const [re, k] of WB_ACTION_RULES) if (re.test(text)) { kind = k; break; }
+  if (!kind) return;
   const color = kind === 'drink' ? (/poison/i.test(text) ? '#66dd66' : '#ff9a3a') : null;
   wbBallAction(ball, kind, color);
 }
@@ -10658,6 +10662,175 @@ const _WB_DRAW = {
     for (let i = 0; i < 3; i++) { const an = k * 8 + i * Math.PI * 2 / 3; ctx.beginPath(); ctx.arc(x + Math.cos(an) * (r + 10), y + Math.sin(an) * (r + 10), 3, 0, Math.PI * 2); ctx.fill(); }
   },
 };
+
+// ── Signature ability and attack animations (per ball) ──
+Object.assign(WB_ACTION_DUR, { scythe: 46, rhino: 30, clock: 52, hive: 50, horn: 50, matryoshka: 40, iaido: 32, musket: 16, crescent: 16 });
+// Ball-specific messages pick a signature animation before the generic ones
+const WB_UNIQUE_RULES = {
+  juggernaut: [[/CHARGES!/, 'rhino']],
+  timewarper: [[/spawns a Clone/, 'clock']],
+  hiveQueen:  [[/summons a Drone/, 'hive']],
+  herald:     [[/war horn/, 'horn']],
+  matryoshka: [[/pops open/, 'matryoshka']],
+  ronin:      [[/BLADE DASH/, 'iaido']],
+};
+Object.assign(_WB_DRAW, {
+  // Reaper: a scythe sweeps round the ball, leaving afterimages
+  scythe(a, k, x, y, r) {
+    const sweep = k * Math.PI * 1.8, base = -Math.PI / 2;
+    for (let i = 4; i >= 0; i--) {
+      const ang = base + sweep - i * 0.22;
+      ctx.globalAlpha = (1 - k) * (i === 0 ? 1 : 0.35 - i * 0.06);
+      const hx = x + Math.cos(ang) * (r + 26), hy = y + Math.sin(ang) * (r + 26);
+      ctx.strokeStyle = '#5a3a20'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x + Math.cos(ang) * r * 0.3, y + Math.sin(ang) * r * 0.3); ctx.lineTo(hx, hy); ctx.stroke();
+      // Curved blade at the tip, bending back along the sweep
+      ctx.fillStyle = '#d8d0e8'; ctx.strokeStyle = '#6a4a9a'; ctx.lineWidth = 1;
+      const t = ang + Math.PI / 2;
+      ctx.beginPath(); ctx.moveTo(hx, hy);
+      ctx.quadraticCurveTo(hx + Math.cos(t) * 22 + Math.cos(ang) * 10, hy + Math.sin(t) * 22 + Math.sin(ang) * 10, hx + Math.cos(t) * 30 - Math.cos(ang) * 6, hy + Math.sin(t) * 30 - Math.sin(ang) * 6);
+      ctx.quadraticCurveTo(hx + Math.cos(t) * 14, hy + Math.sin(t) * 14, hx, hy);
+      ctx.fill(); if (i === 0) ctx.stroke();
+    }
+  },
+  // Juggernaut: hoof stamps kick up dust behind, then a glint on the horn
+  rhino(a, k, x, y, r) {
+    const b = a.ball, dir = b && (b.vx || b.vy) ? Math.atan2(b.vy, b.vx) : a.dir;
+    const fx = Math.cos(dir), fy = Math.sin(dir);
+    ctx.fillStyle = '#b8a888';
+    for (let i = 0; i < 3; i++) {
+      const g = Math.max(0, k * 3 - i) ; if (g <= 0 || g > 1.6) continue;
+      ctx.globalAlpha = (1 - g / 1.6) * 0.7;
+      const side = i % 2 ? 1 : -1;
+      ctx.beginPath(); ctx.arc(x - fx * r + fy * side * r * 0.5, y - fy * r - fx * side * r * 0.5, 5 + g * 8, 0, Math.PI * 2); ctx.fill();
+    }
+    if (k > 0.5) {
+      const g = (k - 0.5) / 0.5, gx = x + fx * (r + 6), gy = y + fy * (r + 6), s = 10 * Math.sin(g * Math.PI);
+      ctx.globalAlpha = 1; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(gx - s, gy); ctx.lineTo(gx + s, gy); ctx.moveTo(gx, gy - s); ctx.lineTo(gx, gy + s); ctx.stroke();
+    }
+  },
+  // Time Warper: a clock face with hands spinning backwards
+  clock(a, k, x, y, r) {
+    const R = r + 14;
+    ctx.globalAlpha = Math.sin(k * Math.PI) * 0.85;
+    ctx.fillStyle = 'rgba(230,240,255,0.25)'; ctx.strokeStyle = '#aabbee'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    for (let i = 0; i < 12; i++) { const an = i * Math.PI / 6; ctx.beginPath(); ctx.moveTo(x + Math.cos(an) * (R - 4), y + Math.sin(an) * (R - 4)); ctx.lineTo(x + Math.cos(an) * R, y + Math.sin(an) * R); ctx.stroke(); }
+    const back = -k * Math.PI * 6;
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(back - Math.PI / 2) * R * 0.85, y + Math.sin(back - Math.PI / 2) * R * 0.85); ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(back / 12 - Math.PI / 2) * R * 0.55, y + Math.sin(back / 12 - Math.PI / 2) * R * 0.55); ctx.stroke();
+  },
+  // Hive Queen: honeycomb cells light up, then a bee buzzes out
+  hive(a, k, x, y, r) {
+    const cells = [[0, 0], [1, 0], [-1, 0], [0.5, -0.87], [-0.5, -0.87], [0.5, 0.87], [-0.5, 0.87]];
+    const cs = 9, cx = x + r + 22, cy = y - r - 10;
+    cells.forEach(([ix, iy], i) => {
+      const on = k * 9 > i;
+      ctx.globalAlpha = (k > 0.8 ? (1 - k) / 0.2 : 1) * (on ? 0.95 : 0.3);
+      ctx.fillStyle = on ? '#ffcc33' : '#7a6a30'; ctx.strokeStyle = '#7a5a10'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let j = 0; j < 6; j++) { const an = j * Math.PI / 3 + Math.PI / 6; const px = cx + ix * cs * 1.75 + Math.cos(an) * cs, py = cy + iy * cs * 1.75 + Math.sin(an) * cs; j ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    });
+    if (k > 0.55) {
+      const g = (k - 0.55) / 0.45, bx = cx + g * 40, by = cy - g * 18 + Math.sin(g * 25) * 4;
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.ellipse(bx - 2, by - 5, 4, 3, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffcc00'; ctx.beginPath(); ctx.ellipse(bx, by, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#222'; ctx.fillRect(bx - 1, by - 4, 2, 8); ctx.fillRect(bx + 3, by - 3.5, 1.5, 7);
+    }
+  },
+  // Herald: a brass horn is raised and sound waves ripple out of its bell
+  horn(a, k, x, y, r) {
+    const lift = Math.min(1, k / 0.3);
+    const hx = x + r * 0.7, hy = y - r * 0.6;
+    ctx.save();
+    ctx.translate(hx, hy); ctx.rotate(-0.9 * lift);
+    ctx.globalAlpha = k > 0.85 ? (1 - k) / 0.15 : 1;
+    ctx.fillStyle = '#e8c040'; ctx.strokeStyle = '#8a6a10'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(20, -8); ctx.lineTo(20, 8); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(20, 0, 3, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    if (lift >= 1) {
+      const bell = -0.9, bx = hx + Math.cos(bell) * 20, by = hy + Math.sin(bell) * 20;
+      ctx.strokeStyle = '#e8c040'; ctx.lineWidth = 2.5;
+      for (let i = 0; i < 3; i++) {
+        const g = ((k - 0.3) / 0.7 * 2 + i / 3) % 1;
+        ctx.globalAlpha = (1 - g) * 0.85;
+        ctx.beginPath(); ctx.arc(bx, by, 6 + g * 34, bell - 0.6, bell + 0.6); ctx.stroke();
+      }
+    }
+  },
+  // Matryoshka: the top half of the doll lifts off and tumbles away
+  matryoshka(a, k, x, y, r) {
+    const R = r * 1.25, up = k * 40, rot = k * 1.2;
+    ctx.globalAlpha = 1 - k;
+    ctx.save();
+    ctx.translate(x + k * 14, y - up); ctx.rotate(rot);
+    ctx.fillStyle = '#e87844'; ctx.strokeStyle = '#7a2a10'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, R, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffd8a0'; ctx.beginPath(); ctx.arc(0, -R * 0.35, R * 0.38, 0, Math.PI * 2); ctx.fill();   // painted face
+    ctx.fillStyle = '#7a2a10'; ctx.fillRect(-R * 0.15, -R * 0.4, 2, 2); ctx.fillRect(R * 0.1, -R * 0.4, 2, 2);
+    ctx.restore();
+    ctx.globalAlpha = (1 - k) * 0.8; ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 6; i++) { const an = i * Math.PI / 3; ctx.beginPath(); ctx.arc(x + Math.cos(an) * (r + k * 20), y + Math.sin(an) * (r + k * 20), 2, 0, Math.PI * 2); ctx.fill(); }
+  },
+  // Ronin: a bright cut line along the dash, flashing as the blade is sheathed
+  iaido(a, k, x, y, r) {
+    const dir = a.dir, L = 170;
+    const x1 = a.sx, y1 = a.sy, x2 = x1 + Math.cos(dir) * L, y2 = y1 + Math.sin(dir) * L;
+    const flash = k < 0.35 ? k / 0.35 : 1 - (k - 0.35) / 0.65;
+    ctx.globalAlpha = flash; ctx.strokeStyle = '#ffffff'; ctx.lineCap = 'round';
+    ctx.shadowColor = '#bfe8ff'; ctx.shadowBlur = 14;
+    ctx.lineWidth = 1 + 4 * Math.sin(Math.min(1, k / 0.5) * Math.PI);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.fillStyle = '#e8f6ff';
+    for (let i = 1; i < 6; i++) { const t = i / 6; ctx.beginPath(); ctx.arc(x1 + (x2 - x1) * t + Math.sin(i * 7) * 6, y1 + (y2 - y1) * t + Math.cos(i * 5) * 6, 1.6, 0, Math.PI * 2); ctx.fill(); }
+  },
+  // Musketeers: muzzle flash at the barrel, then a smoke puff drifting off
+  musket(a, k, x, y, r) {
+    const dir = a.dir, mx = x + Math.cos(dir) * (r + 4), my = y + Math.sin(dir) * (r + 4);
+    if (k < 0.35) {
+      ctx.globalAlpha = 1 - k / 0.35; ctx.fillStyle = '#ffe48a';
+      ctx.beginPath(); ctx.moveTo(mx, my);
+      for (let i = 0; i < 5; i++) { const an = dir + (i - 2) * 0.35, d = i % 2 ? 9 : 16; ctx.lineTo(mx + Math.cos(an) * d, my + Math.sin(an) * d); }
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#c8c8c8';
+    for (let i = 0; i < 3; i++) { ctx.globalAlpha = (1 - k) * 0.55; ctx.beginPath(); ctx.arc(mx + Math.cos(dir) * (8 + k * 14) + (i - 1) * 5, my + Math.sin(dir) * (8 + k * 14) - k * 10 - i * 2, 4 + k * 7, 0, Math.PI * 2); ctx.fill(); }
+  },
+  // Macbeth: a wide crescent slash in front of him, with sparks
+  crescent(a, k, x, y, r) {
+    const dir = a.dir, R1 = r + 6, R2 = r + 30, span = 1.25, sweep = (k - 0.5) * 0.8;
+    ctx.globalAlpha = (1 - k) * 0.9; ctx.fillStyle = '#f2f4ff'; ctx.shadowColor = '#c0d0ff'; ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(x, y, R2, dir - span + sweep, dir + span + sweep);
+    ctx.arc(x + Math.cos(dir + sweep) * 10, y + Math.sin(dir + sweep) * 10, R1, dir + span + sweep, dir - span + sweep, true);
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0; ctx.fillStyle = '#ffe680';
+    for (let i = 0; i < 4; i++) { const an = dir + (i - 1.5) * 0.5, d = R2 + k * 16; ctx.beginPath(); ctx.arc(x + Math.cos(an) * d, y + Math.sin(an) * d, 1.8, 0, Math.PI * 2); ctx.fill(); }
+  },
+});
+
+// Projectile looks for a few signature shooters (set via p.wbStyle)
+function drawStyledProjectile(p) {
+  const ang = Math.atan2(p.vy || 0, p.vx || 1);
+  if (p.wbStyle === 'dagger') {                // Juliet: a spinning dagger
+    ctx.translate(p.x, p.y); ctx.rotate(ang + tick * 0.6);
+    ctx.fillStyle = '#e8e8f0'; ctx.strokeStyle = '#6a5a8a'; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(0, -2.2); ctx.lineTo(0, 2.2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c8a020'; ctx.fillRect(-1.5, -4, 2, 8);
+    ctx.fillStyle = '#6a3aa0'; ctx.fillRect(-6, -1.3, 4.5, 2.6);
+  } else if (p.wbStyle === 'heart') {          // Romeo: a little heart
+    const s = 1 + 0.15 * Math.sin(tick * 0.4);
+    ctx.translate(p.x, p.y); ctx.scale(s, s);
+    ctx.fillStyle = '#ff4466'; ctx.shadowColor = '#ff88aa'; ctx.shadowBlur = 6;
+    ctx.beginPath(); ctx.moveTo(0, 4); ctx.bezierCurveTo(-7, -1, -4, -7, 0, -3); ctx.bezierCurveTo(4, -7, 7, -1, 0, 4); ctx.fill();
+  }
+}
 
 function log(msg, cls='sys') {
   const box = document.getElementById('logBox');
@@ -12739,6 +12912,7 @@ function draw() {
   // Projectiles
   projectiles.forEach(p => {
     ctx.save();
+    if (p.wbStyle) { drawStyledProjectile(p); ctx.restore(); return; }
     ctx.shadowColor = p.color;
     ctx.shadowBlur = 10;
     ctx.fillStyle = p.color;
