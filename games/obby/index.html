@@ -3257,6 +3257,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
     const char = selectedCharacter;
     
     if (char === 'cb_protagonist' && window.__protagPanel) { window.__protagPanel(list); return; }
+    if (char === 'cb_eclipse' && window.__eclipsePanel) { window.__eclipsePanel(list); return; }
     const defs = UPGRADE_DEFS[char];
     if (!defs) { list.innerHTML = '<div class="hint">No upgrades for this character yet.</div>'; return; }
     const _headerChar = characters[char] || getChar();
@@ -11777,6 +11778,7 @@ function applyTileEffect(tile) {
     if (window._srOnWin) window._srOnWin();
     
     if (selectedCharacter === 'cb_protagonist' && window.__protagOnWin) window.__protagOnWin();
+    if (selectedCharacter === 'cb_eclipse' && window.__eclipseOnWin) window.__eclipseOnWin();
     
     if (levelCoins > 0) {
       totalCoins += levelCoins;
