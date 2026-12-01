@@ -862,7 +862,6 @@
     getPendingOpen: function () { return Lib.getPendingOpen(); },
     deleteLocal: function (uri) { return Lib.deleteLocal({ uri: uri }); },
     saveToDevice: function (o) { return Lib.saveToDevice(o); },
-    setArtSize: function (px) { return Lib.setArtSize ? Lib.setArtSize({ px: px }) : Promise.resolve(); },
     fileSrc: function (path) { return Cap.convertFileSrc('file://' + String(path).replace(/^file:\/\//, '')); }
   };
 
