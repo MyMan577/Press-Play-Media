@@ -200,12 +200,12 @@
   .picker-card .pc-emoji { font-size:18px; line-height:1; }
   .picker-card .pc-name  { font-size:9px; color:#ccc; margin-top:2px; }
   .picker-card .pc-cost  { font-size:9px; color:#c44bff; font-weight:800; }
-  #deckSlots {
-    display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap; justify-content:center;
-    max-width:480px;
+  #deckSlots, #botDeckSlots {
+    display:grid; grid-template-columns:repeat(8, minmax(0, 48px)); gap:6px; justify-content:center;
+    width:100%; max-width:480px; margin-bottom:20px;
   }
   .deck-slot {
-    width:44px; height:52px; background:#111828; border:2px dashed #3a4a6a;
+    width:auto; height:auto; aspect-ratio:44/52; background:#111828; border:2px dashed #3a4a6a;
     border-radius:8px; display:flex; align-items:center; justify-content:center;
     font-size:22px;
   }
@@ -600,37 +600,34 @@
 
   /* ── Bot deck picker ── */
   /* ── Tower Troop Picker ── */
-  #towerTroopRow {
-    display: flex; flex-wrap: wrap; gap: 7px; justify-content: center;
-    max-width: 480px; width: 100%; margin-bottom: 14px; flex-shrink: 0;
+  #towerTroopRow, #kingTroopRow, #botTowerTroopRow {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px;
+    max-width: 480px; width: 100%; margin-bottom: 16px; flex-shrink: 0;
   }
-  #towerTroopRow h3 {
-    width: 100%; text-align: center; color: #f5c842;
+  #towerTroopRow h3, #kingTroopRow h3, #botTowerTroopRow h3 {
+    grid-column: 1 / -1; text-align: center; color: #f5c842;
     font-family: 'Exo 2', sans-serif; font-size: 12px; font-weight: 800;
-    letter-spacing: 1px; text-transform: uppercase; margin-bottom: 4px;
+    letter-spacing: 1px; text-transform: uppercase; margin-bottom: 2px;
   }
+  #kingTroopRow h3 { color: #cc88ff; }
   .tt-card {
     background: #1a2232; border: 2px solid #3a4a6a; border-radius: 8px;
-    padding: 6px 4px; text-align: center; cursor: pointer;
+    padding: 8px 4px; text-align: center; cursor: pointer; min-width: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     transition: border-color .15s, background .15s; user-select: none;
-    width: 64px;
   }
   .tt-card:hover { background: #202e44; border-color: #6a8abb; }
   .tt-card.selected { background: #1a1a3a; border-color: #f5c842; }
-  .tt-card .tt-emoji { font-size: 20px; line-height: 1; }
-  .tt-card .tt-name  { font-size: 8px; color: #ccc; margin-top: 2px; font-weight: 600; }
-  .tt-card .tt-desc  { font-size: 7px; color: #888; margin-top: 1px; line-height: 1.2; }
+  .tt-card .tt-emoji { font-size: 22px; line-height: 1; }
+  .tt-card .tt-name  { font-size: 11px; color: #ddd; font-weight: 700; line-height: 1.15; }
+  .tt-card .tt-desc  { font-size: 9.5px; color: #8a96aa; line-height: 1.2; }
   .tt-card.king-selected { background: #2a1a3a; border-color: #cc88ff; }
   .tt-card.locked { opacity: 0.6; border-style: dashed; cursor: pointer; }
-  #kingTroopRow {
-    display: flex; flex-wrap: wrap; gap: 7px; justify-content: center;
-    max-width: 480px; width: 100%; margin-bottom: 14px; flex-shrink: 0;
+  .tt-detail {
+    grid-column: 1 / -1; background: #111828; border: 1px solid #3a4a6a; border-left-width: 3px;
+    border-radius: 8px; padding: 8px 10px; color: #b8c2d4; font-size: 12px; line-height: 1.4; text-align: left;
   }
-  #kingTroopRow h3 {
-    width: 100%; text-align: center; color: #cc88ff;
-    font-family: 'Exo 2', sans-serif; font-size: 12px; font-weight: 800;
-    letter-spacing: 1px; text-transform: uppercase; margin-bottom: 4px;
-  }
+  .tt-detail b { display: block; color: #fff; font-size: 12.5px; margin-bottom: 2px; }
 
   #botDeckBtn {
     position: relative; top: auto; left: auto; align-self: flex-start; margin: 0 0 6px; flex-shrink: 0;
@@ -646,7 +643,7 @@
   #botDeckBtn.active { background: #ff884433; border-color: #ffaa66; color: #ffaa66; }
 
   #botDeckModal {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.97);
+    position: fixed; inset: 0; background: #030407;
     display: none; flex-direction: column; align-items: center;
     justify-content: flex-start; z-index: 250;
     font-family: 'Exo 2', sans-serif; overflow-y: auto; padding: 20px;
@@ -657,10 +654,6 @@
     text-shadow: 0 0 24px #ff6622; flex-shrink: 0;
   }
   #botDeckModal p { color: #aaa; margin-bottom: 14px; font-size: 13px; flex-shrink: 0; }
-  #botDeckSlots {
-    display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap;
-    justify-content: center; max-width: 480px;
-  }
   #botCardGrid {
     display: grid; grid-template-columns: repeat(4,1fr); gap: 8px;
     max-width: 480px; width: 100%; margin-bottom: 16px; flex-shrink: 0;
@@ -781,6 +774,24 @@
     margin-top: 4px;
   }
   .dsm-close-btn:hover { color: #aaa; border-color: #666; }
+
+  /* ── Laptops and large screens: use the width ── */
+  @media (min-width: 900px) and (min-height: 560px) {
+    #deckPicker .filter-tabs, #botDeckModal .filter-tabs,
+    #cardGrid, #botCardGrid, #towerTroopRow, #kingTroopRow, #botTowerTroopRow,
+    #deckPicker > div[style*="max-width:480px"], #botDeckModal > div[style*="max-width:480px"] { max-width: 880px; }
+    #cardGrid, #botCardGrid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+    #towerTroopRow, #kingTroopRow, #botTowerTroopRow { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+    .picker-card { padding: 8px 4px; }
+    .picker-card .pc-emoji { font-size: 24px; }
+    .picker-card .pc-name, .picker-card .pc-cost { font-size: 11px; }
+    #deckSlots, #botDeckSlots { grid-template-columns: repeat(8, 60px); gap: 10px; max-width: 880px; }
+    .deck-slot { font-size: 28px; }
+    #deckPicker h1 { font-size: 40px; }
+    #deckPicker p, #botDeckModal p { font-size: 15px; }
+    .filter-tab { font-size: 11.5px; padding: 5px 10px; }
+    .tt-detail { font-size: 13px; }
+  }
 </style>
 </head>
 <body>
@@ -822,7 +833,7 @@
 <!-- Bot Deck Modal -->
 <div id="botDeckModal">
   <h2>🤖 Bot's Deck</h2>
-  <p>Choose <strong>8 cards</strong> for the AI opponent — or leave random</p>
+  <p>Choose <strong>8 cards</strong> for the AI, or leave it random</p>
   <div id="botDeckSlots"></div>
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;max-width:480px;width:100%;flex-shrink:0;">
     <button class="deck-folder-btn" onclick="openBotDeckSaveModal()" title="Save / Load bot deck">📁</button>
@@ -830,8 +841,8 @@
   </div>
   <div class="filter-tabs" id="botFilterTabs"></div>
   <div id="botCardGrid"></div>
-  <div id="botTowerTroopRow" style="display:flex;flex-wrap:wrap;gap:7px;justify-content:center;max-width:480px;width:100%;margin-bottom:14px;flex-shrink:0;">
-    <h3 style="width:100%;text-align:center;color:#ff8844;font-family:'Exo 2',sans-serif;font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px;">🏰 Bot Tower Troop</h3>
+  <div id="botTowerTroopRow">
+    <h3 style="color:#ff8844;">🏰 Bot Tower Troop</h3>
   </div>
   <div class="bot-confirm-row">
     <button id="botConfirmBtn" onclick="confirmBotDeck()">✔ Set Deck</button>
@@ -843,7 +854,7 @@
 <!-- Player Deck Save/Load Modal -->
 <div id="deckSaveModal">
   <h2>📁 Deck Slots</h2>
-  <p>Save your current deck or load a saved one — 20 slots available</p>
+  <p>Save or load a deck (20 slots).</p>
   <div class="dsm-mode-row">
     <button class="dsm-mode-btn active" id="dsmSaveBtn" onclick="setDsmMode('save')">💾 Save</button>
     <button class="dsm-mode-btn" id="dsmLoadBtn" onclick="setDsmMode('load')">📂 Load</button>
@@ -860,7 +871,7 @@
 <!-- Bot Deck Save/Load Modal -->
 <div id="botDeckSaveModal">
   <h2>📁 Bot Deck Slots</h2>
-  <p>Save the bot's current deck or load a saved one — 20 slots available</p>
+  <p>Save or load the bot's deck (20 slots).</p>
   <div class="dsm-mode-row">
     <button class="dsm-mode-btn active" id="botDsmSaveBtn" onclick="setBotDsmMode('save')">💾 Save</button>
     <button class="dsm-mode-btn" id="botDsmLoadBtn" onclick="setBotDsmMode('load')">📂 Load</button>
@@ -875,13 +886,13 @@
 
 <div id="dlcModal">
   <h2>🎁 Free DLC</h2>
-  <p>Unlock these packs at no cost!</p>
+  <p>Free packs. Tap to unlock.</p>
 
   <div class="dlc-item">
     <div class="dlc-item-emoji">🃏</div>
     <div class="dlc-item-info">
       <div class="dlc-item-title">Starter Card Pack</div>
-      <div class="dlc-item-desc">Unlocks 5 unique troops: Volt Cart, Storm Mage, Executioner, Heavy Knight & Gilded Knight</div>
+      <div class="dlc-item-desc">5 troops: Volt Cart, Storm Mage, Executioner, Heavy Knight, Gilded Knight.</div>
     </div>
     <button class="dlc-unlock-btn" id="dlcUnlock1" onclick="claimDlc('dlcUnlock1')">Unlock</button>
   </div>
@@ -890,7 +901,7 @@
     <div class="dlc-item-emoji">🎟️</div>
     <div class="dlc-item-info">
       <div class="dlc-item-title">Gacha Voucher</div>
-      <div class="dlc-item-desc">One free spin of the Gumball Gacha machine</div>
+      <div class="dlc-item-desc">1 free gacha pull.</div>
     </div>
     <button class="dlc-unlock-btn" id="dlcUnlock4" onclick="claimGachaVoucherDlc('dlcUnlock4')">Unlock</button>
   </div>
@@ -899,7 +910,7 @@
     <div class="dlc-item-emoji">👑</div>
     <div class="dlc-item-info">
       <div class="dlc-item-title">CrownCard™</div>
-      <div class="dlc-item-desc">Guarantees a mythic-or-higher troop on your next gacha pull</div>
+      <div class="dlc-item-desc">Your next gacha pull is Mythic or better.</div>
     </div>
     <button class="dlc-unlock-btn" id="dlcUnlock5" onclick="claimCrownCardDlc('dlcUnlock5')">Unlock</button>
   </div>
@@ -908,7 +919,7 @@
     <div class="dlc-item-emoji">❄️</div>
     <div class="dlc-item-info">
       <div class="dlc-item-title">Tower Troop Pack: Frostwatch</div>
-      <div class="dlc-item-desc">Unlocks the Frostwatch Tower — pulses a frost wave every 6s that slows all nearby enemies</div>
+      <div class="dlc-item-desc">Frostwatch Tower: a frost wave every 6s slows nearby enemies.</div>
     </div>
     <button class="dlc-unlock-btn" id="dlcUnlock2" onclick="claimTowerTroopDlc('dlcUnlock2')">Unlock</button>
   </div>
@@ -917,7 +928,7 @@
     <div class="dlc-item-emoji">🎫</div>
     <div class="dlc-item-info">
       <div class="dlc-item-title">Voucher Bundle</div>
-      <div class="dlc-item-desc">3 Gumball Gacha vouchers, all at once</div>
+      <div class="dlc-item-desc">3 gacha vouchers.</div>
     </div>
     <button class="dlc-unlock-btn" id="dlcUnlock3" onclick="claimVoucherBundleDlc('dlcUnlock3')">Unlock</button>
   </div>
@@ -926,7 +937,7 @@
     <div class="dlc-item-emoji">💠</div>
     <div class="dlc-item-info">
       <div class="dlc-item-title">CrownCard+™</div>
-      <div class="dlc-item-desc">Guarantees a Legendary Limited troop (not just mythic-or-higher) on your next gacha pull</div>
+      <div class="dlc-item-desc">Your next gacha pull is a Legendary Limited troop.</div>
     </div>
     <button class="dlc-unlock-btn" id="dlcUnlock6" onclick="claimCrownPlusCardDlc('dlcUnlock6')">Unlock</button>
   </div>
@@ -935,7 +946,7 @@
     <div class="dlc-item-emoji">🚩</div>
     <div class="dlc-item-info">
       <div class="dlc-item-title">Vanguard Pack</div>
-      <div class="dlc-item-desc">Unlocks 2 brand-new troops: Grave Keeper (summons Wisps) & Banner Bearer (attack-speed aura)</div>
+      <div class="dlc-item-desc">2 troops: Grave Keeper (summons Wisps), Banner Bearer (attack speed aura).</div>
     </div>
     <button class="dlc-unlock-btn" id="dlcUnlock7" onclick="claimVanguardPackDlc('dlcUnlock7')">Unlock</button>
   </div>
@@ -946,7 +957,7 @@
 <!-- Gacha Modal -->
 <div id="gachaModal">
   <h2>🎰 Gumball Gacha</h2>
-  <p class="gacha-sub">Spend a voucher for a chance at an exclusive troop!</p>
+  <p class="gacha-sub">Spend a voucher for a chance at an exclusive troop.</p>
   <div id="gachaVoucherCount">🎟️ Vouchers: 0</div>
   <div id="gachaCrownCount">👑 CrownCards™: 0</div>
   <div id="gachaCrownPlusCount">💠 CrownCard+™: 0</div>
@@ -978,7 +989,7 @@
   <button class="gacha-pull-btn crown-btn" id="gachaCrownPlusBtn" onclick="pullGachaWithCrownPlusCard()" title="Uses 1 CrownCard+™ for a guaranteed Legendary Limited troop">💠 Use CrownCard+™ (Guaranteed Legendary)</button>
   <button class="gacha-pull-btn x10-btn" id="gacha10xBtn" onclick="handle10xClick()" style="display:none;">🎰 10x Pull</button>
   <div id="gacha10xPicker" style="display:none;">
-    <div id="gacha10xPickerLabel">You have 10+ of multiple types — pick which to 10x:</div>
+    <div id="gacha10xPickerLabel">Pick which to pull 10×:</div>
     <div id="gacha10xPickerRow"></div>
   </div>
   <button class="mp-btn-ghost" onclick="openShopModal()">🛒 CrownCoin™ Shop →</button>
@@ -988,7 +999,7 @@
 <!-- Shop Modal -->
 <div id="shopModal">
   <h2>🛒 CrownCoin™ Shop</h2>
-  <p class="gacha-sub">Spend your CrownCoins™ on troops and tower troops — no luck required!</p>
+  <p class="gacha-sub">Buy troops and tower troops with CrownCoins™.</p>
   <div id="shopCoinCount">🪙 CrownCoins™: 0</div>
   <div id="shopGrid"></div>
   <button class="mp-btn-ghost" onclick="closeShopModal()">← Back to Gacha</button>
@@ -1542,21 +1553,21 @@ function renderScale() {
     // margin, which will letterbox top/bottom slightly instead of cropping
     // the towers or stretching.
     scale = canvas.width / minVisibleW;
-  } else if (visW > SIM_W) {
-    // Screen is very wide (e.g. tablet/landscape) — never show more than
-    // the full arena width, or we'd reveal the edge of the world.
-    scale = canvas.width / SIM_W;
   }
+  // Wider than the whole arena (laptops, desktops, tablets in landscape): keep
+  // the full height in view and centre the arena with room at the sides. (It
+  // used to fill the width instead, which zoomed in ~3x and cropped away both
+  // ends of the arena and the card bar.)
+  const wide = visW > SIM_W;
 
   const ox = (canvas.width  - SIM_W * scale) / 2;
   const oy = (canvas.height - SIM_H * scale) / 2;
-  // hsx: a SEPARATE horizontal scale for the HUD layer (cards, elixir bars),
-  // which must always span the FULL screen width and must never be cropped
-  // by the arena camera above — otherwise the outer cards get clipped off.
-  // It shares the same vertical scale/offset as the arena so the seam where
-  // the arena ends and the HUD begins still lines up.
-  const hsx = canvas.width / SIM_W;
-  return { sx: scale, sy: scale, ox, oy, hsx };
+  // hsx/hox: the HUD layer (cards, elixir bars). On phones it spans the full
+  // screen width so the outer cards are never cropped by the arena camera; on
+  // wide screens it sits under the arena at the arena's own scale.
+  const hsx = wide ? scale : canvas.width / SIM_W;
+  const hox = wide ? ox : 0;
+  return { sx: scale, sy: scale, ox, oy, hsx, hox, wide };
 }
 
 function isMobile() {
@@ -1601,6 +1612,54 @@ window.addEventListener('orientationchange', () => { setTimeout(resize, 200); })
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', debouncedResize);
 }
+
+// Side space on wide screens: a dark stone backdrop with a soft frame around
+// the arena column, instead of bare black.
+function drawWideBackdrop(ox, oy, s) {
+  const w = canvas.width, h = canvas.height, aw = SIM_W * s;
+  ctx.save();
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#141a24'); g.addColorStop(1, '#0b0f16');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  // Faint diagonal stone pattern
+  ctx.strokeStyle = 'rgba(255,255,255,0.025)'; ctx.lineWidth = 1;
+  for (let x = -h; x < w; x += 46) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + h, h); ctx.stroke(); }
+  // Frame + glow around the arena column
+  ctx.shadowColor = 'rgba(245,200,66,0.25)'; ctx.shadowBlur = 28;
+  ctx.strokeStyle = 'rgba(245,200,66,0.35)'; ctx.lineWidth = 2;
+  ctx.strokeRect(ox - 2, oy - 2, aw + 4, SIM_H * s + 4);
+  // Keyboard hint for mouse users, in the left margin near the card bar
+  if (ox > 170 && window.matchMedia && matchMedia('(pointer: fine)').matches) {
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(200,210,230,0.45)';
+    ctx.font = '600 13px "Exo 2", sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    const hx = ox - 22, hy = oy + (SIM_ARENA_H + HUD_H * 0.6) * s;
+    ctx.fillText('1 2 3 4  pick a card', hx, hy - 18);
+    ctx.fillText('Click  place it', hx, hy);
+    ctx.fillText('Esc / right-click  cancel', hx, hy + 18);
+  }
+  ctx.restore();
+}
+
+// Keyboard (laptops/desktops): 1-4 pick a card, the same as tapping it; Esc
+// or right-click cancels. Then click the arena to place it.
+window.addEventListener('keydown', (e) => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (typeof state === 'undefined' || !state || !state.running || !state.hand) return;
+  if (e.key === 'Escape') { state.selectedCard = null; return; }
+  const n = '1234'.indexOf(e.key);
+  if (n < 0 || !state.hand[n]) return;
+  const c = state.hand[n];
+  const last = state.isMultiplayer ? state.myLastPlayedCard : state.lastPlayedCard;
+  const effCost = c.isMirror ? (last ? last.cost + 1 : Infinity) : c.cost;
+  if (state.elixir >= effCost) state.selectedCard = (state.selectedCard === n) ? null : n;
+  e.preventDefault();
+});
+canvas.addEventListener('contextmenu', (e) => {
+  if (typeof state !== 'undefined' && state && state.running) { e.preventDefault(); state.selectedCard = null; }
+});
 
 // layout() is the single function called throughout the codebase.
 // In multiplayer it returns the fixed sim layout; in singleplayer it also
@@ -2339,7 +2398,8 @@ const TOWER_TROOPS = [
     id: 'princess',
     name: 'Archer Tower',
     emoji: '👸',
-    desc: 'Classic. Reliable arrow shots.',
+    desc: "Reliable arrow shots.",
+    short: "Steady arrows",
     hp: 3052, dmg: 130, attackSpeed: 0.8,
     color: '#6b5010',
   },
@@ -2347,7 +2407,8 @@ const TOWER_TROOPS = [
     id: 'cannoneer',
     name: 'Cannoneer',
     emoji: '🔫',
-    desc: 'Massive hits, slow fire. Weak vs swarms.',
+    desc: "Huge hits, slow fire. Weak vs swarms.",
+    short: "Huge, slow hits",
     hp: 2616, dmg: 422, attackSpeed: 2.4,
     color: '#555555',
     isCannoneer: true,
@@ -2356,7 +2417,8 @@ const TOWER_TROOPS = [
     id: 'daggerduchess',
     name: 'Dagger Dame',
     emoji: '🗡️',
-    desc: '8 rapid daggers then slow reload.',
+    desc: "8 quick daggers, then a slow reload.",
+    short: "Dagger bursts",
     hp: 3400, dmg: 153, attackSpeed: 0.35,
     color: '#2a4a2a',
     isDaggerDuchess: true,
@@ -2367,7 +2429,8 @@ const TOWER_TROOPS = [
     id: 'eclipsetower',
     name: 'Eclipse Tower',
     emoji: '🌑',
-    desc: 'Sunburst→Eclipse cycle every 10s.',
+    desc: "Switches between Sunburst and Eclipse every 10s.",
+    short: "Sun/Eclipse cycle",
     hp: 2800, dmg: 130, attackSpeed: 1.0,
     color: '#1a0a3a',
     isEclipseTower: true,
@@ -2379,7 +2442,8 @@ const TOWER_TROOPS = [
     id: 'mirrorspire',
     name: 'Mirror Spire',
     emoji: '🪞',
-    desc: 'Spawns a copy of the last enemy troop deployed.',
+    desc: "Spawns a copy of the last troop your enemy played.",
+    short: "Copies enemy troops",
     hp: 2800, dmg: 80, attackSpeed: 1.2,
     color: '#1a2a3a',
     isMirrorSpire: true,
@@ -2390,7 +2454,8 @@ const TOWER_TROOPS = [
     id: 'apiarytower',
     name: 'Apiary Tower',
     emoji: '🐝',
-    desc: 'Releases a bee swarm every 15s.',
+    desc: "Releases a bee swarm every 15s.",
+    short: "Bee swarms",
     hp: 3052, dmg: 70, attackSpeed: 1.0,
     color: '#3a2a00',
     isApiaryTower: true,
@@ -2405,7 +2470,8 @@ const TOWER_TROOPS = [
     id: 'clockworksentinel',
     name: 'Clockwork Sentinel',
     emoji: '⚙️',
-    desc: '5 powerful shots then 15s wind-up.',
+    desc: "5 strong shots, then a 15s wind-up.",
+    short: "Burst, then wind-up",
     hp: 3052, dmg: 600, attackSpeed: 0.7,
     color: '#2a2a2a',
     isClockworkSentinel: true,
@@ -2420,7 +2486,8 @@ const TOWER_TROOPS = [
     id: 'mimic',
     name: 'Mimic',
     emoji: '🎭',
-    desc: 'Every 10s when idle, morphs into a random tower troop (+50% atk spd, +25% dmg). Both towers always stay in sync.',
+    desc: "Idle for 10s: turns into a random tower troop (+50% attack speed, +25% damage). Both towers change together.",
+    short: "Becomes other towers",
     hp: 3052, dmg: 130, attackSpeed: 0.8,
     color: '#2a1a3a',
     isMimic: true,
@@ -2430,7 +2497,8 @@ const TOWER_TROOPS = [
     id: 'piercer',
     name: 'Piercer',
     emoji: '🏹',
-    desc: 'Weaker shots that pierce 1 extra enemy within 3 tiles. Ability: 2💜 — all shots pierce everything and reach enemy towers for 8s. Quirk: both Piercer towers target independently, so if enemies get clumped together (e.g. via knockback), both towers can end up dogpiling the same spot — stacking way more shots onto it than intended.',
+    desc: "Weaker shots that pierce 1 extra enemy within 3 tiles. Ability (2💜), 8s: shots pierce everything and reach enemy towers.",
+    short: "Piercing shots",
     hp: 2700, dmg: 100, attackSpeed: 0.8,
     color: '#44aacc',
     isPiercer: true,
@@ -2443,7 +2511,8 @@ const TOWER_TROOPS = [
     id: 'taxman',
     name: 'Taxman',
     emoji: '🧾',
-    desc: 'Passive: every 10 elixir of enemy units that die anywhere grants you +1 elixir. Ability: 4💜 — Frozen Assets (8s): enemy elixir regen -30%, your casualty payout doubled.',
+    desc: "Every 10 elixir of enemy troops that die gives you +1 elixir. Frozen Assets (4💜), 8s: enemy elixir regen -30%, your payout doubles.",
+    short: "Elixir from kills",
     hp: 2600, dmg: 100, attackSpeed: 0.8,
     color: '#2ecc71',
     isTaxman: true,
@@ -2458,7 +2527,8 @@ const TOWER_TROOPS = [
     id: 'mendingspire',
     name: 'Mending Spire',
     emoji: '💚🗼',
-    desc: 'Passive: both spires beam a green healing ray every 2s at the most injured ally, restoring 200 HP over 5s. Ability: 2💜 — Sanctuary (10s): -40% damage & fire rate, -40% damage taken, +75 HP/s regen.',
+    desc: "Every 2s, heals your most injured troop for 200 HP over 5s. Sanctuary (2💜), 10s: -40% damage dealt and taken, +75 HP/s.",
+    short: "Heals your troops",
     hp: 3000, dmg: 100, attackSpeed: 1.3,
     color: '#22aa55',
     isMendingSpire: true,
@@ -2486,7 +2556,8 @@ const TOWER_TROOPS = [
     id: 'alchemistspire',
     name: 'Alchemist Spire',
     emoji: '⚗️',
-    desc: 'Shots fill a flask (max 8). At 8: Concoction fires all 6 elements at once! Elements: 🔥Scorch 🧊Chill ☠️Toxic ⚡Shock 🌑Void 💛Gold. Ability: 3💜 — Volatile Batch (12s): 3× fill rate, Concoctions also knock back 1.5 tiles.',
+    desc: "Shots fill a flask. At 8, it fires all 6 elements at once (🔥🧊☠️⚡🌑💛). Volatile Batch (3💜), 12s: fills 3× faster and knocks back.",
+    short: "Elemental flask",
     hp: 2900, dmg: 90, attackSpeed: 1.4,
     color: '#44aa66',
     isAlchemistSpire: true,
@@ -2515,7 +2586,8 @@ const TOWER_TROOPS = [
     id: 'garrisontower',
     name: 'Garrison Tower',
     emoji: '🪖',
-    desc: '4 Recruits + 1 Warden orbit the tower. All spawned troops have +20% HP & damage. Recruits respawn in 10s, Warden in 15s. Below 40% HP: Siege Mode (+50% recruit speed). Ability: 3💜 — Last Stand (8s): all guards instantly respawn with +80% HP & 2× damage.',
+    desc: "4 Recruits and a Warden guard the tower, with +20% HP and damage. They respawn. Below 40% HP, recruits speed up. Last Stand (3💜), 8s: all guards respawn with +80% HP and 2× damage.",
+    short: "Guards that respawn",
     hp: 2400, dmg: 0, attackSpeed: 999,
     color: '#5a7a3a',
     isGarrisonTower: true,
@@ -2543,7 +2615,8 @@ const TOWER_TROOPS = [
     id: 'beacontower',
     name: 'Beacon Tower',
     emoji: '📡',
-    desc: 'No direct attacks. Buffs ALL friendly troops (+20% dmg, +15% speed). Every 4th attack deals 1.5× dmg. Every 3s marks nearest enemy (+25% dmg taken, 25% slow, spreads to 1 nearby). Kill nearby enemies for +0.5💜 (once/5s). Deploy a troop within 3 tiles for -1 cost (every 10s). Ability: 3💜 — Overcharge (6s): all values doubled.',
+    desc: "No attacks. Your troops get +20% damage and +15% speed. Marks enemies (+25% damage taken, slowed). Refunds elixir on nearby kills, discounts troops placed nearby. Overcharge (3💜), 6s: all effects doubled.",
+    short: "Buffs your troops",
     hp: 2600, dmg: 0, attackSpeed: 999,
     color: '#2266cc',
     isBeaconTower: true,
@@ -2578,7 +2651,8 @@ const TOWER_TROOPS = [
     id: 'chaosspire',
     name: 'Chaos Spire',
     emoji: '🎲',
-    desc: '9 random effects per shot: ⚡Bolt 🔥Scorch ❄️Blast 💥Shatter 🌀Vortex 👻Haunt 🪨Boulder 🔮Hex 🫧Bubble. Hit 4 unique effects in a row → PANDEMONIUM (all 9 at once)! Ability: 4💜 — Total Anarchy (8s): every shot fires all 9 effects, 2× fire rate.',
+    desc: "Each shot rolls 1 of 9 effects. 4 different in a row: PANDEMONIUM, all 9 at once. Total Anarchy (4💜), 8s: all 9 every shot, 2× fire rate.",
+    short: "Random effects",
     hp: 3052, dmg: 105, attackSpeed: 1.35,
     color: '#cc4499',
     isChaosSspire: true,
@@ -2604,7 +2678,8 @@ const TOWER_TROOPS = [
     id: 'ricochettower',
     name: 'Ricochet Tower',
     emoji: '🔀',
-    desc: 'Shots bounce to 2 extra nearby enemies (3 total hits), losing 30% damage per bounce. Bounces only connect within 3.5 tiles of the last target.',
+    desc: "Shots bounce to 2 more enemies within 3.5 tiles, losing 30% damage per bounce.",
+    short: "Bouncing shots",
     hp: 2700, dmg: 95, attackSpeed: 1.0,
     color: '#cc8822',
     isRicochetTower: true,
@@ -2621,7 +2696,8 @@ const TOWER_TROOPS = [
     id: 'frostwatchtower',
     name: 'Frostwatch Tower',
     emoji: '❄️🗼',
-    desc: 'Every 6s, pulses a frost wave that slows all enemies within range for 2.5s. Trades some HP and damage for that control. Locked — unlock with the Tower Troop Pack DLC.',
+    desc: "Every 6s, a frost wave slows all enemies in range for 2.5s. Less HP and damage. Unlock with the Tower Troop Pack DLC.",
+    short: "Slowing frost waves",
     hp: 2750, dmg: 100, attackSpeed: 0.9,
     color: '#1a3a4a',
     isFrostwatchTower: true,
@@ -2641,7 +2717,8 @@ const KING_TROOPS = [
     id: 'default',
     name: 'Classic King',
     emoji: '👑',
-    desc: 'Standard king tower. Awakens when a princess falls.',
+    desc: "Standard king. Wakes up when a side tower falls.",
+    short: "Standard king",
     hp: 4824, dmg: 109, attackSpeed: 1.0,
     color: '#8b6914',
   },
@@ -2649,7 +2726,8 @@ const KING_TROOPS = [
     id: 'undeadking',
     name: 'Undead King',
     emoji: '💀👑',
-    desc: 'Collects souls (max 50) from defeated enemies. 3💜 + 10 souls → unleash skeletons!',
+    desc: "Collects souls from defeated enemies (max 50). 3💜 + 10 souls: summon skeletons.",
+    short: "Souls into skeletons",
     hp: 4000, dmg: 90, attackSpeed: 1.2,
     color: '#4a2a6a',
     isUndeadKing: true,
@@ -2661,7 +2739,8 @@ const KING_TROOPS = [
     id: 'hourglassking',
     name: 'Hourglass King',
     emoji: '⏳👑',
-    desc: 'Each shot briefly freezes the target for 0.6s. 3💜 — Time Stop: ALL enemy units on screen are frozen for 2.5s.',
+    desc: "Each shot freezes its target for 0.6s. Time Stop (3💜): freezes all enemy troops for 2.5s.",
+    short: "Freezing shots",
     hp: 4824, dmg: 75, attackSpeed: 1.0,
     color: '#8866aa',
     isHourglassKing: true,
@@ -2674,7 +2753,8 @@ const KING_TROOPS = [
     id: 'vortexking',
     name: 'Vortex King',
     emoji: '🌪️👑',
-    desc: '2💜 — Maelstrom (5s): a massive tornado engulfs your entire side, dragging ALL enemy troops toward the king tower — great for king tower activation and protecting princess towers.',
+    desc: "Maelstrom (2💜), 5s: a huge tornado drags every enemy troop on your side toward the king.",
+    short: "Tornado pull",
     hp: 4824, dmg: 90, attackSpeed: 1.1,
     color: '#3388bb',
     isVortexKing: true,
@@ -2687,7 +2767,8 @@ const KING_TROOPS = [
     id: 'bankerking',
     name: 'Banker King',
     emoji: '💰👑',
-    desc: 'Generates +1 elixir every 12s. Elixir Collectors last 40% longer and produce 20% faster. 2💜 — Golden Rush (10s): all friendly troops are imbued — killing a hand-deployed enemy unit returns 1/6 of its card\'s elixir cost.',
+    desc: "+1 elixir every 12s. Elixir Collectors last longer and produce faster. Golden Rush (2💜), 10s: killing an enemy troop refunds 1/6 of its cost.",
+    short: "Extra elixir",
     hp: 4824, dmg: 70, attackSpeed: 1.0,
     color: '#cc9900',
     isBankerKing: true,
@@ -2702,7 +2783,8 @@ const KING_TROOPS = [
     id: 'warlordking',
     name: 'Warlord King',
     emoji: '🔱👑',
-    desc: 'Slightly stronger base attacks. 3💜 — Rally Cry (5s): all friendly troops gain +35% movement speed and attack speed.',
+    desc: "Slightly stronger attacks. Rally Cry (3💜), 5s: your troops get +35% move and attack speed.",
+    short: "Rallies troops",
     hp: 4824, dmg: 95, attackSpeed: 1.1,
     color: '#993333',
     isWarlordKing: true,
@@ -2715,44 +2797,54 @@ const KING_TROOPS = [
 
 let selectedKingTroop = KING_TROOPS[0]; // default: Classic King
 
+// Troop pickers: an even grid of small buttons (icon, name, one-line summary)
+// plus a detail box with the selected troop's full description.
+function ttCardHtml(t) {
+  return `<div class="tt-emoji">${t.emoji}</div><div class="tt-name">${t.name}</div><div class="tt-desc">${t.short || ''}</div>`;
+}
+function ttDetail(row, t, accent) {
+  const d = document.createElement('div');
+  d.className = 'tt-detail';
+  if (accent) d.style.borderColor = accent;
+  d.innerHTML = t ? `<b>${t.emoji} ${t.name}</b>${t.desc}` : '<b>🎲 Random</b>The bot picks a tower troop at random.';
+  row.appendChild(d);
+}
+
 function renderTowerTroopPicker() {
   const row = document.getElementById('towerTroopRow');
-  // Keep the h3 header, rebuild cards
-  row.innerHTML = '<h3>🏰 Choose Your Tower Troop</h3>';
+  row.innerHTML = '<h3>🏰 Your Tower Troop</h3>';
   for (const tt of TOWER_TROOPS) {
     if (tt.isFrostwatchTower && !isFrostwatchTowerUnlocked()) {
       const lockedDiv = document.createElement('div');
       lockedDiv.className = 'tt-card locked';
-      lockedDiv.title = 'Unlock this tower with the Tower Troop Pack DLC!';
-      lockedDiv.innerHTML = `<div class="tt-emoji">🔒</div>
-        <div class="tt-name">???</div>
-        <div class="tt-desc">Unlock via Free DLC</div>`;
+      lockedDiv.title = 'Unlock with the free Tower Troop Pack DLC';
+      lockedDiv.innerHTML = `<div class="tt-emoji">🔒</div><div class="tt-name">???</div><div class="tt-desc">Free DLC</div>`;
       lockedDiv.onclick = () => openDlcModal();
       row.appendChild(lockedDiv);
       continue;
     }
     const div = document.createElement('div');
     div.className = 'tt-card' + (selectedTowerTroop.id === tt.id ? ' selected' : '');
-    div.innerHTML = `<div class="tt-emoji">${tt.emoji}</div>
-      <div class="tt-name">${tt.name}</div>
-      <div class="tt-desc">${tt.desc}</div>`;
+    div.title = tt.desc;
+    div.innerHTML = ttCardHtml(tt);
     div.onclick = () => { selectedTowerTroop = tt; renderTowerTroopPicker(); };
     row.appendChild(div);
   }
+  ttDetail(row, selectedTowerTroop, '#f5c842');
 }
 
 function renderKingTroopPicker() {
   const row = document.getElementById('kingTroopRow');
-  row.innerHTML = '<h3>👑 Choose Your King Tower</h3>';
+  row.innerHTML = '<h3>👑 Your King Tower</h3>';
   for (const kt of KING_TROOPS) {
     const div = document.createElement('div');
     div.className = 'tt-card' + (selectedKingTroop.id === kt.id ? ' king-selected' : '');
-    div.innerHTML = `<div class="tt-emoji">${kt.emoji}</div>
-      <div class="tt-name">${kt.name}</div>
-      <div class="tt-desc">${kt.desc}</div>`;
+    div.title = kt.desc;
+    div.innerHTML = ttCardHtml(kt);
     div.onclick = () => { selectedKingTroop = kt; renderKingTroopPicker(); };
     row.appendChild(div);
   }
+  ttDetail(row, selectedKingTroop, '#cc88ff');
 }
 
 // ── Saviors ──────────────────────────────────────────────────────
@@ -3919,7 +4011,7 @@ function renderDsmRecent() {
   const grid = document.getElementById('dsmRecentGrid');
   grid.innerHTML = '';
   if (saves.length === 0) {
-    grid.innerHTML = '<div style="color:#4a6a8a;text-align:center;padding:20px;font-size:13px;">No recent decks yet — play a game first!</div>';
+    grid.innerHTML = '<div style="color:#4a6a8a;text-align:center;padding:20px;font-size:13px;">No recent decks yet. Play a game first.</div>';
     return;
   }
   saves.forEach((save, idx) => {
@@ -3991,7 +4083,7 @@ function dsmSaveRecentToSlot(idx) {
 }
 
 function dsmSaveToSlot(slot) {
-  if (playerDeck.length === 0) { alert('Pick at least one card before saving!'); return; }
+  if (playerDeck.length === 0) { alert('Pick at least one card first.'); return; }
   const name = (document.getElementById('deckSaveNameInput').value.trim()) ||
                ('Deck ' + slot);
   putDeckSave(DSM_KEY, slot, {
@@ -4034,7 +4126,7 @@ function dsmDeleteSlot(e, slot) {
 }
 
 function botDsmSaveToSlot(slot) {
-  if (botDeckPending.length === 0) { alert('Pick at least one card before saving!'); return; }
+  if (botDeckPending.length === 0) { alert('Pick at least one card first.'); return; }
   const name = (document.getElementById('botDeckSaveNameInput').value.trim()) ||
                ('Bot Deck ' + slot);
   putDeckSave(BOT_DSM_KEY, slot, {
@@ -4105,12 +4197,12 @@ let botPickerFilter = null;
 
 function renderBotTowerTroopPicker() {
   const row = document.getElementById('botTowerTroopRow');
-  row.innerHTML = '<h3 style="width:100%;text-align:center;color:#ff8844;font-family:\'Exo 2\',sans-serif;font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px;">🏰 Bot Tower Troop <span style="color:#aaa;font-weight:400">(🎲 = random)</span></h3>';
+  row.innerHTML = '<h3 style="color:#ff8844;">🏰 Bot Tower Troop</h3>';
   // Random option
   const randDiv = document.createElement('div');
   randDiv.className = 'tt-card' + (!botTowerTroopOverride ? ' selected' : '');
   randDiv.style.borderColor = !botTowerTroopOverride ? '#ff8844' : '';
-  randDiv.innerHTML = '<div class="tt-emoji">🎲</div><div class="tt-name">Random</div><div class="tt-desc">Bot picks randomly</div>';
+  randDiv.innerHTML = '<div class="tt-emoji">🎲</div><div class="tt-name">Random</div><div class="tt-desc">Bot\'s choice</div>';
   randDiv.onclick = () => { botTowerTroopOverride = null; renderBotTowerTroopPicker(); };
   row.appendChild(randDiv);
   for (const tt of TOWER_TROOPS) {
@@ -4118,10 +4210,12 @@ function renderBotTowerTroopPicker() {
     const sel = botTowerTroopOverride && botTowerTroopOverride.id === tt.id;
     div.className = 'tt-card' + (sel ? ' selected' : '');
     if (sel) div.style.borderColor = '#ff8844';
-    div.innerHTML = `<div class="tt-emoji">${tt.emoji}</div><div class="tt-name">${tt.name}</div><div class="tt-desc">${tt.desc}</div>`;
+    div.title = tt.desc;
+    div.innerHTML = ttCardHtml(tt);
     div.onclick = () => { botTowerTroopOverride = tt; renderBotTowerTroopPicker(); };
     row.appendChild(div);
   }
+  ttDetail(row, botTowerTroopOverride, '#ff8844');
 }
 
 // ── Bot deck modal ──────────────────────────────────────────────
@@ -5196,8 +5290,8 @@ const CHAOS_MODIFIERS = {
   ],
   'goblngiant': [
     { rarity: 'common', name: 'Thick Skin', desc: '+30% HP', effect: (card) => { card.hp *= 1.3; card.maxHp *= 1.3; } },
-    { rarity: 'rare', name: 'Exploding Goblins', desc: 'Spear Goblins explode on deploy for small AoE damage', effect: (card) => { card._chaosExplodingGoblins = true; } },
-    { rarity: 'epic', name: 'Giant\'s Rage', desc: 'Gains +50% speed and attack speed for 3s after taking damage (5s cooldown)', effect: (card) => { card._chaosGiantsRage = true; } }
+    { rarity: 'rare', name: 'Exploding Goblins', desc: 'Spear Goblins explode on deploy', effect: (card) => { card._chaosExplodingGoblins = true; } },
+    { rarity: 'epic', name: 'Giant\'s Rage', desc: 'When hit: +50% speed and attack speed for 3s (5s cooldown)', effect: (card) => { card._chaosGiantsRage = true; } }
   ],
   'motherwitch': [
     { rarity: 'common', name: 'Faster Curses', desc: '+30% attack speed', effect: (card) => { card.attackSpeed *= 0.7; } },
@@ -5207,7 +5301,7 @@ const CHAOS_MODIFIERS = {
   'phoenix': [
     { rarity: 'common', name: 'Stronger Rebirth', desc: 'Phoenix egg has +50% HP', effect: (card) => { card.eggHp *= 1.5; } },
     { rarity: 'rare', name: 'Fiery Aura', desc: 'Deals 50 DPS to nearby enemies', effect: (card) => { card._chaosFieryAura = true; } },
-    { rarity: 'epic', name: 'Eternal Flame', desc: 'Respawn twice (egg spawns on death, then Phoenix respawns if egg is destroyed)', effect: (card) => { card._chaosEternalFlame = true; } }
+    { rarity: 'epic', name: 'Eternal Flame', desc: 'Revives twice: egg, then Phoenix again', effect: (card) => { card._chaosEternalFlame = true; } }
   ],
   'royalghost': [
     { rarity: 'common', name: 'Longer Invisibility', desc: '+50% invisibility duration', effect: (card) => { card.invisDur *= 1.5; } },
@@ -5376,15 +5470,14 @@ const DRAG_THRESHOLD = 12;    // px in sim space before we treat it as a drag
 
 function simCoords(e) {
   const rect = canvas.getBoundingClientRect();
-  const { sx, sy, ox, oy, hsx } = renderScale();
+  const { sx, sy, ox, oy, hsx, hox } = renderScale();
   const px = (e.clientX - rect.left) * (canvas.width  / rect.width);
   const py = (e.clientY - rect.top)  * (canvas.height / rect.height);
   const my = (py - oy) / sy;
-  // The HUD (cards/elixir bars) is drawn full-width (hsx, no x offset) while
-  // the arena is drawn with the cropped camera (sx, ox) — pick the matching
-  // inverse transform based on which vertical band the point falls in, or
-  // taps on the card row would land on the wrong card.
-  const mx = my >= SIM_ARENA_H ? px / hsx : (px - ox) / sx;
+  // The HUD (cards/elixir bars) has its own horizontal transform (hsx, hox);
+  // the arena uses the camera (sx, ox). Pick the inverse for the band the
+  // point falls in, or taps on the card row would land on the wrong card.
+  const mx = my >= SIM_ARENA_H ? (px - hox) / hsx : (px - ox) / sx;
   return { mx, my };
 }
 
@@ -6729,12 +6822,12 @@ function onPointerUp(e) {
 function onCanvasClick(e) {
   const rect = canvas.getBoundingClientRect();
   // Convert screen pixels → sim coordinate space
-  const { sx, sy, ox, oy, hsx } = renderScale();
+  const { sx, sy, ox, oy, hsx, hox } = renderScale();
   const px = (e.clientX - rect.left) * (canvas.width  / rect.width);
   const py = (e.clientY - rect.top)  * (canvas.height / rect.height);
   const my = (py - oy) / sy;
-  // Cards live in the full-width HUD band; the arena uses the cropped camera.
-  const mx = my >= SIM_ARENA_H ? px / hsx : (px - ox) / sx;
+  // Cards live in the HUD band (hsx, hox); the arena uses the camera.
+  const mx = my >= SIM_ARENA_H ? (px - hox) / hsx : (px - ox) / sx;
   const L  = layout();
   const slots = getCardSlots(L);
 
@@ -20858,8 +20951,430 @@ function drawTower(t) {
   }
 }
 
+// ── Troop animation & accessories (drawing only) ─────────────────────────────
+// Nothing here touches simulation state: animation data lives in TROOP_ANIM,
+// keyed by unit id, so online play stays in sync. Each troop gets its own
+// rhythm, walks with a bob and a lean, breathes when idle, flinches when hit,
+// lunges and swings its weapon when it attacks, and tips over when it dies.
+const TROOP_ANIM = new Map();
+const TROOP_GHOSTS = [];
+const TROOP_ACC_CACHE = new Map();
+let _troopAnimNow = 0, _troopAnimPrune = 0;
+
+const _ACC_RULES = [
+  // [regex on name/id, hat, item, offhand]
+  [/skelet|bone/,                       null,       'bonesword', null],
+  [/dart/,                               'bandana',  'dagger',    null],
+  [/king|queen|prince(?!ss)|royal|emperor|lord/, 'crown', 'sword', null],
+  [/princess/,                           'crown',    'bow',       null],
+  [/witch|warlock|necro/,                'witch',    'staff',     null],
+  [/wizard|mage|sorcer|magician|alchem|elementalist|druid|shaman|sage/, 'wizard', 'staff', null],
+  [/heal|cleric|priest|medic|monk/,      'hood',     'staff',     null],
+  [/archer|ranger|huntress|bow/,         'cap',      'bow',       null],
+  [/musket|gunner|rifle|pistol|sniper|hunter|gun|bandolier/, 'tricorn', 'gun', null],
+  [/bandit|assassin|ninja|rogue|thief|shadow|phantom|cutthroat/, 'hood', 'dagger', null],
+  [/miner|digger/,                       'hardhat',  'pickaxe',   null],
+  [/builder|smith|engineer|tinker/,      'hardhat',  'hammer',    null],
+  [/valkyrie|executioner|berserk|barbar|viking|lumber|axe/, 'horns', 'axe', null],
+  [/spear|lancer|pike|halberd|goblin(?!.*(giant|cage|hut|barrel|machine|walker|wrecker|drill|burrow|hauler|brawler|brute|stein|demolish))/, 'bandana', 'spear', null],
+  [/guard|shield|paladin|defender|warden|sentinel/, 'helmet', 'sword', 'shield'],
+  [/knight|ronin|samurai|warrior|duel|swords|blade|fencer|champion|recruit|soldier/, 'helmet', 'sword', null],
+  [/hammer|smash/,                       null,       'hammer',    null],
+];
+// Things that don't hold weapons or wear hats
+const _ACC_NONE = /bowler|fisherman|patchwork|brute|brawler|rascal|plague|paragon|maestro|vanguard|bearer|keeper|parasite|wraith|kraken|viper|lynx|fox|griffon|falcon|harrier|dragon|drake|wyvern|boar|hog|ram\b|ram-|bat|bee|wolf|pig|phoenix|balloon|cart|golem|giant|mech|robot|tank|cannon|titan|behemoth|barrel|spirit|wisp|minion|lava|pup|hound|egg|bird|eagle|slime|elemental|serpent|worm|crab|beetle|machine|walker|log|roller|wagon|turret|statue/;
+const _HAT_EMOJI = ['🧙','🤴','👸','👑','🎩','🤠','👷','💂','🥷','⛑','🪖','🧢','👒','🎓'];
+const _WEAPON_EMOJI = ['⚔','🗡','🏹','🔫','🪓','🔱','⛏','🔨','🪄','🛡','🪃','🔪','🎯'];
+
+function troopAccessories(u) {
+  const key = (u.cardId || '') + '|' + (u.name || '') + '|' + (u.emoji || '');
+  let acc = TROOP_ACC_CACHE.get(key);
+  if (acc) return acc;
+  const txt = ((u.name || '') + ' ' + (u.cardId || '')).toLowerCase();
+  const em = u.emoji || '';
+  acc = { hat: null, item: null, off: null, kind: 'melee' };
+  if (!_ACC_NONE.test(txt)) {
+    for (const [re, hat, item, off] of _ACC_RULES) {
+      if (re.test(txt)) { acc.hat = hat; acc.item = item; acc.off = off; break; }
+    }
+    if (!acc.item) {
+      if (u.type === 'melee' && (u.size || 12) < 17) acc.item = 'sword';
+      else if (u.type === 'ranged') acc.item = u.isAoe ? 'staff' : 'bow';
+    }
+  }
+  if (_HAT_EMOJI.some(h => em.includes(h))) acc.hat = null;
+  let weaponEmoji = _WEAPON_EMOJI.some(w => em.includes(w));
+  // Thrown weapons (Spear Goblins, Dart Goblin) leave the hand on each attack.
+  // Their card emoji shows a weapon (🏹, 🎯); in battle they hold the real one.
+  acc.throws = u.type === 'ranged' && ['spear', 'dagger', 'axe'].includes(acc.item);
+  acc.bodyEmoji = null;
+  if (acc.throws && weaponEmoji) {
+    let stripped = em;
+    for (const w of _WEAPON_EMOJI) stripped = stripped.split(w).join('');
+    stripped = stripped.replace(/\uFE0F/g, '').trim();
+    if (stripped) { acc.bodyEmoji = stripped; weaponEmoji = false; }
+  }
+  if (weaponEmoji) { acc.item = null; acc.off = null; acc.throws = false; }
+  acc.kind = acc.throws ? 'throw'
+           : (acc.item === 'bow' || acc.item === 'gun') ? 'shoot'
+           : acc.item === 'staff' ? 'cast'
+           : (u.type === 'ranged' ? 'shoot' : 'melee');
+  // How troops without a held item move
+  acc.style = null;
+  if (!acc.item) {
+    if (/spirit|wisp|ghost|phantom|wraith|elemental|specter|soul/.test(txt)) acc.style = 'spirit';
+    else if (/cart|wagon|roller|machine|tank|walker|ram-bot|rambot|zapp|wheel|tractor/.test(txt)) acc.style = 'wheels';
+    else if (u.isFlying && !/balloon|hound|lava/.test(txt)) acc.style = 'wings';
+    else if (/dragon|drake|wyvern|bat|minion|bird|griffon|phoenix|falcon|harrier|eagle|parasite/.test(txt)) acc.style = 'wings';
+    else if (/boar|hog|ram\b|ram |wolf|fox|lynx|pig|hound|pup|kraken|viper|serpent|bear/.test(txt)) acc.style = 'gallop';
+    else if (!weaponEmoji && u.type === 'melee' && ((u.size || 12) >= 15 || /giant|golem|titan|brute|brawler|colossus|behemoth|mech|robot|heavy|monk|fist/.test(txt))) acc.style = 'fists';
+  }
+  TROOP_ACC_CACHE.set(key, acc);
+  return acc;
+}
+
+function _troopAnimState(u, drawY) {
+  const now = _troopAnimNow;
+  let a = TROOP_ANIM.get(u.id);
+  if (!a) {
+    const seed = (typeof u.id === 'number' ? u.id : Math.random()) * 9973;
+    a = { px: u.x, py: u.y, face: u.team === 'player' ? 1 : -1, phase: seed % (Math.PI * 2),
+          rate: 0.85 + (seed % 0.3), walk: 0, atk: 0, atkDx: 0, atkDy: -1, hit: 0,
+          lastCd: u.attackCd || 0, lastHp: u.hp, seen: now, t: now, thrown: 0, flap: seed % 6, trail: [] };
+    TROOP_ANIM.set(u.id, a);
+  }
+  const dt = Math.min(0.05, Math.max(0, (now - a.t) / 1000));
+  a.t = now; a.seen = now;
+  // Movement since last frame
+  const mx = u.x - a.px, my = u.y - a.py;
+  a.px = u.x; a.py = u.y;
+  const moved = Math.hypot(mx, my);
+  const moving = moved > 0.04 && moved < 30; // ignore teleports
+  a.walk += ((moving ? 1 : 0) - a.walk) * Math.min(1, dt * 10);
+  if (moving) {
+    a.phase += moved * 0.42 * a.rate * (16 / Math.max(10, u.size || 12));
+    if (Math.abs(mx) > 0.05) a.face = mx > 0 ? 1 : -1;
+  } else {
+    a.phase += dt * 2.2 * a.rate; // idle breathing
+  }
+  // Attack: the cooldown jumped up since last frame
+  const cd = u.attackCd || 0;
+  if (cd > a.lastCd + 0.05 && !u.isBuilding) {
+    a.atk = 1;
+    if (troopAccessories(u).throws) a.thrown = 1;
+    const tr = u.target && (u.target.ref || u.target);
+    if (tr && typeof tr.x === 'number') {
+      const dx = tr.x - u.x, dy = (tr.y - (tr.isFlying ? (tr.size || 10) * 1.2 : 0)) - drawY, d = Math.hypot(dx, dy) || 1;
+      a.atkDx = dx / d; a.atkDy = dy / d;
+      if (Math.abs(dx) > 1) a.face = dx > 0 ? 1 : -1;
+    } else { a.atkDx = a.face; a.atkDy = 0; }
+  }
+  a.lastCd = cd;
+  if (a.atk > 0) a.atk = Math.max(0, a.atk - dt / 0.26);
+  if (a.thrown > 0) a.thrown = Math.max(0, a.thrown - dt / 0.5);
+  a.flap += dt * (moving ? 16 : 10);
+  a.time = (a.time || 0) + dt;
+  // Hit flinch
+  if (u.hp < a.lastHp - 0.5) a.hit = 1;
+  a.lastHp = u.hp;
+  if (a.hit > 0) a.hit = Math.max(0, a.hit - dt / 0.18);
+  return a;
+}
+
+// Draws the troop's body (circle + emoji) with animation and accessories.
+function drawTroopBody(u, drawY, s, deploying) {
+  _troopAnimNow = performance.now();
+  const a = _troopAnimState(u, drawY);
+  const acc = troopAccessories(u);
+  const heavy = (u.size || 12) >= 17;
+  const w = deploying ? 0 : a.walk;
+  const st = acc.style;
+  // Walk bob (two steps per cycle), lean into the move, breathing when idle
+  const step = Math.abs(Math.sin(a.phase));
+  let bob = w * step * s * (heavy ? 0.1 : 0.16);
+  if (st === 'gallop') bob *= 1.9;
+  if (st === 'wheels') bob *= 0.25;                                     // rolls, barely bounces
+  if (st === 'spirit') bob = s * (0.14 + 0.1 * Math.sin(a.time * 3.1)); // always floating
+  if (st === 'wings') bob = s * 0.08 * Math.sin(a.flap);                // bobs with each flap
+  const breathe = (1 - w) * Math.sin(a.phase) * 0.03;
+  const tilt = w * (Math.sin(a.phase * 2) * (heavy ? 0.05 : 0.09) + a.face * 0.06);
+  // Attack lunge toward the target (melee) or recoil away (shooters)
+  const swing = a.atk > 0 ? Math.sin((1 - a.atk) * Math.PI) : 0;
+  const lunge = acc.kind === 'melee' ? s * 0.38 * swing : acc.kind === 'throw' ? s * 0.22 * swing : (acc.kind === 'shoot' ? -s * 0.18 * swing : 0);
+  const ox = a.atkDx * lunge, oy = a.atkDy * lunge;
+  // Squash/stretch: land on each step, squish on a hit
+  const sq = 1 + w * (step - 0.5) * (heavy ? 0.06 : 0.1) + breathe - a.hit * 0.12;
+  const sx = 1 / Math.max(0.8, sq) * (1 + a.hit * 0.06);
+
+  // Spirits leave a fading trail
+  if (st === 'spirit' && !deploying) {
+    a.trail.push(u.x, drawY - bob);
+    if (a.trail.length > 12) a.trail.splice(0, 2);
+    ctx.save();
+    ctx.fillStyle = u.color;
+    for (let i = 0; i < a.trail.length - 2; i += 2) {
+      ctx.globalAlpha *= 0.82;
+      ctx.beginPath(); ctx.arc(a.trail[i], a.trail[i + 1], s * (0.25 + i / 40), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.translate(u.x + ox, drawY - bob + oy);
+  ctx.rotate(st === 'wheels' ? tilt * 0.3 : tilt);
+  if (st === 'spirit') ctx.globalAlpha *= 0.78 + 0.22 * Math.sin(a.time * 9);
+  // Things behind the body: wings, an offhand shield
+  if (st === 'wings') _drawWings(s, a, u);
+  if (acc.off === 'shield') _drawShield(-a.face * s * 0.85, s * 0.15, s);
+  ctx.save();
+  if (st === 'gallop') ctx.scale(1 + w * step * 0.08, 1);
+  ctx.scale(sx, sq);
+  ctx.fillStyle = u.color;
+  ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = u.team === 'player' ? '#3a8eff' : '#e8304a'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.font = `${s * 1.2}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(acc.bodyEmoji || u.emoji, 0, 0);
+  if (a.hit > 0) { // white flash on hit
+    ctx.globalAlpha *= a.hit * 0.45; ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  if (acc.hat) _drawHat(acc.hat, s, u);
+  if (acc.item && !(a.thrown > 0 && a.thrown < 0.92)) _drawHeldItem(acc, a, s, u, swing, a.thrown > 0 ? 1 - a.thrown : 1);
+  if (st === 'wheels') _drawWheels(s, a);
+  if (st === 'fists') _drawFists(s, a, u, swing);
+  ctx.restore();
+
+  // Melee slash arc in front of the troop (world space, no tilt)
+  if (a.atk > 0.05 && acc.kind === 'melee' && !deploying) {
+    const ang = Math.atan2(a.atkDy, a.atkDx), k = 1 - a.atk;
+    const r = s * 1.55;
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, a.atk * 2.2) * 0.85;
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, s * 0.22); ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(u.x + ox, drawY - bob + oy, r, ang - 1.1 + k * 0.6, ang - 1.1 + 0.6 + k * 1.6);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function _drawWings(s, a, u) {
+  const flap = Math.sin(a.flap) * 0.55;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1;
+  for (const sd of [-1, 1]) {
+    ctx.save();
+    ctx.translate(sd * s * 0.55, -s * 0.15);
+    ctx.rotate(sd * (-0.5 + flap));
+    ctx.beginPath(); ctx.ellipse(sd * s * 0.55, 0, s * 0.7, s * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function _drawWheels(s, a) {
+  ctx.save();
+  for (const sd of [-1, 1]) {
+    ctx.save();
+    ctx.translate(sd * s * 0.62, s * 0.82);
+    ctx.rotate(a.phase * 2.4 * a.face);
+    ctx.fillStyle = '#3a2e26'; ctx.beginPath(); ctx.arc(0, 0, s * 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#b89060'; ctx.lineWidth = Math.max(1, s * 0.06);
+    ctx.beginPath(); ctx.arc(0, 0, s * 0.3, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-s * 0.28, 0); ctx.lineTo(s * 0.28, 0); ctx.moveTo(0, -s * 0.28); ctx.lineTo(0, s * 0.28); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function _drawFists(s, a, u, swing) {
+  const r = s * 0.27, f = a.face;
+  ctx.save();
+  ctx.fillStyle = '#e8b48a'; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1;
+  for (const sd of [-1, 1]) {
+    // The fist on the facing side throws the punch; both pump while walking
+    const lead = sd === f;
+    const pump = Math.sin(a.phase + (sd > 0 ? 0 : Math.PI)) * s * 0.12 * a.walk;
+    let x = sd * s * 0.95, y = s * 0.25 + pump;
+    if (lead && swing > 0) { x += a.atkDx * s * 0.9 * swing; y += a.atkDy * s * 0.9 * swing; }
+    ctx.beginPath(); ctx.arc(x, y, r * (lead && swing > 0 ? 1.15 : 1), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function _drawShield(x, y, s) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = '#8a6a3a'; ctx.strokeStyle = '#d9c27a'; ctx.lineWidth = Math.max(1, s * 0.1);
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.42, -s * 0.5); ctx.lineTo(s * 0.42, -s * 0.5); ctx.lineTo(s * 0.42, s * 0.1);
+  ctx.quadraticCurveTo(0, s * 0.7, -s * 0.42, s * 0.1); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+function _drawHat(hat, s, u) {
+  const y = -s * 0.86;
+  ctx.save();
+  ctx.lineWidth = Math.max(1, s * 0.08); ctx.lineJoin = 'round';
+  if (hat === 'crown') {
+    ctx.fillStyle = '#f5c842'; ctx.strokeStyle = '#a8801a';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.5, y + s * 0.1); ctx.lineTo(-s * 0.5, y - s * 0.32); ctx.lineTo(-s * 0.25, y - s * 0.12);
+    ctx.lineTo(0, y - s * 0.42); ctx.lineTo(s * 0.25, y - s * 0.12); ctx.lineTo(s * 0.5, y - s * 0.32); ctx.lineTo(s * 0.5, y + s * 0.1);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (hat === 'wizard' || hat === 'witch') {
+    ctx.fillStyle = hat === 'witch' ? '#3a2350' : '#3352b0'; ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath(); ctx.ellipse(0, y + s * 0.08, s * 0.72, s * 0.17, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-s * 0.42, y + s * 0.05); ctx.lineTo(s * 0.12, y - s * 0.95); ctx.lineTo(s * 0.42, y + s * 0.05); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f5d76e'; ctx.font = `${s * 0.38}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('★', 0, y - s * 0.3);
+  } else if (hat === 'helmet') {
+    ctx.fillStyle = '#9aa4b2'; ctx.strokeStyle = '#5c6470';
+    ctx.beginPath(); ctx.arc(0, y + s * 0.18, s * 0.55, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c03030'; ctx.fillRect(-s * 0.06, y - s * 0.52, s * 0.12, s * 0.2); // plume
+  } else if (hat === 'hood') {
+    ctx.fillStyle = 'rgba(40,36,48,0.92)';
+    ctx.beginPath(); ctx.arc(0, y + s * 0.3, s * 0.68, Math.PI * 1.05, Math.PI * 1.95); ctx.lineTo(0, y - s * 0.55); ctx.closePath(); ctx.fill();
+  } else if (hat === 'horns') {
+    ctx.fillStyle = '#7a7f88';
+    ctx.beginPath(); ctx.arc(0, y + s * 0.2, s * 0.5, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#efe6d0'; ctx.strokeStyle = '#9b8f70';
+    for (const sd of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(sd * s * 0.4, y + s * 0.05);
+      ctx.quadraticCurveTo(sd * s * 0.85, y - s * 0.05, sd * s * 0.78, y - s * 0.5);
+      ctx.quadraticCurveTo(sd * s * 0.62, y - s * 0.15, sd * s * 0.3, y - s * 0.12); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  } else if (hat === 'hardhat') {
+    ctx.fillStyle = '#f2c230'; ctx.strokeStyle = '#a07c10';
+    ctx.beginPath(); ctx.arc(0, y + s * 0.15, s * 0.5, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillRect(-s * 0.68, y + s * 0.1, s * 1.36, s * 0.12);
+  } else if (hat === 'bandana') {
+    ctx.fillStyle = '#c0392b';
+    ctx.beginPath(); ctx.arc(0, y + s * 0.3, s * 0.52, Math.PI * 1.1, Math.PI * 1.9); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(s * 0.45, y + s * 0.05); ctx.lineTo(s * 0.78, y + s * 0.18); ctx.lineTo(s * 0.5, y + s * 0.25); ctx.fill();
+  } else if (hat === 'cap') {
+    ctx.fillStyle = '#2f7a46';
+    ctx.beginPath(); ctx.moveTo(-s * 0.5, y + s * 0.1); ctx.quadraticCurveTo(0, y - s * 0.55, s * 0.55, y + s * 0.05); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#e8d070'; ctx.beginPath(); ctx.moveTo(s * 0.2, y - s * 0.18); ctx.lineTo(s * 0.55, y - s * 0.55); ctx.stroke(); // feather
+  } else if (hat === 'tricorn') {
+    ctx.fillStyle = '#3b2a1e'; ctx.strokeStyle = '#c9a24a';
+    ctx.beginPath(); ctx.moveTo(-s * 0.7, y + s * 0.12); ctx.quadraticCurveTo(0, y - s * 0.6, s * 0.7, y + s * 0.12); ctx.quadraticCurveTo(0, y - s * 0.05, -s * 0.7, y + s * 0.12); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function _drawHeldItem(acc, a, s, u, swing, pop) {
+  const f = a.face;
+  ctx.save();
+  ctx.translate(f * s * 0.82, s * 0.2);
+  if (pop !== undefined && pop < 1) ctx.scale(0.6 + 0.4 * pop, 0.6 + 0.4 * pop); // a fresh weapon appears
+  // Idle: weapon held up and slightly out; attacks: a quick swing / aim
+  let ang = f * 0.45;
+  if (acc.kind === 'melee') ang = f * (0.45 + (a.atk > 0 ? (-1.9 + 3.0 * (1 - a.atk)) * Math.min(1, a.atk * 4) : 0));
+  else if (acc.kind === 'throw') ang = f * (0.45 - (a.atk > 0 ? 1.4 * a.atk : 0)); // wind up behind the head
+  else if (a.atk > 0) ang = Math.atan2(a.atkDy, a.atkDx) + Math.PI / 2 - (f > 0 ? 0 : 0); // aim at the target
+  ctx.rotate(ang);
+  if (f < 0) ctx.scale(-1, 1);
+  const L = s * 1.25, lw = Math.max(1.5, s * 0.13);
+  ctx.lineCap = 'round';
+  const handle = (len) => { ctx.strokeStyle = '#6b4423'; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(0, s * 0.15); ctx.lineTo(0, -len); ctx.stroke(); };
+  switch (acc.item) {
+    case 'sword': case 'bonesword': {
+      const bone = acc.item === 'bonesword';
+      ctx.fillStyle = bone ? '#e8e2cf' : '#dfe6ee'; ctx.strokeStyle = bone ? '#a49c84' : '#8a96a6'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(-lw * 0.6, -s * 0.15); ctx.lineTo(lw * 0.6, -s * 0.15); ctx.lineTo(lw * 0.45, -L); ctx.lineTo(0, -L - s * 0.2); ctx.lineTo(-lw * 0.45, -L); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = bone ? '#cfc6ad' : '#d4a83a'; ctx.fillRect(-s * 0.3, -s * 0.2, s * 0.6, lw * 0.8);
+      ctx.fillStyle = '#5a3a1e'; ctx.fillRect(-lw * 0.4, -s * 0.12, lw * 0.8, s * 0.3);
+      break;
+    }
+    case 'dagger':
+      ctx.fillStyle = '#dfe6ee'; ctx.strokeStyle = '#8a96a6'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(-lw * 0.5, -s * 0.1); ctx.lineTo(lw * 0.5, -s * 0.1); ctx.lineTo(0, -s * 0.75); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#3a2a1e'; ctx.fillRect(-lw * 0.4, -s * 0.1, lw * 0.8, s * 0.25);
+      break;
+    case 'axe':
+      handle(L);
+      ctx.fillStyle = '#b8c0ca'; ctx.strokeStyle = '#6c7480'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, -L + s * 0.05); ctx.quadraticCurveTo(s * 0.62, -L - s * 0.05, s * 0.5, -L + s * 0.5); ctx.lineTo(0, -L + s * 0.38); ctx.closePath(); ctx.fill(); ctx.stroke();
+      break;
+    case 'spear':
+      handle(L * 1.35);
+      ctx.fillStyle = '#c9d1db'; ctx.beginPath(); ctx.moveTo(-lw, -L * 1.35); ctx.lineTo(lw, -L * 1.35); ctx.lineTo(0, -L * 1.35 - s * 0.45); ctx.closePath(); ctx.fill();
+      break;
+    case 'hammer':
+      handle(L);
+      ctx.fillStyle = '#7d8590'; ctx.fillRect(-s * 0.34, -L - s * 0.12, s * 0.68, s * 0.34);
+      break;
+    case 'pickaxe':
+      handle(L);
+      ctx.strokeStyle = '#9aa2ac'; ctx.lineWidth = lw * 1.1;
+      ctx.beginPath(); ctx.moveTo(-s * 0.5, -L + s * 0.2); ctx.quadraticCurveTo(0, -L - s * 0.2, s * 0.5, -L + s * 0.2); ctx.stroke();
+      break;
+    case 'staff': {
+      handle(L * 1.3);
+      const glow = 0.55 + 0.25 * Math.sin(a.phase * 3) + (a.atk > 0 ? a.atk * 0.8 : 0);
+      ctx.fillStyle = u.team === 'player' ? '#8fd3ff' : '#ff9aa8';
+      ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 6 + glow * 10;
+      ctx.globalAlpha *= Math.min(1, 0.6 + glow * 0.4);
+      ctx.beginPath(); ctx.arc(0, -L * 1.3 - s * 0.12, s * (0.2 + (a.atk > 0 ? a.atk * 0.15 : 0)), 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'bow': {
+      const pull = a.atk > 0 ? Math.sin(a.atk * Math.PI) : 0;
+      ctx.strokeStyle = '#8b5a2b'; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.arc(-s * 0.1, -s * 0.35, s * 0.6, -Math.PI * 0.42, Math.PI * 0.42); ctx.stroke();
+      ctx.strokeStyle = '#eeeeee'; ctx.lineWidth = 1;
+      const tx = -s * 0.1 + Math.cos(Math.PI * 0.42) * s * 0.6, ty1 = -s * 0.35 - Math.sin(Math.PI * 0.42) * s * 0.6, ty2 = -s * 0.35 + Math.sin(Math.PI * 0.42) * s * 0.6;
+      ctx.beginPath(); ctx.moveTo(tx, ty1); ctx.lineTo(tx - pull * s * 0.35, -s * 0.35); ctx.lineTo(tx, ty2); ctx.stroke();
+      break;
+    }
+    case 'gun':
+      ctx.fillStyle = '#3a3a42'; ctx.fillRect(-lw * 0.5, -L, lw, L);
+      ctx.fillStyle = '#7a4a24'; ctx.fillRect(-lw * 0.8, -s * 0.05, lw * 1.6, s * 0.32);
+      if (a.atk > 0.6) { // muzzle flash
+        ctx.fillStyle = '#ffd56a'; ctx.globalAlpha *= (a.atk - 0.6) * 2.5;
+        ctx.beginPath(); ctx.arc(0, -L - s * 0.15, s * 0.28, 0, Math.PI * 2); ctx.fill();
+      }
+      break;
+  }
+  ctx.restore();
+}
+
+// A troop that just died: remember it so it can tip over and fade.
+function noteTroopDeath(u) {
+  const a = TROOP_ANIM.get(u.id);
+  if (!a || a.dead || u.isBuilding) return;
+  a.dead = true;
+  TROOP_GHOSTS.push({ x: u.x, y: u.isFlying ? u.y - u.size * 1.2 : u.y, s: u.size, emoji: u.emoji, color: u.color,
+                      team: u.team, face: a.face, t0: performance.now(), flying: !!u.isFlying });
+}
+function drawTroopGhosts() {
+  const now = performance.now();
+  for (let i = TROOP_GHOSTS.length - 1; i >= 0; i--) {
+    const g = TROOP_GHOSTS[i], k = (now - g.t0) / 520;
+    if (k >= 1) { TROOP_GHOSTS.splice(i, 1); continue; }
+    ctx.save();
+    ctx.globalAlpha = (1 - k) * 0.85;
+    ctx.translate(g.x, g.y + (g.flying ? k * g.s * 1.2 : 0) + k * g.s * 0.3);
+    ctx.rotate(g.face * Math.min(1, k * 1.6) * Math.PI / 2);
+    ctx.scale(1 - k * 0.2, 1 - k * 0.35);
+    ctx.fillStyle = g.color; ctx.beginPath(); ctx.arc(0, 0, g.s, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = g.team === 'player' ? '#3a8eff' : '#e8304a'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.font = `${g.s * 1.2}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(g.emoji, 0, 0);
+    ctx.restore();
+  }
+  // Forget troops that haven't been drawn for a while
+  if (now - _troopAnimPrune > 2000) {
+    _troopAnimPrune = now;
+    for (const [id, a] of TROOP_ANIM) if (now - a.seen > 1500) TROOP_ANIM.delete(id);
+  }
+}
+
 function drawUnit(u) {
-  if (u.hp<=0) return;
+  if (u.hp<=0) { noteTroopDeath(u); return; }
   if (u._drilling) return; // underground — invisible until it surfaces
   const s=u.size;
   const deploying = u.deployCd > 0;
@@ -20966,11 +21481,7 @@ function drawUnit(u) {
     ctx.fillStyle='rgba(0,0,0,0.25)';
     ctx.beginPath(); ctx.ellipse(u.x,u.y+s*0.7,s*0.9,s*0.3,0,0,Math.PI*2); ctx.fill();
   }
-  ctx.fillStyle=u.color;
-  ctx.beginPath(); ctx.arc(u.x, drawY, s, 0, Math.PI*2); ctx.fill();
-  ctx.strokeStyle=u.team==='player'?'#3a8eff':'#e8304a'; ctx.lineWidth=2; ctx.stroke();
-  ctx.font=`${s*1.2}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.fillText(u.emoji, u.x, drawY);
+  drawTroopBody(u, drawY, s, deploying);
   ctx.globalAlpha = 1;
 
   // Deploy countdown arc
@@ -22067,7 +22578,7 @@ function drawHud(remaining) {
       zoneY = 0; zoneH = L.ARENA_H;
       hintColor = 'rgba(136,204,255,';
       const _mirrorSrc = state.isMultiplayer ? state.myLastPlayedCard : state.lastPlayedCard;
-      const mName = _mirrorSrc ? _mirrorSrc.name : '—';
+      const mName = _mirrorSrc ? _mirrorSrc.name : '-';
       hint = _mirrorSrc ? `🪞 Tap to mirror ${mName} (+30% stats)` : '🪞 Play a card first to mirror it';
     } else if (selCard.type === 'spell') {
       zoneY = 0; zoneH = L.ARENA_H;
@@ -22180,6 +22691,34 @@ function daVinciVolley(u, target) {
   addFloatText(u.x, u.y - 18, '\u2699\uFE0F VOLLEY!', '#c0a060');
 }
 
+// Themed shots by card id: [subtype, colour, speed px/s]
+const THEMED_SHOTS = {
+  speargoblins:     ['spear',      '#c9a26b', 430],
+  dartgoblin:       ['dart',       '#aadd22', 620],
+  goblinstein:      ['flask',      '#7fe04a', 340],
+  plaguedoctor:     ['flask',      '#88cc44', 340],
+  executioner:      ['axe',        '#b8c0ca', 420],
+  rascalgirl:       ['pebble',     '#9a9a9a', 480],
+  wizard:           ['fireball',   '#ff8a2a', 430],
+  chronomancer:     ['magicOrb',   '#ffd86a', 380],
+  motherwitch:      ['magicOrb',   '#cc66ff', 360],
+  pressplaymaestro: ['note',       '#7de8ff', 400],
+  starlightwarden:  ['star',       '#fff1a8', 460],
+  celestialphoenix: ['fireball',   '#ffd34a', 460],
+  solsticedragon:   ['fireball',   '#ffcf40', 460],
+  skeldragons:      ['fireball',   '#b8ff5a', 440],
+  cinderwingharrier:['flameArrow', '#ff7a2a', 520],
+  sungoldfalcon:    ['arrow',      '#ffd24a', 520],
+  frostwyvern:      ['iceShard',   '#aee8ff', 420],
+  skyshardgriffon:  ['iceShard',   '#7fe8ff', 460],
+  littleprince:     ['bullet',     '#ffd27a', 700],
+  threemusket:      ['bullet',     '#e0a0f0', 700],
+  flyingmachine:    ['bullet',     '#d0d0d0', 650],
+  goblindemolisher: ['bombArc',    '#cc7700', 300],
+  zappies:          ['sparkBolt',  '#ffe060', 560],
+  voltaicparasite:  ['electricBolt','#7fd4ff', 560],
+};
+
 function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAttacker) {
   const tx = targetRef.x, ty = targetRef.y;
   const dx = tx - u.x, dy = ty - u.y;
@@ -22190,9 +22729,10 @@ function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAtta
   let color = u.color || '#ffffff';
   let speed = 420; // default px/s
 
-  const id = u.id;
+  // Units carry a random numeric id; the card id lives in cardId.
+  const id = u.cardId || u.id;
 
-  if (u.isArcherSister || u.id === 'archer' || u.name === 'Archers') {
+  if (u.isArcherSister || id === 'archer' || u.name === 'Archers') {
     ptype = 'arrow'; color = '#a0e870'; speed = 500;
   } else if (u.isArcherPrincess) {
     ptype = 'arrow'; color = '#ffe066'; speed = 510;
@@ -22200,7 +22740,7 @@ function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAtta
     ptype = 'arrow'; color = '#ff88cc'; speed = 520;
   } else if (u.isRebel) {
     ptype = 'bullet'; color = '#ff8899'; speed = 750;
-  } else if (u.id === 'musket' || u.name === 'Musketeer') {
+  } else if (id === 'musket' || u.name === 'Musketeer') {
     ptype = 'bullet'; color = '#e0a0f0'; speed = 700;
   } else if (u.isElectroWizard) {
     ptype = 'electricBolt'; color = '#44aaff'; speed = 600;
@@ -22212,7 +22752,7 @@ function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAtta
     ptype = 'iceShard'; color = '#aaeeff'; speed = 380;
   } else if (u.isWitch || u.isDarkWitch) {
     ptype = 'magicOrb'; color = u.isDarkWitch ? '#aa00ff' : '#c080ff'; speed = 360;
-  } else if (u.id === 'bomber' || u.name === 'Bomber') {
+  } else if (id === 'bomber' || u.name === 'Bomber') {
     ptype = 'bombArc'; color = '#e08030'; speed = 300;
   } else if (u.isBuilding && u.isAoe) {
     // Bomb Tower
@@ -22220,13 +22760,13 @@ function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAtta
   } else if (u.isBuilding || u.isCannonCart) {
     // Cannon, Cannon Cart (now in cannon mode), Siege Giant also uses cannonball via below check
     ptype = 'cannonball'; color = '#707070'; speed = 520;
-  } else if (u.id === 'bats' || u.name === 'Bats' || u.id === 1003 || (u.name === 'Bat')) {
+  } else if (id === 'bats' || u.name === 'Bats' || id === 1003 || (u.name === 'Bat')) {
     ptype = 'sonicPulse'; color = '#8060d0'; speed = 500;
-  } else if (u.id === 'minions' || u.name === 'Minions') {
+  } else if (id === 'minions' || u.name === 'Minions' || id === 'minionhorde') {
     ptype = 'darkBolt'; color = '#9955ee'; speed = 450;
   } else if (u.isInfernoDragon || u.isInfernoTower) {
     ptype = 'fireball'; color = '#ff4400'; speed = 480;
-  } else if (u.id === 'babydragon') {
+  } else if (id === 'babydragon') {
     ptype = 'fireball'; color = '#88ff44'; speed = 440;
   } else if (u.isPrincess) {
     ptype = 'flameArrow'; color = '#ff88cc'; speed = 440;
@@ -22245,6 +22785,9 @@ function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAtta
 
   } else if (u.isPhantomLancer) {
     ptype = 'arrow'; color = '#cc88ff'; speed = 480;
+  } else if (THEMED_SHOTS[id]) {
+    // Shots that match what the troop is holding or throwing
+    [ptype, color, speed] = THEMED_SHOTS[id];
   } else {
     // Generic ranged: a small colored orb
     ptype = 'genericBolt'; color = u.color || '#ffffff'; speed = 400;
@@ -22253,7 +22796,8 @@ function spawnUnitProjectile(u, targetRef, tileScale, dmg, extraData, bankerAtta
   if (!ptype) return;
 
   // Arc height for bomb-type projectiles
-  const arcH = (ptype === 'bombArc' || ptype === 'lavaBlob') ? dist2 * 0.3 : 0;
+  const arcH = (ptype === 'bombArc' || ptype === 'lavaBlob' || ptype === 'flask') ? dist2 * 0.3
+             : (ptype === 'spear' || ptype === 'pebble' || ptype === 'axe') ? dist2 * 0.12 : 0;
 
   state.projectiles.push({
     type: 'unitProj',
@@ -24326,11 +24870,11 @@ function drawProjectiles() {
         ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI*2); ctx.fill();
       } else if (sub === 'fireball') {
         // Blaze Drake fire: orange-red core with glow
-        ctx.shadowColor = '#ff4400'; ctx.shadowBlur = 10;
+        ctx.shadowColor = col || '#ff4400'; ctx.shadowBlur = 10;
         const fireGrad = ctx.createRadialGradient(px, py, 0, px, py, 7);
         fireGrad.addColorStop(0, '#ffffff');
-        fireGrad.addColorStop(0.4, '#ffaa00');
-        fireGrad.addColorStop(1, 'rgba(255,60,0,0)');
+        fireGrad.addColorStop(0.4, col || '#ffaa00');
+        fireGrad.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = fireGrad;
         ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI*2); ctx.fill();
         ctx.shadowBlur = 0;
@@ -24369,6 +24913,36 @@ function drawProjectiles() {
         ctx.shadowBlur = 0;
         ctx.fillStyle = '#ffffff';
         ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI*2); ctx.fill();
+      } else if (sub === 'spear' || sub === 'dart') {
+        // Thrown spear / dart: shaft pointing along the flight, tip first
+        const ang = Math.atan2(p.ty - p.oy, p.tx - p.ox);
+        const len = sub === 'spear' ? 16 : 8;
+        ctx.translate(px, py); ctx.rotate(ang);
+        ctx.strokeStyle = sub === 'spear' ? '#8b5a2b' : '#5a3a1e'; ctx.lineWidth = sub === 'spear' ? 2 : 1.5;
+        ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(0, 0); ctx.stroke();
+        ctx.fillStyle = sub === 'spear' ? '#d8dee6' : col;
+        ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(-1, -2.6); ctx.lineTo(-1, 2.6); ctx.closePath(); ctx.fill();
+        if (sub === 'dart') { ctx.fillStyle = '#e8e2cf'; ctx.fillRect(-len, -2, 3, 4); }
+      } else if (sub === 'flask') {
+        // Spinning potion bottle
+        const spin = p.elapsed * 14;
+        ctx.translate(px, py); ctx.rotate(spin);
+        ctx.fillStyle = col; ctx.strokeStyle = '#2a3a22'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(0, 1.5, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#d8e8ff'; ctx.fillRect(-1.5, -5, 3, 4);
+      } else if (sub === 'axe') {
+        // Spinning thrown axe
+        ctx.translate(px, py); ctx.rotate(p.elapsed * 18);
+        ctx.strokeStyle = '#6b4423'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(0, -6); ctx.stroke();
+        ctx.fillStyle = '#b8c0ca'; ctx.beginPath(); ctx.moveTo(0, -6); ctx.quadraticCurveTo(6, -6, 5, 0); ctx.lineTo(0, -2); ctx.closePath(); ctx.fill();
+      } else if (sub === 'pebble') {
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill();
+      } else if (sub === 'note' || sub === 'star') {
+        ctx.translate(px, py + Math.sin(p.elapsed * 30) * 2);
+        ctx.shadowColor = col; ctx.shadowBlur = 8; ctx.fillStyle = col;
+        ctx.font = 'bold 12px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(sub === 'note' ? '♪' : '✦', 0, 0);
+        ctx.shadowBlur = 0;
       } else if (p.isDaVinciPellet) {
         // Da Vinci Tank pellet: small shiny black sphere with specular highlight
         const ang = Math.atan2(p.ty - p.oy, p.tx - p.ox);
@@ -24970,7 +25544,7 @@ function triggerChaosModifierWave() {
       state.chaosModifiedCards.enemy[aiPick.cardId].push(aiPick);
       const ek = state.towers && state.towers.enemyKing;
       if (ek) {
-        addFloatText(ek.x, ek.y + ek.size * 2, `⚡ Enemy: ${aiPick.cardName} — ${aiPick.name}!`, '#ff6622');
+        addFloatText(ek.x, ek.y + ek.size * 2, `⚡ Enemy: ${aiPick.cardName}: ${aiPick.name}!`, '#ff6622');
         spawnParticles(ek.x, ek.y, '#ff6622', 18);
       }
     }
@@ -25073,7 +25647,7 @@ function drawChaosWavePicker() {
 
   ctx.font = '12px "Exo 2", sans-serif';
   ctx.fillStyle = '#ccc';
-  ctx.fillText('Choose an upgrade for one of your cards', L.W / 2, L.ARENA_H * 0.18 + 26);
+  ctx.fillText('Upgrade one of your cards', L.W / 2, L.ARENA_H * 0.18 + 26);
 
   // Countdown
   const secsLeft = Math.max(0, Math.ceil(state.chaosWavePauseTime || 0));
@@ -25155,23 +25729,24 @@ function gameLoop(ts) {
   if (state.chaosWavePaused) {
     updateChaosMode(dt);
     const remainingPaused = Math.max(0, state.gameTime - state.timeSec);
-    const { sx: sxP, sy: syP, ox: oxP, oy: oyP, hsx: hsxP } = renderScale();
+    const { sx: sxP, sy: syP, ox: oxP, oy: oyP, hsx: hsxP, hox: hoxP, wide: wideP } = renderScale();
     ctx.clearRect(0,0,canvas.width,canvas.height);
+    if (wideP) drawWideBackdrop(oxP, oyP, sxP);
     ctx.save();
     ctx.translate(oxP, oyP);
     ctx.scale(sxP, syP);
     drawArena(dt);
     Object.values(state.towers).forEach(drawTower);
-    state.units.forEach(drawUnit);
+    state.units.forEach(drawUnit); drawTroopGhosts();
     drawProjectiles();
     drawParticles();
     drawFloatTexts();
     drawChaosWavePicker();
     ctx.restore();
 
-    // HUD pass — full screen width, never cropped by the arena camera.
+    // HUD pass: never cropped by the arena camera.
     ctx.save();
-    ctx.translate(0, oyP);
+    ctx.translate(hoxP, oyP);
     ctx.scale(hsxP, syP);
     drawHud(remainingPaused);
     ctx.restore();
@@ -25253,8 +25828,9 @@ function gameLoop(ts) {
   state.towers.enemyLeft.x   = L.LANE_L; state.towers.enemyLeft.y   = L.ENEMY_TOWER_Y;
   state.towers.enemyRight.x  = L.LANE_R; state.towers.enemyRight.y  = L.ENEMY_TOWER_Y;
 
-  const { sx, sy, ox, oy, hsx } = renderScale();
+  const { sx, sy, ox, oy, hsx, hox, wide } = renderScale();
   ctx.clearRect(0,0,canvas.width,canvas.height);
+  if (wide) drawWideBackdrop(ox, oy, sx);
   ctx.save();
   ctx.translate(ox, oy);
   ctx.scale(sx, sy);
@@ -25270,7 +25846,7 @@ function gameLoop(ts) {
   drawArena(dt);
   drawSpellPreview();
   Object.values(state.towers).forEach(drawTower);
-  state.units.forEach(drawUnit);
+  state.units.forEach(drawUnit); drawTroopGhosts();
   drawProjectiles();
   drawParticles();
   drawFloatTexts();
@@ -25280,7 +25856,7 @@ function gameLoop(ts) {
   // HUD pass — full screen width, never cropped by the arena camera, so
   // the card hand and elixir bars always reach both edges of the screen.
   ctx.save();
-  ctx.translate(0, oy);
+  ctx.translate(hox, oy);
   ctx.scale(hsx, sy);
   drawHud(remaining);
   ctx.restore();
@@ -25688,7 +26264,7 @@ function renderShop() {
   if (SHOP_ITEMS.length === 0) {
     const empty = document.createElement('div');
     empty.style.cssText = 'color:#889;font-size:13px;grid-column:1/-1;text-align:center;padding:20px 0;';
-    empty.textContent = 'Nothing in stock yet — check back soon!';
+    empty.textContent = 'Nothing in stock yet.';
     grid.appendChild(empty);
     return;
   }
@@ -25852,9 +26428,9 @@ function pullGacha(mode = false) {
       <div class="gr-name">${card.name}</div>
       <div class="gr-rarity">${rarityLabel}${alreadyOwned ? ' • Duplicate' : ' • NEW!'}</div>
       <div class="gr-bonus">🪙 +${coinsEarned} CrownCoins™</div>
-      ${mode === 'crownPlus' ? `<div class="gr-bonus">💠 CrownCard+™ used — guaranteed Legendary Limited!</div>`
-        : mode === 'crown' ? `<div class="gr-bonus">👑 CrownCard™ used — guaranteed mythic-or-higher!</div>` : ''}
-      ${gotFreeVoucher ? `<div class="gr-bonus">🎟️ Duplicate Bonus filled — free voucher!</div>` : ''}`;
+      ${mode === 'crownPlus' ? `<div class="gr-bonus">💠 CrownCard+™: Legendary Limited!</div>`
+        : mode === 'crown' ? `<div class="gr-bonus">👑 CrownCard™: Mythic or better!</div>` : ''}
+      ${gotFreeVoucher ? `<div class="gr-bonus">🎟️ Duplicate Bonus full: free voucher!</div>` : ''}`;
     resultEl.appendChild(div);
     showGachaResult();
 
@@ -26007,8 +26583,8 @@ function pullGacha10x(mode = false) {
     summary.className = 'gr-multi-summary';
     summary.innerHTML = `🪙 +${totalCoins} CrownCoins™ total`
       + (freeVouchers > 0 ? ` • 🎟️ +${freeVouchers} Duplicate Bonus voucher${freeVouchers > 1 ? 's' : ''}` : '')
-      + (mode === 'crownPlus' ? ` • 💠 10 CrownCard+™ used — every pull Legendary!`
-        : mode === 'crown' ? ` • 👑 10 CrownCard™ used — every pull Mythic+!` : '');
+      + (mode === 'crownPlus' ? ` • 💠 10 CrownCard+™: all Legendary!`
+        : mode === 'crown' ? ` • 👑 10 CrownCard™: all Mythic+!` : '');
     resultEl.appendChild(summary);
     showGachaResult();
 
@@ -26457,8 +27033,9 @@ function joinerLoop(ts) {
   state.towers.enemyLeft.x   = L.LANE_L; state.towers.enemyLeft.y   = L.ENEMY_TOWER_Y;
   state.towers.enemyRight.x  = L.LANE_R; state.towers.enemyRight.y  = L.ENEMY_TOWER_Y;
 
-  const { sx, sy, ox, oy, hsx } = renderScale();
+  const { sx, sy, ox, oy, hsx, hox, wide } = renderScale();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (wide) drawWideBackdrop(ox, oy, sx);
   ctx.save();
   ctx.translate(ox, oy);
   ctx.scale(sx, sy);
@@ -26471,7 +27048,7 @@ function joinerLoop(ts) {
   drawArena(dt);
   drawSpellPreview();
   Object.values(state.towers).forEach(drawTower);
-  state.units.forEach(drawUnit);
+  state.units.forEach(drawUnit); drawTroopGhosts();
   drawProjectiles();
   drawParticles();
   drawFloatTexts();
@@ -26479,7 +27056,7 @@ function joinerLoop(ts) {
   ctx.restore();
 
   ctx.save();
-  ctx.translate(0, oy);
+  ctx.translate(hox, oy);
   ctx.scale(hsx, sy);
   drawHud(remaining);
   ctx.restore();
@@ -26674,45 +27251,45 @@ refreshDlcButtons();
 (function() {
   const SAVIOR_REF = [
     { emoji:'⚔️',  name:'Knight',        ability:'Royal Challenge', cost:1,
-      desc:'Gains 1000 HP shield. Forces all nearby enemies (units + towers) to target only the Knight for 6s.' },
+      desc:'+1000 HP shield. For 6s, nearby enemies and towers can only target him.' },
     { emoji:'🧊',  name:'Ice Golem',     ability:'Sub-Zero Core',   cost:2,
-      desc:'For 6s: pulses 50 dmg + freeze in a ring every 1.5s, and leaves a slowing frost trail.' },
+      desc:'6s: every 1.5s, a ring deals 50 and freezes. Leaves a slowing frost trail.' },
     { emoji:'🤖',  name:'Mini Mech',ability:'Pancake Heal',    cost:1,
-      desc:'Instantly heals 40% of max HP.' },
+      desc:'Heals 40% of max HP.' },
     { emoji:'🔫',  name:'Musketeer',     ability:'Supply Tower',    cost:3,
-      desc:'Deploys a 📦 Supply Tower nearby that periodically drops crates, boosting allied elixir.' },
+      desc:'Builds a 📦 Supply Tower that drops elixir crates.' },
     { emoji:'🪓',  name:'Valkyrie',      ability:"Berserker's Fury", cost:2,
-      desc:'4s rage: +60% attack speed, +30% move speed, heals 30% of damage dealt as HP, and immune to stuns/knockback.' },
+      desc:'4s: +60% attack speed, +30% speed, heals 30% of damage dealt, can\'t be stunned or knocked back.' },
     { emoji:'🐗',  name:'Boar Rider',     ability:'Hammer Slam',     cost:1,
-      desc:'AoE slam in 3-tile radius: 150 dmg + 1.5s stun to units and towers.' },
+      desc:'Slam (3 tiles): 150 damage and a 1.5s stun, towers included.' },
     { emoji:'🧙‍♀️', name:'Witch',         ability:'Necrotic Burst',  cost:2,
-      desc:'Instantly summons 6 skeletons in a ring around her.' },
+      desc:'Summons 6 skeletons around her.' },
     { emoji:'🤖⚔️',name:'Iron Mech',    ability:'Iron Will',        cost:2,
-      desc:'Reduces all incoming damage by 50% for 5s.' },
+      desc:'Takes 50% less damage for 5s.' },
     { emoji:'🐉',  name:'Baby Dragon',   ability:'Fire Breath',     cost:2,
-      desc:'Unleashes a 3s continuous breath attack at 450 DPS.' },
+      desc:'Breathes fire for 3s (450 DPS).' },
     { emoji:'🧙',  name:'Wizard',        ability:'Firestorm',       cost:2,
-      desc:'Instant 600 dmg AoE nuke in 3.5 tiles. Deals 35% to towers.' },
+      desc:'600 damage in 3.5 tiles (35% to towers).' },
     { emoji:'🎈',  name:'Balloon',       ability:'Bombardment',     cost:2,
-      desc:'Circles dropping 8 bombs (250 AoE each) over 4s, then rockets forward at 2× speed for 5s.' },
+      desc:'Drops 8 bombs (250 each) over 4s, then flies 2× faster for 5s.' },
     { emoji:'⚡🤖',name:'Volt Cart',        ability:'Tesla Overload',  cost:2,
-      desc:'Links to 2 nearby allies for 5s. Each Volt Cart attack also zaps linked allies\' targets for 100 dmg + stun.' },
+      desc:'Links 2 nearby allies for 5s. Each attack also zaps their targets: 100 damage and a stun.' },
     { emoji:'🔥🐉',name:'Blaze Drake',ability:'Meltdown',        cost:2,
-      desc:'For 6s: doubles attack damage and burns nearby enemies, but drains 5% own HP/s.' },
+      desc:'6s: 2× damage and burns nearby enemies, but loses 5% HP/s.' },
     { emoji:'🤴🌑',name:'Shadow Prince',   ability:'Nightmare Charge',cost:2,
-      desc:'Goes invisible and boosts speed 1.4× for 5s.' },
+      desc:'Invisible and 1.4× faster for 5s.' },
     { emoji:'💀💣',name:'Giant Skeleton',ability:'Final Run',        cost:2,
-      desc:'+100% attack speed, +50% move speed for 5s, then teleports to bomb and detonates for 2× damage.' },
+      desc:'5s: +100% attack speed, +50% speed. Then teleports to his bomb and it explodes for 2× damage.' },
     { emoji:'🏹✨',name:'Magic Archer',  ability:'Geometric Strike', cost:2,
-      desc:'For 5s: fires extra arrows from a fixed point ahead every 0.4s.' },
+      desc:'5s: extra arrows from a point ahead every 0.4s.' },
     { emoji:'🤴⚔️',name:'Prince',        ability:'Grand Entry',      cost:2,
-      desc:'Instantly readies charge and sprints at full speed for 3s. Next charge hit deals 3× damage + AoE knockback.' },
+      desc:'Charge ready, sprints for 3s. Next charge hit: 3× damage and area knockback.' },
     { emoji:'🎯🪖',name:'Hunter',        ability:'Buckshot Spray',   cost:2,
-      desc:'Fires 16 pellets in a full 360° ring, each dealing 70% of normal shot damage.' },
+      desc:'Fires 16 pellets in a ring, 70% damage each.' },
     { emoji:'🪃🪓',name:'Executioner',   ability:'Cyclone Axe',      cost:2,
-      desc:'For 4s: continuously pulls nearby enemies toward him and grinds them for 100 DPS.' },
+      desc:'4s: pulls nearby enemies in, 100 DPS.' },
     { emoji:'🔫🧍',name:'Minigunner',    ability:'Ammo Overdrive',   cost:2,
-      desc:'Instantly refills magazine and grants unlimited ammo for 6s.' },
+      desc:'Full reload and unlimited ammo for 6s.' },
   ];
 
   const panel = document.createElement('div');
