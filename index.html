@@ -814,7 +814,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
     background-image:none !important;
     background-color:color-mix(in srgb, var(--flat-c1), var(--flat-c2)) !important;
   }
-  #video-ui-select, #lossless-quality-select, #perf-mode-select, #thumb-res-select{ background:var(--bg); border:1px solid var(--line); color:var(--text); border-radius:calc(7px*var(--ui-round,1)); padding:7px 8px; font-size:12.5px; font-family:inherit; }
+  #video-ui-select, #lossless-quality-select, #perf-mode-select{ background:var(--bg); border:1px solid var(--line); color:var(--text); border-radius:calc(7px*var(--ui-round,1)); padding:7px 8px; font-size:12.5px; font-family:inherit; }
   #perf-check-btn{ margin-top:8px; background:var(--bg); border:1px solid var(--line); color:var(--text); border-radius:calc(8px*var(--ui-round,1)); padding:8px 12px; font-size:12.5px; font-family:inherit; cursor:pointer; }
   #perf-check-btn:hover{ border-color:var(--accent-dim); color:var(--accent); }
   #perf-check-out{ display:none; margin:8px 0 0; padding:8px 10px; background:var(--bg); border:1px solid var(--line); border-radius:calc(8px*var(--ui-round,1)); font-size:11.5px; line-height:1.5; white-space:pre-wrap; color:var(--text-dim); }
@@ -5444,27 +5444,12 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
         <div class="settings-row">
           <div class="settings-row-text">
             <div class="settings-row-title">Sharper artwork (AI)</div>
-            <div class="settings-row-sub">Covers and video thumbnails smaller than the thumbnail resolution below are redrawn with an AI upscaler at that resolution, so they aren't blurry.</div>
+            <div class="settings-row-sub">Covers and video thumbnails shown bigger than they really are are redrawn once with an AI upscaler, so they aren't blurry.</div>
           </div>
           <label class="settings-switch">
             <input type="checkbox" id="art-sharp-toggle" checked>
             <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
           </label>
-        </div>
-        <div class="settings-row" style="margin-top:12px;">
-          <div class="settings-row-text">
-            <div class="settings-row-title">Thumbnail resolution</div>
-            <div class="settings-row-sub">The size new thumbnails and covers are made and kept at (pictures you crop, video frames, cover art), and what the AI upscaler aims for. Higher is sharper but takes more storage. Full keeps every picture at its own size, with no AI upscaling.</div>
-          </div>
-          <select id="thumb-res-select" aria-label="Thumbnail resolution">
-            <option value="0">Full: each picture's own size</option>
-            <option value="320">Low: 320 px</option>
-            <option value="512">Medium: 512 px</option>
-            <option value="800">High: 800 px</option>
-            <option value="1080">Full HD: 1080 px</option>
-            <option value="1440">Very high: 1440 px</option>
-            <option value="2048">Maximum: 2048 px</option>
-          </select>
         </div>
       </div>
       <div class="settings-section" id="credits-section">
@@ -8607,55 +8592,17 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 //     opts: { title, preset: 'track' | 'playlist' | 'screen' | 'free', out (longest side in px), transparent (allow
 //             see-through), quality, aspects: [[label, ratio]] (0 = the first picture's own), previews: [[label, shape, ratio, height]] }
 //   PPImageEdit.toDataURL(blob) -> Promise<string>
-// ---------- Thumbnail resolution (Settings > Thumbnail resolution) ----------
-// The longest side, in px, that new thumbnails are made at: the picture editor's result, video thumbnails and frames,
-// covers, and embedded cover art (bigger ones are scaled down to it). The AI artwork upscaler also aims at it.
-// 0 is "Full": every picture keeps its own size (nothing scaled, nothing upscaled).
-(function(){
-  'use strict';
-  var KEY = 'ppThumbRes', OK = [0, 320, 512, 800, 1080, 1440, 2048], DEF = 800;
-  window.ppThumbResChoices = OK.slice();
-  window.ppThumbRes = function(){
-    var v = NaN; try { v = parseInt(localStorage.getItem(KEY), 10); } catch(e){}
-    return OK.indexOf(v) >= 0 ? v : DEF;
-  };
-  window.ppSetThumbRes = function(v){
-    v = parseInt(v, 10); if (OK.indexOf(v) < 0) return;
-    try { localStorage.setItem(KEY, String(v)); } catch(e){}
-    try { window.dispatchEvent(new CustomEvent('pp-thumb-res', { detail: v })); } catch(e){}
-  };
-  // A picture scaled down so its longest side is at most the thumbnail resolution (never up: that is the AI's job).
-  // Resolves with the same blob when it already fits or cannot be read.
-  window.ppFitThumb = function(blob, max){
-    max = max || window.ppThumbRes();
-    if (!blob || !max || typeof createImageBitmap !== 'function') return Promise.resolve(blob);   // Full: as it is
-    return createImageBitmap(blob).then(function(bmp){
-      var k = max / Math.max(bmp.width, bmp.height);
-      if (k >= 1){ if (bmp.close) bmp.close(); return blob; }
-      var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
-      var x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, c.width, c.height);
-      if (bmp.close) bmp.close();
-      var see = /png|webp|gif/i.test(blob.type || '');
-      return new Promise(function(res){ c.toBlob(function(b){ res(b || blob); }, see ? 'image/webp' : 'image/jpeg', 0.9); });
-    }).catch(function(){ return blob; });
-  };
-})();
-
 (function(){
   'use strict';
   if (window.PPImageEdit) return;
-  var PAD = 26;
-  // pictures are read in at up to this size: enough for the output, more for Full (their own size, up to 4096 px)
-  function maxSrc(){ var r = window.ppThumbRes ? window.ppThumbRes() : 800; return r ? Math.max(2048, r) : 4096; }
+  var MAX_SRC = 2048, PAD = 26;
 
   function portraitR(){ var w = innerWidth || 360, h = innerHeight || 640; return Math.min(w, h) / Math.max(w, h); }
   function presetOf(name){
     var pr = portraitR();
-    var res = window.ppThumbRes ? window.ppThumbRes() : 800;
-    if (name === 'track') return { aspects:[['Square', 1]], out:res, guide:'circle',
+    if (name === 'track') return { aspects:[['Square', 1]], out:800, guide:'circle',
       previews:[['Player', 'circle', 1, 64], ['Library', 'list', 1, 44], ['Grid', 'r14', 1, 64], ['Square', 'sq', 1, 52], ['Hexagon', 'hex', 1, 58]] };
-    // playlist thumbnails live in the saved playlists (local storage, a few MB in all), so they stop at 1280 px
-    if (name === 'playlist') return { aspects:[['16:9', 16 / 9]], out:Math.min(1280, res || 1280),
+    if (name === 'playlist') return { aspects:[['16:9', 16 / 9]], out:480,
       previews:[['Card', 'r8', 16 / 9, 72], ['Small', 'r6', 16 / 9, 40]] };
     if (name === 'screen') return { aspects:[['Screen', (innerWidth || 360) / (innerHeight || 640)], ['Portrait', pr], ['Sideways', 1 / pr], ['Square', 1], ['Original', 0]], out:1600,
       previews:[['Phone', 'r10', pr, 96], ['Sideways', 'r10', 1 / pr, 60], ['Tablet', 'r10', 4 / 3, 60]] };
@@ -8672,7 +8619,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
   // ---------- pictures in ----------
   function shrunk(img, w, h){
-    var k = Math.min(1, maxSrc() / Math.max(w, h));
+    var k = Math.min(1, MAX_SRC / Math.max(w, h));
     if (k >= 1) return { src: img, iw: w, ih: h };
     var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -9014,12 +8961,6 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (!S) return;
     if (!S.layers.length){ finish(null); return; }
     var r = S.r, out = S.out, W, H;
-    if (!out){
-      // Full: the frame at the pictures' own pixel density (the sharpest one decides), up to 4096 px
-      var pxPerFrame = 0;
-      S.layers.forEach(function(L){ pxPerFrame = Math.max(pxPerFrame, L.iw / L.s); });
-      out = clamp(Math.round(r >= 1 ? pxPerFrame : pxPerFrame / r), 64, 4096);
-    }
     if (r >= 1){ W = out; H = Math.round(out / r); } else { H = out; W = Math.round(out * r); }
     var c = document.createElement('canvas'); c.width = Math.max(1, W); c.height = Math.max(1, H);
     var s = S, ctx = c.getContext('2d');
@@ -21572,12 +21513,11 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
   // ---------- Batch covers (select bar > Cover) ----------
   // One picture for every selected song, or their custom covers removed. The picture is scaled down once (longest side
-  // the thumbnail resolution, JPEG) so a big photo is not stored again for every song.
+  // 640 px, JPEG) so a big photo is not stored again for every song.
   async function shrinkCoverImage(file){
     try {
       const bmp = await createImageBitmap(file);
-      const res = window.ppThumbRes ? ppThumbRes() : 640;
-      const k = res ? Math.min(1, res / Math.max(bmp.width, bmp.height)) : 1;   // Full: as it is
+      const k = Math.min(1, 640 / Math.max(bmp.width, bmp.height));
       const c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
@@ -21668,10 +21608,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   thumbnailUseFrameBtn.addEventListener('click', () => {
     const v = thumbnailScrubVideo;
     if (!v.videoWidth || !v.videoHeight) return;
-    // captured sharp (at least 1280 px wide, more at a higher thumbnail resolution) so it can still be cropped in close
+    // captured sharp (up to 1280 px wide) so it can still be cropped in close
     const c = document.createElement('canvas');
-    const res = window.ppThumbRes ? ppThumbRes() : 1280;
-    c.width = res ? Math.min(Math.max(1280, res), v.videoWidth) : v.videoWidth;   // Full: the whole frame
+    c.width = Math.min(1280, v.videoWidth);
     c.height = Math.round(c.width * (v.videoHeight / v.videoWidth));
     try {
       c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
@@ -22940,8 +22879,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       v.addEventListener('seeked', () => {
         try {
           const c = document.createElement('canvas');
-          const res = window.ppThumbRes ? ppThumbRes() : 480;   // Settings > Thumbnail resolution
-          c.width = Math.min(res || v.videoWidth || 480, v.videoWidth || res || 480);   // 0 = Full: the video's own size
+          c.width = Math.min(480, v.videoWidth || 480);   // 480 px: sharp on the big cards and the player (was 160)
           c.height = Math.round(c.width * (v.videoHeight / v.videoWidth || 1));
           const cctx = c.getContext('2d');
           cctx.drawImage(v, 0, 0, c.width, c.height);
@@ -23083,21 +23021,15 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
                 if (tags.picture){
                   const { data, format } = tags.picture;
                   const bytes = new Uint8Array(data);
-                  const raw = new Blob([bytes], { type: format || 'image/jpeg' });
-                  // kept at the thumbnail resolution (Settings): a big embedded cover is scaled down to it
-                  (window.ppFitThumb ? ppFitThumb(raw) : Promise.resolve(raw)).then(blob => {
-                    if (!tracks.includes(track)) return;
-                    track.artUrl = URL.createObjectURL(blob);
-                    track.artDbId = dbId + '_art';
-                    persistTrackBytes(track.artDbId, blob, track.title + ' artwork');
-                    if (tracks[currentIndex] === track){
-                      artImg.src = track.artUrl;
-                      artImg.style.display = 'block';
-                      artFallback.style.display = 'none';
-                    }
-                    saveLibraryMeta();
-                    renderPlaylist();
-                  });
+                  const blob = new Blob([bytes], { type: format || 'image/jpeg' });
+                  track.artUrl = URL.createObjectURL(blob);
+                  track.artDbId = dbId + '_art';
+                  persistTrackBytes(track.artDbId, blob, track.title + ' artwork');
+                  if (idx === currentIndex){
+                    artImg.src = track.artUrl;
+                    artImg.style.display = 'block';
+                    artFallback.style.display = 'none';
+                  }
                 }
                 saveLibraryMeta();
                 renderPlaylist();
@@ -27521,10 +27453,9 @@ async function ppMp4Chapters(blob){
 
   // ---------- Sharper artwork (AI) ----------
   // Covers and video thumbnails are often far smaller than they are shown (a 300 px cover on the player, a 160 px video
-  // frame on a home card). One smaller than the thumbnail resolution (Settings > Thumbnail resolution) is redrawn with
-  // QuickSRNet medium (see "AI upscalers") on a small WebGL context of its own: 2x, and 2x again when that is still short,
-  // then scaled to exactly that resolution. The sharper copy replaces it. Results are kept for the session; the context
-  // is let go when idle. Settings > Sharper artwork (AI) turns it off.
+  // frame on a home card). When one is shown at least 25% bigger than it is, it is redrawn once at 2x with QuickSRNet
+  // medium (see "AI upscalers") on a small WebGL context of its own, and the sharper copy replaces it. Results are kept
+  // for the session; the context is let go when idle. Settings > Sharper artwork (AI) turns it off.
   const ART_SHARP_KEY = 'ppArtSharp', ART_SHARP_MODEL = 'quicksrnet_medium';
   let artSharpOn = true;
   try { if (localStorage.getItem(ART_SHARP_KEY) === '0') artSharpOn = false; } catch (e){}
@@ -27548,60 +27479,40 @@ async function ppMp4Chapters(blob){
       artCtx = null;
     }, 20000);
   }
-  function artTarget(){ return window.ppThumbRes ? ppThumbRes() : 800; }   // 0 = Full
-  // One 2x pass of the upscaler over a picture (an ImageBitmap or a canvas); a canvas twice the size, or null.
-  function artSrPass(C, pic){
-    const gl = C.gl, t = gl.createTexture(), w = pic.width, h = pic.height;
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
-    [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.LINEAR));
-    [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE));
-    const hr = srRun(C, ART_SHARP_MODEL, { tex: t, w, h });
-    gl.deleteTexture(t);
-    if (!hr) return null;
-    const px = new Uint8ClampedArray(hr.w * hr.h * 4);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, hr.fbo);
-    gl.readPixels(0, 0, hr.w, hr.h, gl.RGBA, gl.UNSIGNED_BYTE, px);   // top row first, as uploaded
-    const c2 = document.createElement('canvas'); c2.width = hr.w; c2.height = hr.h;
-    c2.getContext('2d').putImageData(new ImageData(px, hr.w, hr.h), 0, 0);
-    return c2;
-  }
-  function artSharpen(src, target){
-    const key = src + '|' + target;
-    if (artSharpCache.has(key)) return Promise.resolve(artSharpCache.get(key));
-    if (artSharpPending.has(key)) return artSharpPending.get(key);
+  function artSharpen(src){
+    if (artSharpCache.has(src)) return Promise.resolve(artSharpCache.get(src));
+    if (artSharpPending.has(src)) return artSharpPending.get(src);
     const p = (async () => {
       let out = '';
       try {
         if (!(await srEnsureLoaded())) return '';
         const bmp = await createImageBitmap(await (await fetch(src)).blob());
-        if (bmp.width < 24 || bmp.height < 24){ bmp.close(); return ''; }
+        const w = bmp.width, h = bmp.height;
+        if (w < 24 || h < 24 || w * h > 1100 * 1100){ bmp.close(); return ''; }
         const C = artGetCtx(); if (!C){ bmp.close(); return ''; }
-        // 2x passes until the picture reaches the resolution (at most two, and only on pictures the GPU handles quickly)
-        let pic = bmp, passes = 0;
-        while (Math.max(pic.width, pic.height) < target && passes < 2 && pic.width * pic.height <= 1100 * 1100){
-          const up = artSrPass(C, pic);
-          if (!up) break;
-          if (pic === bmp) bmp.close();
-          pic = up; passes++;
-        }
+        const gl = C.gl, t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+        bmp.close();
+        [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.LINEAR));
+        [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE));
+        const hr = srRun(C, ART_SHARP_MODEL, { tex: t, w, h });
+        gl.deleteTexture(t);
         artLetGo();
-        if (pic === bmp){ bmp.close(); return ''; }
-        // then exactly the chosen resolution: an overshoot is scaled down smoothly
-        const k = target / Math.max(pic.width, pic.height);
-        if (k < 1){
-          const c3 = document.createElement('canvas'); c3.width = Math.max(1, Math.round(pic.width * k)); c3.height = Math.max(1, Math.round(pic.height * k));
-          const x3 = c3.getContext('2d'); x3.imageSmoothingQuality = 'high'; x3.drawImage(pic, 0, 0, c3.width, c3.height);
-          pic = c3;
-        }
-        const blob = await new Promise(r => pic.toBlob(r, 'image/jpeg', 0.9));
+        if (!hr) return '';
+        const px = new Uint8ClampedArray(hr.w * hr.h * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, hr.fbo);
+        gl.readPixels(0, 0, hr.w, hr.h, gl.RGBA, gl.UNSIGNED_BYTE, px);   // top row first, as uploaded
+        const c2 = document.createElement('canvas'); c2.width = hr.w; c2.height = hr.h;
+        c2.getContext('2d').putImageData(new ImageData(px, hr.w, hr.h), 0, 0);
+        const blob = await new Promise(r => c2.toBlob(r, 'image/jpeg', 0.9));
         if (blob) out = URL.createObjectURL(blob);
       } catch (e){ out = ''; }   // e.g. a picture from another site that WebGL may not read
       return out;
     })();
-    artSharpPending.set(key, p);
-    return p.then(u => { artSharpPending.delete(key); artSharpCache.set(key, u); return u; });
+    artSharpPending.set(src, p);
+    return p.then(u => { artSharpPending.delete(src); artSharpCache.set(src, u); return u; });
   }
   // One <img>: once it has loaded, if it is shown much bigger than it is, swap in the sharpened copy.
   function artSharpImg(img){
@@ -27610,11 +27521,9 @@ async function ppMp4Chapters(blob){
     if (!src || src === img.dataset.sharpUrl) return;
     const go = () => {
       if (img.getAttribute('src') !== src) return;
-      // upscaled when it is clearly smaller than the thumbnail resolution
-      const target = artTarget();
-      if (!target) return;   // Full: pictures are shown at their own size
-      if (!img.naturalWidth || Math.max(img.naturalWidth, img.naturalHeight) * 1.1 >= target) return;
-      artSharpen(src, target).then(u => {
+      const need = Math.max(img.clientWidth, img.clientHeight) * (window.devicePixelRatio || 1);
+      if (!img.naturalWidth || Math.max(img.naturalWidth, img.naturalHeight) * 1.25 >= need) return;
+      artSharpen(src).then(u => {
         if (!u || !artSharpOn || img.getAttribute('src') !== src) return;
         img.dataset.sharpUrl = u; img.dataset.sharpOf = src;
         img.src = u;
@@ -27636,22 +27545,6 @@ async function ppMp4Chapters(blob){
     }).observe(home, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
     const mini = document.querySelector('#pl-mini-art img');
     if (mini) new MutationObserver(() => artSharpImg(mini)).observe(mini, { attributes: true, attributeFilter: ['src'] });
-    // put the original pictures back (switched off, or upscaled for another resolution)
-    const unsharpen = () => document.querySelectorAll('img[data-sharp-of]').forEach(i => { if (i.getAttribute('src') === i.dataset.sharpUrl){ i.src = i.dataset.sharpOf; } delete i.dataset.sharpOf; delete i.dataset.sharpUrl; });
-    const resSel = document.getElementById('thumb-res-select');
-    if (resSel){
-      resSel.value = String(artTarget());
-      resSel.addEventListener('change', () => { if (window.ppSetThumbRes) ppSetThumbRes(resSel.value); });
-    }
-    window.addEventListener('pp-thumb-res', () => {
-      if (resSel) resSel.value = String(artTarget());
-      // the library scan on Android saves covers and video frames at this size too
-      try { if (window.PPNative && PPNative.lib && PPNative.lib.setArtSize) PPNative.lib.setArtSize(artTarget()).catch(() => {}); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-      if (!artSharpOn) return;
-      unsharpen();
-      requestAnimationFrame(() => { if (art) artSharpImg(art); scan(home); scan(document); });
-    });
-    try { if (window.PPNative && PPNative.lib && PPNative.lib.setArtSize) PPNative.lib.setArtSize(artTarget()).catch(() => {}); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     const tog = document.getElementById('art-sharp-toggle');
     if (tog){
       tog.checked = artSharpOn;
@@ -27659,7 +27552,7 @@ async function ppMp4Chapters(blob){
         artSharpOn = tog.checked;
         try { localStorage.setItem(ART_SHARP_KEY, artSharpOn ? '1' : '0'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         // switched off: put the original pictures back
-        if (!artSharpOn) unsharpen();
+        if (!artSharpOn) document.querySelectorAll('img[data-sharp-of]').forEach(i => { if (i.getAttribute('src') === i.dataset.sharpUrl){ i.src = i.dataset.sharpOf; } delete i.dataset.sharpOf; delete i.dataset.sharpUrl; });
         else { if (art) artSharpImg(art); scan(home); scan(document); }
       });
     }
@@ -31622,8 +31515,7 @@ async function ppMp4Chapters(blob){
       v.onloadedmetadata = () => { try { v.currentTime = Math.min(1, (v.duration || 2) * 0.1); } catch(e){ fin(null); } };
       v.onseeked = () => {
         try {
-          const res = window.ppThumbRes ? ppThumbRes() : 480;   // Settings > Thumbnail resolution
-          const w = Math.min(res || v.videoWidth || 480, v.videoWidth || res || 480), h = Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16));
+          const w = Math.min(480, v.videoWidth || 480), h = Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16));
           const c = document.createElement('canvas'); c.width = w; c.height = h;
           c.getContext('2d').drawImage(v, 0, 0, w, h);
           fin(c.toDataURL('image/jpeg', 0.8));
