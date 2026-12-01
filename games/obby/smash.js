@@ -1549,7 +1549,10 @@
     if (!SM.active || !foe || !foe.F || SM.phase !== 'fight' || foe.respawnHold > 0) return;
     var st0 = foe.F.st, bx = st0.x, by = st0.y;
     st0.hitstun = foe.hitstun > 0 ? foe.hitstun : 0;
+    // its moves can't carry it (or you) through walls either (index.html _ppSweep*)
+    var sn = window._ppSweepSnap ? window._ppSweepSnap(st0, foe.F.targets) : null;
     G().fighterHub(foe.F, Math.min(dt, 0.033));
+    if (sn && window._ppSweepCheck) { try { window._ppSweepCheck(sn); } catch (e) {} }
     var st1 = foe.F.st;                                                   // a plugin moved it (Chroma's tongue pull): keep that
     if (Math.abs(st1.x - bx) > 1e-4 || Math.abs(st1.y - by) > 1e-4) { foe.x = st1.x; foe.y = st1.y; foe.vx = st1.vx; foe.vy = st1.vy; }
   });

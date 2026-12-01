@@ -55,8 +55,10 @@
   const { ex, ey, pcx, pcy } = FK;
   const groundBelow = (x, y, w) => FK.blocked(x, y, w, 0.12);
   function holdFoe(e, x, y) {
-    const w = e.w || 0.9, h = e.h || 0.9, nx = x - w / 2, ny = y - h / 2;
-    if (!FK.blocked(nx, ny, w, h)) { e.x = nx; e.y = ny; }
+    const w = e.w || 0.9, h = e.h || 0.9, nx = x - w / 2, ny = y - h / 2, ox = e.x, oy = e.y;
+    // carried along the way, not set down at the end of it: a thin floor or wall in between stops them (index.html _ppSweep)
+    if (window._ppSweep) { e.x = nx; e.y = ny; window._ppSweep(e, ox, oy); }
+    else if (!FK.blocked(nx, ny, w, h)) { e.x = nx; e.y = ny; }
     e.vx = 0; e.vy = 0; e._held = true; e.stunTimer = Math.max(e.stunTimer || 0, 0.4);
   }
   function letGo(e) { if (e) e._held = false; }

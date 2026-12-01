@@ -9017,6 +9017,7 @@ function droneSteerAllowed(dt, steering) {
 window._refillFlight = () => refillFlight();
 
 function resetPlayer() {
+  window._ppWarp = (window._ppWarp || 0) + 1;   // a reset moves the player on purpose: the wall check leaves it alone
   
   if (recordGhosts && currentRunFrames.length > 10) {
     let segmentToSave = [];
@@ -11585,6 +11586,7 @@ function resetPlayer() {
     }
     return { x: tile.x, y: tile.y, w: 1, h: 1 };
   }
+  window._ppSolidRect = getSolidRect;
 
 
 function applyTileEffect(tile) {
@@ -11629,6 +11631,7 @@ function applyTileEffect(tile) {
 }
 
   function dieAndRespawn(text) {
+    window._ppWarp = (window._ppWarp || 0) + 1;
     if (window.__smash && window.__smash.active && window.__smash.onDie(text)) return;
     
     if (selectedCharacter === 'pl_grand_pebble' && window._gpPebbleShield) {
@@ -24717,14 +24720,72 @@ function resolveCollisions(axis, dt) {
     });
   }
 
+  // ---- No phasing through walls.
+  // Fighters' moves (dashes, teleports, grabs that carry a foe) set positions directly, outside the physics, so
+  // nothing stopped them at a wall: you could blink through a wall, carry a foe up through a floor, or dash through
+  // a one-way wall the wrong way. Around the code that runs fighters (the tickers below, and a Smash CPU's turn in
+  // smash.js) this remembers where you and every foe stood, then walks each one along the path it was moved:
+  // at the first wall, floor or wrong-way one-way wall it stops (sliding along it, for diagonal moves).
+  // Resets and respawns bump window._ppWarp and are left alone, as are characters whose ability is to phase.
+  const _PS_WALL = new Set(['solid','mover','ice','crumble','breakable','sand','oily','half','drillable','sticky','conveyor','conveyor_l','trampoline']);
+  function _psBlocked(x, y, w, h, dx, dy, ox, oy) {
+    const T = window._gameWorld && window._gameWorld.tiles; if (!T) return false;
+    const rect = window._ppSolidRect;
+    for (let tx = Math.floor(x); tx <= Math.floor(x + w - 1e-4); tx++) for (let ty = Math.floor(y); ty <= Math.floor(y + h - 1e-4); ty++) {
+      const t = T.get(tx + ',' + ty); if (!t) continue;
+      const one = t.type === 'oneWayL' || t.type === 'oneWayR' || t.type === 'oneWayD';
+      if (!one && !_PS_WALL.has(t.type)) continue;
+      if (t.type === 'crumble' && t.crumbleState === 'gone') continue;
+      const r = rect ? rect(t) : { x: tx, y: ty, w: 1, h: 1 };
+      if (!(x + w > r.x + 1e-3 && x < r.x + r.w - 1e-3 && y + h > r.y + 1e-3 && y < r.y + r.h - 1e-3)) continue;
+      if (!one) return true;
+      // a one-way wall only stops you going against it, and only as you come in (not if you were already in it)
+      const was = ox + w > r.x + 1e-3 && ox < r.x + r.w - 1e-3 && oy + h > r.y + 1e-3 && oy < r.y + r.h - 1e-3;
+      if (was) continue;
+      if ((t.type === 'oneWayL' && dx > 0) || (t.type === 'oneWayR' && dx < 0) || (t.type === 'oneWayD' && dy < 0)) return true;
+    }
+    return false;
+  }
+  // b: { x, y, w, h } moved this frame from (x0, y0). Puts it back at the last place it could reach. true if it was stopped.
+  window._ppSweep = function (b, x0, y0) {
+    if (!b || !isFinite(b.x) || !isFinite(b.y) || !isFinite(x0) || !isFinite(y0)) return false;
+    const w = b.w || 0.9, h = b.h || 0.9, dx = b.x - x0, dy = b.y - y0, d = Math.hypot(dx, dy);
+    if (d < 0.02 || d > 14) return false;                                    // no move, or a warp across the stage
+    if (_psBlocked(x0, y0, w, h, 0, 0, x0, y0)) return false;                 // started inside a wall: don't trap it there
+    const n = Math.ceil(d / 0.1), sx = dx / n, sy = dy / n;
+    let cx = x0, cy = y0, hitX = false, hitY = false;
+    for (let i = 0; i < n; i++) {
+      const mx = hitX ? 0 : sx, my = hitY ? 0 : sy;
+      if (!mx && !my) break;
+      if (!_psBlocked(cx + mx, cy + my, w, h, mx, my, cx, cy)) { cx += mx; cy += my; continue; }
+      if (mx && !_psBlocked(cx + mx, cy, w, h, mx, 0, cx, cy)) { cx += mx; hitY = true; continue; }   // slide along a floor or ceiling
+      if (my && !_psBlocked(cx, cy + my, w, h, 0, my, cx, cy)) { cy += my; hitX = true; continue; }   // slide along a wall
+      if (mx) hitX = true; if (my) hitY = true;
+    }
+    if (!hitX && !hitY) return false;
+    b.x = cx; b.y = cy;
+    if (hitX && b.vx) b.vx = 0;
+    if (hitY && b.vy) b.vy = (b.vy > 0) === (dy > 0) ? 0 : b.vy;
+    return true;
+  };
+  const _psPhasing = p => !!(p && (p.isNoclipping || p._phantomBlink || p._specterPhase || p._wispFlicker || p._digbyBurrow));
+  // remember where everyone is, and later walk them back along their paths (also used by smash.js for its CPU)
+  window._ppSweepSnap = function (P, foes) { return { P, px: P ? P.x : 0, py: P ? P.y : 0, warp: window._ppWarp || 0, foes: (foes || []).filter(e => e && !e.dead).map(e => [e, e.x, e.y]) }; };
+  window._ppSweepCheck = function (sn) {
+    if (!sn || (window._ppWarp || 0) !== sn.warp) return;
+    if (sn.P && !_psPhasing(sn.P)) window._ppSweep(sn.P, sn.px, sn.py);
+    for (const [e, x0, y0] of sn.foes) if (!e.dead && !e._noWallCheck) window._ppSweep(e, x0, y0);
+  };
   window._rafHubTickers = window._rafHubTickers || [];
   let _hubLastMs = performance.now();
   function _sharedRafHub(nowMs) {
     const dt = Math.min((nowMs - _hubLastMs) / 1000, 0.05);
     _hubLastMs = nowMs;
+    const _sn = mode === 'play' ? window._ppSweepSnap(window._gamePlayer, window._gameEnemies) : null;
     for (let i = 0; i < window._rafHubTickers.length; i++) {
       try { window._rafHubTickers[i](dt, nowMs); } catch(e) {}
     }
+    try { window._ppSweepCheck(_sn); } catch (e) {}
   }
   let _lastMode = '';
   function loop(t) {
