@@ -1836,8 +1836,8 @@ const CARDS = [
     isInfernoTower:true, infernoRampTime:4.0, infernoDmgStages:[42,159,848] },
   // Poison: 4 elixir spell, DoT zone for 8s, 15% slow. Hits air+ground. No instant damage.
   // Lv11: ~113 DPS, radius 2.5 tiles. Buffed +1.09% in Q1 2025 update.
-  { id:'poison', name:'Poison', emoji:'☠️', cost:4, hp:0, dmg:0, speed:0, attackSpeed:0, range:3.75, type:'spell', color:'#44cc44', size:0, deployDelay:0, windup:0,
-    isPoison:true, poisonDps:226, poisonDuration:8.0, poisonSlowAmt:0.15, towerDmgMult:0.40 },
+  { id:'poison', name:'Poison', emoji:'☠️', cost:4, hp:0, dmg:0, speed:0, attackSpeed:0, range:3.5, type:'spell', color:'#44cc44', size:0, deployDelay:0, windup:0,
+    isPoison:true, poisonDps:95, poisonDuration:8.0, poisonSlowAmt:0.15, towerDmgMult:0.25 },
   // Tombstone: 3 elixir building, spawns 1 skeleton every 3.5s, bursts 4 skeletons on death.
   // Lv11: HP ~551 (nerfed -0.18% Q1 2025), Lifetime 40s. Spawn interval 3.1s (nerfed Nov 2018).
   { id:'tombstone', name:'Tombstone', emoji:'🪦', cost:3, hp:900, dmg:0, speed:0, attackSpeed:0, range:0, type:'building', color:'#aaaaaa', size:14, deployDelay:1.0, isBuilding:true, lifetime:40, windup:0,
@@ -2033,7 +2033,7 @@ const CARDS = [
   { id:'lightning', name:'Lightning', emoji:'⚡', cost:6, hp:0, dmg:1057, speed:0, attackSpeed:0, range:3.5, type:'spell', color:'#4499ff', size:0, deployDelay:0, windup:0, isLightning:true, towerDmgMult:0.30, lightningStunDur:0.5, lightningTargets:3 },
 
   // Arrows: 3 elixir spell, 3 volleys of arrows (87 dmg each volley)
-  { id:'arrows', name:'Arrows', emoji:'🏹', cost:3, hp:0, dmg:137, speed:0, attackSpeed:0, range:3.0, type:'spell', color:'#ccaa44', size:0, deployDelay:0, windup:0, isArrows:true, towerDmgMult:0.20, arrowVolleys:3 },
+  { id:'arrows', name:'Arrows', emoji:'🏹', cost:3, hp:0, dmg:165, speed:0, attackSpeed:0, range:4.0, type:'spell', color:'#ccaa44', size:0, deployDelay:0, windup:0, isArrows:true, towerDmgMult:0.30, arrowVolleys:3 },
 
   // Furnace: 4 elixir building, spawns Fire Spirits every 5s
   { id:'furnace', name:'Furnace', emoji:'🔥🏠', cost:4, hp:727, dmg:179, speed:0, attackSpeed:1.8, range:6.0, type:'building', color:'#ff6633', size:16, deployDelay:1.0, isBuilding:true, lifetime:28, windup:0.1, isFurnace:true, furnaceSpawnInterval:5.0 },
@@ -24365,7 +24365,7 @@ if (p.isDaVinciPellet) {
         spawnParticles(p.tx, p.ty, '#ccaa44', 15);
         state.units.forEach(u => {
           if (u.team !== targetTeam || u.hp <= 0) return;
-          if (dist({x: p.tx, y: p.ty}, u) < p.aoeRadius) {
+          if (dist({x: p.tx, y: p.ty}, u) < p.aoeRadius + (u.size || 0)) {
             if (damageUnit(u, p.dmg)) {
               addFloatText(u.x, u.y, `-${Math.floor(p.dmg)}`, '#ccaa44');
               spawnParticles(u.x, u.y, '#ccaa44', 4);
@@ -24374,7 +24374,7 @@ if (p.isDaVinciPellet) {
         });
         Object.values(state.towers).forEach(t => {
           if (t.team !== targetTeam || t.hp <= 0) return;
-          if (dist({x: p.tx, y: p.ty}, t) < p.aoeRadius) damageTower(t, p.dmg * p.towerDmgMult, p.team);
+          if (dist({x: p.tx, y: p.ty}, t) < p.aoeRadius + (t.size || 0)) damageTower(t, p.dmg * p.towerDmgMult, p.team);
         });
       }
     });
