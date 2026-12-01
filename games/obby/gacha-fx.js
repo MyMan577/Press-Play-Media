@@ -50,7 +50,7 @@
     cb_mario_ref: 'legendary', cb_luigi_ref: 'legendary', cb_peach_ref: 'legendary', cb_kodiak: 'legendary',
     cb_masque: 'legendary', cb_gale: 'legendary',
     // mythic: the biggest kits
-    cb_chameleon: 'mythic', cb_protagonist: 'mythic',
+    cb_chameleon: 'mythic', cb_protagonist: 'mythic', cb_eclipse: 'mythic',
     pl_grand_pebble: 'godly',
   };
   const TIER_TO_RARITY = { silver: 'common', gold: 'rare', retro: 'rare', prismatic: 'legendary', godly: 'godly', exotic: 'exotic', transcendent: 'exotic', mythic: 'mythic', legendary: 'legendary', epic: 'epic', rare: 'rare', common: 'common' };

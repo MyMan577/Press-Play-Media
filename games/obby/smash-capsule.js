@@ -1,7 +1,7 @@
 /* Obby Builder: the SMASH CAPSULE.
  *
  * The fighters that used to be free (Kodiak, Valka, Boiler, Sleight, Fizz, Maul, Masque, M-Man, L-Brother, K-Princess,
- * Gale) now come from here, along with the Protagonist, the newer fighters (Polar, Bramble) and 10 cosmetics of its own. index.html took them out of every roster once and gave
+ * Gale) now come from here, along with the Protagonist, the newer fighters (Polar, Bramble, Eclipse) and 10 cosmetics of its own. index.html took them out of every roster once and gave
  * everyone 8 free opens (SMASH_CAPSULE_IDS, 'obby_smashcap_free').
  *
  * An open: a new fighter (while any are missing) or a cosmetic, by rarity. Nothing repeats until you have it all;
@@ -33,6 +33,7 @@
     cb_gale: { name: 'Gale', icon: '🪁', c: '#5ee6c8', desc: 'A wind runner and her long-range kite.' },
     cb_polar: { name: 'Polar', icon: '🧲', c: '#4da3ff', desc: 'A magnet kid: hits stick charges on foes, then she cashes them in.' },
     cb_bramble: { name: 'Bramble', icon: '🌱', c: '#9be86a', desc: 'A gardener: plants seeds that bloom into snapping traps.' },
+    cb_eclipse: { name: 'Eclipse', icon: '🌘', c: '#ff7ad9', desc: 'Two souls, Sun and Moon: brand foes with one, detonate with the other, then ECLIPSE and CORONA.' },
     cb_protagonist: { name: 'The Protagonist', icon: '🗡️', c: '#8ea2ff', desc: 'A young hero with a sword and the Aegis: three forms, a skill tree, Hype and CLIMAX.' },
   };
   const RAR = { rare: { name: 'RARE', c: '#5ec8ff', w: 55 }, epic: { name: 'EPIC', c: '#c47bff', w: 32 }, legendary: { name: 'LEGENDARY', c: '#ffcf3a', w: 13 } };
@@ -356,6 +357,14 @@
       setFree(freeOpens() + 2);
       localStorage.setItem('obby_smashcap_new_pb', '1');
       if (!fresh) setTimeout(() => { if (window._setMessage) window._setMessage('🥊 NEW FIGHTERS: 🧲 Polar and 🌱 Bramble are in the Smash Capsule! Here are 🎁 2 free opens (Capsules tab).'); }, 2600);
+    }
+  } catch (e) {}
+  try {
+    if (localStorage.getItem('obby_smashcap_new_ecl') !== '1') {
+      const fresh = localStorage.getItem('obby_smashcap_notice') === '1';
+      setFree(freeOpens() + 2);
+      localStorage.setItem('obby_smashcap_new_ecl', '1');
+      if (!fresh) setTimeout(() => { if (window._setMessage) window._setMessage('🌘 NEW MYTHIC: Eclipse, the twin-souled duelist, is in the Smash Capsule! Here are 🎁 2 free opens (Capsules tab).'); }, 6000);
     }
   } catch (e) {}
   // the first time after the change: say where the fighters went
