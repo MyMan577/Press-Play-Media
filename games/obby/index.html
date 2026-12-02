@@ -3441,7 +3441,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       group: '🗑️ Actions',
       tools: [
         { id: 'delete', label: '🗑️ Delete', color: '#ff6b6b', isDelete: true },
-        { id: 'rotateTool', label: '🔄 Turn placed', color: '#a78bfa', title: 'Tap a placed block to turn it (slopes, half blocks, one-ways, springs, bouncers, trampolines, mushrooms, conveyors, wind, ziplines, saws).' },
+        { id: 'rotateTool', label: '🔄 Turn placed', color: '#a78bfa', title: 'Tap any placed block or enemy to turn it. Directional blocks change what they do; movers travel the way they point; enemies start facing that way.' },
       ]
     },
     {
@@ -4414,6 +4414,23 @@ let srEchoFrames = [];
     
     if (typeof renderUpgradePanel === 'function') renderUpgradePanel();
   };
+  // Swap character mid-level (the play screen's Characters tab). It presses the character's own button, so the
+  // character is set up exactly as from the menu (and the level's Character Lock still decides), then puts back
+  // what that button resets: where you are and how fast you're going, your hearts (no more than the new
+  // character's), the coins you've picked up, your checkpoint and gravity.
+  window._ppSwapChar = function (id) {
+    const btn = [...document.querySelectorAll('.char-btn')].find(b => b.dataset.char === id);
+    if (!btn || id === selectedCharacter) return false;
+    const keep = { x: player.x, y: player.y, vx: player.vx, vy: player.vy, hp: player.hp, coins: player.coins, lc: levelCoins, cp: world.checkpoint, grav: player.gravityFlipped, face: player.dashDir };
+    btn.click();
+    if (selectedCharacter !== id) return false;   // (the lock said no)
+    window._ppWarp = (window._ppWarp || 0) + 1;
+    player.x = keep.x; player.y = keep.y; player.vx = keep.vx; player.vy = keep.vy;
+    player.hp = Math.max(1, Math.min(keep.hp, player.maxHp || keep.hp)); player.coins = keep.coins; levelCoins = keep.lc;
+    world.checkpoint = keep.cp; player.gravityFlipped = keep.grav; player.dashDir = keep.face || player.dashDir;
+    snapCamToPlayer();
+    return true;
+  };
 
   
   
@@ -4458,6 +4475,7 @@ let srEchoFrames = [];
       if (tile.type && tile.type.startsWith('enemy_')) {
         const en = spawnEnemy(tile.type, tile.x, tile.y);
         if (tile.dropItem) en.dropItem = tile.dropItem;
+        if ((tile.rot || 0) === 2) { en.dir = -1; en.facing = -1; }   // turned: starts facing left
         enemies.push(en);
       }
       if (tile.type === 'mover') {
@@ -9224,6 +9242,7 @@ function resetPlayer() {
       if (tile.type && tile.type.startsWith('enemy_')) {
         const en = spawnEnemy(tile.type, tile.x, tile.y);
         if (tile.dropItem) en.dropItem = tile.dropItem;
+        if ((tile.rot || 0) === 2) { en.dir = -1; en.facing = -1; }   // turned: starts facing left
         enemies.push(en);
       }
     }
@@ -9416,6 +9435,14 @@ function resetPlayer() {
   };
   const turnIdx = {};   // the direction each family is set to place
   let selectedFam = null;
+  // Everything else turns too: four ways (an enemy: facing → or ←). Movers then travel that way, enemies start
+  // facing it, and any other block is drawn turned.
+  let genericRot = 0;
+  const NO_TURN = new Set(['delete', 'rotateTool', 'linkPlate']);
+  const GEN_ICONS = ['↑', '→', '↓', '←'], ENEMY_ICONS = ['→', '', '←'];
+  const turnable = () => !!selectedFam || (selectedTool && !NO_TURN.has(selectedTool));
+  const isEnemyTool = () => !!selectedTool && selectedTool.startsWith('enemy_');
+  function genericIcon() { return isEnemyTool() ? ENEMY_ICONS[genericRot] : GEN_ICONS[genericRot]; }
   const famTool = {};
   toolGroups.forEach(g => g.tools.forEach(t => { if (t.fam) famTool[t.fam] = t; }));
   // which family and direction a placed tile is
@@ -9434,7 +9461,7 @@ function resetPlayer() {
   }
   // what the selected item places: its type and the extra settings for its direction
   function placeExtra() {
-    if (!selectedFam) return null;
+    if (!selectedFam) return genericRot ? { rot: genericRot } : null;
     const st = TURN_FAMILIES[selectedFam][turnIdx[selectedFam] || 0];
     return Object.assign({ rot: 0 }, st.set || {});
   }
@@ -9443,11 +9470,15 @@ function resetPlayer() {
     if (selectedFam) selectedTool = TURN_FAMILIES[selectedFam][turnIdx[selectedFam] || 0].type;
     for (const b of toolsEl.querySelectorAll('button[data-fam]')) b.textContent = famLabel(b.dataset.fam);
     const fb = document.getElementById('obTurnFab');
-    if (fb) { const on = mode === 'build' && !!selectedFam; fb.style.display = on ? 'flex' : 'none'; if (on) fb.querySelector('span').textContent = TURN_FAMILIES[selectedFam][turnIdx[selectedFam] || 0].i; }
+    if (fb) { const on = mode === 'build' && turnable(); fb.style.display = on ? 'flex' : 'none'; if (on) fb.querySelector('span').textContent = selectedFam ? TURN_FAMILIES[selectedFam][turnIdx[selectedFam] || 0].i : genericIcon(); }
   }
   // turn the item you're about to place
   function turnSelected() {
-    if (!selectedFam) { setMessage('⟳ Pick something that turns (Slope, Half Block, One-Way, Spring, Angled Spring, Bouncer, Trampoline, Mushroom, Conveyor, Wind, Zipline, Saw), or use 🔄 Turn placed.'); return; }
+    if (!selectedFam) {
+      if (!turnable()) { setMessage('⟳ Pick a block or enemy to turn, or use 🔄 Turn placed.'); return; }
+      genericRot = isEnemyTool() ? (genericRot ? 0 : 2) : (genericRot + 1) % 4;
+      syncTurnUI(); setMessage('⟳ ' + (isEnemyTool() ? 'Facing ' : 'Turned ') + genericIcon() + (selectedTool === 'mover' ? ' (it moves that way)' : '')); return;
+    }
     turnIdx[selectedFam] = ((turnIdx[selectedFam] || 0) + 1) % TURN_FAMILIES[selectedFam].length;
     syncTurnUI(); setMessage('⟳ ' + famLabel(selectedFam));
   }
@@ -9456,7 +9487,18 @@ function resetPlayer() {
   function turnPlaced(gx, gy) {
     const k = keyFor(gx, gy), t = world.tiles.get(k);
     const at = t && turnStateOf(t);
-    if (!at) { setMessage(t ? '🔄 That block doesn\'t turn.' : '🔄 Tap a placed block to turn it.'); return; }
+    if (!at) {
+      if (!t) { setMessage('🔄 Tap a placed block to turn it.'); return; }
+      // anything else: a quarter turn (an enemy: face the other way)
+      const en = t.type && t.type.startsWith('enemy_'), before = { ...t };
+      saveHistory({ type: 'delete', key: k, tile: before });
+      t.rot = en ? ((t.rot || 0) ? 0 : 2) : ((t.rot || 0) + 1) % 4; if (!t.rot) delete t.rot;
+      saveHistory({ type: 'add', key: k, tile: { ...t } });
+      world.tiles.set(k, t);
+      window._levelIsImported = false; if (window._srNotifyEdit) window._srNotifyEdit('place');
+      setMessage('🔄 ' + (en ? 'Facing ' + ENEMY_ICONS[t.rot || 0] : 'Turned ' + GEN_ICONS[t.rot || 0]) + (t.type === 'mover' ? ' (it moves that way)' : ''));
+      return;
+    }
     const states = TURN_FAMILIES[at.f], nx = states[(at.i + 1) % states.length];
     const before = { ...t };
     saveHistory({ type: 'delete', key: k, tile: before });
@@ -9469,7 +9511,7 @@ function resetPlayer() {
     setMessage('🔄 ' + famTool[at.f].label + ' ' + nx.i);
   }
   window._ppTurnPlaced = turnPlaced;
-  (window._rafHubTickers = window._rafHubTickers || []).push(() => { const fb = document.getElementById('obTurnFab'); if (fb && (fb.style.display === 'flex') !== (mode === 'build' && !!selectedFam)) syncTurnUI(); });
+  (window._rafHubTickers = window._rafHubTickers || []).push(() => { const fb = document.getElementById('obTurnFab'); if (fb && (fb.style.display === 'flex') !== (mode === 'build' && turnable())) syncTurnUI(); });
   // the floating ⟳ button on the level (for touch screens), shown while placing something that turns
   (function () {
     const fb = document.createElement('button'); fb.id = 'obTurnFab'; fb.type = 'button'; fb.title = 'Turn it (R)';
@@ -9499,7 +9541,7 @@ function resetPlayer() {
       btn.classList.toggle('active', tool.id === selectedTool);
       btn.addEventListener('click', () => {
         if (tool.fam && selectedFam === tool.fam && btn.classList.contains('active')) { turnSelected(); return; }   // tap it again: turn it
-        selectedTool = tool.id; selectedFam = tool.fam || null; syncTurnUI();
+        selectedTool = tool.id; selectedFam = tool.fam || null; genericRot = 0; syncTurnUI();
         [...toolsEl.children].forEach(ch => ch.classList.remove('active'));
         btn.classList.add('active');
         if (window.selectMode !== undefined && selectMode) exitSelectMode();
@@ -9531,7 +9573,7 @@ function resetPlayer() {
   document.querySelectorAll('.enemy-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const enemyId = btn.dataset.enemy;
-      selectedTool = enemyId; selectedFam = null; syncTurnUI();
+      selectedTool = enemyId; selectedFam = null; genericRot = 0; syncTurnUI();
       
       [...toolsEl.children].forEach(ch => ch.classList.remove('active'));
       document.querySelectorAll('.enemy-btn').forEach(b => b.classList.remove('active'));
@@ -11661,7 +11703,7 @@ function resetPlayer() {
   };
 
   function getSolidRect(tile) {
-    if (tile.type === 'mover') { const mover = movers.find(m => m.id === tile.id); return { x: mover ? mover.x : tile.x, y: tile.y, w: 1, h: 1 }; }
+    if (tile.type === 'mover') { const mover = movers.find(m => m.id === tile.id); return { x: mover ? mover.x : tile.x, y: mover && mover.y != null ? mover.y : tile.y, w: 1, h: 1 }; }
     if (tile.type === 'half') {
       if (tile.halfVariant === 'top') return { x: tile.x, y: tile.y, w: 1, h: 0.5 };
       return { x: tile.x, y: tile.y + 0.5, w: 1, h: 0.5 }; 
@@ -11678,8 +11720,9 @@ function resetPlayer() {
     let t = world.tiles.get(tx + ',' + ty);
     if (t && t.type === 'mover' && movers.length) t = null;
     if (!t && movers.length) for (const m of movers) {
-      const mt = world.tiles.get(m.id); if (!mt || mt.y !== ty) continue;
-      if (m.x < tx + 1 - 1e-3 && m.x + 1 > tx + 1e-3) return mt;
+      const mt = world.tiles.get(m.id); if (!mt) continue;
+      const my = m.y != null ? m.y : mt.y;
+      if (m.x < tx + 1 - 1e-3 && m.x + 1 > tx + 1e-3 && my < ty + 1 - 1e-3 && my + 1 > ty + 1e-3) return mt;
     }
     return t || null;
   };
@@ -11980,6 +12023,18 @@ function applyTileEffect(tile) {
   
   
   const _NON_SOLID_E_SET = new Set(['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','noclip','ghost','charSign']);
+  // a mover's path from how it's turned (set when it's turned; one left as it was keeps its own path)
+  function _moverCfg(m, t) {
+    if (!t) return;
+    const r = (t.rot || 0) & 3;
+    if (m._rot === r) return;
+    const first = m._rot === undefined; m._rot = r;
+    m.x = t.x; m.y = t.y;
+    if (r === 0) { m.ax = 'x'; if (!first || m.x0 == null) { m.x0 = t.x; m.x1 = t.x + 5; } m.dir = 1; }
+    else if (r === 2) { m.ax = 'x'; m.x0 = t.x - 5; m.x1 = t.x; m.dir = -1; }
+    else if (r === 1) { m.ax = 'y'; m.y0 = t.y; m.y1 = t.y + 5; m.dir = 1; }
+    else { m.ax = 'y'; m.y0 = t.y - 5; m.y1 = t.y; m.dir = -1; }
+  }
   window._ppNear = function (r) { return getTilesNear(r.x, r.y, r.w, r.h, 0); };   // (the tiles a box can touch, instead of the whole level)
   function getTilesNear(bx, by, bw, bh, padding) {
     padding = padding || 0;
@@ -12004,8 +12059,8 @@ function applyTileEffect(tile) {
       for (const m of movers) {
         const t = world.tiles.get(m.id);
         if (!t) continue;
-        const tw = t.w || 1, th = t.h || 1;
-        if (m.x < qx1 && m.x + tw > qx0 && t.y < qy1 && t.y + th > qy0) out.push(t);
+        const tw = t.w || 1, th = t.h || 1, my = m.y != null ? m.y : t.y;
+        if (m.x < qx1 && m.x + tw > qx0 && my < qy1 && my + th > qy0) out.push(t);
       }
     }
     return out;
@@ -12028,7 +12083,9 @@ function applyTileEffect(tile) {
       for (const m of movers) {
         const _mt = world.tiles.get(m.id);
         if (_mt && _mt.active === false) continue; 
-        m.x += m.dir * m.speed * dt; if (m.x > m.x1) { m.x = m.x1; m.dir = -1; } if (m.x < m.x0) { m.x = m.x0; m.dir = 1; }
+        _moverCfg(m, _mt);
+        if (m.ax === 'y') { m.y += m.dir * m.speed * dt; if (m.y > m.y1) { m.y = m.y1; m.dir = -1; } if (m.y < m.y0) { m.y = m.y0; m.dir = 1; } }
+        else { m.x += m.dir * m.speed * dt; if (m.x > m.x1) { m.x = m.x1; m.dir = -1; } if (m.x < m.x0) { m.x = m.x0; m.dir = 1; } }
       }
     }
     
@@ -17218,7 +17275,7 @@ function resolveCollisions(axis, dt) {
                     const moverObj = movers.find(m => m.id === tile.id);
                     if (moverObj && tile.active !== false) {
                         p.onMover = true;
-                        p.moverSpeed = moverObj.dir * moverObj.speed;
+                        p.moverSpeed = moverObj.ax === 'y' ? 0 : moverObj.dir * moverObj.speed;   // (an up/down mover: you just ride it)
                     }
                     
                 }
@@ -17327,8 +17384,9 @@ function resolveCollisions(axis, dt) {
   }
 
   function drawTile(tile) {
-    const x = tile.type === 'mover' ? (movers.find(m => m.id === tile.id)?.x ?? tile.x) : tile.x;
-    const y = tile.y, px = x * TILE, py = y * TILE;
+    const _mv = tile.type === 'mover' ? movers.find(m => m.id === tile.id) : null;
+    const x = _mv ? (_mv.x ?? tile.x) : tile.x;
+    const y = _mv && _mv.y != null ? _mv.y : tile.y, px = x * TILE, py = y * TILE;
     if (tile.type === 'crumble' && tile.crumbleState === 'gone') return;
     ctx.save(); ctx.translate(px - cam.x, py - cam.y);
     let offX = 0, offY = 0;
@@ -17337,7 +17395,9 @@ function resolveCollisions(axis, dt) {
       ctx.translate(offX, offY);
     }
     // a turned tile is drawn turned (a zipline in 45° steps, others in quarter turns); one-way ↑ is the ↓ art turned round
-    const _rot = tile.type === 'zipline' ? ((tile.rot || 0) & 7) * Math.PI / 4 : tile.type === 'oneWayU' ? Math.PI : (tile.rot || 0) * Math.PI / 2;
+    const _enemyTile = tile.type && tile.type.startsWith('enemy_');
+    if (_enemyTile && (tile.rot || 0) === 2) { ctx.translate(TILE, 0); ctx.scale(-1, 1); }   // an enemy turned: facing left
+    const _rot = _enemyTile ? 0 : tile.type === 'zipline' ? ((tile.rot || 0) & 7) * Math.PI / 4 : tile.type === 'oneWayU' ? Math.PI : (tile.rot || 0) * Math.PI / 2;
     if (_rot) { ctx.translate(TILE / 2, TILE / 2); ctx.rotate(_rot); ctx.translate(-TILE / 2, -TILE / 2); }
     if (tile.type === 'solid') {
       const _brskin = window.getActiveBlockReskin ? window.getActiveBlockReskin('solid') : null;
@@ -32367,6 +32427,81 @@ function resolveCollisions(axis, dt) {
     const bb = document.getElementById('buildBtn');
     if (bb) new MutationObserver(syncVisible).observe(bb, { attributes: true, attributeFilter: ['class'] });
     syncVisible(); render(); save();
+  })();
+})();
+// ===== Characters tab: swap character mid-level, from a tab at the top of the play screen =====
+// It lists every character you have (the same buttons as the character menu), greys out the ones a Character Lock
+// keeps out, and swaps in place (index.html window._ppSwapChar). Hidden in the builder and in Smash.
+(function () {
+  'use strict';
+  const style = document.createElement('style');
+  style.textContent = `
+    #ctRoot { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:150; display:none; flex-direction:column; align-items:center; pointer-events:none; max-width:calc(100% - 24px); }
+    #ctRoot.ct-visible { display:flex; }
+    #ctTab { pointer-events:auto; cursor:pointer; user-select:none; -webkit-user-select:none; background:var(--panel); color:var(--text); border:1px solid rgba(255,255,255,0.14); border-top:none; border-radius:0 0 10px 10px; padding:5px 14px 6px; font-size:12px; font-weight:700; box-shadow:var(--shadow); display:flex; align-items:center; gap:6px; touch-action:manipulation; }
+    #ctTray { pointer-events:auto; display:none; gap:8px; background:var(--panel); border:1px solid rgba(255,255,255,0.14); border-radius:0 0 14px 14px; padding:8px; box-shadow:var(--shadow); max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:thin; }
+    #ctRoot.ct-open #ctTray { display:flex; }
+    .ct-c { width:58px; min-width:58px; height:58px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; cursor:pointer; color:var(--text); font-size:8.5px; font-weight:700; line-height:1.1; text-align:center; padding:2px; box-sizing:border-box; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+    .ct-c .ci { font-size:20px; line-height:1; }
+    .ct-c .cn { max-width:54px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .ct-c.ct-on { outline:2px solid var(--accent); background:rgba(124,219,255,0.18); }
+    .ct-c.ct-out { opacity:0.3; filter:grayscale(1); }
+    @media (max-width: 480px) { .ct-c { width:50px; min-width:50px; height:50px; } .ct-c .ci { font-size:17px; } .ct-c .cn { max-width:46px; } }
+  `;
+  document.head.appendChild(style);
+  const root = document.createElement('div'); root.id = 'ctRoot';
+  root.innerHTML = '<div id="ctTab" title="Swap character"><span class="cti">🧑</span><span>Characters</span></div><div id="ctTray"></div>';
+  const tray = root.querySelector('#ctTray'), tabIcon = root.querySelector('.cti');
+  let open = false;
+  const msg = t => { const m = document.getElementById('message'); if (m) m.textContent = t; };
+  // the characters you have: one per character button in the menu
+  function chars() {
+    const seen = new Set(), out = [];
+    for (const b of document.querySelectorAll('.char-btn[data-char]')) {
+      const id = b.dataset.char; if (seen.has(id)) continue; seen.add(id);
+      out.push({ id, icon: (b.querySelector('.char-icon')?.textContent || '🙂').trim(), name: (b.querySelector('.char-name')?.textContent || id).trim() });
+    }
+    return out;
+  }
+  function locked() { try { return window._charLock && window._charLock.lock ? window._charLock.lock() : null; } catch (e) { return null; } }
+  function render() {
+    const cur = window.selectedCharacter, l = locked();
+    const list = chars();
+    const me = list.find(c => c.id === cur); if (me) tabIcon.textContent = me.icon;
+    if (!open) return;
+    tray.textContent = '';
+    for (const c of list) {
+      const out = !!l && !l.includes(c.id);
+      const d = document.createElement('div');
+      d.className = 'ct-c' + (c.id === cur ? ' ct-on' : '') + (out ? ' ct-out' : '');
+      d.title = c.name + (out ? ' (this level is locked to other characters)' : '');
+      d.innerHTML = '<span class="ci"></span><span class="cn"></span>';
+      d.querySelector('.ci').textContent = c.icon; d.querySelector('.cn').textContent = c.name;
+      d.addEventListener('click', () => {
+        if (out) { msg('🔒 This level is locked to other characters.'); return; }
+        if (c.id === window.selectedCharacter) return;
+        if (window._ppSwapChar && window._ppSwapChar(c.id)) msg('🧑 Swapped to ' + c.icon + ' ' + c.name + '.');
+        render();
+      });
+      tray.appendChild(d);
+    }
+    const on = tray.querySelector('.ct-on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+  // shown only while playing a level (not building, not in Smash)
+  let shown = null, lastChar = null;
+  function sync() {
+    const g = window._gameMode ? window._gameMode() : null, smash = window.__smash && window.__smash.active;
+    const vis = g === 'play' && !smash;
+    if (vis !== shown) { shown = vis; root.classList.toggle('ct-visible', vis); if (!vis && open) { open = false; root.classList.remove('ct-open'); } }
+    if (vis && window.selectedCharacter !== lastChar) { lastChar = window.selectedCharacter; render(); }
+  }
+  (function attach() {
+    const area = document.getElementById('gameArea');
+    if (!area || !window._gameMode) { setTimeout(attach, 100); return; }
+    area.appendChild(root);
+    root.querySelector('#ctTab').addEventListener('click', () => { open = !open; root.classList.toggle('ct-open', open); render(); });
+    (window._rafHubTickers = window._rafHubTickers || []).push(sync);   // (two comparisons a frame)
+    sync();
   })();
 })();
 </script>
