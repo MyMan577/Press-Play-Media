@@ -2048,124 +2048,67 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
     </div>
 
     
-    <div class="section" data-tab="levels" id="lvlSection">
-      <div class="label">🗂️ Levels</div>
-      <div class="hint">Every course you saved, and the built-in ones. Tap one to play it, edit it or delete it. Save the course you're building from <b>Info › Save to Levels</b>.</div>
-      <div id="lvlGrid" class="lvl-grid"></div>
-    </div>
-
-    <div class="section" data-tab="info" id="lvlSaveSection">
+    <div class="section" data-tab="levels" id="lvlSaveSection">
       <div class="label">💾 Save to Levels</div>
       <input id="lvlNameInput" type="text" maxlength="40" placeholder="Name your course" autocomplete="off">
       <button id="lvlSaveBtn">💾 Save to Levels</button>
       <div class="spacer"></div>
-      <div class="hint" id="lvlSaveHint">Saves the course you're building, with a picture of it, to the Levels tab. Same name = replace it.</div>
+      <div class="hint" id="lvlSaveHint">Saves the course in the builder. Same name replaces it.</div>
     </div>
 
-    <div class="section" data-tab="info">
-      <div class="label">Save & Share</div>
+    <div class="section" data-tab="levels" id="lvlSection">
+      <div class="label">🗂️ Levels</div>
+      <div class="hint">Tap a course to play, edit, overwrite or delete it.</div>
+      <div id="lvlGrid" class="lvl-grid"></div>
+    </div>
+
+    <div class="section" data-tab="levels">
+      <div class="label">📁 Files</div>
       <div class="toolbar">
         <button id="exportBtn" title="Download level file">💾 Export</button>
         <button id="copyBtn" title="Copy JSON to clipboard">📋 Copy</button>
         <button id="importBtn" title="Load from file">📤 Import</button>
         <button id="pasteBtn" title="Paste from clipboard">📥 Paste</button>
-      </button>
+      </div>
       <input type="file" id="fileInput" accept=".json" style="display:none" />
       <div class="spacer"></div>
-      <div class="hint">Export saves your level as a <span class="kbd">.json</span> file. Share it or load it later!</div>
+      <div class="hint">Export / Copy the course in the builder as a <span class="kbd">.json</span>; Import / Paste one into it.</div>
     </div>
     
     <div class="section" data-tab="info">
       <div class="label">Legend</div>
-      <div class="small">Solid block = safe platform</div>
-      <div class="small">Spike = hurts on contact</div>
-      <div class="small">Spring = launches upward ↕️</div>
-      <div class="small">Angled Spring = launches diagonally ↗️↖️</div>
-      <div class="small">Mover = sliding platform (🔗 linkable: pauses in place when off)</div>
-      <div class="small">Ice = slippery floor</div>
-      <div class="small">Bouncer = extra strong spring</div>
-      <div class="small">🌬️ Wind Zone = pushes player (🔗 linkable: push stops when off)</div>
-      <div class="small">🧱 Crumble Block = falls & respawns</div>
-      <div class="small">🚩 Checkpoint = saves respawn point</div>
-      <div class="small">⚡ Dash Charge = collect to dash!</div>
-      <div class="small">🔁 Dash Refill = stand to recharge dashes</div>
-      <div class="small">Goal = finish line (1x1)</div>
-      <div class="small" style="margin-top:6px">🧱 Wall Jump: Jump while touching a wall!</div>
-      <div class="small" style="margin-top:6px">🗝️ Key = collect to unlock doors</div>
-      <div class="small">🚪 Door 1/2/4 = teleport after collecting keys</div>
-      <div class="small" style="margin-top:6px">🔴 Laser Gate = Deadly beam (No dash invuln!) - 🔗 linkable: beam disappears when off</div>
-      <div class="small">🔘 Pressure Plate = Turns its 🔗 linked blocks off while you stand on it</div>
-      <div class="small">🎚️ Switch = Like a plate, but stays flipped</div>
-      <div class="small" style="margin-top:6px">⚔️ Breakable Wall = Only broken by Swordsman Battle Mode</div>
-      <div class="small" style="margin-top:6px">🔴 Saw ↔️/↕️ = Patrols horizontally or vertically - deadly!</div>
-      <div class="small">💨 Fast Zone = Amplifies movement speed in direction pressed</div>
-      <div class="small">🔶 Slow Zone = Drags you to a crawl</div>
-      <div class="small" style="margin-top:6px">🟢 Sticky = Slows you way down on contact</div>
-      <div class="small">→ Conveyor = Pushes you to the right (🔗 linkable: push stops when off)</div>
-      <div class="small">🌋 Lava = Instant death, no dash invuln</div>
-      <div class="small">🟣 Trampoline = Massive bounce from any landing</div>
-      <div class="small">👻 Phantom = Only solid when you're standing still</div>
-      <div class="small">↕️ Gravity Flip = Reverses gravity while inside</div>
-      <div class="small">☠️ Thorn = Kills from above, safe from sides</div>
-      <div class="small">☁️ Cloud = Only solid from above (pass through below)</div>
-      <div class="small">🟠 Bumper = Knocks player away in all directions</div>
-      <div class="small">⭐ Warp = Flings you forward at high speed</div>
-      <div class="small" style="margin-top:6px">🧗 Wall Slide = Press into a wall while falling to slow descent</div>
-      <div class="small" style="margin-top:8px;color:#7cdbff;font-weight:600">✨ NEW BLOCKS</div>
-      <div class="small">🪞 Mirror = Reverses your horizontal speed on side contact</div>
-      <div class="small">🏖️ Sand = Slows movement, soft landing</div>
-      <div class="small">🧲 Magnet = Pulls you toward its center</div>
-      <div class="small">🟣🔵 Portal L/R = Walk in to teleport to its paired portal (no key needed)</div>
-      <div class="small">⛏️ Drillable = Takes 2 stomps to break through</div>
-      <div class="small">🪢 Zipline = Grabs you and carries you right fast</div>
-      <div class="small">💫 Pulse = Flings you upward every 2 seconds</div>
-      <div class="small">🪙 Coin = Collect for fun! (counter tracked)</div>
-      <div class="small">❤️ HP = Restores 1 HP (max 3)</div>
-      <div class="small">🛢️ Oily = Extreme speed, near-zero stopping</div>
-      <div class="small">❄️ Freeze = Briefly encases you in ice on touch</div>
-      <div class="small">🔮 Repulsor = Slow but powerful push away</div>
-      <div class="small">🍄 Mushroom = Mini trampoline bounce from above</div>
-      <div class="small">🌉 Bridge = Only solid when you have 0 dashes!</div>
-      <div class="small">👁️ Ghost Zone = Pass through all blocks inside</div>
-      <div class="small">↘️ Slope Down = Accelerates slides rightward, kills leftward momentum</div>
-      <div class="small">↗️ Slope Up = Accelerates slides leftward, kills rightward momentum</div>
-      <div class="small">🔲 Half Block = Tap top or bottom half of a tile. You can slide under it</div>
-      <div class="small">← One-Way Left = Only solid when approaching from the left</div>
-      <div class="small">→ One-Way Right = Only solid when approaching from the right</div>
-      <div class="small">↓ One-Way Down = Only solid from below - pass through falling from above</div>
-      <div class="small">🫥 Faker = Looks solid, vanishes when you land, comes back after 3s</div>
-      <div class="small" style="margin-top:4px;color:#7cdbff;font-weight:700">🛷 Hold ↓ standing still to crouch, or while running to slide. Jump out of either to jump higher.</div>
-      <div class='small' style='margin-top:8px;color:#f97316;font-weight:600'>👾 ENEMIES (place in build, fight in play)</div>
-      <div class='small' style='color:#fbbf24'>🎁 Enemy drops: pick one before placing. 🗝️ key, 🪙 5 coins, ⚡ dashes or ❤️ health.</div>
-      <div class='small'>👾 Walker - patrols, chases on sight</div>
-      <div class='small'>🐸 Jumper - leaps toward you periodically</div>
-      <div class='small'>🦇 Flyer - hovers, ignores gravity</div>
-      <div class='small'>🔫 Shooter - stationary, fires aimed shots</div>
-      <div class='small'>🐗 Charger - winds up then dashes at full speed</div>
-      <div class='small'>🛡️ Shielder - protected front, hit from behind</div>
-      <div class='small'>🎾 Bouncer - ricochets unpredictably</div>
-      <div class='small'>👻 Ghost - invincible while phasing</div>
-      <div class='small'>💥 Bomber - walks close then 2s fuse explosion</div>
-      <div class='small'>💀 Mini-Boss - high HP, spread shots at half HP</div>
-      <div class='small' style='margin-top:4px;color:#c084fc;font-weight:600'>🆕 NEW ENEMIES</div>
-      <div class='small'>🧙 Necromancer - high HP, periodically summons skeleton minions to fight for it</div>
-      <div class='small'>🗿 Titan - huge HP, slow, smashes ground to send shockwaves</div>
-      <div class='small'>🧛 Vampire - dashes through solid tiles, heals a small amount when it hits you</div>
-      <div class='small'>🃏 Trickster - spawns decoy clones, teleports away when hit</div>
-      <div class='small'>🔮 Oracle - predicts your position, fires homing projectiles</div>
-      <div class='small'>😤 Berserker - normal until low HP, then goes berserk (extreme speed + damage aura)</div>
-      <div class='small'>👁️ Phantom II - splits into 3 weak clones when first hit; clones must all be destroyed</div>
-      <div class='small' style='margin-top:4px;color:#ef4444;font-weight:600'>💥 BOSS ENEMIES</div>
-      <div class='small'>👹 Brute - 65 HP, massive slow brawler; ground slams send shockwaves and throws boulders</div>
-      <div class='small'>🧊 Glacier - 35 HP, frost shell absorbs 1 hit per 4s; fires ice shards that slow you</div>
-      <div class='small'>🌪️ Tempest - 30 HP, hovering wind spirit; 15% chance to dodge-dash away when struck</div>
-      <div class='small'>🐍 Serpent - 45 HP, lunging slitherer; 20% chance to coil on hit, reducing knockback received</div>
-      <div class='small'>💀 Lich - 38 HP, floating sorcerer; 15% chance to blink (teleport) away when struck</div>
-      <div class='small' style='margin-top:4px;color:#fbbf24'>👊 Everyone can punch with S.</div>      <div class='small' style='margin-top:4px;color:#fbbf24'>🥊 Brawler: S attacks, a direction picks the string. Every hit that lands builds one COMBO (mix strings for +1), a hit lets the next press skip recovery, and a finisher CASHES IN the combo for extra damage and launch (x10+: SUPER FINISH).</div>
-      <div class='small' style='margin-top:4px;color:#ff6b35'>🔥 Form Switcher: direction + S attacks. Tap S again on the glowing ring for a follow-up. Each form fights differently.</div>
-      <div class='small' style='margin-top:4px;color:#7cdbff'>⚡ Conduit: direction + S attacks, on the ground or in the air. Play well and stronger forms kick in by themselves.<br>⚡🛡️ Every 5s you get a charge (max 3) that auto-dodges an attack or bounces a shot back.</div>
+      <div class='small'>⟳ Arrow blocks turn: tap the block again in the palette, press R, or use 🔄 Turn placed.</div>
+      <div class='small'>🔗 Plates and Switches turn linked Lasers, Wind, Conveyors, Movers and Fakers off.</div>
+      <div class='small' style='margin-top:8px;color:#7cdbff;font-weight:700'>🧱 Terrain</div>
+      <div class='small'>Block · 🧱 Crumble: falls, then comes back · ⚔️ Breakable: Swordsman breaks it · ⛏️ Drillable: 2 stomps</div>
+      <div class='small'>👻 Phantom: solid only while you stand still · ☁️ Cloud: solid from above · 🌉 Bridge: solid only with 0 dashes</div>
+      <div class='small'>❄️ Freeze: ices you briefly · Ice: slippery · 🟢 Sticky: slows you</div>
+      <div class='small'>Slope ↗ ↘ · Half Block ▄ ▀ (slide under it) · One-Way → ↓ ← ↑: pass only the way it points</div>
+      <div class='small'>🫥 Faker: vanishes when you land, back after 3s</div>
+      <div class='small' style='margin-top:8px;color:#7cdbff;font-weight:700'>⚡ Movement</div>
+      <div class='small'>Spring ↑ · Angled Spring ↗ ↖ · Bouncer: a stronger spring · 🟣 Trampoline: big bounce from any landing · 🍄 Mushroom: small bounce · 🟠 Bumper: knocks you away</div>
+      <div class='small'>Mover: carries you the way it points · Conveyor → ← · Wind → ↓ ← ↑ · 🪢 Zipline: 8 directions</div>
+      <div class='small'>💨 Fast Zone · 🧊 Slow Zone · ↕️ Gravity: flips it while inside · 🪝 Hook: grapple with V</div>
+      <div class='small' style='margin-top:8px;color:#ef4444;font-weight:700'>☠️ Hazards</div>
+      <div class='small'>Spike · ☠️ Thorn: deadly from above · 🌋 Lava and 🔴 Laser: instant, even dashing · 🧪 Acid: dissolves you in 1.5s</div>
+      <div class='small'>Saw ↔ ↕ · 💣 Bomber · 🕳️ Black Hole: pulls you in · 💀 Cursed: no dashes for 5s</div>
+      <div class='small' style='margin-top:8px;color:#fbbf24;font-weight:700'>🔋 Pick-ups and more</div>
+      <div class='small'>⚡ Dash · 🔁 Refill · 🪙 Coin · ✨ Cosmic Coin · ❤️ HP · 🔻 Shrink (5s) · 💫 Pulse: flings you up · 🧲 Magnet</div>
+      <div class='small'>🗝️ Key opens 🚪 Door 1/2/4 · 🟣🔵 Portals pair up · 🚩 Checkpoint · 🏁 Goal · 🪧 Sign: shows a character</div>
+      <div class='small'>🎰 Roulette: a random effect · 🔄 Inverter: flips your controls for 3s</div>
+      <div class='small' style='margin-top:8px;color:#f97316;font-weight:700'>👾 Enemies</div>
+      <div class='small'>🎁 Pick a drop before placing: 🗝️ key, 🪙 5 coins, ⚡ dashes or ❤️ health.</div>
+      <div class='small'>🥊 Character: a CPU fighter (pick one) · 👾 Walker · 🐸 Jumper · 🦇 Flyer · 🔫 Shooter · 🐗 Charger · 🛡️ Shielder: hit from behind</div>
+      <div class='small'>🎾 Bouncer · 👻 Ghost: can't be hit while phasing · 💥 Bomber · 💀 Mini-Boss · Turret: 3-shot bursts · Slasher: dash-slash</div>
+      <div class='small'>Patrols: Safe (harmless), Hurt (1 HP), Kill (instant) · 🎯 Training Dummy: 200 HP, never attacks, shows damage</div>
+      <div class='small'>🧙 Necromancer: summons skeletons · 🗿 Titan: shockwaves · 🧛 Vampire: dashes through walls · 🃏 Trickster: decoys</div>
+      <div class='small'>🔮 Oracle: homing shots · 😤 Berserker: wild at low HP · 👁️ Phantom II: splits in 3</div>
+      <div class='small'>Webspinner: roots you with webs · Golem: no knockback · Tidecaller: pushes you back · Pyromancer: fire traps · Warlord: calls help</div>
+      <div class='small'>Bosses: 👹 Brute · 🧊 Glacier · 🌪️ Tempest · 🐍 Serpent · 💀 Lich · Dreadscorpion · Voidwalker · The Eye · Ember Drake · Stormcaller · Bonecrusher · Hivemind</div>
+      <div class='small' style='margin-top:8px;color:#9cff9a;font-weight:700'>🎮 Moves</div>
+      <div class='small'>Jump off walls · press into a wall while falling to slide · hold ↓ to crouch, or slide while running; jump out of either to jump higher · 👊 S punches.</div>
+      <div class='small'>Each character's own moves: ℹ next to Character in the Play tab.</div>
 
-      
       <div style="margin-top:22px;display:flex;justify-content:center;">
         <button id="eerieBtn" onclick="window._playEerieTrack()" style="background:none;border:none;padding:0;cursor:pointer;font-family:'Courier New',monospace;font-size:11px;font-weight:700;letter-spacing:0.22em;color:rgba(180,160,180,0.28);text-shadow:0 0 8px rgba(160,100,200,0.18),0 0 2px rgba(0,0,0,0.9);text-transform:lowercase;filter:blur(0.4px);transition:color 0.6s ease,text-shadow 0.6s ease,filter 0.6s ease;animation:eerieFlicker 9s ease-in-out infinite;user-select:none;">ꜰ ʀ ᴏ ᴍ &nbsp; ᴀ &nbsp; ᴛ ɪ ᴍ ᴇ &nbsp; ʟ ᴏ ɴ ɢ &nbsp; ᴘ ᴀ ꜱ ᴛ &nbsp; ɪ ᴛ ꜱ &nbsp; ᴅ ᴜ ᴇ</button>
       </div>
@@ -9541,6 +9484,9 @@ function resetPlayer() {
     hdr.textContent = group.group;
     toolsEl.appendChild(hdr);
     group.tools.forEach(tool => {
+      // off the palette: repeats of other blocks (Oily = Ice; Sand = Sticky) and Mirror, Repulsor and Ghost Zone.
+      // Courses that already have them still work.
+      if (['oily', 'sand', 'mirror', 'repulsor', 'noclip'].includes(tool.id)) return;
       const btn = document.createElement('button');
       btn.textContent = tool.fam ? famLabel(tool.fam) : tool.label; btn.title = tool.title || tool.id;
       btn.dataset.tool = tool.id;   // (what the Quick Bar remembers it by)

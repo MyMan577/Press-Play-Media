@@ -184,7 +184,7 @@ body.pp-official #opBar { display:flex; }
     if (my !== rendering) return;
     const best = bestAll();
     let h = '<div class="lvl-head">YOUR LEVELS</div>';
-    if (!saved.length) h += '<div class="lvl-empty">Nothing saved yet. Build a course, then Info › 💾 Save to Levels.</div>';
+    if (!saved.length) h += '<div class="lvl-empty">Nothing saved yet. Build a course, then 💾 Save to Levels above.</div>';
     for (const r of saved) h += card(r.id, r.name, thumb(r.id + '@' + r.savedAt, r.json, 320, 180), (r.blocks || 0) + ' blocks' + (best[r.id] ? ' · 🏁 ' + fmt(best[r.id]) : ''), false);
     h += '<div class="lvl-head">BUILT-IN</div>';
     for (const b of BUILTIN) h += card(b.id, b.name, biCache[b.id] ? thumb(b.id, biCache[b.id], 320, 180) : '', best[b.id] ? '🏁 ' + fmt(best[b.id]) : 'Story course', true);
