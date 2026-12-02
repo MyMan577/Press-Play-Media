@@ -12648,13 +12648,13 @@ function applyTileEffect(tile) {
          const SLIDE_MIN_SPEED   = 2.5;  
          const SLIDE_INIT_BOOST  = 1.55; 
          const SLIDE_FLOOR_DECAY = 18;   
-         const SLOPE_DOWN_ACCEL  = 10;   
+         const SLOPE_DOWN_ACCEL  = 22;   
          const SLOPE_UP_DECEL    = 18;   
          const SLIDE_END_SPEED   = 0.4;  
          const SLIDE_MAX_SPEED   = 22;   
          const CROUCH_HEIGHT_MUL = 0.55; 
          const CROUCH_JUMP_BONUS = 1.3;  
-         const SLOPE_CROUCH_ACCEL = 6;   
+         const SLOPE_CROUCH_ACCEL = 12;  
 
          const onSlope     = player.lastSurface === 'slopeDown' || player.lastSurface === 'slopeUp';
          const onDownSlope = player.lastSurface === 'slopeDown';
@@ -12989,7 +12989,12 @@ function applyTileEffect(tile) {
          
          
          const absVx = Math.abs(player.vx);
-         if (absVx > currentMaxSpeed) {
+         const _slopeSliding = player.isSliding && player.onGround && (player.lastSurface === 'slopeDown' || player.lastSurface === 'slopeUp');
+         if (_slopeSliding && absVx > currentMaxSpeed) {
+           // a slide on a slope keeps the speed the slope gives it (the slide has its own cap); the extra bleeds off after
+           player.dashOverspeed = absVx - currentMaxSpeed;
+           player.vx = clamp(player.vx, -SLIDE_MAX_SPEED, SLIDE_MAX_SPEED);
+         } else if (absVx > currentMaxSpeed) {
            
            player.dashOverspeed = absVx - currentMaxSpeed;
            const decayRate = player.onGround ? 18 : 9; 
@@ -13787,14 +13792,25 @@ function applyTileEffect(tile) {
              const _sinTh = Math.sin(grapple.swingAngle), _cosTh = Math.cos(grapple.swingAngle);
              const _newPCx = grapple.anchorX + grapple.ropeLen * _sinTh;
              const _newPCy = grapple.anchorY + grapple.ropeLen * _cosTh;
-             player.x = _newPCx - player.w/2;
-             player.y = _newPCy - player.h/2;
-
-             
-             
-             
-             player.vx = grapple.swingOmega * grapple.ropeLen * _cosTh * 1.6;
-             player.vy = grapple.swingOmega * grapple.ropeLen * (-_sinTh) * 1.6;
+             // move along the arc through the normal collision code, in small steps, so the rope can never
+             // carry you into or through a wall; anything that stops you lets go of the rope
+             const _swVx = grapple.swingOmega * grapple.ropeLen * _cosTh * 1.6;
+             const _swVy = grapple.swingOmega * grapple.ropeLen * (-_sinTh) * 1.6;
+             const _mvX = (_newPCx - player.w/2) - player.x, _mvY = (_newPCy - player.h/2) - player.y;
+             const _nSt = Math.max(1, Math.ceil(Math.max(Math.abs(_mvX), Math.abs(_mvY)) / 0.2));
+             const _sdt = dt / _nSt;
+             let _swBlocked = false;
+             for (let _k = 0; _k < _nSt && !_swBlocked; _k++) {
+               const _wantX = player.x + _mvX / _nSt;
+               player.vx = _mvX / dt; player.x = _wantX; resolveCollisions('x', _sdt);
+               if (Math.abs(player.x - _wantX) > 1e-4) _swBlocked = true;
+               const _wantY = player.y + _mvY / _nSt;
+               player.vy = _mvY / dt; player.y = _wantY; player.onGround = false; resolveCollisions('y', _sdt);
+               if (Math.abs(player.y - _wantY) > 1e-4) _swBlocked = true;
+             }
+             const _blkX = player.vx === 0 && _mvX !== 0, _blkY = player.vy === 0 && _mvY !== 0;
+             player.vx = _blkX ? 0 : _swVx;
+             player.vy = _blkY ? 0 : _swVy;
 
              
              if (Math.random() < 0.3) {
@@ -13807,15 +13823,7 @@ function applyTileEffect(tile) {
                });
              }
 
-             
-             const _swRect = {x:player.x, y:player.y, w:player.w, h:player.h};
-             let _hitSolid = false;
-             for (const _st of world.tiles.values()) {
-               if (!['solid','ice','crumble','half','mover','oneWayL','oneWayR','oneWayD','oneWayU','sand','sticky','oily'].includes(_st.type)) continue;
-               if (_swRect.x < _st.x+1 && _swRect.x+_swRect.w > _st.x &&
-                   _swRect.y < _st.y+1 && _swRect.y+_swRect.h > _st.y) { _hitSolid = true; break; }
-             }
-             
+             let _hitSolid = _swBlocked || !grapple.active;
              if (player.y + player.h >= WORLD_H - 1) _hitSolid = true;
              if (_hitSolid) {
                grapple.active = false; grapple.mode = null;
@@ -13831,8 +13839,8 @@ if (grapple.active && grapple.mode === 'swing') {
   player.onGround = false;
 } else if (grapple._justLaunched) {
   grapple._justLaunched = false;
-  player.x += player.vx * dt;
-  player.y += player.vy * dt;
+  player.x += player.vx * dt; resolveCollisions('x', dt);
+  player.y += player.vy * dt; player.onGround = false; resolveCollisions('y', dt);
   player.onGround = false;
   
 } else {
