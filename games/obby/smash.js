@@ -183,10 +183,11 @@
   var STAGE_ORDER = ['battlefield', 'pit', 'tower', 'isles', 'course'];
 
   var FULL = { solid: 1, ice: 1, crumble: 1, breakable: 1, sand: 1, sticky: 1, oily: 1, mover: 1, conveyor: 1, conveyor_l: 1, drillable: 1, phantom: 1 };
-  function tileAt(x, y) { var w = W(); return w ? w.tiles.get(x + ',' + y) : null; }
+  function tileAt(x, y) { var w = W(); if (!w) return null; return window._ppCellTile ? window._ppCellTile(x, y) : w.tiles.get(x + ',' + y); }   // (a mover: where its block is now)
   function isFull(t) { return !!(t && FULL[t.type]); }
   function solidRect(t) {
     if (!t) return null;
+    if (t.type === 'mover' && window._ppRect) return window._ppRect(t);
     if (FULL[t.type]) return { x: t.x, y: t.y, w: 1, h: 1 };
     if (t.type === 'half') return t.halfVariant === 'top' ? { x: t.x, y: t.y, w: 1, h: .5 } : { x: t.x, y: t.y + .5, w: 1, h: .5 };
     return null;
@@ -279,7 +280,7 @@
         }
       } else if (t.type === 'oneWayD' && b.vy < 0 && window._ppFace && window._ppFace('oneWayD', 'y', b.vy, prevBottom - b.h, prevBottom, { x: t.x, y: t.y, w: 1, h: 1 })) {
         if (b.x < t.x + 1 && b.x + b.w > t.x && b.y < t.y + 1) { b.y = t.y + 1; b.vy = 0; }   // bonks the underside of a one-way (↓) wall
-      } else if (t.type === 'cloud' && b.vy >= 0 && !drop) {
+      } else if ((t.type === 'cloud' || t.type === 'oneWayU') && b.vy >= 0 && !drop) {
         if (b.x < t.x + 1 && b.x + b.w > t.x && prevBottom <= t.y + 0.08 && b.y + b.h > t.y) { b.y = t.y - b.h; b.onGround = true; b.landVy = b.vy; b.vy = 0; }
       }
     }

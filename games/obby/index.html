@@ -3441,6 +3441,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       group: '🗑️ Actions',
       tools: [
         { id: 'delete', label: '🗑️ Delete', color: '#ff6b6b', isDelete: true },
+        { id: 'rotateTool', label: '🔄 Turn placed', color: '#a78bfa', title: 'Tap a placed block to turn it (slopes, half blocks, one-ways, springs, conveyors, wind, ziplines, saws).' },
       ]
     },
     {
@@ -3460,30 +3461,24 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
         { id: 'sticky',     label: 'Sticky 🟢',       color: '#a3e635' },
         { id: 'oily',       label: 'Oily 🛢️',         color: '#2c3e50' },
         { id: 'noclip',     label: 'Ghost Zone 👁️',   color: '#00b894' },
-        { id: 'slopeDown',  label: 'Slope ↘️',          color: '#8B6914' },
-        { id: 'slopeUp',    label: 'Slope ↗️',          color: '#A07820' },
-        { id: 'half',       label: 'Half Block 🔲',      color: '#94a3b8' },
-        { id: 'oneWayL',    label: 'One-Way ←',         color: '#fb7185' },
-        { id: 'oneWayR',    label: 'One-Way →',         color: '#38bdf8' },
-        { id: 'oneWayD',    label: 'One-Way ↓',         color: '#4ade80' },
+        { id: 'slopeUp', fam: 'slope', label: 'Slope', color: '#A07820', title: 'Slope: ⟳ turns it (↗ ↘).' },
+        { id: 'half', fam: 'half', label: 'Half Block', color: '#94a3b8', title: 'Half Block: ⟳ turns it (bottom ▄ / top ▀).' },
+        { id: 'oneWayR', fam: 'oneWay', label: 'One-Way', color: '#38bdf8', title: 'One-Way: a wall you can only pass the way the arrow points. ⟳ turns it (→ ↓ ← ↑).' },
       ]
     },
     {
       group: '⚡ Movement',
       tools: [
         { id: 'spring',       label: 'Spring',         color: palette.spring },
-        { id: 'angledSpringL',label: 'Angled ↖️',      color: palette.angledSpring },
-        { id: 'angledSpringR',label: 'Angled ↗️',      color: palette.angledSpring },
+        { id: 'angledSpringR', fam: 'angledSpring', label: 'Angled Spring', color: palette.angledSpring, title: 'Angled Spring: ⟳ turns it (↗ ↖).' },
         { id: 'bouncer',      label: 'Bouncer',        color: palette.bouncer },
         { id: 'trampoline',   label: 'Trampoline 🟣',  color: '#e879f9' },
         { id: 'mushroom',     label: 'Mushroom 🍄',    color: '#d63031' },
         { id: 'bumper',       label: 'Bumper 🟠',      color: '#fb923c' },
         { id: 'mover',        label: 'Mover',          color: palette.mover, title: 'Mover: slides back and forth, carrying you along. Can be linked to a Plate/Switch to pause it in place.' },
-        { id: 'conveyor',     label: 'Conveyor →',     color: '#f59e0b', title: 'Conveyor →: pushes you right while you stand on it. Can be linked to a Plate/Switch to disable the push.' },
-        { id: 'conveyor_l',   label: 'Conveyor ←',     color: '#d97706', title: 'Conveyor ←: pushes you left while you stand on it. Can be linked to a Plate/Switch to disable the push.' },
-        { id: 'windRight',    label: 'Wind →',         color: palette.wind, title: 'Wind →: constant rightward push while inside it. Can be linked to a Plate/Switch to disable the push.' },
-        { id: 'windUp',       label: 'Wind ↑',         color: palette.wind, title: 'Wind ↑: constant upward push while inside it. Can be linked to a Plate/Switch to disable the push.' },
-        { id: 'zipline',      label: 'Zipline 🪢',     color: '#f39c12' },
+        { id: 'conveyor', fam: 'conveyor', label: 'Conveyor', color: '#f59e0b', title: 'Conveyor: pushes you along while you stand on it. ⟳ turns it (→ ←). Can be linked to a Plate/Switch.' },
+        { id: 'windRight', fam: 'wind', label: 'Wind', color: palette.wind, title: 'Wind: a constant push while inside it. ⟳ turns it (→ ↓ ← ↑). Can be linked to a Plate/Switch.' },
+        { id: 'zipline', fam: 'zipline', label: 'Zipline', color: '#f39c12', title: 'Zipline: carries you along its line. ⟳ turns it in 8 directions.' },
         { id: 'speedBoost',   label: 'Fast Zone 💨',   color: '#00e5ff' },
         { id: 'speedSlow',    label: 'Slow Zone 🧊',   color: '#ff6b35' },
         { id: 'gravityFlip',  label: 'Gravity ↕️',     color: '#06b6d4' },
@@ -3498,8 +3493,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
         { id: 'lava',       label: 'Lava 🌋',         color: '#ff4500' },
         { id: 'acidpit',    label: 'Acid 🧪',         color: '#84cc16' },
         { id: 'laser',      label: 'Laser 🔴',        color: palette.laser, title: 'Laser: kills instantly on contact, no dash invincibility. Always on unless linked to a Plate/Switch with 🔗 Link, which toggles it off.' },
-        { id: 'sawH',       label: 'Saw ↔️',          color: '#c0c0c0' },
-        { id: 'sawV',       label: 'Saw ↕️',          color: '#c0c0c0' },
+        { id: 'sawH', fam: 'saw', label: 'Saw', color: '#c0c0c0', title: 'Saw: slides back and forth. ⟳ turns it (↔ ↕).' },
         { id: 'bomber',     label: 'Bomber 💣',       color: '#ef4444' },
         { id: 'blackhole',  label: 'Black Hole 🕳️',  color: '#1e1b4b' },
         { id: 'cursed',     label: 'Cursed 💀',       color: '#78350f' },
@@ -3682,12 +3676,12 @@ let jumpJustPressed = false;
   
   
   
-  const TP_SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD']);
+  const TP_SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD','oneWayU']);
   function _tpBlocked(rx, ry, rw, rh) {
     if (rx < 0 || rx + rw > WORLD_W || ry < 0 || ry + rh > WORLD_H) return true;
     for (const tile of world.tiles.values()) {
       if (!TP_SOLID_TYPES.has(tile.type)) continue;
-      if (rx < tile.x + 1 && rx + rw > tile.x && ry < tile.y + 1 && ry + rh > tile.y) return true;
+      const tr = window._ppRect(tile); if (rx < tr.x + tr.w && rx + rw > tr.x && ry < tr.y + tr.h && ry + rh > tr.y) return true;
     }
     return false;
   }
@@ -3816,7 +3810,7 @@ let jumpJustPressed = false;
   let currentLevelId = null; 
 
   
-  const WALL_BLOCKING_TYPES = new Set(['solid','mover','ice','crumble','breakable','sand','oily','half','oneWayL','oneWayR','oneWayD','drillable','phantom']);
+  const WALL_BLOCKING_TYPES = new Set(['solid','mover','ice','crumble','breakable','sand','oily','half','oneWayL','oneWayR','oneWayD','oneWayU','drillable','phantom']);
 
   
   let enemies = []; 
@@ -7051,11 +7045,11 @@ function performJump() {
       } else {
         
         const tx = player.x + player.w/2, ty = player.y - 1.0;
-        const _liftSolidTypes = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD']);
+        const _liftSolidTypes = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD','oneWayU']);
         const _liftHitsSolid = (rx, ry, rw, rh) => {
           // only the cells the box covers (it scanned every tile in the world, every frame)
           for (let cy = Math.floor(ry); cy <= Math.floor(ry + rh - 1e-4); cy++) for (let cx = Math.floor(rx); cx <= Math.floor(rx + rw - 1e-4); cx++) {
-            const tile = world.tiles.get(cx + ',' + cy);
+            const tile = window._ppCellTile(cx, cy);
             if (tile && _liftSolidTypes.has(tile.type)) return true;
           }
           return rx < 0 || rx + rw > WORLD_W || ry + rh > WORLD_H - 0.1;
@@ -7171,7 +7165,7 @@ function performJump() {
     }
 
     
-const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD']);
+const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD','oneWayU']);
 
     for (let i = conduitProjectiles.length-1; i >= 0; i--) {
       const p = conduitProjectiles[i];
@@ -7225,7 +7219,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
         if (!_cHitSolid) {
           for (const tile of world.tiles.values()) {
             if (!SOLID_TYPES.has(tile.type)) continue;
-            if (rectsOverlap({x:p.x-0.3,y:p.y-0.3,w:0.6,h:0.6},{x:tile.x,y:tile.y,w:1,h:1})) { _cHitSolid = true; break; }
+            if (rectsOverlap({x:p.x-0.3,y:p.y-0.3,w:0.6,h:0.6},window._ppRect(tile))) { _cHitSolid = true; break; }
           }
         }
         if (_cHitSolid) {
@@ -7321,11 +7315,11 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
       if (fsAttackEffects[i].life <= 0) fsAttackEffects.splice(i, 1);
     }
 
-    const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD']);
+    const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD','oneWayU']);
     function hitsSolid(rx, ry, rw, rh) {
       for (const tile of world.tiles.values()) {
         if (!SOLID_TYPES.has(tile.type)) continue;
-        if (rectsOverlap({x:rx,y:ry,w:rw,h:rh},{x:tile.x,y:tile.y,w:1,h:1})) return true;
+        if (rectsOverlap({x:rx,y:ry,w:rw,h:rh},window._ppRect(tile))) return true;
       }
       return rx < 0 || rx + rw > WORLD_W || ry + rh > WORLD_H - 0.1;
     }
@@ -7363,13 +7357,13 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
         
         for (const tile of world.tiles.values()) {
           if (!SOLID_TYPES.has(tile.type)) continue;
-          if (rectsOverlap({x:p.x-0.2,y:p.y-0.6,w:0.4,h:0.5},{x:tile.x,y:tile.y,w:1,h:1})) { hitTerrain = true; break; }
+          if (rectsOverlap({x:p.x-0.2,y:p.y-0.6,w:0.4,h:0.5},window._ppRect(tile))) { hitTerrain = true; break; }
         }
         
         const onFloor = p.y + 0.25 >= WORLD_H || (() => {
           for (const tile of world.tiles.values()) {
             if (!SOLID_TYPES.has(tile.type)) continue;
-            if (rectsOverlap({x:p.x-0.2,y:p.y,w:0.4,h:0.35},{x:tile.x,y:tile.y,w:1,h:1})) return true;
+            if (rectsOverlap({x:p.x-0.2,y:p.y,w:0.4,h:0.35},window._ppRect(tile))) return true;
           }
           return false;
         })();
@@ -7653,7 +7647,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
         if (fb.travelTime > 0.20) {
           for (const tile of world.tiles.values()) {
             if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
-            if (rectsOverlap({x:fb.x-0.5,y:fb.y-0.5,w:1,h:1},{x:tile.x,y:tile.y,w:1,h:1})) { explode = true; break; }
+            if (rectsOverlap({x:fb.x-0.5,y:fb.y-0.5,w:1,h:1},window._ppRect(tile))) { explode = true; break; }
           }
           if (fb.y >= (WORLD_H - 1)) explode = true;
         }
@@ -7740,7 +7734,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
         
         for (const tile of world.tiles.values()) {
           if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
-          if (rectsOverlap({x:sp.x-0.3,y:sp.y-0.3,w:0.6,h:0.6},{x:tile.x,y:tile.y,w:1,h:1})) { sp.life = 0; break; }
+          if (rectsOverlap({x:sp.x-0.3,y:sp.y-0.3,w:0.6,h:0.6},window._ppRect(tile))) { sp.life = 0; break; }
         }
         if (Math.random() < 0.3) particles.push({x:sp.x*40,y:sp.y*40,vx:(Math.random()-0.5)*3,vy:(Math.random()-0.5)*3,life:0.25,color:'#ff6b35',size:3});
       }
@@ -7782,7 +7776,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
         
         for (const tile of world.tiles.values()) {
           if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
-          if (rectsOverlap({x:sp.x-0.3,y:sp.y-0.3,w:0.6,h:0.6},{x:tile.x,y:tile.y,w:1,h:1})) { sp.life = 0; break; }
+          if (rectsOverlap({x:sp.x-0.3,y:sp.y-0.3,w:0.6,h:0.6},window._ppRect(tile))) { sp.life = 0; break; }
         }
         if (sp.life <= 0 && !sp.exploded) {   // a wall or the end of its flight: it still bursts
           sp.exploded = true;
@@ -7809,7 +7803,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
         }
         for (const tile of world.tiles.values()) {
           if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
-          if (rectsOverlap({x:sp.x-0.2,y:sp.y-0.2,w:0.4,h:0.4},{x:tile.x,y:tile.y,w:1,h:1})) { sp.life = 0; break; }
+          if (rectsOverlap({x:sp.x-0.2,y:sp.y-0.2,w:0.4,h:0.4},window._ppRect(tile))) { sp.life = 0; break; }
         }
       }
 
@@ -7833,7 +7827,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
         }
         for (const tile of world.tiles.values()) {
           if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
-          if (rectsOverlap({x:sp.x-0.2,y:sp.y-0.2,w:0.4,h:0.4},{x:tile.x,y:tile.y,w:1,h:1})) { sp.life = 0; break; }
+          if (rectsOverlap({x:sp.x-0.2,y:sp.y-0.2,w:0.4,h:0.4},window._ppRect(tile))) { sp.life = 0; break; }
         }
       }
 
@@ -7859,7 +7853,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
         }
         for (const tile of world.tiles.values()) {
           if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
-          if (rectsOverlap({x:sp.x-0.2,y:sp.y-0.2,w:0.4,h:0.4},{x:tile.x,y:tile.y,w:1,h:1})) { sp.life = 0; break; }
+          if (rectsOverlap({x:sp.x-0.2,y:sp.y-0.2,w:0.4,h:0.4},window._ppRect(tile))) { sp.life = 0; break; }
         }
         if (Math.random() < 0.3) particles.push({x:sp.x*40,y:sp.y*40,vx:(Math.random()-0.5)*3,vy:(Math.random()-0.5)*3,life:0.2,color:'#a78bfa',size:3});
       }
@@ -7876,7 +7870,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
             land = sp.y >= (WORLD_H - 1);
             for (const tile of world.tiles.values()) {
               if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
-              if (rectsOverlap({x:sp.x-0.3,y:sp.y-0.3,w:0.6,h:0.6},{x:tile.x,y:tile.y,w:1,h:1})) { land = true; break; }
+              if (rectsOverlap({x:sp.x-0.3,y:sp.y-0.3,w:0.6,h:0.6},window._ppRect(tile))) { land = true; break; }
             }
           }
           if (land) {
@@ -7955,7 +7949,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
       for (const tile of world.tiles.values()) {
         if (NON_SOLID_WIZ.includes(tile.type)) continue;
         if (tile.type && tile.type.startsWith('enemy_')) continue;
-        const tr = { x: tile.x, y: tile.y, w: 1, h: 1 };
+        const tr = window._ppRect(tile);
         if (!rectsOverlap({x:wiz.x,y:wiz.y,w:wiz.w,h:wiz.h}, tr)) continue;
         if (wiz.vx > 0) { wiz.x = tr.x - wiz.w; }
         else if (wiz.vx < 0) { wiz.x = tr.x + tr.w; }
@@ -7971,7 +7965,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
       for (const tile of world.tiles.values()) {
         if (NON_SOLID_WIZ.includes(tile.type)) continue;
         if (tile.type && tile.type.startsWith('enemy_')) continue;
-        const tr = { x: tile.x, y: tile.y, w: 1, h: 1 };
+        const tr = window._ppRect(tile);
         if (!rectsOverlap({x:wiz.x,y:wiz.y,w:wiz.w,h:wiz.h}, tr)) continue;
         if (wiz.vy > 0) { wiz.y = tr.y - wiz.h; wiz.vy = 0; wiz.onGround = true; }
         else if (wiz.vy < 0) { wiz.y = tr.y + tr.h; wiz.vy = 0; }
@@ -8101,7 +8095,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
           let land = false;
           for (const tile of world.tiles.values()) {
             if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
-            if (rectsOverlap({x:sp.x-0.5,y:sp.y-0.5,w:1,h:1},{x:tile.x,y:tile.y,w:1,h:1})) { land=true; break; }
+            if (rectsOverlap({x:sp.x-0.5,y:sp.y-0.5,w:1,h:1},window._ppRect(tile))) { land=true; break; }
           }
           if (sp.y >= WORLD_H - 1) land = true;
           if (land) {
@@ -8946,6 +8940,7 @@ function activateDash() {
       
       tile.halfVariant = (opts.fracY !== undefined && opts.fracY < 0.5) ? 'top' : 'bottom';
     }
+    if (opts.extra) { Object.assign(tile, opts.extra); if (!tile.rot) delete tile.rot; }   // the way the builder had it turned
     if (type === 'sawH' || type === 'sawV') {
       
       tile.sawOffset = 0; 
@@ -9403,14 +9398,93 @@ function resetPlayer() {
   }
   function setMessage(text) { if (window._fighterPass) return; message.textContent = text; }   // a second fighter's moves don't talk to you
 
-  toolGroups.forEach(group => {
+  // ---- Turning: one item per directional block, turned with R, the ⟳ buttons, or the Turn placed tool.
+  // Levels keep the block types they always had (so every saved level still loads); a turn picks which one is placed.
+  const TURN_FAMILIES = {
+    slope:        [{ type: 'slopeUp', i: '↗' }, { type: 'slopeDown', i: '↘' }],
+    half:         [{ type: 'half', set: { halfVariant: 'bottom' }, i: '▄' }, { type: 'half', set: { halfVariant: 'top' }, i: '▀' }],
+    oneWay:       [{ type: 'oneWayR', i: '→' }, { type: 'oneWayD', i: '↓' }, { type: 'oneWayL', i: '←' }, { type: 'oneWayU', i: '↑' }],
+    angledSpring: [{ type: 'angledSpringR', i: '↗' }, { type: 'angledSpringL', i: '↖' }],
+    conveyor:     [{ type: 'conveyor', i: '→' }, { type: 'conveyor_l', i: '←' }],
+    wind:         [{ type: 'windRight', i: '→' }, { type: 'windUp', set: { rot: 2 }, i: '↓' }, { type: 'windRight', set: { rot: 2 }, i: '←' }, { type: 'windUp', i: '↑' }],
+    zipline:      ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'].map((i, rot) => ({ type: 'zipline', set: { rot }, i })),
+    saw:          [{ type: 'sawH', i: '↔' }, { type: 'sawV', i: '↕' }],
+  };
+  const turnIdx = {};   // the direction each family is set to place
+  let selectedFam = null;
+  const famTool = {};
+  toolGroups.forEach(g => g.tools.forEach(t => { if (t.fam) famTool[t.fam] = t; }));
+  // which family and direction a placed tile is
+  function turnStateOf(tile) {
+    for (const f in TURN_FAMILIES) {
+      const st = TURN_FAMILIES[f];
+      for (let i = 0; i < st.length; i++) {
+        if (st[i].type !== tile.type) continue;
+        const set = st[i].set || {};
+        if ((set.rot || 0) !== (tile.rot || 0)) continue;
+        if (set.halfVariant && (tile.halfVariant || 'bottom') !== set.halfVariant) continue;
+        return { f, i };
+      }
+    }
+    return null;
+  }
+  // what the selected item places: its type and the extra settings for its direction
+  function placeExtra() {
+    if (!selectedFam) return null;
+    const st = TURN_FAMILIES[selectedFam][turnIdx[selectedFam] || 0];
+    return Object.assign({ rot: 0 }, st.set || {});
+  }
+  function famLabel(f) { const st = TURN_FAMILIES[f][turnIdx[f] || 0]; return famTool[f].label + ' ' + st.i; }
+  function syncTurnUI() {
+    if (selectedFam) selectedTool = TURN_FAMILIES[selectedFam][turnIdx[selectedFam] || 0].type;
+    for (const b of toolsEl.querySelectorAll('button[data-fam]')) b.textContent = famLabel(b.dataset.fam);
+    const fb = document.getElementById('obTurnFab');
+    if (fb) { const on = mode === 'build' && !!selectedFam; fb.style.display = on ? 'flex' : 'none'; if (on) fb.querySelector('span').textContent = TURN_FAMILIES[selectedFam][turnIdx[selectedFam] || 0].i; }
+  }
+  // turn the item you're about to place
+  function turnSelected() {
+    if (!selectedFam) { setMessage('⟳ Pick something that turns (Slope, Half Block, One-Way, Angled Spring, Conveyor, Wind, Zipline, Saw), or use 🔄 Turn placed.'); return; }
+    turnIdx[selectedFam] = ((turnIdx[selectedFam] || 0) + 1) % TURN_FAMILIES[selectedFam].length;
+    syncTurnUI(); setMessage('⟳ ' + famLabel(selectedFam));
+  }
+  window._ppRotate = turnSelected;
+  // turn a block already in the level (it keeps its links and settings)
+  function turnPlaced(gx, gy) {
+    const k = keyFor(gx, gy), t = world.tiles.get(k);
+    const at = t && turnStateOf(t);
+    if (!at) { setMessage(t ? '🔄 That block doesn\'t turn.' : '🔄 Tap a placed block to turn it.'); return; }
+    const states = TURN_FAMILIES[at.f], nx = states[(at.i + 1) % states.length];
+    const before = { ...t };
+    saveHistory({ type: 'delete', key: k, tile: before });
+    t.type = nx.type; t.rot = 0; Object.assign(t, nx.set || {});
+    if (!t.rot) delete t.rot;
+    if (t.type === 'sawH' || t.type === 'sawV') { t.sawOffset = 0; }
+    saveHistory({ type: 'add', key: k, tile: { ...t } });
+    world.tiles.set(k, t);   // (re-set: redraws the level and re-indexes the tile's type)
+    window._levelIsImported = false; if (window._srNotifyEdit) window._srNotifyEdit('place');
+    setMessage('🔄 ' + famTool[at.f].label + ' ' + nx.i);
+  }
+  window._ppTurnPlaced = turnPlaced;
+  (window._rafHubTickers = window._rafHubTickers || []).push(() => { const fb = document.getElementById('obTurnFab'); if (fb && (fb.style.display === 'flex') !== (mode === 'build' && !!selectedFam)) syncTurnUI(); });
+  // the floating ⟳ button on the level (for touch screens), shown while placing something that turns
+  (function () {
+    const fb = document.createElement('button'); fb.id = 'obTurnFab'; fb.type = 'button'; fb.title = 'Turn it (R)';
+    fb.style.cssText = 'position:absolute;left:12px;bottom:92px;z-index:60;width:58px;height:58px;border-radius:50%;display:none;flex-direction:column;align-items:center;justify-content:center;border:2px solid #a78bfa;background:rgba(20,16,40,0.85);color:#fff;font:800 20px system-ui;line-height:1;touch-action:manipulation;box-shadow:0 0 12px rgba(167,139,250,0.5);';
+    fb.innerHTML = '⟳<span style="font-size:15px;margin-top:2px">→</span>';
+    fb.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); turnSelected(); });
+    fb.addEventListener('pointerdown', e => e.stopPropagation());
+    (canvas.parentElement || document.body).appendChild(fb);
+  })();
+
+  toolGroups.forEach((group, gi) => {
     const hdr = document.createElement('div');
     hdr.style.cssText = 'grid-column: 1 / -1; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 8px 0 2px; padding-left: 2px;';
     hdr.textContent = group.group;
     toolsEl.appendChild(hdr);
     group.tools.forEach(tool => {
       const btn = document.createElement('button');
-      btn.textContent = tool.label; btn.title = tool.title || tool.id;
+      btn.textContent = tool.fam ? famLabel(tool.fam) : tool.label; btn.title = tool.title || tool.id;
+      if (tool.fam) btn.dataset.fam = tool.fam;
       if (tool._eggLocked) {
         btn.dataset.eggLocked = '1';
         btn.style.display = localStorage.getItem('obby_egg_unlocked') === '1' ? '' : 'none';
@@ -9419,7 +9493,8 @@ function resetPlayer() {
       else { btn.style.borderLeft = `6px solid ${tool.color}`; }
       btn.classList.toggle('active', tool.id === selectedTool);
       btn.addEventListener('click', () => {
-        selectedTool = tool.id;
+        if (tool.fam && selectedFam === tool.fam && btn.classList.contains('active')) { turnSelected(); return; }   // tap it again: turn it
+        selectedTool = tool.id; selectedFam = tool.fam || null; syncTurnUI();
         [...toolsEl.children].forEach(ch => ch.classList.remove('active'));
         btn.classList.add('active');
         if (window.selectMode !== undefined && selectMode) exitSelectMode();
@@ -9451,7 +9526,7 @@ function resetPlayer() {
   document.querySelectorAll('.enemy-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const enemyId = btn.dataset.enemy;
-      selectedTool = enemyId;
+      selectedTool = enemyId; selectedFam = null; syncTurnUI();
       
       [...toolsEl.children].forEach(ch => ch.classList.remove('active'));
       document.querySelectorAll('.enemy-btn').forEach(b => b.classList.remove('active'));
@@ -10530,7 +10605,7 @@ function resetPlayer() {
     }
     
     if (e.key.toLowerCase() === 'e') { if (mode === 'play' && originalSpawn) { world.spawn = originalSpawn; originalSpawn = null; } setMode(mode === 'build' ? 'play' : 'build'); }
-    if (e.key.toLowerCase() === 'r') resetPlayer();
+    if (e.key.toLowerCase() === 'r') { if (mode === 'build' && window._ppRotate) window._ppRotate(); else resetPlayer(); }
     
     if (e.key.toLowerCase() === 'v' && mode === 'play') { window._triggerGrapple && window._triggerGrapple(); }
     if (e.key.toLowerCase() === 'shift' && mode === 'play') {
@@ -11196,8 +11271,9 @@ function resetPlayer() {
   function paintTileAt(gx, gy, fracY) {
     if (paintErasing) { addTile(gx, gy, 'erase'); return; }
     const existing = world.tiles.get(keyFor(gx, gy));
-    if (existing && existing.type === selectedTool) return; 
-    addTile(gx, gy, selectedTool, { fracY });
+    const ex = placeExtra();
+    if (existing && existing.type === selectedTool && (!ex || ((existing.rot || 0) === (ex.rot || 0) && (!ex.halfVariant || existing.halfVariant === ex.halfVariant)))) return;
+    addTile(gx, gy, selectedTool, { fracY, extra: ex });
   }
 
   canvas.addEventListener('pointerdown', e => {
@@ -11250,6 +11326,7 @@ function resetPlayer() {
     }
 
     
+    if (mode === 'build' && selectedTool === 'rotateTool') { turnPlaced(gx, gy); return; }
     if (mode === 'build' && e.pointerType === 'mouse' && e.button === 1) { e.preventDefault(); isDragging = true; dragStart = { x: e.clientX, y: e.clientY }; camStart = { x: cam.x, y: cam.y }; canvas.setPointerCapture(e.pointerId); return; }
 
     if (mode === 'build' && !selectedTool.startsWith('enemy_') && (e.button === 0 || e.pointerType !== 'mouse')) {
@@ -11587,6 +11664,20 @@ function resetPlayer() {
     return { x: tile.x, y: tile.y, w: 1, h: 1 };
   }
   window._ppSolidRect = getSolidRect;
+  // Movers: the tile stays recorded where it was placed while the block slides along. Everything that asks "what's
+  // solid here?" goes through these, so a mover is solid where its block IS, and nothing at its starting spot.
+  //  _ppRect(tile): the tile's box (a mover's: where its block is now)
+  //  _ppCellTile(x, y): the tile in that grid cell, with a mover's start cell left empty and its block found wherever it is
+  window._ppRect = function (t) { return t.type === 'mover' ? getSolidRect(t) : { x: t.x, y: t.y, w: 1, h: 1 }; };
+  window._ppCellTile = function (tx, ty) {
+    let t = world.tiles.get(tx + ',' + ty);
+    if (t && t.type === 'mover' && movers.length) t = null;
+    if (!t && movers.length) for (const m of movers) {
+      const mt = world.tiles.get(m.id); if (!mt || mt.y !== ty) continue;
+      if (m.x < tx + 1 - 1e-3 && m.x + 1 > tx + 1e-3) return mt;
+    }
+    return t || null;
+  };
 
 
 function applyTileEffect(tile) {
@@ -11959,20 +12050,20 @@ function applyTileEffect(tile) {
       }
       if (tile.type === 'plate') {
         
-        const pOnPlate = rectsOverlap({x:player.x, y:player.y, w:player.w, h:player.h}, {x:tile.x, y:tile.y, w:1, h:1});
-        const cOnPlate = player.hasClone && rectsOverlap({x:player.cloneX, y:player.cloneY, w:player.w, h:player.h}, {x:tile.x, y:tile.y, w:1, h:1});
+        const pOnPlate = rectsOverlap({x:player.x, y:player.y, w:player.w, h:player.h}, window._ppRect(tile));
+        const cOnPlate = player.hasClone && rectsOverlap({x:player.cloneX, y:player.cloneY, w:player.w, h:player.h}, window._ppRect(tile));
 
         
-        const gOnPlate = glitchHelpers.some(h => h.type === 'cube' && h.active && rectsOverlap({x:h.x, y:h.y, w:0.5, h:0.5}, {x:tile.x, y:tile.y, w:1, h:1}));
+        const gOnPlate = glitchHelpers.some(h => h.type === 'cube' && h.active && rectsOverlap({x:h.x, y:h.y, w:0.5, h:0.5}, window._ppRect(tile)));
 
         
-        const tOnPlate = operatorDrones.some(d => d.type === 'tank' && rectsOverlap({x:d.x, y:d.y, w:d.w, h:d.h}, {x:tile.x, y:tile.y, w:1, h:1}));
+        const tOnPlate = operatorDrones.some(d => d.type === 'tank' && rectsOverlap({x:d.x, y:d.y, w:d.w, h:d.h}, window._ppRect(tile)));
 
         
-        const clOnPlate = clonerClones.some(cl => rectsOverlap({x:cl.x, y:cl.y, w:cl.w, h:cl.h}, {x:tile.x, y:tile.y, w:1, h:1}));
+        const clOnPlate = clonerClones.some(cl => rectsOverlap({x:cl.x, y:cl.y, w:cl.w, h:cl.h}, window._ppRect(tile)));
 
         
-        const cdOnPlate = commanderDrones.some(d => rectsOverlap({x:d.x, y:d.y, w:d.w, h:d.h}, {x:tile.x, y:tile.y, w:1, h:1}));
+        const cdOnPlate = commanderDrones.some(d => rectsOverlap({x:d.x, y:d.y, w:d.w, h:d.h}, window._ppRect(tile)));
 
         const pressedNow = pOnPlate || cOnPlate || gOnPlate || tOnPlate || clOnPlate || cdOnPlate;
 
@@ -11991,20 +12082,20 @@ function applyTileEffect(tile) {
       }
       if (tile.type === 'switch') {
         
-        const pOnSwitch = rectsOverlap({x:player.x, y:player.y, w:player.w, h:player.h}, {x:tile.x, y:tile.y, w:1, h:1});
-        const cOnSwitch = player.hasClone && rectsOverlap({x:player.cloneX, y:player.cloneY, w:player.w, h:player.h}, {x:tile.x, y:tile.y, w:1, h:1});
+        const pOnSwitch = rectsOverlap({x:player.x, y:player.y, w:player.w, h:player.h}, window._ppRect(tile));
+        const cOnSwitch = player.hasClone && rectsOverlap({x:player.cloneX, y:player.cloneY, w:player.w, h:player.h}, window._ppRect(tile));
 
         
-        const gOnSwitch = glitchHelpers.some(h => h.type === 'cube' && h.active && rectsOverlap({x:h.x, y:h.y, w:0.5, h:0.5}, {x:tile.x, y:tile.y, w:1, h:1}));
+        const gOnSwitch = glitchHelpers.some(h => h.type === 'cube' && h.active && rectsOverlap({x:h.x, y:h.y, w:0.5, h:0.5}, window._ppRect(tile)));
 
         
-        const tOnSwitch = operatorDrones.some(d => d.type === 'tank' && rectsOverlap({x:d.x, y:d.y, w:d.w, h:d.h}, {x:tile.x, y:tile.y, w:1, h:1}));
+        const tOnSwitch = operatorDrones.some(d => d.type === 'tank' && rectsOverlap({x:d.x, y:d.y, w:d.w, h:d.h}, window._ppRect(tile)));
 
         
-        const clOnSwitch = clonerClones.some(cl => rectsOverlap({x:cl.x, y:cl.y, w:cl.w, h:cl.h}, {x:tile.x, y:tile.y, w:1, h:1}));
+        const clOnSwitch = clonerClones.some(cl => rectsOverlap({x:cl.x, y:cl.y, w:cl.w, h:cl.h}, window._ppRect(tile)));
 
         
-        const cdOnSwitch = commanderDrones.some(d => rectsOverlap({x:d.x, y:d.y, w:d.w, h:d.h}, {x:tile.x, y:tile.y, w:1, h:1}));
+        const cdOnSwitch = commanderDrones.some(d => rectsOverlap({x:d.x, y:d.y, w:d.w, h:d.h}, window._ppRect(tile)));
 
         const pressedNow = pOnSwitch || cOnSwitch || gOnSwitch || tOnSwitch || clOnSwitch || cdOnSwitch;
 
@@ -12080,7 +12171,7 @@ function applyTileEffect(tile) {
           
           for (const tile of world.tiles.values()) {
             if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
-            if (rectsOverlap({x:sw.x-sw.w/2,y:sw.y-sw.h/2,w:sw.w,h:sw.h},{x:tile.x,y:tile.y,w:1,h:1})) { sw.timer = 0; break; }
+            if (rectsOverlap({x:sw.x-sw.w/2,y:sw.y-sw.h/2,w:sw.w,h:sw.h},window._ppRect(tile))) { sw.timer = 0; break; }
           }
           
           for (const e of enemies) {
@@ -12448,7 +12539,7 @@ function applyTileEffect(tile) {
           if (tile.bomberCooldown <= 0) tile.bomberArmed = false;
           
           const feetBox = { x: player.x, y: player.y + player.h - 0.15, w: player.w, h: 0.15 };
-          if (rectsOverlap(feetBox, {x:tile.x,y:tile.y,w:1,h:1}) && player.onGround) {
+          if (rectsOverlap(feetBox, window._ppRect(tile)) && player.onGround) {
             if (!tile.bomberArmed) { tile.bomberArmed = true; tile.bomberTimer = 1.0; setMessage('💣 Get off! (1s!)'); }
           }
         }
@@ -12467,7 +12558,7 @@ function applyTileEffect(tile) {
         if (tile.fakerForcedOff) continue; 
         if (!tile.fakerGone) {
           const feetBox = { x: player.x, y: player.y + player.h - 0.1, w: player.w, h: 0.15 };
-          if (rectsOverlap(feetBox, {x:tile.x,y:tile.y,w:1,h:1}) && player.onGround && !tile.fakerWarned) {
+          if (rectsOverlap(feetBox, window._ppRect(tile)) && player.onGround && !tile.fakerWarned) {
             tile.fakerWarned = true;
             setTimeout(() => { tile.fakerGone = true; tile.fakerTimer = 3.0; tile.fakerWarned = false; }, 120);
           }
@@ -12988,7 +13079,7 @@ function applyTileEffect(tile) {
 
          
          for (const tile of getTilesNear(pRect.x, pRect.y, pRect.w, pRect.h)) {
-           if (rectsOverlap(pRect, { x: tile.x, y: tile.y, w: 1, h: 1 })) {
+           if (rectsOverlap(pRect, window._ppRect(tile))) {
              
              if (tile.type === 'windRight' && tile.active !== false) {
                let windForce = 50;
@@ -12996,7 +13087,7 @@ function applyTileEffect(tile) {
                
                
                if (!(selectedCharacter === 'cosplayer' && cosplayerForms[player.cosplayerFormIndex].id === 'gomen')) {
-                  player.vx += windForce * dt;
+                  player.vx += windForce * dt * ((tile.rot || 0) === 2 ? -1 : 1);   // (turned round: ←)
                }
              }
              else if (tile.type === 'windUp' && tile.active !== false) {
@@ -13005,7 +13096,7 @@ function applyTileEffect(tile) {
                
                
                if (!(selectedCharacter === 'cosplayer' && cosplayerForms[player.cosplayerFormIndex].id === 'gomen')) {
-                  player.vy -= windForce * dt;
+                  player.vy -= windForce * dt * ((tile.rot || 0) === 2 ? -1 : 1);   // (turned round: ↓)
                }
              }
              else if (tile.type === 'checkpoint') {
@@ -13203,12 +13294,32 @@ function applyTileEffect(tile) {
              }
              
              else if (tile.type === 'zipline') {
-               if (player.onGround || _moveCenterY() >= tile.y + 0.2 && _moveCenterY() <= tile.y + 0.8) {
-                 player.vy = 0; player.y = tile.y + 0.2;
-                 player.vx = Math.max(player.vx, 12);
-                 player.onGround = false;
+               // a zipline runs in any of 8 directions (tile.rot: 0 → 1 ↘ 2 ↓ 3 ↙ 4 ← 5 ↖ 6 ↑ 7 ↗): it holds you on its line and carries you along it
+               const zr = (tile.rot || 0) & 7, za = zr * Math.PI / 4, zdx = Math.round(Math.cos(za) * 1e3) / 1e3, zdy = Math.round(Math.sin(za) * 1e3) / 1e3;
+               const ZS = 12, pcx = player.x + player.w / 2, pcy = _moveCenterY();
+               if (zdy === 0) {
+                 if (player.onGround || pcy >= tile.y + 0.2 && pcy <= tile.y + 0.8) {
+                   player.vy = 0; player.y = tile.y + 0.2;
+                   player.vx = zdx > 0 ? Math.max(player.vx, ZS) : Math.min(player.vx, -ZS);
+                   player.onGround = false;
+                 }
+               } else if (zdx === 0) {
+                 if (Math.abs(pcx - (tile.x + 0.5)) <= 0.35) {
+                   player.x = tile.x + 0.5 - player.w / 2; player.vx = 0;
+                   player.vy = zdy > 0 ? Math.max(player.vy, ZS) : Math.min(player.vy, -ZS);
+                   player.onGround = false;
+                 }
+               } else {
+                 // on the diagonal through the tile's centre: pulled onto the line, carried along it
+                 const off = (pcx - (tile.x + 0.5)) * -zdy + (pcy - (tile.y + 0.5)) * zdx;
+                 if (Math.abs(off) <= 0.45) {
+                   player.x -= off * -zdy; player.y -= off * zdx;
+                   const along = Math.max(ZS, player.vx * zdx + player.vy * zdy);
+                   player.vx = zdx * along; player.vy = zdy * along;
+                   player.onGround = false;
+                 }
                }
-               if (Math.random() < 0.15) particles.push({x:(tile.x+Math.random())*TILE,y:(tile.y+0.5)*TILE,vx:2,vy:(Math.random()-0.5),life:0.3,color:'#f39c12',size:2});
+               if (Math.random() < 0.15) particles.push({x:(tile.x+0.5+(Math.random()-0.5)*zdx)*TILE,y:(tile.y+0.5+(Math.random()-0.5)*zdy)*TILE,vx:2*zdx,vy:2*zdy+(Math.random()-0.5),life:0.3,color:'#f39c12',size:2});
              }
              
              else if (tile.type === 'frozen') {
@@ -13678,7 +13789,7 @@ function applyTileEffect(tile) {
              const _swRect = {x:player.x, y:player.y, w:player.w, h:player.h};
              let _hitSolid = false;
              for (const _st of world.tiles.values()) {
-               if (!['solid','ice','crumble','half','mover','oneWayL','oneWayR','oneWayD','sand','sticky','oily'].includes(_st.type)) continue;
+               if (!['solid','ice','crumble','half','mover','oneWayL','oneWayR','oneWayD','oneWayU','sand','sticky','oily'].includes(_st.type)) continue;
                if (_swRect.x < _st.x+1 && _swRect.x+_swRect.w > _st.x &&
                    _swRect.y < _st.y+1 && _swRect.y+_swRect.h > _st.y) { _hitSolid = true; break; }
              }
@@ -13792,7 +13903,7 @@ if (grapple.active && grapple.mode === 'swing') {
          if (!won && player.dashCharges < player.maxDashes) {
            for (const tile of getTilesByType('dashRefill')) { const key = tile.x + ',' + tile.y;
              if (tile.type === 'dashRefill') {
-               if (rectsOverlap(pRect, { x: tile.x, y: tile.y, w: 1, h: 1 })) {
+               if (rectsOverlap(pRect, window._ppRect(tile))) {
                  player.inRefillZone = true; player.refillTimer += dt;
                  if (player.refillTimer >= 1.5) { player.dashCharges = Math.min(player.dashCharges + 1, player.maxDashes); player.refillTimer = 0; setMessage(`🔁 Dash recharged! (${player.dashCharges}/${player.maxDashes})`); for (let i = 0; i < 6; i++) particles.push({ x: (tile.x + 0.5) * TILE, y: (tile.y + 0.5) * TILE, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 3 - 2, life: 0.5, color: '#4ade80', size: 3 + Math.random() * 2 }); }
                  break;
@@ -14002,7 +14113,7 @@ d.vy *= Math.pow(0.85, _k);
     
     const dRect = { x: d.x, y: d.y, w: d.w, h: d.h };
     for (const tile of world.tiles.values()) {
-        if (rectsOverlap(dRect, { x: tile.x, y: tile.y, w: 1, h: 1 })) {
+        if (rectsOverlap(dRect, window._ppRect(tile))) {
             if (tile.type === 'spike' || (tile.type === 'laser' && tile.active)) {
                 d.dead = true;
                 setMessage(`🎮 RC Drone Destroyed!`);
@@ -14147,7 +14258,7 @@ d.vy *= Math.pow(0.85, _k);
         
         
         for (const tile of world.tiles.values()) {
-          if (tile.type === 'spike' && rectsOverlap({x:b.x, y:b.y, w:b.w, h:b.h}, {x:tile.x, y:tile.y, w:1, h:1})) {
+          if (tile.type === 'spike' && rectsOverlap({x:b.x, y:b.y, w:b.w, h:b.h}, window._ppRect(tile))) {
             b.dead = true;
           }
         }
@@ -14171,7 +14282,7 @@ d.vy *= Math.pow(0.85, _k);
         for (const tile of world.tiles.values()) {
           if (!['solid','mover','ice','crumble','breakable'].includes(tile.type)) continue;
           if (tile.type === 'crumble' && tile.crumbleState === 'gone') continue;
-          const tr = { x: tile.x, y: tile.y, w: 1, h: 1 };
+          const tr = window._ppRect(tile);
           const cr = { x: cl.x, y: cl.y, w: cl.w, h: cl.h };
           if (rectsOverlap(cr, tr)) {
             
@@ -14195,7 +14306,7 @@ d.vy *= Math.pow(0.85, _k);
         
         for (const tile of world.tiles.values()) {
           if (tile.type === 'plate') {
-            if (rectsOverlap({x:cl.x, y:cl.y, w:cl.w, h:cl.h}, {x:tile.x, y:tile.y, w:1, h:1})) {
+            if (rectsOverlap({x:cl.x, y:cl.y, w:cl.w, h:cl.h}, window._ppRect(tile))) {
               
               tile._clonerOn = true;
             } else {
@@ -14239,7 +14350,7 @@ d.vy *= Math.pow(0.85, _k);
         d.y = clamp(d.y, 0, WORLD_H - d.h);
         
         for (const tile of world.tiles.values()) {
-          if (tile.type === 'key' && rectsOverlap({x:d.x,y:d.y,w:d.w,h:d.h},{x:tile.x,y:tile.y,w:1,h:1})) {
+          if (tile.type === 'key' && rectsOverlap({x:d.x,y:d.y,w:d.w,h:d.h},window._ppRect(tile))) {
             player.keys++;
             collectedTiles.set(tile.id, {...tile});
             world.tiles.delete(tile.id);
@@ -14336,7 +14447,7 @@ d.vy *= Math.pow(0.85, _k);
           for (const tile of getTilesNear(e.x, e.y, e.w, e.h, 0)) {   // only tiles it can touch, not the whole level
             if (NON_SOLID_E.has(tile.type)) continue;
             if (tile.type && tile.type.startsWith('enemy_')) continue;
-            const tr = { x: tile.x, y: tile.y, w: 1, h: 1 };
+            const tr = window._ppRect(tile);
             if (!rectsOverlap({x:e.x,y:e.y,w:e.w,h:e.h}, tr)) continue;
             if (window._ppFaceTypes.has(tile.type)) { const lo = e.x - e.vx * _eDt; if (!window._ppFace(tile.type, 'x', e.vx, lo, lo + e.w, tr)) continue; }
             
@@ -14375,7 +14486,7 @@ d.vy *= Math.pow(0.85, _k);
             for (const tile of getTilesNear(e.x, e.y, e.w, e.h, 0)) {
               if (NON_SOLID_E.has(tile.type)) continue;
               if (tile.type && tile.type.startsWith('enemy_')) continue;
-              const tr = { x: tile.x, y: tile.y, w: 1, h: 1 };
+              const tr = window._ppRect(tile);
               if (!rectsOverlap({x:e.x,y:e.y,w:e.w,h:e.h}, tr)) continue;
               if (window._ppFaceTypes.has(tile.type)) { const lo = e.y - e.vy * _eDt; if (!window._ppFace(tile.type, 'y', e.vy, lo, lo + e.h, tr)) continue; }
               
@@ -14403,7 +14514,7 @@ d.vy *= Math.pow(0.85, _k);
         
         
         const _NON_SOLID_EDGE = new Set(['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','ghost']);
-        const _NO_TOP = new Set(['oneWayL', 'oneWayR', 'oneWayD']);   // one-way walls have no top to walk on
+        const _NO_TOP = new Set(['oneWayL', 'oneWayR', 'oneWayD', 'oneWayU']);   // one-way walls have no top to walk on
         const groundAheadOf = (ent, dir) => {
           
           
@@ -15830,7 +15941,7 @@ d.vy *= Math.pow(0.85, _k);
           }
         }
       }
- const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD']);
+ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD','oneWayU']);
       
       if (!window._fighterPass) for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
         const proj = enemyProjectiles[i];
@@ -15976,7 +16087,7 @@ d.vy *= Math.pow(0.85, _k);
           for (const tile of world.tiles.values()) {
             if (!SOLID_TYPES.has(tile.type)) continue;
             if (rectsOverlap({ x: proj.x - proj.r, y: proj.y - proj.r, w: proj.r * 2, h: proj.r * 2 },
-                             { x: tile.x, y: tile.y, w: 1, h: 1 })) { hitWall = true; break; }
+                             window._ppRect(tile))) { hitWall = true; break; }
           }
           if (hitWall) {
             for (let k = 0; k < 5; k++) particles.push({ x: proj.x * TILE, y: proj.y * TILE, vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5 - 1, life: 0.25, color: '#94a3b8', size: 2 + Math.random() * 2 });
@@ -16010,7 +16121,7 @@ d.vy *= Math.pow(0.85, _k);
           const NON_SOLID_QB = ['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','sawH','sawV','lava','gravityFlip','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','frozen','roulette','inverter','acidpit','blackhole','shrink','cursed','faker','bomber','spike'];
           for (const tile of world.tiles.values()) {
             if (NON_SOLID_QB.includes(tile.type)) continue;
-            if (rectsOverlap({x:qb.x,y:qb.y,w:qb.w,h:qb.h},{x:tile.x,y:tile.y,w:1,h:1})) {
+            if (rectsOverlap({x:qb.x,y:qb.y,w:qb.w,h:qb.h},window._ppRect(tile))) {
               const prevY = qb.y - qb.vy * dt;
               if (prevY + qb.h <= tile.y + 0.1) {
                 qb.y = tile.y - qb.h;
@@ -16196,7 +16307,7 @@ d.vy *= Math.pow(0.85, _k);
         let hitKill = false;
         for (const tile of world.tiles.values()) {
           if (!KILL_TYPES.includes(tile.type) && !(tile.type === 'laser' && tile.active)) continue;
-          if (rectsOverlap({x:e.x,y:e.y,w:e.w,h:e.h},{x:tile.x,y:tile.y,w:1,h:1})) { hitKill = true; break; }
+          if (rectsOverlap({x:e.x,y:e.y,w:e.w,h:e.h},window._ppRect(tile))) { hitKill = true; break; }
         }
         if (hitKill) {
           if (e._jugglerItem) { window._jugglerTriggerItem && window._jugglerTriggerItem(e, 'kill'); e._jugglerItem = null; }
@@ -16231,7 +16342,7 @@ d.vy *= Math.pow(0.85, _k);
         for (const tile of world.tiles.values()) {
           if (NON_WALL.includes(tile.type)) continue;
           if (tile.type && tile.type.startsWith('enemy_')) continue;
-          if (rectsOverlap({x:e.x,y:e.y,w:e.w,h:e.h},{x:tile.x,y:tile.y,w:1,h:1})) { hitWall = true; hitTile = tile; break; }
+          if (rectsOverlap({x:e.x,y:e.y,w:e.w,h:e.h},window._ppRect(tile))) { hitWall = true; hitTile = tile; break; }
         }
         
         if (!hitWall && e.y + e.h >= WORLD_H - 1) { hitWall = true; }
@@ -16364,7 +16475,7 @@ d.vy *= Math.pow(0.85, _k);
         for (const tile of world.tiles.values()) {
           if (NON_SOLID_SK.includes(tile.type)) continue;
           if (tile.type && tile.type.startsWith('enemy_')) continue;
-          const tr = { x: tile.x, y: tile.y, w: 1, h: 1 };
+          const tr = window._ppRect(tile);
           if (!rectsOverlap({x:sk.x,y:sk.y,w:sk.w,h:sk.h}, tr)) continue;
           if (sk.vx > 0) { sk.x = tr.x - sk.w; }
           else if (sk.vx < 0) { sk.x = tr.x + tr.w; }
@@ -16382,7 +16493,7 @@ d.vy *= Math.pow(0.85, _k);
         for (const tile of world.tiles.values()) {
           if (NON_SOLID_SK.includes(tile.type)) continue;
           if (tile.type && tile.type.startsWith('enemy_')) continue;
-          const tr = { x: tile.x, y: tile.y, w: 1, h: 1 };
+          const tr = window._ppRect(tile);
           if (!rectsOverlap({x:sk.x,y:sk.y,w:sk.w,h:sk.h}, tr)) continue;
           if (sk.vy > 0) { sk.y = tr.y - sk.h; sk.vy = 0; sk.onGround = true; }
           else if (sk.vy < 0) { sk.y = tr.y + tr.h; sk.vy = 0; }
@@ -16402,7 +16513,7 @@ d.vy *= Math.pow(0.85, _k);
         for (const tile of world.tiles.values()) {
           const killTypes = ['spike','lava','thorn','sawH','sawV','acidpit','cursed'];
           if (killTypes.includes(tile.type) || (tile.type === 'laser' && tile.active)) {
-            if (rectsOverlap({x:sk.x,y:sk.y,w:sk.w,h:sk.h},{x:tile.x,y:tile.y,w:1,h:1})) {
+            if (rectsOverlap({x:sk.x,y:sk.y,w:sk.w,h:sk.h},window._ppRect(tile))) {
               killedBySelf = true; break;
             }
           }
@@ -16651,21 +16762,83 @@ d.vy *= Math.pow(0.85, _k);
 
 
 // ---- One-way walls and clouds: solid on ONE face, like a regular block there, and nothing on the others.
-//  oneWayL (←): its left face   oneWayR (→): its right face   oneWayD (↓): its bottom face   cloud: its top face
+//  oneWayL (←): its left face   oneWayR (→): its right face   oneWayD (↓): its bottom face   oneWayU (↑) and cloud: their top face
 // A move along `axis` at speed `v` by a body that was at lo..hi (its left..right or top..bottom before the move)
 // is stopped only if it comes in through that face from outside. Returns null for any other tile.
-window._ppFaceTypes = new Set(['oneWayL', 'oneWayR', 'oneWayD', 'cloud']);
+window._ppFaceTypes = new Set(['oneWayL', 'oneWayR', 'oneWayD', 'oneWayU', 'cloud']);
 window._ppFace = function (type, axis, v, lo, hi, r) {
   const TOL = 0.3;   // (a body already that far in came from the side: it passes)
   if (type === 'oneWayL') return axis === 'x' && v > 0 && hi <= r.x + TOL;
   if (type === 'oneWayR') return axis === 'x' && v < 0 && lo >= r.x + r.w - TOL;
   if (type === 'oneWayD') return axis === 'y' && v < 0 && lo >= r.y + r.h - TOL;
-  if (type === 'cloud')   return axis === 'y' && v > 0 && hi <= r.y + TOL;
+  if (type === 'cloud' || type === 'oneWayU') return axis === 'y' && v > 0 && hi <= r.y + TOL;
   return null;
 };
 
 function resolveCollisions(axis, dt) {
     const p = player;
+    // where the feet were before this move: a landing on a slope is decided from it, before anything else
+    const _prevFoot = p.y + p.h - (axis === 'y' ? p.vy * dt : 0);
+    function _slopeSnap() {
+      let bestNewY = null;
+      let bestSurface = null;
+      for (const tile of getTilesNear(p.x, p.y, p.w, p.h, 1)) {
+        if (tile.type !== 'slopeDown' && tile.type !== 'slopeUp') continue;
+        if (p._specterPhase || p._wispFlicker || p._phantomBlink || p._digbyBurrow || p.isNoclipping) continue;
+        const tx = tile.x, ty = tile.y;
+        
+        const footY = p.y + p.h;
+        for (let fi = 0; fi <= 2; fi++) {
+          const fx = p.x + p.w * (fi / 2); 
+          if (fx < tx || fx > tx + 1) continue;
+          const relX = fx - tx; 
+          
+          
+          const slopeFloorRel = tile.type === 'slopeDown' ? relX : (1 - relX);
+          const slopeFloorY = ty + slopeFloorRel;
+          const newY = slopeFloorY - p.h;
+
+          
+          
+          
+          const prevFootY = _prevFoot;
+          
+          
+          const penetrating   = footY >= slopeFloorY - (0.45 + Math.abs(p.vx) * dt);
+          const cameFromAbove = prevFootY <= slopeFloorY + 0.5; 
+          const notFlyingUp   = p.vy >= -6;                     
+          const snapRange     = newY >= p.y - 0.5;              
+
+          if (penetrating && cameFromAbove && notFlyingUp && snapRange) {
+            
+            if (bestNewY === null || newY < bestNewY) {
+              bestNewY = newY;
+              bestSurface = tile.type === 'slopeDown' ? 'slopeDown' : 'slopeUp';
+            }
+          }
+        }
+      }
+      // never lower you into something solid (feet half on a slope, half on the block beside it: the block holds you)
+      if (bestNewY !== null && bestNewY > p.y + 0.001) {
+        for (const t2 of getTilesNear(p.x, bestNewY, p.w, p.h, 0)) {
+          if (!WALL_BLOCKING_TYPES.has(t2.type) || t2.type === 'oneWayL' || t2.type === 'oneWayR' || t2.type === 'oneWayD') continue;
+          if (t2.type === 'crumble' && t2.crumbleState === 'gone') continue;
+          const r2 = getSolidRect(t2);
+          if (p.x + p.w > r2.x + 0.01 && p.x < r2.x + r2.w - 0.01 && bestNewY + p.h > r2.y + 0.01 && bestNewY < r2.y + r2.h) { bestNewY = null; break; }
+        }
+      }
+      if (bestNewY !== null) {
+        p.y = bestNewY;
+        p.vy = Math.min(p.vy, 0);
+        p.onGround = true;
+        player.lastSurface = bestSurface;
+        jumpCount = 0;
+        player.wallJumped = false;
+        player.lastWallJumpSide = 0;
+        brawlerLandCancel && brawlerLandCancel();
+      }
+    }
+    if (axis === 'y') _slopeSnap();
     
     
     for (const d of operatorDrones) {
@@ -16864,73 +17037,52 @@ function resolveCollisions(axis, dt) {
 
         
         if (tile.type === 'half') {
-            const isBottom = tile.halfVariant !== 'top'; 
-            if (isBottom) {
-                
-                
-                const slabTopY = r.y;       
-                const slabBotY = r.y + r.h; 
-
-                if (axis === 'y') {
-                    
-                    if (p.vy >= 0 && p.y + p.h > slabTopY && p.y + p.h - p.vy * dt <= slabTopY + 0.35) {
-                        p.y = slabTopY - p.h; p.vy = 0; p.onGround = true; jumpCount = 0;
-                        player.wallJumped = false; player.lastWallJumpSide = 0;
-                        player.lastSurface = 'normal';
-                    }
-                    
-                    if (p.vy < 0 && p.y < slabBotY && p.y - p.vy * dt >= slabBotY - 0.2) {
-                        p.y = slabBotY; p.vy = 0;
-                    }
-                } else { 
-                    
-                    
-                    
-                    
-                    if (p.y < slabTopY - 0.04 && p.y + p.h > slabTopY) {
-                        if (p.vx > 0) { p.x = r.x - p.w; p.vx = 0; }
-                        else if (p.vx < 0) { p.x = r.x + r.w; p.vx = 0; }
-                    }
-                }
+            // a half block is a solid slab (r is its half of the cell). Which face you hit is decided by where you
+            // were before this move; if that can't tell (pushed in by something else), the shallowest way out wins.
+            const ox = Math.min(p.x + p.w, r.x + r.w) - Math.max(p.x, r.x), oy = Math.min(p.y + p.h, r.y + r.h) - Math.max(p.y, r.y);
+            if (ox <= 0.001 || oy <= 0.001) continue;
+            const land = () => { p.y = r.y - p.h; p.vy = 0; p.onGround = true; jumpCount = 0; player.wallJumped = false; player.lastWallJumpSide = 0; player.lastSurface = 'normal'; };
+            if (axis === 'y') {
+                const prevTop = p.y - p.vy * dt;
+                if (p.vy >= 0 && _prevFoot <= r.y + 0.12) land();
+                else if (p.vy < 0 && prevTop >= r.y + r.h - 0.12) { p.y = r.y + r.h; p.vy = 0; }
+                else if (oy <= ox) { if (p.y + p.h / 2 < r.y + r.h / 2) land(); else { p.y = r.y + r.h; if (p.vy < 0) p.vy = 0; } }
             } else {
-                
-                
-                const slabTopY = r.y;
-                const slabBotY = r.y + r.h; 
-
-                if (axis === 'y') {
-                    
-                    if (p.vy >= 0 && p.y + p.h - p.vy * dt <= slabTopY + 0.35) {
-                        p.y = slabTopY - p.h; p.vy = 0; p.onGround = true; jumpCount = 0;
-                        player.wallJumped = false; player.lastWallJumpSide = 0;
-                        player.lastSurface = 'normal';
-                    }
-                    
-                    if (p.vy < 0 && p.y < slabBotY && p.y - p.vy * dt >= slabBotY - 0.2) {
-                        p.y = slabBotY; p.vy = 0;
-                    }
-                } else { 
-                    
-                    
-                    if (p.y < slabBotY - 0.04 && p.y + p.h > slabTopY) {
-                        if (p.vx > 0) { p.x = r.x - p.w; p.vx = 0; }
-                        else if (p.vx < 0) { p.x = r.x + r.w; p.vx = 0; }
-                    }
-                }
+                const prevL = p.x - p.vx * dt, prevR = prevL + p.w;
+                if (p.y + p.h - r.y <= 0.04 || r.y + r.h - p.y <= 0.04) continue;          // only grazing its top or bottom
+                if (p.vx > 0 && prevR <= r.x + 0.12) { p.x = r.x - p.w; p.vx = 0; }
+                else if (p.vx < 0 && prevL >= r.x + r.w - 0.12) { p.x = r.x + r.w; p.vx = 0; }
+                else if (ox < oy) { if (p.x + p.w / 2 < r.x + r.w / 2) p.x = r.x - p.w; else p.x = r.x + r.w; if (p.vx) p.vx = 0; }
             }
             continue;
         }
 
         
-        if (tile.type === 'slopeDown' || tile.type === 'slopeUp') continue;
+        if (tile.type === 'slopeDown' || tile.type === 'slopeUp') {
+            // slopeUp rises to the right (its tall side is its right face), slopeDown rises to the left
+            const tx = tile.x, ty = tile.y, up = tile.type === 'slopeUp';
+            if (axis === 'x') {
+                const prevL = p.x - p.vx * dt, prevR = prevL + p.w;
+                const into = up ? (p.vx < 0 && prevL >= tx + 1 - 0.06) : (p.vx > 0 && prevR <= tx + 0.06);
+                if (into && p.y + p.h > ty + 0.02 && p.y < ty + 1) {
+                    const roomAbove = !world.tiles.get(tx + ',' + (ty - 1));
+                    if (p.y + p.h - ty <= 0.45 && roomAbove) { p.y = ty - p.h; }            // nearly at its top: step up onto it
+                    else { p.x = up ? tx + 1 : tx - p.w; p.vx = 0; }                        // its tall side is a wall
+                }
+            } else if (p.vy < 0) {
+                const prevTop = p.y - p.vy * dt;
+                if (prevTop >= ty + 1 - 0.06 && p.y < ty + 1) { p.y = ty + 1; p.vy = 0; }  // bonk on its underside
+            }
+            continue;
+        }
 
         
         
         
         const tileAbove = world.tiles.get(tile.x + ',' + (tile.y - 1));
         if (tileAbove && (tileAbove.type === 'slopeDown' || tileAbove.type === 'slopeUp')) {
-            if (axis === 'x') continue;
-            if (axis === 'y' && p.vy >= 0) continue;
+            if (axis === 'x' && p.y + p.h <= r.y + 0.2) continue;                         // just at its top: the slope's foot, not a wall
+            if (axis === 'y' && p.vy >= 0 && _prevFoot > r.y + 0.1) continue;               // (came in from the side: the slope's snap places you)
         }
 
         
@@ -16975,8 +17127,8 @@ function resolveCollisions(axis, dt) {
                 const slopeAdjacent =
                     (tileAhead  && (tileAhead.type  === 'slopeDown' || tileAhead.type  === 'slopeUp')) ||
                     (tileBehind && (tileBehind.type === 'slopeDown' || tileBehind.type === 'slopeUp'));
-                if (slopeAdjacent) {
-                    
+                if (slopeAdjacent && p.y + p.h - r.y <= 0.45 && !world.tiles.get(tile.x + ',' + (tile.y - 1))) {
+                    p.y = r.y - p.h;   // off a slope onto the block beside it: step up
                 } else {
                     p.x = r.x - p.w;
                     p.vx = 0;
@@ -16992,8 +17144,8 @@ function resolveCollisions(axis, dt) {
                 const slopeAdjacent =
                     (tileAhead  && (tileAhead.type  === 'slopeDown' || tileAhead.type  === 'slopeUp')) ||
                     (tileBehind && (tileBehind.type === 'slopeDown' || tileBehind.type === 'slopeUp'));
-                if (slopeAdjacent) {
-                    
+                if (slopeAdjacent && p.y + p.h - r.y <= 0.45 && !world.tiles.get(tile.x + ',' + (tile.y - 1))) {
+                    p.y = r.y - p.h;   // off a slope onto the block beside it: step up
                 } else {
                     p.x = r.x + r.w;
                     p.vx = 0;
@@ -17016,7 +17168,7 @@ function resolveCollisions(axis, dt) {
                 
                 if (tile.type === 'ice') {
                     player.lastSurface = 'ice';
-                } else if (['solid', 'mover', 'crumble', 'breakable', 'phantom', 'cloud', 'half', 'oneWayL', 'oneWayR', 'oneWayD'].includes(tile.type)) {
+                } else if (['solid', 'mover', 'crumble', 'breakable', 'phantom', 'cloud', 'half', 'oneWayL', 'oneWayR', 'oneWayD', 'oneWayU'].includes(tile.type)) {
                     player.lastSurface = 'normal';
                 } else if (tile.type === 'sticky') {
                     player.lastSurface = 'sticky';
@@ -17142,56 +17294,8 @@ function resolveCollisions(axis, dt) {
     }
 
     
-    if (axis === 'y') {
-      let bestNewY = null;
-      let bestSurface = null;
-      for (const tile of getTilesNear(p.x, p.y, p.w, p.h, 1)) {
-        if (tile.type !== 'slopeDown' && tile.type !== 'slopeUp') continue;
-        if (p._specterPhase || p._wispFlicker || p._phantomBlink || p._digbyBurrow || p.isNoclipping) continue;
-        const tx = tile.x, ty = tile.y;
-        
-        const footY = p.y + p.h;
-        for (let fi = 0; fi <= 2; fi++) {
-          const fx = p.x + p.w * (fi / 2); 
-          if (fx < tx || fx > tx + 1) continue;
-          const relX = fx - tx; 
-          
-          
-          const slopeFloorRel = tile.type === 'slopeDown' ? relX : (1 - relX);
-          const slopeFloorY = ty + slopeFloorRel;
-          const newY = slopeFloorY - p.h;
+    if (axis === 'y') _slopeSnap();   // (again: something below may have moved you)
 
-          
-          
-          
-          const prevFootY = footY - p.vy * dt;
-          
-          
-          const penetrating   = footY >= slopeFloorY - (0.45 + Math.abs(p.vx) * dt);
-          const cameFromAbove = prevFootY <= slopeFloorY + 0.5; 
-          const notFlyingUp   = p.vy >= -6;                     
-          const snapRange     = newY >= p.y - 0.5;              
-
-          if (penetrating && cameFromAbove && notFlyingUp && snapRange) {
-            
-            if (bestNewY === null || newY < bestNewY) {
-              bestNewY = newY;
-              bestSurface = tile.type === 'slopeDown' ? 'slopeDown' : 'slopeUp';
-            }
-          }
-        }
-      }
-      if (bestNewY !== null) {
-        p.y = bestNewY;
-        p.vy = Math.min(p.vy, 0);
-        p.onGround = true;
-        player.lastSurface = bestSurface;
-        jumpCount = 0;
-        player.wallJumped = false;
-        player.lastWallJumpSide = 0;
-        brawlerLandCancel && brawlerLandCancel();
-      }
-    }
 }
 
   function drawGrid() {
@@ -17213,6 +17317,9 @@ function resolveCollisions(axis, dt) {
       offX = (Math.random() - 0.5) * 4; offY = (Math.random() - 0.5) * 4;
       ctx.translate(offX, offY);
     }
+    // a turned tile is drawn turned (a zipline in 45° steps, others in quarter turns); one-way ↑ is the ↓ art turned round
+    const _rot = tile.type === 'zipline' ? ((tile.rot || 0) & 7) * Math.PI / 4 : tile.type === 'oneWayU' ? Math.PI : (tile.rot || 0) * Math.PI / 2;
+    if (_rot) { ctx.translate(TILE / 2, TILE / 2); ctx.rotate(_rot); ctx.translate(-TILE / 2, -TILE / 2); }
     if (tile.type === 'solid') {
       const _brskin = window.getActiveBlockReskin ? window.getActiveBlockReskin('solid') : null;
       ctx.fillStyle = _brskin ? _brskin.tint : palette.solid;
@@ -17745,7 +17852,7 @@ function resolveCollisions(axis, dt) {
       ctx.setLineDash([]);
     }
     
-    else if (tile.type === 'oneWayD') {
+    else if (tile.type === 'oneWayD' || tile.type === 'oneWayU') {
       ctx.globalAlpha = 0.85;
       ctx.fillStyle = palette.oneWayD;
       roundRect(0, 0, TILE, TILE, 6, true);
@@ -17881,11 +17988,11 @@ function resolveCollisions(axis, dt) {
     }
     
     else if (tile.type === 'zipline') {
-      ctx.fillStyle = '#7d5a00'; roundRect(0, TILE*0.4, TILE, TILE*0.2, 4, true);
-      const now3 = Date.now() * 0.001;
+      const zl = ((tile.rot || 0) & 1) ? TILE * 0.707 : TILE * 0.5, now3 = Date.now() * 0.001;   // (diagonal: corner to corner)
+      ctx.fillStyle = '#7d5a00'; roundRect(TILE*0.5 - zl, TILE*0.4, zl * 2, TILE*0.2, 4, true);
       ctx.strokeStyle = '#f39c12'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(0, TILE*0.5); ctx.lineTo(TILE, TILE*0.5); ctx.stroke();
-      
+      ctx.beginPath(); ctx.moveTo(TILE*0.5 - zl, TILE*0.5); ctx.lineTo(TILE*0.5 + zl, TILE*0.5); ctx.stroke();
+      ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.moveTo(TILE*0.78, TILE*0.5); ctx.lineTo(TILE*0.62, TILE*0.36); ctx.lineTo(TILE*0.62, TILE*0.64); ctx.closePath(); ctx.fill();   // which way it carries you
       ctx.fillStyle = '#f39c12'; ctx.beginPath(); ctx.arc(TILE*0.5 + Math.sin(now3*5)*6, TILE*0.5, 5, 0, Math.PI*2); ctx.fill();
     }
     
@@ -24734,7 +24841,7 @@ function resolveCollisions(axis, dt) {
     const T = window._gameWorld && window._gameWorld.tiles; if (!T) return false;
     const rect = window._ppSolidRect;
     for (let tx = Math.floor(x); tx <= Math.floor(x + w - 1e-4); tx++) for (let ty = Math.floor(y); ty <= Math.floor(y + h - 1e-4); ty++) {
-      const t = T.get(tx + ',' + ty); if (!t) continue;
+      const t = window._ppCellTile ? window._ppCellTile(tx, ty) : T.get(tx + ',' + ty); if (!t) continue;
       const one = window._ppFaceTypes && window._ppFaceTypes.has(t.type);
       if (!one && !_PS_WALL.has(t.type)) continue;
       if (t.type === 'crumble' && t.crumbleState === 'gone') continue;
@@ -31813,7 +31920,7 @@ function resolveCollisions(axis, dt) {
   const STOP_DIST    = 0.75;  
 
   
-  const CHAM_TONGUE_SOLIDS = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD','sand','sticky','oily']);
+  const CHAM_TONGUE_SOLIDS = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD','oneWayU','sand','sticky','oily']);
 
   
   let _tPhase  = 0;
@@ -31835,7 +31942,7 @@ function resolveCollisions(axis, dt) {
     if (world && world.tiles) {
       // only the cells the box covers (it used to scan every tile in the world, every frame)
       for (let ty = Math.floor(y); ty <= Math.floor(y + h - 1e-4); ty++) for (let tx = Math.floor(x); tx <= Math.floor(x + w - 1e-4); tx++) {
-        const t = world.tiles.get(tx + ',' + ty);
+        const t = window._ppCellTile(tx, ty);
         if (t && CHAM_TONGUE_SOLIDS.has(t.type)) return true;
       }
     }
@@ -32987,7 +33094,7 @@ function resolveCollisions(axis, dt) {
         addTile(at(3), Fl - 1, 'switch', { linkedLasers: gate, groupOn: true });
         [['lava', 4], ['lava', 5], ['spike', 6], ['laser', 7], ['lava', 8], ['spike', 9]].forEach(([t, i]) =>
           addTile(at(i), Fl - 1, t, t === 'laser' ? { active: true } : undefined));
-        for (let i = 10; i <= 12; i++) addTile(at(i), R0, 'oneWayD');                          // the hatch
+        for (let i = 10; i <= 12; i++) addTile(at(i), R0, 'oneWayD', 'oneWayU');                          // the hatch
         addTile(at(13), R0, 'solid'); addTile(at(13), R0 - 1, 'spike');
         const wallTop = Math.max(1, R0 - 12);                                                   // taller than Cloner's best climb
         addTile(at(14), wallTop, 'solid');
@@ -33114,7 +33221,7 @@ function resolveCollisions(axis, dt) {
         for (let i = 2; i <= 5; i++) addTile(at(i), F + 3, 'solid');
         [7, 8].forEach(i => { byKey.delete(at(i) + ',' + F); });
         for (let k = tiles.length - 1; k >= 0; k--) { const t = tiles[k]; if (t.y === F && (t.x === at(7) || t.x === at(8)) && t.type === 'solid') tiles.splice(k, 1); }
-        addTile(at(7), F, 'oneWayD'); addTile(at(8), F, 'oneWayD');                          // the trapdoor
+        addTile(at(7), F, 'oneWayD', 'oneWayU'); addTile(at(8), F, 'oneWayD', 'oneWayU');                          // the trapdoor
         for (let r = F + 1; r <= F + 3; r++) addTile(at(6), r, 'solid');                     // pit wall (open at F+4 to the tunnel)
         for (let r = F + 1; r <= F + 5; r++) addTile(at(9), r, 'solid');
         for (let i = 6; i <= 9; i++) addTile(at(i), F + 5, 'solid');
@@ -34968,7 +35075,7 @@ function resolveCollisions(axis, dt) {
   const SOLID = new Set(['solid', 'ice', 'crumble', 'mover', 'half']);
   function blockedAt(x, y, w, h) {
     const wd = window._gameWorld; if (!wd || !wd.tiles) return false;
-    for (let tx = Math.floor(x); tx <= Math.floor(x + w - 1e-3); tx++) for (let ty = Math.floor(y); ty <= Math.floor(y + h - 1e-3); ty++) { const t = wd.tiles.get(tx + ',' + ty); if (t && SOLID.has(t.type)) return true; }
+    for (let tx = Math.floor(x); tx <= Math.floor(x + w - 1e-3); tx++) for (let ty = Math.floor(y); ty <= Math.floor(y + h - 1e-3); ty++) { const t = window._ppCellTile ? window._ppCellTile(tx, ty) : wd.tiles.get(tx + ',' + ty); if (t && SOLID.has(t.type)) return true; }
     return false;
   }
   const THEMES = {
@@ -36506,12 +36613,12 @@ function resolveCollisions(axis, dt) {
 
   // ---- helpers ----
   const BLOCK = new Set(['solid', 'ice', 'crumble', 'mover', 'half']);
-  const FLOOR = new Set(['solid', 'ice', 'crumble', 'mover', 'half', 'oneWayL', 'oneWayR', 'oneWayD']);
+  const FLOOR = new Set(['solid', 'ice', 'crumble', 'mover', 'half', 'oneWayL', 'oneWayR', 'oneWayD', 'oneWayU']);
   function tileHit(set, x, y, w, h) {
     const wd = window._gameWorld; if (!wd || !wd.tiles) return false;
     for (let tx = Math.floor(x); tx <= Math.floor(x + w - 1e-3); tx++)
       for (let ty = Math.floor(y); ty <= Math.floor(y + h - 1e-3); ty++) {
-        const tl = wd.tiles.get(tx + ',' + ty);
+        const tl = window._ppCellTile ? window._ppCellTile(tx, ty) : wd.tiles.get(tx + ',' + ty);
         if (tl && set.has(tl.type)) return true;
       }
     return false;
@@ -38197,13 +38304,13 @@ function resolveCollisions(axis, dt) {
   // ---- helpers ----
   const BLOCK = new Set(['solid', 'ice', 'crumble', 'mover', 'half']);
   // what the ribbon can latch onto
-  const ANCHOR = new Set(['solid', 'ice', 'crumble', 'half', 'sand', 'sticky', 'oily', 'hookBlock', 'breakable', 'drillable', 'frozen', 'bridge', 'mirror', 'oneWayL', 'oneWayR', 'oneWayD', 'slopeUp', 'slopeDown']);
-  function tileAt(x, y) { const wd = window._gameWorld; if (!wd || !wd.tiles) return null; return wd.tiles.get(Math.floor(x) + ',' + Math.floor(y)) || null; }
+  const ANCHOR = new Set(['solid', 'ice', 'crumble', 'half', 'sand', 'sticky', 'oily', 'hookBlock', 'breakable', 'drillable', 'frozen', 'bridge', 'mirror', 'oneWayL', 'oneWayR', 'oneWayD', 'oneWayU', 'slopeUp', 'slopeDown']);
+  function tileAt(x, y) { const wd = window._gameWorld; if (!wd || !wd.tiles) return null; return (window._ppCellTile ? window._ppCellTile(Math.floor(x), Math.floor(y)) : wd.tiles.get(Math.floor(x) + ',' + Math.floor(y))) || null; }
   function tileHit(set, x, y, w, h) {
     const wd = window._gameWorld; if (!wd || !wd.tiles) return false;
     for (let tx = Math.floor(x); tx <= Math.floor(x + w - 1e-3); tx++)
       for (let ty = Math.floor(y); ty <= Math.floor(y + h - 1e-3); ty++) {
-        const tl = wd.tiles.get(tx + ',' + ty);
+        const tl = window._ppCellTile ? window._ppCellTile(tx, ty) : wd.tiles.get(tx + ',' + ty);
         if (tl && set.has(tl.type)) return true;
       }
     return false;
