@@ -56,7 +56,7 @@
     const wd = window._gameWorld; if (!wd || !wd.tiles) return false;
     for (let tx = Math.floor(x); tx <= Math.floor(x + w - 1e-3); tx++)
       for (let ty = Math.floor(y); ty <= Math.floor(y + h - 1e-3); ty++) {
-        const tl = wd.tiles.get(tx + ',' + ty); if (tl && BLOCK.has(tl.type)) return true;
+        const tl = window._ppCellTile ? window._ppCellTile(tx, ty) : wd.tiles.get(tx + ',' + ty); if (tl && BLOCK.has(tl.type)) return true;   // (a mover: where its block is now)
       }
     return false;
   };
