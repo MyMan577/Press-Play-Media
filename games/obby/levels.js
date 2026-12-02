@@ -132,6 +132,19 @@
 #lvlMenu button.del { color:#ff8a8a; border-color:rgba(255,110,110,.35); }
 #lvlMenu button:disabled { opacity:.35; }
 #lvlMenu button.x { grid-column:1 / -1; padding:8px; font-size:12px; opacity:.8; }
+#lvlMenu .card { max-height:calc(100dvh - 24px); overflow-y:auto; box-sizing:border-box; }
+/* a short screen (a phone held sideways): picture on the left, the rest on the right, so Play stays on screen */
+@media (max-height: 560px) {
+  #lvlMenu .card { width:min(700px, 94vw); display:grid; grid-template-columns:minmax(0, 40%) minmax(0, 1fr); column-gap:14px; align-items:start; padding:12px; }
+  #lvlMenu .card > img { grid-row:1 / span 4; align-self:center; }
+  #lvlMenu .nm { margin-top:0; font-size:17px; }
+  #lvlMenu .mt { margin-bottom:6px; }
+  #lvlMenu .lk.on { margin:0 0 8px; }
+  #lvlMenu .cl-sprites { gap:3px; }
+  #lvlMenu .cl-sp { width:24px; height:24px; border-radius:6px; }
+  #lvlMenu .cl-sp img { width:22px; height:22px; }
+  #lvlMenu button { padding:10px 4px; }
+}
 /* the play screen: nothing of the builder is left */
 body.pp-official #sidebar, body.pp-official #menuToggle, body.pp-official #qbRoot, body.pp-official #cameraControls,
 body.pp-official #message, body.pp-official #srTimer, body.pp-official #srEchoHud { display:none !important; }
