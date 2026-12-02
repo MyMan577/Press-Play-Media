@@ -3441,7 +3441,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       group: '🗑️ Actions',
       tools: [
         { id: 'delete', label: '🗑️ Delete', color: '#ff6b6b', isDelete: true },
-        { id: 'rotateTool', label: '🔄 Turn placed', color: '#a78bfa', title: 'Tap a placed block to turn it (slopes, half blocks, one-ways, springs, conveyors, wind, ziplines, saws).' },
+        { id: 'rotateTool', label: '🔄 Turn placed', color: '#a78bfa', title: 'Tap a placed block to turn it (slopes, half blocks, one-ways, springs, bouncers, trampolines, mushrooms, conveyors, wind, ziplines, saws).' },
       ]
     },
     {
@@ -3469,11 +3469,11 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
     {
       group: '⚡ Movement',
       tools: [
-        { id: 'spring',       label: 'Spring',         color: palette.spring },
+        { id: 'spring',       fam: 'spring', label: 'Spring',         color: palette.spring },
         { id: 'angledSpringR', fam: 'angledSpring', label: 'Angled Spring', color: palette.angledSpring, title: 'Angled Spring: ⟳ turns it (↗ ↖).' },
-        { id: 'bouncer',      label: 'Bouncer',        color: palette.bouncer },
-        { id: 'trampoline',   label: 'Trampoline 🟣',  color: '#e879f9' },
-        { id: 'mushroom',     label: 'Mushroom 🍄',    color: '#d63031' },
+        { id: 'bouncer',      fam: 'bouncer', label: 'Bouncer',        color: palette.bouncer },
+        { id: 'trampoline',   fam: 'trampoline', label: 'Trampoline',  color: '#e879f9' },
+        { id: 'mushroom',     fam: 'mushroom', label: 'Mushroom',    color: '#d63031' },
         { id: 'bumper',       label: 'Bumper 🟠',      color: '#fb923c' },
         { id: 'mover',        label: 'Mover',          color: palette.mover, title: 'Mover: slides back and forth, carrying you along. Can be linked to a Plate/Switch to pause it in place.' },
         { id: 'conveyor', fam: 'conveyor', label: 'Conveyor', color: '#f59e0b', title: 'Conveyor: pushes you along while you stand on it. ⟳ turns it (→ ←). Can be linked to a Plate/Switch.' },
@@ -7217,7 +7217,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
       if (p.type !== 'groundPulse_pending') {
         let _cHitSolid = p.x - 0.3 < 0 || p.x + 0.3 > WORLD_W || p.y + 0.3 > WORLD_H - 0.1;
         if (!_cHitSolid) {
-          for (const tile of world.tiles.values()) {
+          for (const tile of window._ppNear({x:p.x-0.3,y:p.y-0.3,w:0.6,h:0.6})) {
             if (!SOLID_TYPES.has(tile.type)) continue;
             if (rectsOverlap({x:p.x-0.3,y:p.y-0.3,w:0.6,h:0.6},window._ppRect(tile))) { _cHitSolid = true; break; }
           }
@@ -7317,7 +7317,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
 
     const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD','oneWayU']);
     function hitsSolid(rx, ry, rw, rh) {
-      for (const tile of world.tiles.values()) {
+      for (const tile of window._ppNear({x:rx,y:ry,w:rw,h:rh})) {
         if (!SOLID_TYPES.has(tile.type)) continue;
         if (rectsOverlap({x:rx,y:ry,w:rw,h:rh},window._ppRect(tile))) return true;
       }
@@ -7355,13 +7355,13 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
         
         if (p.x < 0 || p.x > WORLD_W) { fsProjectiles.splice(i, 1); continue; }
         
-        for (const tile of world.tiles.values()) {
+        for (const tile of window._ppNear({x:p.x-0.2,y:p.y-0.6,w:0.4,h:0.5})) {
           if (!SOLID_TYPES.has(tile.type)) continue;
           if (rectsOverlap({x:p.x-0.2,y:p.y-0.6,w:0.4,h:0.5},window._ppRect(tile))) { hitTerrain = true; break; }
         }
         
         const onFloor = p.y + 0.25 >= WORLD_H || (() => {
-          for (const tile of world.tiles.values()) {
+          for (const tile of window._ppNear({x:p.x-0.2,y:p.y,w:0.4,h:0.35})) {
             if (!SOLID_TYPES.has(tile.type)) continue;
             if (rectsOverlap({x:p.x-0.2,y:p.y,w:0.4,h:0.35},window._ppRect(tile))) return true;
           }
@@ -7645,7 +7645,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
         
         let explode = false;
         if (fb.travelTime > 0.20) {
-          for (const tile of world.tiles.values()) {
+          for (const tile of window._ppNear({x:fb.x-0.5,y:fb.y-0.5,w:1,h:1})) {
             if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
             if (rectsOverlap({x:fb.x-0.5,y:fb.y-0.5,w:1,h:1},window._ppRect(tile))) { explode = true; break; }
           }
@@ -7732,7 +7732,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
           }
         }
         
-        for (const tile of world.tiles.values()) {
+        for (const tile of window._ppNear({x:sp.x-0.3,y:sp.y-0.3,w:0.6,h:0.6})) {
           if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
           if (rectsOverlap({x:sp.x-0.3,y:sp.y-0.3,w:0.6,h:0.6},window._ppRect(tile))) { sp.life = 0; break; }
         }
@@ -7774,7 +7774,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
           }
         }
         
-        for (const tile of world.tiles.values()) {
+        for (const tile of window._ppNear({x:sp.x-0.3,y:sp.y-0.3,w:0.6,h:0.6})) {
           if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
           if (rectsOverlap({x:sp.x-0.3,y:sp.y-0.3,w:0.6,h:0.6},window._ppRect(tile))) { sp.life = 0; break; }
         }
@@ -7801,7 +7801,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
             hit = true; sp.life = 0; break;
           }
         }
-        for (const tile of world.tiles.values()) {
+        for (const tile of window._ppNear({x:sp.x-0.2,y:sp.y-0.2,w:0.4,h:0.4})) {
           if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
           if (rectsOverlap({x:sp.x-0.2,y:sp.y-0.2,w:0.4,h:0.4},window._ppRect(tile))) { sp.life = 0; break; }
         }
@@ -7825,7 +7825,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
             sp.life = 0; break;
           }
         }
-        for (const tile of world.tiles.values()) {
+        for (const tile of window._ppNear({x:sp.x-0.2,y:sp.y-0.2,w:0.4,h:0.4})) {
           if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
           if (rectsOverlap({x:sp.x-0.2,y:sp.y-0.2,w:0.4,h:0.4},window._ppRect(tile))) { sp.life = 0; break; }
         }
@@ -7851,7 +7851,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
             sp.life = 0; break;
           }
         }
-        for (const tile of world.tiles.values()) {
+        for (const tile of window._ppNear({x:sp.x-0.2,y:sp.y-0.2,w:0.4,h:0.4})) {
           if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
           if (rectsOverlap({x:sp.x-0.2,y:sp.y-0.2,w:0.4,h:0.4},window._ppRect(tile))) { sp.life = 0; break; }
         }
@@ -7868,7 +7868,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
           let land = false;
           if (sp.travelTime > 0.15) {
             land = sp.y >= (WORLD_H - 1);
-            for (const tile of world.tiles.values()) {
+            for (const tile of window._ppNear({x:sp.x-0.3,y:sp.y-0.3,w:0.6,h:0.6})) {
               if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
               if (rectsOverlap({x:sp.x-0.3,y:sp.y-0.3,w:0.6,h:0.6},window._ppRect(tile))) { land = true; break; }
             }
@@ -8093,7 +8093,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
         if (Math.random() < 0.5) particles.push({x:sp.x*TILE+(Math.random()-0.5)*12,y:sp.y*TILE+(Math.random()-0.5)*12,vx:(Math.random()-0.5)*8,vy:(Math.random()-0.5)*8,life:0.45,color:Math.random()<0.5?'#ff6b35':'#ffd700',size:5+Math.random()*5});
         if (!sp.exploded && sp.travelTime > 0.2) {
           let land = false;
-          for (const tile of world.tiles.values()) {
+          for (const tile of window._ppNear({x:sp.x-0.5,y:sp.y-0.5,w:1,h:1})) {
             if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
             if (rectsOverlap({x:sp.x-0.5,y:sp.y-0.5,w:1,h:1},window._ppRect(tile))) { land=true; break; }
           }
@@ -9409,6 +9409,10 @@ function resetPlayer() {
     wind:         [{ type: 'windRight', i: '→' }, { type: 'windUp', set: { rot: 2 }, i: '↓' }, { type: 'windRight', set: { rot: 2 }, i: '←' }, { type: 'windUp', i: '↑' }],
     zipline:      ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'].map((i, rot) => ({ type: 'zipline', set: { rot }, i })),
     saw:          [{ type: 'sawH', i: '↔' }, { type: 'sawV', i: '↕' }],
+    spring:       ['↑', '→', '↓', '←'].map((i, rot) => ({ type: 'spring', set: { rot }, i })),
+    bouncer:      ['↑', '→', '↓', '←'].map((i, rot) => ({ type: 'bouncer', set: { rot }, i })),
+    trampoline:   ['↑', '→', '↓', '←'].map((i, rot) => ({ type: 'trampoline', set: { rot }, i })),
+    mushroom:     ['↑', '→', '↓', '←'].map((i, rot) => ({ type: 'mushroom', set: { rot }, i })),
   };
   const turnIdx = {};   // the direction each family is set to place
   let selectedFam = null;
@@ -9443,7 +9447,7 @@ function resetPlayer() {
   }
   // turn the item you're about to place
   function turnSelected() {
-    if (!selectedFam) { setMessage('⟳ Pick something that turns (Slope, Half Block, One-Way, Angled Spring, Conveyor, Wind, Zipline, Saw), or use 🔄 Turn placed.'); return; }
+    if (!selectedFam) { setMessage('⟳ Pick something that turns (Slope, Half Block, One-Way, Spring, Angled Spring, Bouncer, Trampoline, Mushroom, Conveyor, Wind, Zipline, Saw), or use 🔄 Turn placed.'); return; }
     turnIdx[selectedFam] = ((turnIdx[selectedFam] || 0) + 1) % TURN_FAMILIES[selectedFam].length;
     syncTurnUI(); setMessage('⟳ ' + famLabel(selectedFam));
   }
@@ -9484,6 +9488,7 @@ function resetPlayer() {
     group.tools.forEach(tool => {
       const btn = document.createElement('button');
       btn.textContent = tool.fam ? famLabel(tool.fam) : tool.label; btn.title = tool.title || tool.id;
+      btn.dataset.tool = tool.id;   // (what the Quick Bar remembers it by)
       if (tool.fam) btn.dataset.fam = tool.fam;
       if (tool._eggLocked) {
         btn.dataset.eggLocked = '1';
@@ -11975,6 +11980,7 @@ function applyTileEffect(tile) {
   
   
   const _NON_SOLID_E_SET = new Set(['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','noclip','ghost','charSign']);
+  window._ppNear = function (r) { return getTilesNear(r.x, r.y, r.w, r.h, 0); };   // (the tiles a box can touch, instead of the whole level)
   function getTilesNear(bx, by, bw, bh, padding) {
     padding = padding || 0;
     const x0 = Math.floor(bx - padding);
@@ -12169,7 +12175,7 @@ function applyTileEffect(tile) {
           sw.y += sw.vy * dt;
           sw.timer -= dt;
           
-          for (const tile of world.tiles.values()) {
+          for (const tile of window._ppNear({x:sw.x-sw.w/2,y:sw.y-sw.h/2,w:sw.w,h:sw.h})) {
             if (!WALL_BLOCKING_TYPES.has(tile.type)) continue;
             if (rectsOverlap({x:sw.x-sw.w/2,y:sw.y-sw.h/2,w:sw.w,h:sw.h},window._ppRect(tile))) { sw.timer = 0; break; }
           }
@@ -14112,7 +14118,7 @@ d.vy *= Math.pow(0.85, _k);
 
     
     const dRect = { x: d.x, y: d.y, w: d.w, h: d.h };
-    for (const tile of world.tiles.values()) {
+    for (const tile of window._ppNear(dRect)) {
         if (rectsOverlap(dRect, window._ppRect(tile))) {
             if (tile.type === 'spike' || (tile.type === 'laser' && tile.active)) {
                 d.dead = true;
@@ -14257,7 +14263,7 @@ d.vy *= Math.pow(0.85, _k);
         }
         
         
-        for (const tile of world.tiles.values()) {
+        for (const tile of window._ppNear({x:b.x, y:b.y, w:b.w, h:b.h})) {
           if (tile.type === 'spike' && rectsOverlap({x:b.x, y:b.y, w:b.w, h:b.h}, window._ppRect(tile))) {
             b.dead = true;
           }
@@ -14304,7 +14310,7 @@ d.vy *= Math.pow(0.85, _k);
           }
         }
         
-        for (const tile of world.tiles.values()) {
+        for (const tile of world.tiles.values()) {   // (every plate: the ones it isn't on are switched off)
           if (tile.type === 'plate') {
             if (rectsOverlap({x:cl.x, y:cl.y, w:cl.w, h:cl.h}, window._ppRect(tile))) {
               
@@ -14349,7 +14355,7 @@ d.vy *= Math.pow(0.85, _k);
         d.x = clamp(d.x, 0, WORLD_W - d.w);
         d.y = clamp(d.y, 0, WORLD_H - d.h);
         
-        for (const tile of world.tiles.values()) {
+        for (const tile of window._ppNear({x:d.x,y:d.y,w:d.w,h:d.h})) {
           if (tile.type === 'key' && rectsOverlap({x:d.x,y:d.y,w:d.w,h:d.h},window._ppRect(tile))) {
             player.keys++;
             collectedTiles.set(tile.id, {...tile});
@@ -16084,7 +16090,7 @@ d.vy *= Math.pow(0.85, _k);
         
         if (!proj._isShockwave && !proj._isTidalWave) {
           let hitWall = false;
-          for (const tile of world.tiles.values()) {
+          for (const tile of window._ppNear({ x: proj.x - proj.r, y: proj.y - proj.r, w: proj.r * 2, h: proj.r * 2 })) {
             if (!SOLID_TYPES.has(tile.type)) continue;
             if (rectsOverlap({ x: proj.x - proj.r, y: proj.y - proj.r, w: proj.r * 2, h: proj.r * 2 },
                              window._ppRect(tile))) { hitWall = true; break; }
@@ -16119,7 +16125,7 @@ d.vy *= Math.pow(0.85, _k);
           let landed = false;
           if (qb.y + qb.h >= WORLD_H - 1) { qb.y = WORLD_H - 1 - qb.h; landed = true; }
           const NON_SOLID_QB = ['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','sawH','sawV','lava','gravityFlip','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','frozen','roulette','inverter','acidpit','blackhole','shrink','cursed','faker','bomber','spike'];
-          for (const tile of world.tiles.values()) {
+          for (const tile of window._ppNear({x:qb.x,y:qb.y,w:qb.w,h:qb.h})) {
             if (NON_SOLID_QB.includes(tile.type)) continue;
             if (rectsOverlap({x:qb.x,y:qb.y,w:qb.w,h:qb.h},window._ppRect(tile))) {
               const prevY = qb.y - qb.vy * dt;
@@ -16305,7 +16311,7 @@ d.vy *= Math.pow(0.85, _k);
         
         const KILL_TYPES = ['spike','lava','thorn','sawH','sawV','acidpit','cursed'];
         let hitKill = false;
-        for (const tile of world.tiles.values()) {
+        for (const tile of window._ppNear({x:e.x,y:e.y,w:e.w,h:e.h})) {
           if (!KILL_TYPES.includes(tile.type) && !(tile.type === 'laser' && tile.active)) continue;
           if (rectsOverlap({x:e.x,y:e.y,w:e.w,h:e.h},window._ppRect(tile))) { hitKill = true; break; }
         }
@@ -16339,7 +16345,7 @@ d.vy *= Math.pow(0.85, _k);
         const NON_WALL = ['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','ghost'];
         let hitWall = false;
         let hitTile = null;
-        for (const tile of world.tiles.values()) {
+        for (const tile of window._ppNear({x:e.x,y:e.y,w:e.w,h:e.h})) {
           if (NON_WALL.includes(tile.type)) continue;
           if (tile.type && tile.type.startsWith('enemy_')) continue;
           if (rectsOverlap({x:e.x,y:e.y,w:e.w,h:e.h},window._ppRect(tile))) { hitWall = true; hitTile = tile; break; }
@@ -16510,7 +16516,7 @@ d.vy *= Math.pow(0.85, _k);
 
         
         let killedBySelf = false;
-        for (const tile of world.tiles.values()) {
+        for (const tile of window._ppNear({x:sk.x,y:sk.y,w:sk.w,h:sk.h})) {
           const killTypes = ['spike','lava','thorn','sawH','sawV','acidpit','cursed'];
           if (killTypes.includes(tile.type) || (tile.type === 'laser' && tile.active)) {
             if (rectsOverlap({x:sk.x,y:sk.y,w:sk.w,h:sk.h},window._ppRect(tile))) {
@@ -17086,6 +17092,19 @@ function resolveCollisions(axis, dt) {
         }
 
         
+        // a launcher turned on its side or upside down throws you out of the face it points (upright ones: below, as always)
+        const _LAUNCH = { spring: 18, bouncer: 24, trampoline: 22, mushroom: 16 };
+        if (_LAUNCH[tile.type] && (tile.rot || 0)) {
+            const rot = tile.rot & 3, F = _LAUNCH[tile.type];
+            if (rot === 2) {
+                if (axis === 'y' && p.vy <= 0 && p.y - p.vy * dt >= r.y + r.h - 0.35) { p.y = r.y + r.h; p.vy = F; setMessage('Boing!'); }
+            } else if (axis === 'x') {
+                const out = rot === 1 ? 1 : -1, prevL = p.x - p.vx * dt, prevR = prevL + p.w;
+                const hit = out > 0 ? (p.vx <= 0 && prevL >= r.x + r.w - 0.35) : (p.vx >= 0 && prevR <= r.x + 0.35);
+                if (hit) { p.x = out > 0 ? r.x + r.w : r.x - p.w; p.vx = out * F; p.vy = Math.min(p.vy, -F * 0.35); p.onGround = false; jumpCount = 0; setMessage('Boing!'); }
+            }
+            continue;
+        }
         if (tile.type === 'mushroom') {
             if (axis === 'y' && p.vy > 0 && p.y + p.h - p.vy * dt <= r.y + 0.4) {
                 p.y = r.y - p.h; p.vy = -16; p.onGround = false; jumpCount = 0;
@@ -32202,227 +32221,153 @@ function resolveCollisions(axis, dt) {
 
 (function () {
   'use strict';
-
-  const QB_STORAGE_KEY = 'obby_quickbar_v1';
-  const QB_SLOT_COUNT  = 5;
-  const QB_DEFAULTS    = ['solid', 'action_undo', 'action_redo', 'delete', 'action_select'];
-
-  
-  
-  
-  const QB_ACTIONS = {
-    action_undo:      { icon: '↶',  label: 'Undo',    color: '#7cdbff' },
-    action_redo:      { icon: '↷',  label: 'Redo',    color: '#7cdbff' },
-    action_select:    { icon: '🔲', label: 'Select',  color: '#f5a623' },
-    action_rotate:    { icon: '↻',  label: 'Rotate',  color: '#50c878' },
-    action_copy:      { icon: '📋', label: 'Copy',    color: '#50c878' },
-    action_selDelete: { icon: '🗑️', label: 'Del Sel', color: '#ff6b6b' },
-  };
-  const QB_ACTION_TARGETS = {
-    action_undo: 'undoBtn', action_redo: 'redoBtn', action_select: 'selectModeBtn',
-    action_rotate: 'selRotateBtn', action_copy: 'selCopyBtn', action_selDelete: 'selDeleteBtn',
-  };
-
-  function loadSlots() {
+  // The Quick Bar: a strip of shortcuts at the top of the builder. Any block, enemy or builder button can go in it,
+  // as many as you like (＋ adds a slot; ✏️ edits: tap a slot to set it again, ✕ removes it).
+  // A slot is stored by what it is, not by its button's text:  tool:<block id>  enemy:<enemy id>  btn:<button id>
+  const KEY = 'obby_quickbar_v2', OLD_KEY = 'obby_quickbar_v1', MAX = 24;
+  const DEFAULTS = ['tool:solid', 'btn:undoBtn', 'btn:redoBtn', 'tool:delete', 'btn:selectModeBtn'];
+  const OLD_ACTIONS = { action_undo: 'btn:undoBtn', action_redo: 'btn:redoBtn', action_select: 'btn:selectModeBtn', action_rotate: 'btn:selRotateBtn', action_copy: 'btn:selCopyBtn', action_selDelete: 'btn:selDeleteBtn' };
+  const ls = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  let slots = null;
+  function load() {
+    try { const v = JSON.parse(ls(KEY) || 'null'); if (v && Array.isArray(v.slots)) return v.slots.filter(x => typeof x === 'string').slice(0, MAX); } catch (e) {}
+    // the old bar: 5 slots, blocks stored by their button's tooltip
     try {
-      const saved = JSON.parse(localStorage.getItem(QB_STORAGE_KEY) || 'null');
-      if (Array.isArray(saved) && saved.length === QB_SLOT_COUNT) return saved;
+      const old = JSON.parse(ls(OLD_KEY) || 'null');
+      if (Array.isArray(old)) return old.map(id => !id ? null : OLD_ACTIONS[id] || (id.startsWith('enemy_') ? 'enemy:' + id : 'old:' + id)).filter(Boolean);
     } catch (e) {}
-    return QB_DEFAULTS.slice();
+    return DEFAULTS.slice();
   }
-  let qbSlots = loadSlots();
-  function saveSlots() {
-    try { localStorage.setItem(QB_STORAGE_KEY, JSON.stringify(qbSlots)); } catch (e) {}
-  }
-
-  let qbOpen = false;
-  let qbAssigning = null; 
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ slots })); } catch (e) {} }
+  let open = false, editing = false, assigning = -1;   // assigning: the slot waiting for a tap (slots.length = a new one)
 
   const style = document.createElement('style');
   style.textContent = `
-    #qbRoot { position:absolute; top:10px; left:50%; transform:translateX(-50%);
-      z-index:150; display:none; flex-direction:column; align-items:center; gap:0;
-      pointer-events:none; }
+    #qbRoot { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:150; display:none; flex-direction:column; align-items:center; pointer-events:none; max-width:calc(100% - 24px); }
     #qbRoot.qb-visible { display:flex; }
-    #qbTab { pointer-events:auto; cursor:pointer; user-select:none;
-      background:var(--panel); color:var(--text); border:1px solid rgba(255,255,255,0.14);
-      border-top:none; border-radius:0 0 10px 10px; padding:5px 14px 6px; font-size:12px;
-      font-weight:700; box-shadow:var(--shadow); display:flex; align-items:center; gap:5px; }
-    #qbTab:active { transform:scale(0.96); }
-    #qbTray { pointer-events:auto; display:flex; gap:8px; background:var(--panel);
-      border:1px solid rgba(255,255,255,0.14); border-radius:0 0 14px 14px; padding:0 8px;
-      box-shadow:var(--shadow); opacity:0; max-height:0; overflow:hidden;
-      transition:opacity 0.16s ease, max-height 0.16s ease, padding 0.16s ease; }
-    #qbRoot.qb-open #qbTray { opacity:1; max-height:80px; padding:8px; overflow:visible; }
-    .qb-slot { position:relative; width:52px; height:52px; border-radius:10px;
-      background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12);
-      display:flex; flex-direction:column; align-items:center; justify-content:center;
-      cursor:pointer; color:var(--text); font-size:9px; font-weight:700; line-height:1.15;
-      text-align:center; gap:1px; padding:2px; box-sizing:border-box; flex-shrink:0; }
-    .qb-slot-icon { font-size:18px; }
+    #qbTab { pointer-events:auto; cursor:pointer; user-select:none; -webkit-user-select:none; background:var(--panel); color:var(--text); border:1px solid rgba(255,255,255,0.14); border-top:none; border-radius:0 0 10px 10px; padding:5px 14px 6px; font-size:12px; font-weight:700; box-shadow:var(--shadow); display:flex; align-items:center; gap:5px; touch-action:manipulation; }
+    #qbTray { pointer-events:auto; display:none; gap:8px; background:var(--panel); border:1px solid rgba(255,255,255,0.14); border-radius:0 0 14px 14px; padding:8px; box-shadow:var(--shadow); max-width:100%; overflow-x:auto; overflow-y:visible; -webkit-overflow-scrolling:touch; scrollbar-width:thin; }
+    #qbRoot.qb-open #qbTray { display:flex; }
+    .qb-slot { position:relative; width:54px; min-width:54px; height:54px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; color:var(--text); font-size:9px; font-weight:700; line-height:1.1; text-align:center; gap:2px; padding:2px; box-sizing:border-box; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+    .qb-slot .qi { font-size:18px; line-height:1; }
+    .qb-slot .ql { max-width:50px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .qb-slot.qb-active { outline:2px solid var(--accent2); background:rgba(156,255,154,0.18); }
-    .qb-slot.qb-assigning { outline:2px dashed var(--warn); animation:qbPulse 0.7s infinite; }
-    .qb-slot.qb-empty { opacity:0.45; }
+    .qb-slot.qb-wait { outline:2px dashed var(--warn); animation:qbPulse 0.7s infinite; }
+    .qb-slot.qb-missing { opacity:0.45; }
+    .qb-slot.qb-ctl { background:rgba(255,255,255,0.03); border-style:dashed; font-size:20px; }
+    .qb-x { position:absolute; top:-6px; right:-6px; width:20px; height:20px; border-radius:50%; background:#c0392b; color:#fff; font-size:12px; display:flex; align-items:center; justify-content:center; border:1px solid rgba(255,255,255,0.5); }
     @keyframes qbPulse { 0%,100% { outline-color: var(--warn); } 50% { outline-color: transparent; } }
-    .qb-edit-badge { position:absolute; top:-7px; right:-7px; width:18px; height:18px;
-      border-radius:50%; background:#2a2f4a; border:1px solid rgba(255,255,255,0.3);
-      display:flex; align-items:center; justify-content:center; font-size:10px; cursor:pointer; }
-    @media (max-width: 480px) {
-      .qb-slot { width:42px; height:42px; font-size:7.5px; }
-      .qb-slot-icon { font-size:14px; }
-      #qbTab { font-size:11px; padding:4px 10px 5px; }
-    }
+    @media (max-width: 480px) { .qb-slot { width:46px; min-width:46px; height:46px; font-size:8px; } .qb-slot .qi { font-size:15px; } .qb-slot .ql { max-width:42px; } }
   `;
   document.head.appendChild(style);
+  const root = document.createElement('div'); root.id = 'qbRoot';
+  root.innerHTML = '<div id="qbTab" title="Quick Bar"><span>🗂️</span><span>Quick Bar</span></div><div id="qbTray"></div>';
+  const tray = root.querySelector('#qbTray');
+  const msg = t => { const m = document.getElementById('message'); if (m) m.textContent = t; };
 
-  const root = document.createElement('div');
-  root.id = 'qbRoot';
-  root.innerHTML = `
-    <div id="qbTab" title="Quick Bar"><span>🗂️</span><span>Quick Bar</span></div>
-    <div id="qbTray"></div>
-  `;
-
-  function attach() {
-    const gameArea = document.getElementById('gameArea');
-    if (!gameArea) { setTimeout(attach, 100); return; }
-    gameArea.appendChild(root);
-    init();
+  // what a slot points at, and how it looks
+  const toolBtn = id => document.querySelector('#tools button[data-tool="' + CSS.escape(id) + '"]');
+  function resolve(id) {
+    if (!id) return null;
+    if (id.startsWith('old:')) {   // an old slot: find the block by its old tooltip or id
+      const MERGED = { slopeDown: 'slopeUp', oneWayL: 'oneWayR', oneWayD: 'oneWayR', angledSpringL: 'angledSpringR', conveyor_l: 'conveyor', windUp: 'windRight', sawV: 'sawH' };   // (now one turnable item)
+      const want = MERGED[id.slice(4)] || id.slice(4), b = [...document.querySelectorAll('#tools button')].find(x => x.dataset.tool === want || x.title === want);
+      return b ? 'tool:' + b.dataset.tool : id;
+    }
+    return id;
   }
-  attach();
+  function el(id) {
+    if (!id) return null;
+    if (id.startsWith('tool:')) return toolBtn(id.slice(5));
+    if (id.startsWith('enemy:')) return document.querySelector('.enemy-btn[data-enemy="' + CSS.escape(id.slice(6)) + '"]');
+    if (id.startsWith('btn:')) return document.getElementById(id.slice(4));
+    return null;
+  }
+  const EMOJI = /(\p{Extended_Pictographic}(️|‍\p{Extended_Pictographic})*|[↶↷⟳↻→←↑↓↗↘↖↙▄▀↔↕])/u;
+  function info(id) {
+    const b = el(id);
+    if (!b) return { icon: '❔', label: 'missing', color: '#888', missing: true };
+    if (id.startsWith('enemy:')) return { icon: b.querySelector('.enemy-icon')?.textContent || '👾', label: b.querySelector('.enemy-name')?.textContent || id.slice(6), color: '#ff6b6b' };
+    const text = (b.textContent || '').replace(/\s+/g, ' ').trim(), m = text.match(EMOJI);
+    const label = text.replace(EMOJI, '').trim() || text;
+    return { icon: m ? m[0] : id.startsWith('tool:') ? '🧱' : '🔘', label, color: id.startsWith('tool:') ? (b.style.borderLeftColor || '#888') : '#7cdbff' };
+  }
+  // the block, enemy or button a tap landed on, as a slot id
+  function idFromTarget(t) {
+    if (!t || root.contains(t)) return null;
+    const tb = t.closest('#tools button[data-tool]'); if (tb) return 'tool:' + tb.dataset.tool;
+    const eb = t.closest('.enemy-btn[data-enemy]'); if (eb) return 'enemy:' + eb.dataset.enemy;
+    const bb = t.closest('button[id]'); if (bb && bb.id !== 'qbTab') return 'btn:' + bb.id;
+    return null;
+  }
 
-  function init() {
-    const tab  = root.querySelector('#qbTab');
-    const tray = root.querySelector('#qbTray');
-
-    tab.addEventListener('click', () => {
-      qbOpen = !qbOpen;
-      root.classList.toggle('qb-open', qbOpen);
-      if (!qbOpen) endAssign();
+  function render() {
+    tray.textContent = '';
+    slots.forEach((id, i) => {
+      const f = info(id), s = document.createElement('div');
+      s.className = 'qb-slot' + (f.missing ? ' qb-missing' : '') + (assigning === i ? ' qb-wait' : '');
+      s.style.borderLeft = '4px solid ' + f.color; s.title = f.label;
+      s.innerHTML = '<span class="qi"></span><span class="ql"></span>';
+      s.querySelector('.qi').textContent = f.icon; s.querySelector('.ql').textContent = f.label;
+      if (editing) { const x = document.createElement('span'); x.className = 'qb-x'; x.textContent = '✕'; x.title = 'Remove'; x.addEventListener('click', ev => { ev.stopPropagation(); slots.splice(i, 1); save(); assigning = -1; render(); }); s.appendChild(x); }
+      s.addEventListener('click', () => { if (editing) startAssign(i); else run(i); });
+      tray.appendChild(s);
     });
-
-    function itemInfo(id) {
-      if (!id) return { icon: '➕', label: 'Empty', color: 'rgba(255,255,255,0.2)', empty: true };
-      if (QB_ACTIONS[id]) return { icon: QB_ACTIONS[id].icon, label: QB_ACTIONS[id].label, color: QB_ACTIONS[id].color };
-      if (id.startsWith('enemy_')) {
-        const btn = document.querySelector(`.enemy-btn[data-enemy="${id}"]`);
-        if (btn) {
-          const icon  = btn.querySelector('.enemy-icon')?.textContent || '👾';
-          const label = btn.querySelector('.enemy-name')?.textContent || id;
-          return { icon, label, color: '#ff6b6b' };
-        }
-        return { icon: '👾', label: id, color: '#ff6b6b' };
-      }
-      const btn = document.querySelector(`#tools button[title="${CSS.escape(id)}"]`);
-      if (btn) return { icon: '🧱', label: btn.textContent.trim(), color: getComputedStyle(btn).borderLeftColor || '#888' };
-      return { icon: '❔', label: id, color: '#888' };
-    }
-
-    function activateSlot(idx) {
-      if (qbAssigning !== null) return;
-      const id = qbSlots[idx];
-      if (!id) return;
-      if (QB_ACTIONS[id]) document.getElementById(QB_ACTION_TARGETS[id])?.click();
-      else if (id.startsWith('enemy_')) document.querySelector(`.enemy-btn[data-enemy="${id}"]`)?.click();
-      else document.querySelector(`#tools button[title="${CSS.escape(id)}"]`)?.click();
-      render();
-    }
-
-    function beginAssign(idx) {
-      
-      
-      
-      
-      document.getElementById('sidebar')?.classList.remove('collapsed');
-      document.getElementById('wrap')?.classList.remove('sidebar-hidden');
-      document.getElementById('menuToggle')?.classList.remove('exposed');
-      document.querySelector('.stab[data-stab="build"]')?.click();
-      qbAssigning = idx;
-      const msg = document.getElementById('message');
-      if (msg) msg.textContent = `🗂️ Tap a block, tool, or button to set Quick Slot ${idx + 1} - tap the pencil again or press Esc to cancel.`;
-      render();
-    }
-
-    function endAssign() {
-      if (qbAssigning === null) return;
-      qbAssigning = null;
-      render();
-    }
-
-    function assign(idx, id) {
-      qbSlots[idx] = id;
-      saveSlots();
-    }
-
-    window.addEventListener('keydown', e => { if (e.key === 'Escape') endAssign(); });
-
-    
-    
-    
-    
-    document.addEventListener('click', e => {
-      if (qbAssigning === null) return;
-      const idx = qbAssigning;
-      if (root.contains(e.target)) return; 
-
-      const actionEl = e.target.closest('#undoBtn,#redoBtn,#selectModeBtn,#selRotateBtn,#selCopyBtn,#selDeleteBtn');
-      if (actionEl) {
-        e.preventDefault(); e.stopImmediatePropagation();
-        const actionId = Object.keys(QB_ACTION_TARGETS).find(k => QB_ACTION_TARGETS[k] === actionEl.id);
-        assign(idx, actionId);
-        endAssign();
-        const msg = document.getElementById('message');
-        if (msg) msg.textContent = `🗂️ Quick Slot ${idx + 1} set to ${QB_ACTIONS[actionId].label}!`;
-        return;
-      }
-      const toolEl = e.target.closest('#tools button');
-      if (toolEl) { assign(idx, toolEl.title); endAssign(); return; }
-      const enemyEl = e.target.closest('.enemy-btn');
-      if (enemyEl) { assign(idx, enemyEl.dataset.enemy); endAssign(); return; }
-
-      endAssign(); 
-    }, true);
-
-    function render() {
-      tray.innerHTML = '';
-      for (let i = 0; i < QB_SLOT_COUNT; i++) {
-        const id = qbSlots[i];
-        const info = itemInfo(id);
-        const slot = document.createElement('div');
-        slot.className = 'qb-slot' + (info.empty ? ' qb-empty' : '') + (qbAssigning === i ? ' qb-assigning' : '');
-        slot.style.borderLeft = info.empty ? '' : `4px solid ${info.color}`;
-        slot.innerHTML = `<span class="qb-slot-icon">${info.icon}</span><span>${info.label}</span>
-          <span class="qb-edit-badge" title="Reassign this slot">✏️</span>`;
-        slot.querySelector('.qb-edit-badge').addEventListener('click', ev => {
-          ev.stopPropagation();
-          if (qbAssigning === i) endAssign(); else beginAssign(i);
-        });
-        slot.addEventListener('click', () => activateSlot(i));
-        tray.appendChild(slot);
-      }
-    }
-
-    
-    setInterval(() => {
-      const isBuild = document.getElementById('buildBtn')?.classList.contains('active');
-      root.classList.toggle('qb-visible', !!isBuild);
-      if (!isBuild) return;
-
-      let activeId = null;
-      if (document.getElementById('selectModeBtn')?.classList.contains('active')) {
-        activeId = 'action_select';
-      } else {
-        const activeTool  = document.querySelector('#tools button.active');
-        const activeEnemy = document.querySelector('.enemy-btn.active');
-        if (activeTool) activeId = activeTool.title;
-        else if (activeEnemy) activeId = activeEnemy.dataset.enemy;
-      }
-      tray.querySelectorAll('.qb-slot').forEach((el, i) => {
-        el.classList.toggle('qb-active', activeId !== null && qbSlots[i] === activeId);
-      });
-    }, 200);
-
+    if (slots.length < MAX) ctl('＋', 'Add a shortcut', () => startAssign(slots.length), assigning === slots.length);
+    ctl(editing ? '✓' : '✏️', editing ? 'Done' : 'Edit the bar', () => { editing = !editing; assigning = -1; render(); }, false);
+    syncActive();
+  }
+  function ctl(icon, title, fn, wait) { const s = document.createElement('div'); s.className = 'qb-slot qb-ctl' + (wait ? ' qb-wait' : ''); s.title = title; s.textContent = icon; s.addEventListener('click', fn); tray.appendChild(s); }
+  function run(i) {
+    const b = el(slots[i]);
+    if (!b) { msg('🗂️ That shortcut\'s button isn\'t here any more. ✏️ to set it again.'); return; }
+    b.click(); requestAnimationFrame(syncActive);
+  }
+  function startAssign(i) {
+    assigning = -1;   // (showing the builder clicks its tab: that click mustn't count as the pick)
+    // show the builder so there's something to tap
+    document.getElementById('sidebar')?.classList.remove('collapsed');
+    document.getElementById('wrap')?.classList.remove('sidebar-hidden');
+    document.getElementById('menuToggle')?.classList.remove('exposed');
+    document.querySelector('.stab[data-stab="build"]')?.click();
+    assigning = i;
+    msg('🗂️ Tap any block, enemy or builder button to put it in the Quick Bar (Esc to cancel).');
     render();
   }
+  function endAssign() { if (assigning < 0) return; assigning = -1; render(); }
+  // while waiting: the next tap anywhere outside the bar sets the slot (and doesn't also press the button)
+  document.addEventListener('click', e => {
+    if (assigning < 0) { if (!root.contains(e.target)) requestAnimationFrame(syncActive); return; }
+    if (root.contains(e.target)) return;
+    const id = idFromTarget(e.target);
+    if (!id) { endAssign(); return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (assigning >= slots.length) slots.push(id); else slots[assigning] = id;
+    save(); assigning = -1;
+    msg('🗂️ Quick Bar: added ' + info(id).label + '.');
+    render();
+  }, true);
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') endAssign(); });
+
+  // which slot is the thing in use (lit up), updated after taps instead of checking the page all the time
+  function syncActive() {
+    const tb = document.querySelector('#tools button.active[data-tool]'), eb = document.querySelector('.enemy-btn.active');
+    const sel = document.getElementById('selectModeBtn')?.classList.contains('active');
+    const cur = sel ? 'btn:selectModeBtn' : tb ? 'tool:' + tb.dataset.tool : eb ? 'enemy:' + eb.dataset.enemy : null;
+    tray.querySelectorAll('.qb-slot:not(.qb-ctl)').forEach((s, i) => s.classList.toggle('qb-active', !!cur && slots[i] === cur));
+  }
+  function syncVisible() { root.classList.toggle('qb-visible', !!document.getElementById('buildBtn')?.classList.contains('active')); }
+
+  (function attach() {
+    const area = document.getElementById('gameArea'), tools = document.querySelector('#tools button[data-tool]');
+    if (!area || !tools) { setTimeout(attach, 100); return; }
+    area.appendChild(root);
+    slots = load().map(resolve);
+    root.querySelector('#qbTab').addEventListener('click', () => { open = !open; root.classList.toggle('qb-open', open); if (!open) { editing = false; endAssign(); } render(); });
+    const bb = document.getElementById('buildBtn');
+    if (bb) new MutationObserver(syncVisible).observe(bb, { attributes: true, attributeFilter: ['class'] });
+    syncVisible(); render(); save();
+  })();
 })();
 </script>
 <script>
