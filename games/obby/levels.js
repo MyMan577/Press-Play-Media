@@ -189,6 +189,15 @@ body.pp-official #opBar { display:flex; }
     return (await all()).find(r => r.id === id) || null;
   }
 
+  // who may play a course: its own Character Lock, or for a built-in story course, the story's lock
+  function lockOf(rec, w) {
+    const b = rec.builtin && BUILTIN.find(x => x.id === rec.id);
+    if (b && window._ppStoryLockForUrl) {
+      if (!w) { try { const t = JSON.parse(rec.json).world.tiles || []; w = { tiles: new Map(t.map((x, i) => [i, x])) }; } catch (e) {} }
+      const l = window._ppStoryLockForUrl(b.url, w); if (l) return l;
+    }
+    try { return JSON.parse(rec.json).world.charLock; } catch (e) { return null; }
+  }
   // the menu for one course: play, edit, delete
   async function menu(id) {
     let rec; try { rec = await find(id); } catch (e) { msg('❌ That course could not be loaded'); return; }
@@ -206,7 +215,7 @@ body.pp-official #opBar { display:flex; }
     document.body.appendChild(ov);
     // a locked course: who may play it, as small sprites
     try {
-      const lk = JSON.parse(rec.json).world.charLock;
+      const lk = lockOf(rec);
       if (Array.isArray(lk) && lk.length && window._ppCharRow) {
         const box = ov.querySelector('.lk'); box.className = 'lk on';
         const row = window._ppCharRow(lk, 0), n = row.querySelectorAll('.cl-sp:not(.cl-more)').length;
@@ -292,6 +301,7 @@ body.pp-official #opBar { display:flex; }
       if (window._fullDestroyWorld) window._fullDestroyWorld();
       if (!g.importLevel(rec.json)) { intro.remove(); exitPlay(true); msg('❌ That course could not be loaded'); return; }
       document.body.classList.add('pp-official');
+      if (rec.builtin && window._charLock && window._charLock.setLock) { const l = lockOf(rec, window._gameWorld); if (l) window._charLock.setLock(l); }
       const b = bar(); b.querySelector('.nm').textContent = rec.name; tick(0);
       window.dispatchEvent(new Event('resize'));
       g.setMode('play');
