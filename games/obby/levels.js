@@ -131,6 +131,7 @@
 #lvlMenu button.play { background:linear-gradient(135deg,#7cdbff,#9cff9a); color:#0b1020; border:none; }
 #lvlMenu button.del { color:#ff8a8a; border-color:rgba(255,110,110,.35); }
 #lvlMenu button:disabled { opacity:.35; }
+#lvlMenu button.ow { grid-column:1 / -1; font-size:12px; }
 #lvlMenu button.x { grid-column:1 / -1; padding:8px; font-size:12px; opacity:.8; }
 #lvlMenu .card { max-height:calc(100dvh - 24px); overflow-y:auto; box-sizing:border-box; }
 /* a short screen (a phone held sideways): picture on the left, the rest on the right, so Play stays on screen */
@@ -224,6 +225,7 @@ body.pp-official #opBar { display:flex; }
       <div class="mt">${blocks} blocks${rec.savedAt ? ' · saved ' + new Date(rec.savedAt).toLocaleDateString() : ' · built-in'}${best ? ' · 🏁 best ' + fmt(best) : ''}</div>
       <div class="lk"></div>
       <div class="row"><button class="play">▶ Play</button><button class="edit">✏️ Edit</button><button class="del" ${rec.builtin ? 'disabled' : ''}>🗑️ Delete</button>
+      <button class="ow" ${rec.builtin ? 'disabled' : ''} title="Replace this saved course with the course in the builder">💾 Overwrite</button>
       <button class="x">Close</button></div></div>`;
     document.body.appendChild(ov);
     // a locked course: who may play it, as small sprites
@@ -241,6 +243,7 @@ body.pp-official #opBar { display:flex; }
     ov.querySelector('.x').onclick = close;
     ov.querySelector('.play').onclick = () => { close(); play(rec); };
     ov.querySelector('.edit').onclick = () => { close(); edit(rec); };
+    ov.querySelector('.ow').onclick = async () => { if (await overwrite(rec)) { close(); render(); } };
     ov.querySelector('.del').onclick = async () => {
       if (rec.builtin) return;
       if (!confirm('Delete "' + rec.name + '"? This cannot be undone.')) return;
@@ -266,6 +269,18 @@ body.pp-official #opBar { display:flex; }
     render();
   }
 
+  // the course in the builder saved over a saved course (keeps its name and its place)
+  async function overwrite(rec) {
+    const g = G(); if (!g || !g.exportLevel || rec.builtin) return false;
+    if (window._ppOfficialPlay) { msg('Leave the level first'); return false; }
+    let data; try { data = JSON.parse(g.exportLevel()); } catch (e) { return false; }
+    if (!data.world.tiles.length) { msg('❌ The builder is empty: build something first.'); return false; }
+    if (!confirm('Overwrite "' + rec.name + '" with the course in the builder (' + data.world.tiles.length + ' blocks)? This cannot be undone.')) return false;
+    data.name = rec.name;
+    await put({ id: rec.id, name: rec.name, savedAt: Date.now(), blocks: data.world.tiles.length, json: JSON.stringify(data) });
+    msg('💾 Overwrote "' + rec.name + '" with your build');
+    return true;
+  }
   // ------------------------------------------------------------------ edit
   function edit(rec) {
     const g = G(); if (!g) return;
