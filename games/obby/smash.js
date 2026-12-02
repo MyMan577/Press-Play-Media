@@ -495,7 +495,7 @@
 
   // ---------------------------------------------------------------- per-frame hooks
   SM.pre = function (dt) {
-    if (!SM.active) return;
+    if (!SM.active) { if (LVL) lvlPre(dt); return; }
     var g = G(), P = g.player;
     dt = Math.min(dt, 0.033);
     // keep the hidden opponent in the enemy list and mirror its body
@@ -560,7 +560,7 @@
   function approach(v, t, d) { return v < t ? Math.min(t, v + d) : Math.max(t, v - d); }
 
   SM.post = function (dt) {
-    if (!SM.active) return;
+    if (!SM.active) { lvlPost(dt); return; }
     var g = G(), P = g.player;
     if (g.mode !== 'play') { SM.stop(); return; }
     dt = Math.min(dt, 0.033); clock += dt;
@@ -662,6 +662,7 @@
   SM.__defend = defend;
 
   function hitMe(h) { // h: { pct, ix, iy, fromX, k }
+    if (LVL && !SM.active) return lvlHitMe(h);
     var g = G(), P = g.player;
     if (SM.phase !== 'fight' || me.invuln > 0 || me.dodge > 0 || me.ledgeInv > 0 || me.respawnHold > 0) return false;
     if (!h.noDef && defend(true, h)) return true;
@@ -922,6 +923,10 @@
       return;
     }
     f.pct = Math.min(999, f.pct + pct);
+    if (LVL && !SM.active) {
+      LVL.hitT = clock;
+      if (LVL.mode === 'hp') { LVL.hp -= pct; f.pct = 45; if (LVL.hp <= 0) { lvlBeat(g, 'is out of stamina'); return; } }   // (stamina: a steady launch)
+    }
     leech(me, pct);
     var Ln = launch(ix, iy, f.pct, 1.0, k, P.x + P.w / 2, f.x + f.w / 2, f.onGround);
     var kind = styleLaunch(Ln, classify(ix, iy), f.onGround, f);
@@ -969,6 +974,7 @@
 
   function koFoe(g) {
     var f = foe;
+    if (LVL && !SM.active) { lvlBeat(g, 'was launched out'); return; }   // (a level's Character)
     f.stocks--; f.pct = 0; f.hitstun = 0; f.kvx = 0; f.atk = null; f.guarding = false; releaseLedge(f);
     addFx('ko', Math.max(stage.blast.left + 1, Math.min(stage.blast.right - 1, f.x)), Math.max(stage.blast.top + 1, Math.min(stage.blast.bottom - 1, f.y)), '#ffd24d');
     g.shake(12); window._ppHitstop = 0.22;
@@ -1553,7 +1559,7 @@
   function kit(f) { return KIT[f.char] || {}; }
   // post-draw: the CPU's own plugin ticks (Slugger's gloves fly, hit and are drawn here, like yours are)
   (window.__fighterHubs = window.__fighterHubs || []).push(function (dt) {
-    if (!SM.active || !foe || !foe.F || SM.phase !== 'fight' || foe.respawnHold > 0) return;
+    if (!(SM.active || LVL) || !foe || !foe.F || SM.phase !== 'fight' || foe.respawnHold > 0) return;   // (a match, or a level's Character)
     var st0 = foe.F.st, bx = st0.x, by = st0.y;
     st0.hitstun = foe.hitstun > 0 ? foe.hitstun : 0;
     // its moves can't carry it (or you) through walls either (index.html _ppSweep*)
@@ -1820,7 +1826,7 @@
   function updateFx(dt) { for (var i = fx.length - 1; i >= 0; i--) { fx[i].t += dt; if (fx[i].t >= fx[i].life) fx.splice(i, 1); } }
 
   SM.draw = function () {
-    if (!SM.active) return;
+    if (!SM.active && !LVL) return;
     var g = G(), ctx = g.ctx, cam = g.cam, P = g.player; if (!ctx) return;
     ctx.save();
     drawRefl(ctx, cam);
@@ -1845,7 +1851,8 @@
         if (f.F) {
           f.F.em = fem;
           var dst = f.F.st; dst.x = f.x; dst.y = f.y - hop; dst.vx = f.vx; dst.vy = f.vy; dst.onGround = f.onGround;
-          g.fighterDraw(f.F, spin);
+          window._ppDrawAnyChar = f.char;
+          try { g.fighterDraw(f.F, spin); } finally { window._ppDrawAnyChar = null; }
           ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3;
           ctx.strokeText(foeLabel(), cx, f.y * T - cam.y - 8); ctx.fillText(foeLabel(), cx, f.y * T - cam.y - 8);
         } else g.drawAs({ x: f.x, y: f.y - hop, w: f.w, h: f.h, vx: f.vx, vy: f.vy, onGround: f.onGround, dashDir: f.face, isDashing: !!(f.atk && f.atk.d.lunge && f.atk.t > f.atk.d.wind),
@@ -1870,6 +1877,11 @@
           else if (a.box && a.t < d.wind + d.act) { ctx.fillStyle = 'rgba(255,120,80,.45)'; ctx.fillRect(a.box.x * T - cam.x, a.box.y * T - cam.y, a.box.w * T, a.box.h * T); }
         }
       }
+    }
+    if (LVL && !SM.active && LVL.mode === 'hp') {
+      var hbx = (foe.x + foe.w / 2) * T - cam.x - 22, hby = foe.y * T - cam.y - 24, k2 = Math.max(0, LVL.hp) / HP_MAX;
+      ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(hbx - 1, hby - 1, 46, 7);
+      ctx.fillStyle = k2 > 0.5 ? '#5be37a' : k2 > 0.25 ? '#ffd23b' : '#ff5a3a'; ctx.fillRect(hbx, hby, 44 * k2, 5);
     }
     // shields
     [[me, P], [foe, foe]].forEach(function (pr) {
@@ -1899,7 +1911,7 @@
     }
     ctx.restore();
   };
-  function foeLabel() { return foe.kind === 'cpu' ? (foe.lvl ? 'CPU ' + foe.lvl : 'Dummy') : 'Friend'; }
+  function foeLabel() { if (LVL && !SM.active) return fInfo(foe.char).n + (LVL.mode === 'hp' ? ' ❤ ' + Math.max(0, Math.ceil(LVL.hp)) : ' ' + Math.round(foe.pct) + '%'); return foe.kind === 'cpu' ? (foe.lvl ? 'CPU ' + foe.lvl : 'Dummy') : 'Friend'; }
 
   // ---------------------------------------------------------------- HUD + menu
   var hudEl = null;
@@ -2130,6 +2142,105 @@
     if (SM.phase !== 'fight' || me.invuln > 0 || me.hitstun > 0 || me.respawnHold > 0) return;
     hitMe({ pct: 8, ix: 0, iy: -10, fromX: G().player.x, k: 1 });
   };
+
+  // ---------------------------------------------------------------- 🥊 Character enemies in a level
+  // A level's Character enemy (an enemy_character tile: fighterChar, fighterMode 'pct' | 'hp', fighterLvl 1-3) is this
+  // file's real-moves CPU, brought in when its spot comes into view: one at a time, with Smash's moves, knockback and
+  // brain, while the level keeps its own camera, rules and your hearts.
+  //  - Smash %: your hits raise its percent (it flies farther); it's beaten when launched out of view.
+  //  - Stamina: a health bar; it's beaten when the bar runs out, or when launched out of view.
+  // Its hits on you are ordinary hits (a heart and a shove). Beaten ones stay beaten until the level restarts.
+  var LVL = null, lvlDone = {};
+  var HP_MAX = 100;
+  SM.lvlOn = function () { return !!LVL; };
+  SM.lvlReset = function () { lvlEnd(); lvlDone = {}; };
+  function lvlView(g) { var c = g.cam, z = window._gameZoom || 1; return { x0: c.x / T, y0: c.y / T, x1: (c.x + g.viewW / z) / T, y1: (c.y + g.viewH / z) / T }; }
+  function lvlKey(t) { return t.x + ',' + t.y; }
+  function lvlStart(g, t) {
+    var P = g.player, w = W();
+    var cfg = { stage: 'course', stocks: 1, time: 0, cpu: Math.max(1, Math.min(3, t.fighterLvl || 2)), cpuChar: FIGHTERS.some(function (f) { return f.id === t.fighterChar; }) ? t.fighterChar : 'brawler', char: g.char, online: false, level: true };
+    SM.cfg = cfg;
+    // its ledges and platforms: the part of the level around its spot
+    var keepSp = w.spawn; w.spawn = { x: t.x + 0.5, y: t.y + 1 };
+    try { stage = analyze(null, cfg); } finally { w.spawn = keepSp; }
+    stage.respawn = { x: t.x + 0.5, y: t.y };
+    me = newSide(g.char, 99);
+    foe = newSide(cfg.cpuChar, 1); foe.kind = 'cpu'; foe.lvl = cfg.cpu; foe.ent = mkEnt();
+    foe.w = .72; foe.h = .92; foe.vx = 0; foe.vy = 0; foe.onGround = false;
+    cpuReset(foe); foe.cd = 1; foe.think = 0; foe.atk = null; foe.jumps = 2; foe.burst = 1; foe.guardLeft = 0; foe.drop = 0; foe.rx = 0; foe.ry = 0; foe.stun2 = 0; foe.nav = 0;
+    foe.x = t.x + 0.5 - foe.w / 2; foe.y = t.y + 1 - foe.h - 0.01;
+    foe.face = (P.x + P.w / 2) < t.x + 0.5 ? -1 : 1;
+    if (REAL_CPU[foe.char] && g.fighterNew) realSetup(foe);
+    if (g.enemies.indexOf(foe.ent) < 0) g.enemies.push(foe.ent);
+    fx = []; clock = 0; SM.phase = 'fight';
+    LVL = { t: t, key: lvlKey(t), mode: t.fighterMode === 'hp' ? 'hp' : 'pct', hp: HP_MAX, hitT: -9, away: 0 };
+    foe.invuln = 0.5;
+    addFx('ring', foe.x + foe.w / 2, foe.y + foe.h / 2, '#ffd23b'); addFx('burst', foe.x + foe.w / 2, foe.y + foe.h / 2, '#ffd23b', 12);
+    if (g.setMessage) g.setMessage('🥊 ' + fInfo(foe.char).e + ' ' + fInfo(foe.char).n + (LVL.mode === 'hp' ? ' (Stamina)' : ' (Smash %)') + ' steps in!');
+  }
+  function lvlEnd() {
+    if (!LVL) return;
+    var g = G();
+    if (foe && foe.ent && g) { foe.ent.dead = true; var i = g.enemies.indexOf(foe.ent); if (i >= 0) g.enemies.splice(i, 1); }
+    LVL = null; SM.phase = 'off'; SM.cfg = null;
+  }
+  function lvlBeat(g, why) {
+    var f = foe, key = LVL.key;
+    lvlDone[key] = 1;
+    addFx('ko', f.x + f.w / 2, f.y + f.h / 2, '#ffd24d'); addFx('burst', f.x + f.w / 2, f.y + f.h / 2, '#ffd24d', 26);
+    g.shake(10); window._ppHitstop = Math.max(window._ppHitstop || 0, 0.18);
+    if (g.setMessage) g.setMessage('🏆 ' + fInfo(f.char).n + ' ' + why + '!');
+    lvlEnd();
+  }
+  function lvlPre(dt) {
+    var g = G(); if (!LVL || !g || g.mode !== 'play') return;
+    var ent = foe.ent;
+    if (g.enemies.indexOf(ent) < 0) g.enemies.push(ent);
+    harvestHit(foe);
+    ent._held = true; ent._thrown = false;
+    if (foe._entX != null && (Math.abs(ent.x - foe._entX) > 0.01 || Math.abs(ent.y - foe._entY) > 0.01) && !foe.ledge) { foe.x = ent.x; foe.y = ent.y; foe.vx = foe.vy = 0; foe.liftHold = 0.12; foe.onGround = false; }
+    ent.x = foe.x; ent.y = foe.y; ent.w = foe.w; ent.h = foe.h; ent.hitFlash = 0; ent._preFlash = 0;
+    foe._entX = ent.x; foe._entY = ent.y;
+  }
+  function lvlPost(dt) {
+    var g = G(); if (!g) return;
+    if (g.mode !== 'play') { if (LVL) lvlEnd(); lvlDone = {}; return; }
+    dt = Math.min(dt, 0.033);
+    var v = lvlView(g);
+    if (!LVL) {
+      // the next Character whose spot is in view steps in
+      var tiles = W().tiles, best = null;
+      tiles.forEach(function (t) {
+        if (best || t.type !== 'enemy_character' || lvlDone[lvlKey(t)]) return;
+        if (t.x + 1 > v.x0 && t.x < v.x1 && t.y + 1 > v.y0 && t.y < v.y1) best = t;
+      });
+      if (best) lvlStart(g, best);
+      if (!LVL) return;
+    }
+    clock += dt;
+    var P = g.player;
+    foePost(g, P, dt);
+    updateFx(dt);
+    if (!LVL) return;
+    var f = foe, cx = f.x + f.w / 2, cy = f.y + f.h / 2, M = 1.5;
+    var outView = cx < v.x0 - M || cx > v.x1 + M || cy < v.y0 - M || cy > v.y1 + M;
+    if (outView && (f.hitstun > 0 || clock - LVL.hitT < 1.2)) { lvlBeat(g, 'was launched out'); return; }
+    if (cy > W().height + 2 || (window._WORLD_H && cy > window._WORLD_H + 2)) { lvlBeat(g, 'fell out'); return; }
+    // walked (or you ran) far out of view without being launched: it goes back to its spot and waits
+    if (outView) { LVL.away += dt; if (LVL.away > 1.5) { lvlEnd(); return; } } else LVL.away = 0;
+  }
+  // its hits on you in a level: an ordinary hit (a heart, a shove), not percent
+  function lvlHitMe(h) {
+    var g = G(), P = g.player;
+    if ((P.hpInvuln || 0) > 0 || (P.dashInvuln || 0) > 0 || (P.respawnTimer || 0) > 0) return false;
+    if (!h.noDef && (P._parryT || 0) > 0 && window.PPParry) { window.PPParry.parry(foe.ent); return true; }
+    if (g.takeDamage) g.takeDamage('🥊 ' + fInfo(foe.char).n + ' hit you!');
+    var dir = sgn((P.x + P.w / 2) - h.fromX);
+    P.vx = dir * Math.min(14, 6 + h.pct * 0.25); P.vy = Math.min(P.vy, -6 - h.pct * 0.15); P.onGround = false;
+    addFx('burst', P.x + P.w / 2, P.y + P.h / 2, '#ff6b6b', 8);
+    return true;
+  }
+
   SM.onDie = function (text) {
     if (!SM.active) return false;
     if (window._fighterPass) return true;
