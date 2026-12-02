@@ -30164,6 +30164,17 @@ function resolveCollisions(axis, dt) {
     story_3: STORY_WALKERS.concat(STORY_FIGHTERS),
     story_4: STORY_WALKERS.concat(STORY_FIGHTERS),
   };
+  // a story level's lock; a Sign in the level shows a character the course is built for (Glitch in Flight On the Heights): always allowed
+  function storyLockFor(level, w) {
+    const base = STORY_CHARS[level.id]; if (!base) return null;
+    const signed = []; if (w && w.tiles) for (const t of w.tiles.values()) if (t.type === 'charSign' && t.signChar && !signed.includes(t.signChar)) signed.push(t.signChar);
+    return base.concat(signed.filter(id => !base.includes(id)));
+  }
+  // the same lock for a story course played from the Levels tab (levels.js), by its file
+  window._ppStoryLockForUrl = function (url, w) {
+    const level = (typeof STORY_LEVELS !== 'undefined' ? STORY_LEVELS : []).find(l => l.levelUrl === url);
+    return level ? storyLockFor(level, w) : null;
+  };
   const STORY_LEVELS = [
     {
       id: 'story_1',
@@ -30536,9 +30547,7 @@ function resolveCollisions(axis, dt) {
 
     
     if (STORY_CHARS[level.id] && window._charLock && window._charLock.setLock) {
-      // a Sign in the level shows a character the course is built for (Glitch in Flight On the Heights): always allowed
-      const signed = []; for (const t of w.tiles.values()) if (t.type === 'charSign' && t.signChar && !signed.includes(t.signChar)) signed.push(t.signChar);
-      window._charLock.setLock(STORY_CHARS[level.id].concat(signed.filter(id => !STORY_CHARS[level.id].includes(id))));
+      window._charLock.setLock(storyLockFor(level, w));
     }
     setMode('play');
 
@@ -32504,6 +32513,7 @@ function resolveCollisions(axis, dt) {
   style.textContent = `
     #ctRoot { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:150; display:none; flex-direction:column; align-items:center; pointer-events:none; max-width:calc(100% - 24px); }
     #ctRoot.ct-visible { display:flex; }
+    body.pp-official #ctRoot { position:fixed; top:calc(max(6px, env(safe-area-inset-top)) + 50px); z-index:9001; }
     #ctTab { pointer-events:auto; cursor:pointer; user-select:none; -webkit-user-select:none; background:var(--panel); color:var(--text); border:1px solid rgba(255,255,255,0.14); border-top:none; border-radius:0 0 10px 10px; padding:5px 14px 6px; font-size:12px; font-weight:700; box-shadow:var(--shadow); display:flex; align-items:center; gap:6px; touch-action:manipulation; }
     #ctTray { pointer-events:auto; display:none; gap:8px; background:var(--panel); border:1px solid rgba(255,255,255,0.14); border-radius:0 0 14px 14px; padding:8px; box-shadow:var(--shadow); max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:thin; }
     #ctRoot.ct-open #ctTray { display:flex; }
@@ -34646,7 +34656,7 @@ function resolveCollisions(axis, dt) {
     .cl-sp { width:30px; height:30px; border-radius:8px; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.12); display:flex; align-items:center; justify-content:center; font-size:15px; overflow:hidden; }
     .cl-sp img { width:28px; height:28px; image-rendering:auto; }
     .cl-sp.cl-more { font:800 10px system-ui; color:var(--muted, #9aa3c7); }
-    #clStart { position:absolute; left:50%; top:38%; transform:translateX(-50%); z-index:160; width:min(360px, calc(100% - 24px)); padding:12px 14px; border-radius:16px; background:rgba(14,16,34,0.94); border:1px solid rgba(255,209,102,0.45); box-shadow:0 10px 30px rgba(0,0,0,0.5); color:#fff; transition:opacity .45s, transform .45s; cursor:pointer; }
+    #clStart { position:absolute; left:50%; top:38%; transform:translateX(-50%); z-index:9001; width:min(360px, calc(100% - 24px)); padding:12px 14px; border-radius:16px; background:rgba(14,16,34,0.94); border:1px solid rgba(255,209,102,0.45); box-shadow:0 10px 30px rgba(0,0,0,0.5); color:#fff; transition:opacity .45s, transform .45s; cursor:pointer; }
     #clStart.go { opacity:0; transform:translate(-50%, -10px); }
     #clStart .t { font:800 14px system-ui; }
     #clStart .s { font:500 11px system-ui; opacity:.75; margin-top:6px; }
@@ -34890,6 +34900,7 @@ function resolveCollisions(axis, dt) {
   let lockCardSig = null, lockCardMode = null;
   function lockCard() {
     const l = lock(), m = mode(), sig = l ? l.join(',') : '';
+    if (window._ppPaused || document.getElementById('opIntro')) return;   // the Levels play screen's intro: show it after GO!
     if (m === 'play' && l && !smashOn() && (lockCardMode !== 'play' || sig !== lockCardSig)) {
       const old = document.getElementById('clStart'); if (old) old.remove();
       const card = document.createElement('div'); card.id = 'clStart';
