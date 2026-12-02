@@ -1134,6 +1134,12 @@
     else if (k === 'g') pressG(H.state(), window._gamePlayer);
   });
   let btnF = null, btnK = null, btnG = null;
+  // a short screen (a phone held sideways): the three buttons go in a row along the top, clear of the attack buttons
+  (function () {
+    const st = document.createElement('style');
+    st.textContent = '@media (max-height: 560px) { #ecFormBtn { top:66px !important; right:16px !important; } #ecTotBtn { top:66px !important; right:76px !important; } #ecStarBtn { top:66px !important; right:136px !important; } }';
+    document.head.appendChild(st);
+  })();
   function mkBtn(id, top, html, col) {
     const b = document.createElement('button'); b.id = id;
     b.style.cssText = 'position:absolute;right:16px;top:' + top + 'px;z-index:100;width:54px;height:54px;border-radius:50%;display:none;flex-direction:column;align-items:center;justify-content:center;font-size:20px;line-height:1;color:#fff;border:2px solid ' + col + ';background:rgba(16,12,40,0.78);box-shadow:0 0 12px ' + col + '66;touch-action:none;-webkit-user-select:none;user-select:none;padding:0;';
