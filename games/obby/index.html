@@ -30501,6 +30501,24 @@ function resolveCollisions(axis, dt) {
   async function launchStoryLevel(idx) {
     const level = STORY_LEVELS[idx];
     if (!level || !(level.levelJson || level.levelUrl)) return;
+    // played on the Levels play screen (intro, timer, pause, finish card); winning still marks it done and unlocks the next
+    if (window.PPLevels && window.PPLevels.play) {
+      let json;
+      try { json = await fetchLevelJson(level); } catch (e) { if (window._setMessage) window._setMessage(`❌ Level ${idx + 1} couldn't be loaded - check your connection.`); return; }
+      if (typeof json !== 'string') json = JSON.stringify(json);
+      window.PPLevels.play({
+        id: 'story:' + level.id, name: `Level ${idx + 1}: ${level.title}`, json, storyUrl: level.levelUrl || null, backTab: 'story',
+        onStart() {   // (the tips wait for the 🔒 card to go: on a sideways phone both don't fit)
+          tutClearQueue();
+          const t = LEVEL_TIPS[level.id];
+          let n = 0; (function go() { if (!window._ppOfficialPlay) return; if (document.getElementById('clStart') && ++n < 40) { setTimeout(go, 250); return; } tutStartEnemyWatch(); if (t && t.length) tutQueueBanners(t); })();
+        },
+        onWin() { if (!completed.has(level.id)) { completed.add(level.id); saveCompleted(); } renderStoryUI(); },
+        onExit() { tutStopEnemyWatch(); tutClearQueue(); renderStoryUI(); },
+        next() { const n = STORY_LEVELS[idx + 1]; return n && isUnlocked(idx + 1) && (n.levelJson || n.levelUrl) ? { title: n.title, go: () => launchStoryLevel(idx + 1) } : null; },
+      });
+      return;
+    }
 
     
     const w = window._gameWorld;
@@ -32730,6 +32748,8 @@ function resolveCollisions(axis, dt) {
       const hgt = card.offsetHeight, fl = floorAt((l + r) / 2 - wdt / 2, (l + r) / 2 + wdt / 2);
       if (top + hgt > fl - 8) top = Math.max(8, fl - 8 - hgt);
       setPx(card, 'top', top - o.y);
+      // no room for both (a phone held sideways): the banner waits until the card goes (a few seconds)
+      if (tutR && hit(card.getBoundingClientRect(), tutR, 2)) setPx(tut, 'visibility', 'hidden');
     }
   }
   setInterval(tick, 200);

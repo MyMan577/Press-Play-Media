@@ -191,7 +191,7 @@ body.pp-official #opBar { display:flex; }
 
   // who may play a course: its own Character Lock, or for a built-in story course, the story's lock
   function lockOf(rec, w) {
-    const b = rec.builtin && BUILTIN.find(x => x.id === rec.id);
+    const b = rec.storyUrl ? { url: rec.storyUrl } : rec.builtin && BUILTIN.find(x => x.id === rec.id);
     if (b && window._ppStoryLockForUrl) {
       if (!w) { try { const t = JSON.parse(rec.json).world.tiles || []; w = { tiles: new Map(t.map((x, i) => [i, x])) }; } catch (e) {} }
       const l = window._ppStoryLockForUrl(b.url, w); if (l) return l;
@@ -301,13 +301,14 @@ body.pp-official #opBar { display:flex; }
       if (window._fullDestroyWorld) window._fullDestroyWorld();
       if (!g.importLevel(rec.json)) { intro.remove(); exitPlay(true); msg('❌ That course could not be loaded'); return; }
       document.body.classList.add('pp-official');
-      if (rec.builtin && window._charLock && window._charLock.setLock) { const l = lockOf(rec, window._gameWorld); if (l) window._charLock.setLock(l); }
+      if ((rec.builtin || rec.storyUrl) && window._charLock && window._charLock.setLock) { const l = lockOf(rec, window._gameWorld); if (l) window._charLock.setLock(l); }
       const b = bar(); b.querySelector('.nm').textContent = rec.name; tick(0);
       window.dispatchEvent(new Event('resize'));
       g.setMode('play');
       if (g.resetPlayer) g.resetPlayer();
     }, 250);
     const goAt = restart ? 700 : 1350;
+    if (rec.onStart) setTimeout(() => { if (OP && OP.rec === rec) try { rec.onStart(); } catch (e) {} }, goAt + 400);   // (a story level's tips)
     setTimeout(() => { const go = intro.querySelector('.go'); if (go) go.style.animation = 'opGo .6s ease-out forwards'; try { if (window.FKit) { window.FKit.tone(523, { dur: 0.12, vol: 0.06 }); window.FKit.tone(784, { dur: 0.25, vol: 0.07, delay: 0.1 }); } } catch (e) {} }, goAt);
     setTimeout(() => { intro.classList.add('out'); window._ppPaused = false; setTimeout(() => intro.remove(), 460); }, goAt + 350);
   }
@@ -347,13 +348,17 @@ body.pp-official #opBar { display:flex; }
   function finish() {
     OP.done = true;
     const ms = Math.round(OP.time), isBest = setBest(OP.rec.id, ms), best = bestAll()[OP.rec.id];
+    try { if (OP.rec.onWin) OP.rec.onWin(ms); } catch (e) {}   // (a story level: marks it done, unlocks the next)
     setTimeout(() => {
       if (!OP) return;
+      const nx = OP.rec.next ? OP.rec.next() : null;
       window._ppPaused = true;
       const ov = overlay('<h2>🏁 Course complete!</h2><div class="sub2">' + esc(OP.rec.name) + '</div><div class="big">' + fmt(ms) + '</div>' +
         '<div class="sub2">' + (isBest ? '🥇 NEW BEST!' : '🏁 Best ' + fmt(best)) + ' · 💀 ' + OP.deaths + ' death' + (OP.deaths === 1 ? '' : 's') + '</div>' +
-        '<button class="main a">↻ Play again</button><button class="q">🗂️ Back to Levels</button>');
+        (nx ? '<button class="main n">▶ Next: ' + esc(nx.title) + '</button><button class="a">↻ Play again</button>' : '<button class="main a">↻ Play again</button>') +
+        '<button class="q">' + (OP.rec.backTab === 'story' ? '📜 Back to Story' : '🗂️ Back to Levels') + '</button>');
       ov.querySelector('.a').onclick = () => { ov.remove(); play(OP.rec); };
+      if (nx) ov.querySelector('.n').onclick = () => { ov.remove(); nx.go(); };
       ov.querySelector('.q').onclick = () => { ov.remove(); exitPlay(); };
     }, 900);
   }
@@ -372,9 +377,10 @@ body.pp-official #opBar { display:flex; }
     }
     window._ppOfficialPlay = false;
     window.dispatchEvent(new Event('resize'));
+    try { if (o && o.rec.onExit) o.rec.onExit(); } catch (e) {}
     if (!silent) {
       msg('🗂️ Back to your course');
-      const tab = document.querySelector('.stab[data-stab="levels"]'); if (tab) tab.click();
+      const tab = document.querySelector('.stab[data-stab="' + (o && o.rec.backTab || 'levels') + '"]'); if (tab) tab.click();
       render();
     }
   }
