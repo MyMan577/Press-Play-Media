@@ -302,7 +302,7 @@ body.pp-official #opBar { display:flex; }
       let stash = null; try { if (g.mode !== 'build') g.setMode('build'); stash = { json: g.exportLevel(), imported: !!window._levelIsImported, snap: window._srImportSnapshot }; } catch (e) {}
       OP = { rec, stash };
     }
-    OP.rec = rec; OP.time = 0; OP.deaths = 0; OP.wasWon = false; OP.done = false;
+    OP.rec = rec; OP.time = 0; OP.deaths = 0; OP.wasWon = false; OP.done = false; OP.started = false;
     window._ppOfficialPlay = true; window._ppPaused = true;
     const intro = document.createElement('div'); intro.id = 'opIntro';
     intro.innerHTML = '<img alt="" src="' + thumb(rec.id + '@' + (rec.savedAt || 0), rec.json, 640, 360) + '"><div class="nm">' + esc(rec.name) + '</div><div class="go">GO!</div>';
@@ -327,7 +327,7 @@ body.pp-official #opBar { display:flex; }
   }
   function tick(dt) {
     if (!OP) return;
-    if (!window._ppPaused && !OP.done) OP.time += dt * 1000;
+    if (!window._ppPaused && !OP.done && OP.started) OP.time += dt * 1000;   // (from your first move, not from GO!)
     const b = document.getElementById('opBar'); if (!b) return;
     b.querySelector('.tm').textContent = '⏱ ' + fmt(OP.time);
     b.querySelector('.dt').textContent = '💀 ' + OP.deaths;
@@ -408,6 +408,17 @@ body.pp-official #opBar { display:flex; }
       if (ov) { if (OP && !OP.done) { ov.remove(); window._ppPaused = false; } } else pause();
     }
   }, true);
+  // the timer starts on your first move: a key, or a touch on the controls or the course
+  const firstMove = e => {
+    if (!OP || OP.started || OP.done || window._ppPaused || document.getElementById('opIntro')) return;
+    if (e.type === 'keydown') { if (!e.key || /^(Shift|Control|Alt|Meta|Escape|Tab|Unidentified)$/.test(e.key) || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return; }
+    else if (!(e.target && e.target.closest && e.target.closest('#mobileControls, #abilityBtnGroup, #gameArea canvas, #smGuard, [id$="Btn"]'))) return;
+    if (e.target && e.target.closest && e.target.closest('#opBar, #opOv, #ctRoot, #sidebar, #menuToggle, #zoomControls, #ppEmoteBtn')) return;
+    OP.started = true;
+  };
+  window.addEventListener('keydown', firstMove, true);
+  window.addEventListener('pointerdown', firstMove, true);
+  window.addEventListener('touchstart', firstMove, { capture: true, passive: true });
   // leaving the app mid-run pauses it
   document.addEventListener('visibilitychange', () => { if (document.hidden && OP && !OP.done && !window._ppPaused) pause(); });
 
@@ -418,6 +429,15 @@ body.pp-official #opBar { display:flex; }
     const inp = document.getElementById('lvlNameInput');
     inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') saveCurrent(); });
     inp.addEventListener('keyup', e => e.stopPropagation());
+    // on a phone held sideways the keyboard's full-screen text box typed this one in reverse: a phone opens its own
+    // text box instead, and Enter / OK there saves, as Enter did here
+    if (!document.documentElement.classList.contains('is-desktop')) {
+      inp.readOnly = true;
+      inp.addEventListener('click', () => {
+        const v = window.prompt('Name your course', inp.value || '');
+        if (v != null && v.trim()) { inp.value = v.trim().slice(0, 40); saveCurrent(); }
+      });
+    }
     const tab = document.querySelector('.stab[data-stab="levels"]'); if (tab) tab.addEventListener('click', () => render());
     render();
   }
