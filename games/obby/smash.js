@@ -257,8 +257,12 @@
     b.wallHit = 0;
     b.x += b.vx * dt;
     var tx0 = Math.floor(b.x), tx1 = Math.floor(b.x + b.w - 1e-4), ty0 = Math.floor(b.y), ty1 = Math.floor(b.y + b.h - 1e-4), tx, ty, r;
+    var prevX = b.x - b.vx * dt;
     for (ty = ty0; ty <= ty1; ty++) for (tx = tx0; tx <= tx1; tx++) {
-      r = solidRect(tileAt(tx, ty)); if (!r) continue;
+      var tt = tileAt(tx, ty);
+      r = solidRect(tt);
+      if (!r && tt && (tt.type === 'oneWayL' || tt.type === 'oneWayR') && window._ppFace) { var fr = { x: tt.x, y: tt.y, w: 1, h: 1 }; if (window._ppFace(tt.type, 'x', b.vx, prevX, prevX + b.w, fr)) r = fr; }   // a one-way wall's solid face
+      if (!r) continue;
       if (b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y) {
         if (b.vx > 0) { b.x = r.x - b.w; b.wallHit = 1; } else if (b.vx < 0) { b.x = r.x + r.w; b.wallHit = -1; }
       }
@@ -273,6 +277,8 @@
         if (b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y) {
           if (b.vy >= 0) { b.y = r.y - b.h; b.onGround = true; b.landVy = b.vy; b.vy = 0; } else { b.y = r.y + r.h; b.vy = 0; }
         }
+      } else if (t.type === 'oneWayD' && b.vy < 0 && window._ppFace && window._ppFace('oneWayD', 'y', b.vy, prevBottom - b.h, prevBottom, { x: t.x, y: t.y, w: 1, h: 1 })) {
+        if (b.x < t.x + 1 && b.x + b.w > t.x && b.y < t.y + 1) { b.y = t.y + 1; b.vy = 0; }   // bonks the underside of a one-way (↓) wall
       } else if (t.type === 'cloud' && b.vy >= 0 && !drop) {
         if (b.x < t.x + 1 && b.x + b.w > t.x && prevBottom <= t.y + 0.08 && b.y + b.h > t.y) { b.y = t.y - b.h; b.onGround = true; b.landVy = b.vy; b.vy = 0; }
       }

@@ -14338,6 +14338,7 @@ d.vy *= Math.pow(0.85, _k);
             if (tile.type && tile.type.startsWith('enemy_')) continue;
             const tr = { x: tile.x, y: tile.y, w: 1, h: 1 };
             if (!rectsOverlap({x:e.x,y:e.y,w:e.w,h:e.h}, tr)) continue;
+            if (window._ppFaceTypes.has(tile.type)) { const lo = e.x - e.vx * _eDt; if (!window._ppFace(tile.type, 'x', e.vx, lo, lo + e.w, tr)) continue; }
             
             if (e.vx > 0) { e.x = tr.x - e.w; }
             else if (e.vx < 0) { e.x = tr.x + tr.w; }
@@ -14376,6 +14377,7 @@ d.vy *= Math.pow(0.85, _k);
               if (tile.type && tile.type.startsWith('enemy_')) continue;
               const tr = { x: tile.x, y: tile.y, w: 1, h: 1 };
               if (!rectsOverlap({x:e.x,y:e.y,w:e.w,h:e.h}, tr)) continue;
+              if (window._ppFaceTypes.has(tile.type)) { const lo = e.y - e.vy * _eDt; if (!window._ppFace(tile.type, 'y', e.vy, lo, lo + e.h, tr)) continue; }
               
               if (e.vy > 0) { e.y = tr.y - e.h; e.vy = 0; e.onGround = true; }
               else if (e.vy < 0) { e.y = tr.y + tr.h; e.vy = 0; }
@@ -14401,6 +14403,7 @@ d.vy *= Math.pow(0.85, _k);
         
         
         const _NON_SOLID_EDGE = new Set(['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','ghost']);
+        const _NO_TOP = new Set(['oneWayL', 'oneWayR', 'oneWayD']);   // one-way walls have no top to walk on
         const groundAheadOf = (ent, dir) => {
           
           
@@ -14414,11 +14417,11 @@ d.vy *= Math.pow(0.85, _k);
           const footY = Math.floor(ent.y + ent.h + 0.05);
           const k = keyFor(leadX, footY);
           const t = world.tiles.get(k);
-          if (t && !_NON_SOLID_EDGE.has(t.type) && !t.type.startsWith('enemy_')) return true;
+          if (t && !_NON_SOLID_EDGE.has(t.type) && !t.type.startsWith('enemy_') && !_NO_TOP.has(t.type)) return true;
           
           const k2 = keyFor(leadX, footY - 1);
           const t2 = world.tiles.get(k2);
-          if (t2 && !_NON_SOLID_EDGE.has(t2.type) && !t2.type.startsWith('enemy_')) return true;
+          if (t2 && !_NON_SOLID_EDGE.has(t2.type) && !t2.type.startsWith('enemy_') && !_NO_TOP.has(t2.type)) return true;
           return false;
         };
 
@@ -16647,6 +16650,20 @@ d.vy *= Math.pow(0.85, _k);
   }
 
 
+// ---- One-way walls and clouds: solid on ONE face, like a regular block there, and nothing on the others.
+//  oneWayL (←): its left face   oneWayR (→): its right face   oneWayD (↓): its bottom face   cloud: its top face
+// A move along `axis` at speed `v` by a body that was at lo..hi (its left..right or top..bottom before the move)
+// is stopped only if it comes in through that face from outside. Returns null for any other tile.
+window._ppFaceTypes = new Set(['oneWayL', 'oneWayR', 'oneWayD', 'cloud']);
+window._ppFace = function (type, axis, v, lo, hi, r) {
+  const TOL = 0.3;   // (a body already that far in came from the side: it passes)
+  if (type === 'oneWayL') return axis === 'x' && v > 0 && hi <= r.x + TOL;
+  if (type === 'oneWayR') return axis === 'x' && v < 0 && lo >= r.x + r.w - TOL;
+  if (type === 'oneWayD') return axis === 'y' && v < 0 && lo >= r.y + r.h - TOL;
+  if (type === 'cloud')   return axis === 'y' && v > 0 && hi <= r.y + TOL;
+  return null;
+};
+
 function resolveCollisions(axis, dt) {
     const p = player;
     
@@ -16792,11 +16809,10 @@ function resolveCollisions(axis, dt) {
         }
 
         
-        if (tile.type === 'cloud') {
-            if (axis === 'y' && p.vy > 0 && p.y + p.h - p.vy * dt <= r.y + 0.3) {
-                p.y = r.y - p.h; p.vy = 0; p.onGround = true; jumpCount = 0; player.wallJumped = false; player.lastWallJumpSide = 0;
-            }
-            continue;
+        // clouds and one-way walls: a regular block on their solid face (landing, walls, bonks all as for solid), passable elsewhere
+        if (window._ppFaceTypes.has(tile.type)) {
+            const v = axis === 'x' ? p.vx : p.vy, lo = axis === 'x' ? p.x - p.vx * dt : p.y - p.vy * dt;
+            if (!window._ppFace(tile.type, axis, v, lo, lo + (axis === 'x' ? p.w : p.h), r)) continue;
         }
 
         
@@ -16844,21 +16860,7 @@ function resolveCollisions(axis, dt) {
         }
 
         
-        if (tile.type === 'oneWayL') {
-            
-            if (!(axis === 'x' && p.vx > 0)) continue;
-        }
-        if (tile.type === 'oneWayR') {
-            
-            if (!(axis === 'x' && p.vx < 0)) continue;
-        }
-        if (tile.type === 'oneWayD') {
-            
-            if (!(axis === 'y' && p.vy < 0 && p.y >= r.y + r.h - 0.15)) continue;
-            
-            if (axis === 'y' && p.vy < 0) { p.y = r.y + r.h; p.vy = 0; }
-            continue;
-        }
+        // (one-way walls: handled with clouds above)
 
         
         if (tile.type === 'half') {
@@ -24733,16 +24735,14 @@ function resolveCollisions(axis, dt) {
     const rect = window._ppSolidRect;
     for (let tx = Math.floor(x); tx <= Math.floor(x + w - 1e-4); tx++) for (let ty = Math.floor(y); ty <= Math.floor(y + h - 1e-4); ty++) {
       const t = T.get(tx + ',' + ty); if (!t) continue;
-      const one = t.type === 'oneWayL' || t.type === 'oneWayR' || t.type === 'oneWayD';
+      const one = window._ppFaceTypes && window._ppFaceTypes.has(t.type);
       if (!one && !_PS_WALL.has(t.type)) continue;
       if (t.type === 'crumble' && t.crumbleState === 'gone') continue;
       const r = rect ? rect(t) : { x: tx, y: ty, w: 1, h: 1 };
       if (!(x + w > r.x + 1e-3 && x < r.x + r.w - 1e-3 && y + h > r.y + 1e-3 && y < r.y + r.h - 1e-3)) continue;
       if (!one) return true;
-      // a one-way wall only stops you going against it, and only as you come in (not if you were already in it)
-      const was = ox + w > r.x + 1e-3 && ox < r.x + r.w - 1e-3 && oy + h > r.y + 1e-3 && oy < r.y + r.h - 1e-3;
-      if (was) continue;
-      if ((t.type === 'oneWayL' && dx > 0) || (t.type === 'oneWayR' && dx < 0) || (t.type === 'oneWayD' && dy < 0)) return true;
+      // one-way walls and clouds stop you only coming in through their solid face (index.html _ppFace)
+      if ((dx && window._ppFace(t.type, 'x', dx, ox, ox + w, r)) || (dy && window._ppFace(t.type, 'y', dy, oy, oy + h, r))) return true;
     }
     return false;
   }
