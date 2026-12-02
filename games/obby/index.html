@@ -30159,7 +30159,7 @@ function resolveCollisions(axis, dt) {
     'cb_polar', 'cb_bramble', 'cb_eclipse', 'pl_grand_pebble'];
   const STORY_CHARS = {
     story_1: STORY_WALKERS.concat(['kangaroo'], STORY_FIGHTERS),
-    story_2: STORY_WALKERS.concat(['kangaroo'], STORY_FIGHTERS),
+    story_2: STORY_WALKERS.concat(['kangaroo', 'glitch'], STORY_FIGHTERS),   // (Glitch: its Sign shows a part made for him)
     story_fighter_foundation: ['chicken'].concat(STORY_FIGHTERS),
     story_3: STORY_WALKERS.concat(STORY_FIGHTERS),
     story_4: STORY_WALKERS.concat(STORY_FIGHTERS),
@@ -30535,7 +30535,11 @@ function resolveCollisions(axis, dt) {
     }
 
     
-    if (STORY_CHARS[level.id] && window._charLock && window._charLock.setLock) window._charLock.setLock(STORY_CHARS[level.id]);
+    if (STORY_CHARS[level.id] && window._charLock && window._charLock.setLock) {
+      // a Sign in the level shows a character the course is built for (Glitch in Flight On the Heights): always allowed
+      const signed = []; for (const t of w.tiles.values()) if (t.type === 'charSign' && t.signChar && !signed.includes(t.signChar)) signed.push(t.signChar);
+      window._charLock.setLock(STORY_CHARS[level.id].concat(signed.filter(id => !STORY_CHARS[level.id].includes(id))));
+    }
     setMode('play');
 
     
