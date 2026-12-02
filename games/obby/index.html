@@ -18472,7 +18472,7 @@ function resolveCollisions(axis, dt) {
       });
       
       if (tile.signChar) {
-        const portrait = getCharPortrait(tile.signChar);
+        const portrait = charSprite(tile.signChar) || getCharPortrait(tile.signChar);   // (as the character looks in play)
         if (portrait) {
           const pw = TILE - 20, ph = TILE*0.46;
           ctx.save();
@@ -18823,7 +18823,7 @@ function resolveCollisions(axis, dt) {
 
       } else {
         
-        const _isCboxP   = window.CBOX_CHARS_DEF  && window.cboxOwnedChars  && window.cboxOwnedChars.has  && window.cboxOwnedChars.has(charId);
+        const _isCboxP   = window.CBOX_CHARS_DEF  && window.cboxOwnedChars  && window.cboxOwnedChars.has  && (window.cboxOwnedChars.has(charId) || window._ppDrawAnyChar === charId);
         const _isGodlyP  = window.GODLY_CHARS_DEF && window.godlyOwnedChars && window.godlyOwnedChars.has && window.godlyOwnedChars.has(charId);
         const _alleySetP = window._alleyOwned || new Set(JSON.parse(localStorage.getItem('obby_alley_owned')||'[]'));
         const _isAlleyP  = _alleySetP.has(charId) && ['pa_house','ga_jackpot','ga_vaskar','ex_voidmancer','ga_debt_warden','ga_rail_angel','ga_rust_czar','ga_mirage_broker','ex_blackjack_halo','ex_neon_leviathan','ex_null_bailiff','pg_nyxis','pg_paladin_prime','pg_umbrafrost','pg_iron_seraph','pg_asterion','pg_dreadbloom','ex_aetherion','ex_nova_harrow','ex_oroboros','ex_void_choir'].includes(charId);
@@ -18865,6 +18865,30 @@ function resolveCollisions(axis, dt) {
 
   function invalidatePortrait(charId) { _portraitCache.delete(charId); }
   window._portraitCacheRef = _portraitCache; 
+  // a character's small sprite as an image URL, also for characters you don't own (a lock can lend them)
+  const _spriteUrls = new Map();
+  // A character as it looks in play (the game's own character drawing, not the menu portraits), as a 64px canvas.
+  // Used by lock screens and the Sign. Any character, owned or not.
+  const _spriteCanvases = new Map();
+  function charSprite(id) {
+    if (_spriteCanvases.has(id)) return _spriteCanvases.get(id);
+    const g = window.__obby, P = window._gamePlayer;
+    if (!g || !g.drawPreview || !P) return null;
+    const SIZE = 64, c = document.createElement('canvas'); c.width = SIZE; c.height = SIZE;
+    const keepSel = window.selectedCharacter;
+    try { window._ppDrawAnyChar = id; window.selectedCharacter = id; g.drawPreview(c.getContext('2d'), SIZE, SIZE, null, SIZE * 0.8 / (P.h * TILE)); }
+    catch (e) { return null; }
+    finally { window.selectedCharacter = keepSel; window._ppDrawAnyChar = null; }
+    _spriteCanvases.set(id, c);
+    return c;
+  }
+  window._ppCharSpriteCanvas = charSprite;
+  window._ppCharSprite = function (id) {
+    if (_spriteUrls.has(id)) return _spriteUrls.get(id);
+    const c = charSprite(id), url = c ? c.toDataURL() : '';
+    if (url) _spriteUrls.set(id, url);
+    return url;
+  };
 
   
   const SIGN_CHARS = [
@@ -18895,7 +18919,7 @@ function resolveCollisions(axis, dt) {
     overlay.style.display = 'flex';
     grid.innerHTML = '';
     SIGN_CHARS.forEach(ch => {
-      const portrait = getCharPortrait(ch.id);
+      const portrait = charSprite(ch.id) || getCharPortrait(ch.id);   // (as the character looks in play)
       const btn = document.createElement('button');
       btn.title = ch.label;
       btn.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px;background:#2d2b45;border:2px solid #4b4880;border-radius:10px;padding:6px;cursor:pointer;transition:border-color 0.15s;';
@@ -28078,7 +28102,7 @@ function resolveCollisions(axis, dt) {
 
   
   window.cboxCharDraw = function(charId, ctx, px, py, pw, ph, now2) {
-    if (!cboxOwned.has(charId)) return;
+    if (!cboxOwned.has(charId) && window._ppDrawAnyChar !== charId) return;   // (a sprite or a level's Character can show one you don't own)
     const c = CBOX_CHARS_DEF.find(c=>c.id===charId);
     if (!c) return;
     if (!isFinite(px)||!isFinite(py)||!isFinite(pw)||!isFinite(ph)||pw<=0||ph<=0) return;
@@ -30127,6 +30151,19 @@ function resolveCollisions(axis, dt) {
   
   
   
+  // Who may play each story level. Left out: characters that could break a course (drones, clones, placed or frozen
+  // blocks, forms, summons, recall-teleports, kite flight, teleports). Chicken is always in: the levels were built with it.
+  const STORY_WALKERS  = ['chicken', 'moose', 'horse', 'bull', 'swordsman'];
+  const STORY_FIGHTERS = ['brawler', 'archmage', 'phantomace', 'conduit', 'formSwitcher', 'cb_slugger', 'cb_protagonist', 'cb_pressplay', 'cb_pp_mixtape',
+    'cb_chameleon', 'cb_kodiak', 'cb_valka', 'cb_boiler', 'cb_fizz', 'cb_maul', 'cb_masque', 'cb_mario_ref', 'cb_luigi_ref', 'cb_peach_ref',
+    'cb_polar', 'cb_bramble', 'cb_eclipse', 'pl_grand_pebble'];
+  const STORY_CHARS = {
+    story_1: STORY_WALKERS.concat(['kangaroo'], STORY_FIGHTERS),
+    story_2: STORY_WALKERS.concat(['kangaroo'], STORY_FIGHTERS),
+    story_fighter_foundation: ['chicken'].concat(STORY_FIGHTERS),
+    story_3: STORY_WALKERS.concat(STORY_FIGHTERS),
+    story_4: STORY_WALKERS.concat(STORY_FIGHTERS),
+  };
   const STORY_LEVELS = [
     {
       id: 'story_1',
@@ -30426,6 +30463,8 @@ function resolveCollisions(axis, dt) {
         <div class="story-title">${level.title}</div>
         <div class="story-badge">${!unlocked ? '🔒' : done ? '✅' : isActive ? '▶️' : '🎮'}</div>
       `;
+      const _sc = STORY_CHARS[level.id];
+      if (_sc && window._ppCharRow) card.appendChild(window._ppCharRow(_sc, 10));
 
       if (unlocked && hasData) {
         card.addEventListener('click', () => launchStoryLevel(idx));
@@ -30447,6 +30486,7 @@ function resolveCollisions(axis, dt) {
   
   
   
+  let savedBuilderCharLock = null;
   async function launchStoryLevel(idx) {
     const level = STORY_LEVELS[idx];
     if (!level || !(level.levelJson || level.levelUrl)) return;
@@ -30470,6 +30510,7 @@ function resolveCollisions(axis, dt) {
       return;
     }
 
+    savedBuilderCharLock = Array.isArray(w.charLock) ? w.charLock.slice() : null;
     savedBuilderTiles = Array.from(w.tiles.entries());
     savedBuilderGoal  = { ...w.goal };
     savedBuilderSpawn = { ...w.spawn };
@@ -30494,6 +30535,7 @@ function resolveCollisions(axis, dt) {
     }
 
     
+    if (STORY_CHARS[level.id] && window._charLock && window._charLock.setLock) window._charLock.setLock(STORY_CHARS[level.id]);
     setMode('play');
 
     
@@ -30581,6 +30623,7 @@ function resolveCollisions(axis, dt) {
       if (savedBuilderGoal)  w.goal  = savedBuilderGoal;
       if (savedBuilderSpawn) w.spawn = savedBuilderSpawn;
     }
+    w.charLock = savedBuilderCharLock; savedBuilderCharLock = null;   // (the story level's lock goes; your level's own comes back)
 
     
     
@@ -34595,6 +34638,14 @@ function resolveCollisions(axis, dt) {
   const style = document.createElement('style');
   style.textContent = `
     .char-select.cl-locked .char-btn.cl-out { opacity: 0.28; filter: grayscale(1); cursor: not-allowed; }
+    .cl-sprites { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+    .cl-sp { width:30px; height:30px; border-radius:8px; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.12); display:flex; align-items:center; justify-content:center; font-size:15px; overflow:hidden; }
+    .cl-sp img { width:28px; height:28px; image-rendering:auto; }
+    .cl-sp.cl-more { font:800 10px system-ui; color:var(--muted, #9aa3c7); }
+    #clStart { position:absolute; left:50%; top:38%; transform:translateX(-50%); z-index:160; width:min(360px, calc(100% - 24px)); padding:12px 14px; border-radius:16px; background:rgba(14,16,34,0.94); border:1px solid rgba(255,209,102,0.45); box-shadow:0 10px 30px rgba(0,0,0,0.5); color:#fff; transition:opacity .45s, transform .45s; cursor:pointer; }
+    #clStart.go { opacity:0; transform:translate(-50%, -10px); }
+    #clStart .t { font:800 14px system-ui; }
+    #clStart .s { font:500 11px system-ui; opacity:.75; margin-top:6px; }
     #clBanner { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255,209,102,0.1); border: 1px solid rgba(255,209,102,0.35); }
     #clBanner .cl-title { font-weight: 800; font-size: 13px; margin-bottom: 8px; }
     #clBanner .cl-sub { font-size: 12px; color: var(--muted, #9aa3c7); margin-top: 8px; line-height: 1.4; }
@@ -34817,6 +34868,38 @@ function resolveCollisions(axis, dt) {
   }
 
   function refreshAll() { renderBanner(); renderBuildSection(); renderConfirm(); }
+  // ---------- Small sprites of the allowed characters (start card, Levels screen, story cards) ----------
+  window._ppCharRow = function (ids, max) {
+    const row = document.createElement('div'); row.className = 'cl-sprites';
+    const list = ids.filter(id => byId(id));
+    const show = max && list.length > max ? list.slice(0, max) : list;
+    for (const id of show) {
+      const c = byId(id), url = window._ppCharSprite ? window._ppCharSprite(id) : '';
+      const s = document.createElement('span'); s.className = 'cl-sp'; s.title = c.name + (c.owned ? '' : ' (lent)');
+      if (url) { const im = document.createElement('img'); im.src = url; im.alt = c.name; s.appendChild(im); } else s.textContent = c.emoji;
+      row.appendChild(s);
+    }
+    if (show.length < list.length) { const m = document.createElement('span'); m.className = 'cl-sp cl-more'; m.textContent = '+' + (list.length - show.length); row.appendChild(m); }
+    return row;
+  };
+  // when a locked level starts: a card with who may play it (tap to close; it goes by itself)
+  let lockCardSig = null, lockCardMode = null;
+  function lockCard() {
+    const l = lock(), m = mode(), sig = l ? l.join(',') : '';
+    if (m === 'play' && l && !smashOn() && (lockCardMode !== 'play' || sig !== lockCardSig)) {
+      const old = document.getElementById('clStart'); if (old) old.remove();
+      const card = document.createElement('div'); card.id = 'clStart';
+      const here = l.filter(id => byId(id));
+      card.innerHTML = '<div class="t">🔒 This level is for ' + (here.length === 1 ? esc(label(here[0])) : here.length + ' characters') + '</div>';
+      card.appendChild(window._ppCharRow(l, 0));
+      const sub = document.createElement('div'); sub.className = 's'; sub.textContent = 'Swap any time with 🧑 Characters at the top.'; card.appendChild(sub);
+      card.addEventListener('click', () => card.remove());
+      (document.getElementById('gameArea') || document.body).appendChild(card);
+      setTimeout(() => card.classList.add('go'), 4200); setTimeout(() => card.remove(), 4700);
+    }
+    lockCardMode = m; lockCardSig = sig;
+  }
+  setInterval(lockCard, 250);
   // keep the banner's highlighted chip in step with picker clicks
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.char-btn, .cl-chip')) setTimeout(renderBanner, 60); });
 
