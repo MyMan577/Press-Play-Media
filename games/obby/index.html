@@ -22271,8 +22271,8 @@ function resolveCollisions(axis, dt) {
         ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.restore();
       }
 
-      if (mode === 'play') {
-        const _panX = viewW - 210, _panY = 60;
+      if (mode === 'play' && !window._fighterPass) {   // (not for a CPU fighter drawn as this character)
+        const _sp = window._ppStancePos, _panX = _sp ? _sp.x : viewW - 210, _panY = _sp ? _sp.y : 60;   // (the layout code keeps it clear of the HUD and buttons)
         const _panW = 194, _panH = 130;
         const _fsf = FORM_SWITCHER_FORMS[formSwitcherIndex];
         const _fsNow2 = Date.now() * 0.001;
@@ -32579,6 +32579,162 @@ function resolveCollisions(axis, dt) {
     (window._rafHubTickers = window._rafHubTickers || []).push(sync);   // (two comparisons a frame)
     sync();
   })();
+})();
+// ===== Layout: keeps the on-screen UI from overlapping =====
+// Every few frames it places, around whatever is showing: the HUD, zoom and emote buttons (under the Levels play
+// bar), the Characters tab, the message, the tutorial banner, the 🔒 lock card, the canvas STANCE panel
+// (window._ppStancePos) and the round extra buttons characters add (Eclipse, Protagonist, Sleight, Cosplayer...),
+// which stack in free columns on the right above the touch controls. In Smash the level HUD, zoom and camera pad
+// are hidden (Smash has its own HUD and camera).
+(function () {
+  'use strict';
+  const st = document.createElement('style');
+  st.textContent = `
+    body.pp-smash #hud, body.pp-smash #zoomControls, body.pp-smash #cameraControls { display:none !important; }
+    #ctRoot.ct-open { z-index:9100; }
+    #ctTab.ct-compact > span:not(.cti) { display:none; }
+    #ctTab.ct-compact { padding:5px 10px 6px; }
+  `;
+  document.head.appendChild(st);
+  const $ = id => document.getElementById(id);
+  const SKIP = new Set(['zoomControls', 'menuToggle', 'obTurnFab', 'ppEmoteBtn', 'playBtn']);
+  const touched = new Map();   // el -> { prop: original inline value }
+  function setPx(el, prop, v) {
+    let o = touched.get(el); if (!o) touched.set(el, o = {});
+    if (!(prop in o)) o[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+    el.style.setProperty(prop, typeof v === 'number' ? Math.round(v) + 'px' : v, 'important');
+  }
+  function resetAll() {
+    for (const [el, o] of touched) for (const p in o) { const [v, pr] = o[p]; if (v) el.style.setProperty(p, v, pr); else el.style.removeProperty(p); }
+    touched.clear();
+  }
+  function shown(el) {
+    if (!el || !el.isConnected) return null;
+    for (let x = el; x && x !== document.body; x = x.parentElement) { const s = getComputedStyle(x); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.05) return null; }
+    const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2 ? r : null;
+  }
+  const hit = (a, b, m = 4) => a && b && a.left < b.right + m && b.left < a.right + m && a.top < b.bottom + m && b.top < a.bottom + m;
+  const xHit = (a, l, r) => a.left < r && l < a.right;
+  // where (0,0) of an element's top/left is, in the viewport
+  function origin(el) { const p = el.offsetParent; if (!p) return { x: 0, y: 0 }; const r = p.getBoundingClientRect(); return { x: r.left + p.clientLeft, y: r.top + p.clientTop }; }
+  const moveTop = (el, y) => setPx(el, 'top', y - origin(el).y);
+  function extraButtons(smash) {
+    const out = [];
+    for (const el of document.querySelectorAll('body > button, #gameArea > button')) {
+      if (SKIP.has(el.id) || /^sm[A-Z]/.test(el.id) || el.closest('#sidebar')) continue;   // (Smash's own buttons sit with the touch controls)
+      const s = getComputedStyle(el); if (s.position !== 'absolute' && s.position !== 'fixed') continue;
+      const r = shown(el); if (!r || r.width > 80 || r.height > 80 || r.right < innerWidth * 0.55) continue;
+      out.push(el);
+    }
+    if (smash && shown($('ppEmoteBtn'))) out.unshift($('ppEmoteBtn'));
+    return out;
+  }
+  function tick() {
+    resetAll();
+    const smash = !!(window.__smash && window.__smash.active);
+    document.body.classList.toggle('pp-smash', smash);
+    const mode = window._gameMode ? window._gameMode() : 'build';
+    if (mode !== 'play' && !smash) { window._ppStancePos = null; return; }
+    const W = innerWidth, H = innerHeight, port = H > W;
+    const hud = $('hud'), zoom = $('zoomControls'), emote = $('ppEmoteBtn'), opBar = $('opBar'), ct = $('ctRoot'), tab = $('ctTab');
+    const msg = $('message'), tut = $('tutBanner'), card = $('clStart');
+    const opR = shown(opBar);
+    // 1. under the Levels play bar
+    if (opR) for (const el of [hud, zoom, smash ? null : emote]) { const r = shown(el); if (r && hit(r, opR, 2)) moveTop(el, opR.bottom + 6); }
+    const hudR = smash ? null : shown(hud);
+    // 2. the Characters tab clear of the HUD
+    const tabR = shown(tab);
+    // (no room beside a wide HUD: just the icon)
+    const rightCl = [zoom, smash ? null : emote].map(shown).filter(Boolean);
+    const gapL = hudR ? hudR.right + 8 : 8, gapR = rightCl.length ? Math.min(...rightCl.map(r => r.left)) - 8 : W - 8;
+    if (tab) { tab.classList.remove('ct-compact'); tab.classList.toggle('ct-compact', !!tabR && gapR - gapL < tab.offsetWidth + 4 && tabR.top < (hudR ? hudR.bottom : 0)); }
+    const tabR2 = ct && ct.classList.contains('ct-open') ? null : shown(tab);   // (open: the tray drops from the top centre over everything)
+    if (tabR2 && ct && gapR - gapL < tabR2.width + 4 && tabR2.top < (hudR ? hudR.bottom : 60)) {
+      // still no room: under the zoom buttons, on the right
+      const o = origin(ct), cw = ct.offsetWidth;
+      setPx(ct, 'top', Math.max(8, ...rightCl.map(r => r.bottom)) + 6 - o.y);
+      setPx(ct, 'left', W - 10 - tabR2.width / 2 - (tabR2.left + tabR2.width / 2 - (ct.getBoundingClientRect().left + cw / 2)) - o.x);
+      setPx(ct, 'transform', 'translateX(-50%)');
+    } else if (tabR2 && ct && (tabR2.left < gapL || tabR2.right > gapR) && tabR2.top < (hudR ? hudR.bottom : 60)) {
+      const l = parseFloat(getComputedStyle(ct).left) || 0, want = Math.max(gapL, Math.min(tabR2.left, gapR - tabR2.width));
+      setPx(ct, 'left', l + (want - tabR2.left));
+    }
+    // the top band: everything along the top edge
+    const topEls = [smash ? null : hud, zoom, smash ? null : emote, opBar, ct && !ct.classList.contains('ct-open') ? ct : tab];
+    if (smash) document.querySelectorAll('#smHud .card, #smHud .tm, #smQuit, #smHud button').forEach(e => topEls.push(e));
+    const tops = topEls.map(shown).filter(Boolean);
+    const rightTop = Math.max(8, ...tops.filter(r => r.right > W * 0.55).map(r => r.bottom));
+    const leftTop = Math.max(8, ...tops.filter(r => r.left < W * 0.45).map(r => r.bottom));
+    const midTop = Math.max(8, ...tops.filter(r => xHit(r, W * 0.2, W * 0.8)).map(r => r.bottom));
+    // bottom obstacles: touch controls, camera pad, shield, ability buttons
+    const lows = [...document.querySelectorAll('#mobileControls .mc-btn, #cameraControls, #smGuard, #abilityBtnGroup > *')].map(shown).filter(Boolean);
+    const floorAt = (l, r) => Math.min(H - 8, ...lows.filter(o => xHit(o, l, r)).map(o => o.top));
+    // camera pad and ability buttons above the touch buttons
+    const mcs = [...document.querySelectorAll('#mobileControls .mc-btn, #smGuard')].map(shown).filter(Boolean);
+    for (const el of [$('cameraControls'), $('abilityBtnGroup')]) {
+      const r = shown(el); if (!r) continue;
+      const below = mcs.filter(o => xHit(o, r.left, r.right) && o.top < r.bottom + 6);
+      if (below.length) { const b = parseFloat(getComputedStyle(el).bottom) || 0; setPx(el, 'bottom', b + (r.bottom + 8 - Math.min(...below.map(o => o.top)))); }
+      const mt = shown($('menuToggle')), r2 = shown(el);
+      if (mt && r2 && hit(r2, mt, 2)) { const l = parseFloat(getComputedStyle(el).left) || 0; setPx(el, 'left', l + (mt.right + 6 - r2.left)); }
+    }
+    // 3. the tutorial banner: across the top on a tall screen, between the corners on a wide one; the message waits
+    const tutOn = tut && tut.classList.contains('tut-in') && shown(tut);
+    let tutR = null;
+    if (tutOn) {
+      if (msg) setPx(msg, 'visibility', 'hidden');
+      const o = origin(tut);
+      if (port) { moveTop(tut, Math.max(leftTop, rightTop, midTop) + 6); setPx(tut, 'max-width', W - 16); }
+      else {
+        const l = Math.max(8, hudR ? hudR.right + 8 : 8), rr = W - Math.max(8, W - Math.min(W, ...tops.filter(r => r.right > W * 0.55 && r.left > W * 0.5).map(r => r.left)) + 8, 140);
+        setPx(tut, 'max-width', Math.max(260, rr - l)); moveTop(tut, midTop + 6); setPx(tut, 'left', (l + rr) / 2 - o.x);
+      }
+      tutR = tut.getBoundingClientRect();
+    }
+    // 4. the message on the right under the top band (narrower than the HUD's side)
+    let msgR = null;
+    if (!tutOn && msg && shown(msg)) {
+      moveTop(msg, rightTop + 6);
+      let r = msg.getBoundingClientRect();
+      const left = hudR && hudR.bottom > r.top ? hudR.right + 8 : 8;
+      if (r.left < left) { setPx(msg, 'box-sizing', 'border-box'); setPx(msg, 'max-width', r.right - left); }
+      msgR = shown(msg);
+    }
+    // 5. extra buttons: columns on the right, from under the message down to the touch controls
+    let startY = Math.max(rightTop, msgR ? msgR.bottom : 0, port && tutR ? tutR.bottom : 0) + 8;
+    let colRight = W - 10, colW = 0, y = startY, colLeftMin = W;
+    for (const el of extraButtons(smash)) {
+      const w = el.offsetWidth, h = el.offsetHeight;
+      if (y > startY && y + h > floorAt(colRight - w, colRight) - 6) { colRight -= colW + 8; colW = 0; y = startY; }
+      const o = origin(el);
+      setPx(el, 'top', y - o.y); setPx(el, 'right', (o.x + (el.offsetParent ? el.offsetParent.clientWidth : W)) - colRight);
+      setPx(el, 'bottom', 'auto'); setPx(el, 'left', 'auto');
+      y += h + 6; colW = Math.max(colW, w); colLeftMin = Math.min(colLeftMin, colRight - w);
+    }
+    // 6. the canvas STANCE panel: left, under the HUD
+    const area = $('gameArea'), aR = area ? area.getBoundingClientRect() : { left: 0, top: 0 };
+    let leftBottom = leftTop;
+    if (smash) leftBottom = Math.max(8, ...[...document.querySelectorAll('#smHud .card')].map(shown).filter(r => r && r.left < W * 0.45).map(r => r.bottom));
+    const mt = shown($('menuToggle'));
+    const panelX = (mt && mt.top < leftBottom + 140 ? mt.right + 6 : 8);
+    window._ppStancePos = { x: panelX - aR.left, y: leftBottom + 8 - aR.top };
+    // 7. the lock card: under the top things, left of the extra buttons, above the touch controls
+    const cR = shown(card);
+    if (cR) {
+      const r = colLeftMin < W ? colLeftMin - 8 : W - 12, l = 12;
+      const wdt = Math.min(360, r - l);
+      setPx(card, 'width', wdt); setPx(card, 'transform', 'none'); setPx(card, 'transition', 'opacity .45s');
+      const o = origin(card);
+      setPx(card, 'left', (l + r) / 2 - wdt / 2 - o.x);
+      let top = Math.max(leftTop, midTop, tutR ? tutR.bottom : 0, msgR && msgR.left < (l + r) / 2 + wdt / 2 ? msgR.bottom : 0) + 8;
+      const hgt = card.offsetHeight, fl = floorAt((l + r) / 2 - wdt / 2, (l + r) / 2 + wdt / 2);
+      if (top + hgt > fl - 8) top = Math.max(8, fl - 8 - hgt);
+      setPx(card, 'top', top - o.y);
+    }
+  }
+  setInterval(tick, 200);
+  addEventListener('resize', () => setTimeout(tick, 50));
+  window._ppLayout = tick;
 })();
 // ===== 🥊 Character enemy: which fighter, how it's beaten, how good its CPU is =====
 (function () {
