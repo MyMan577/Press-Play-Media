@@ -125,6 +125,7 @@
 #lvlMenu img { width:100%; border-radius:14px; display:block; aspect-ratio:16/9; }
 #lvlMenu .nm { font-size:19px; font-weight:900; margin:10px 0 2px; }
 #lvlMenu .mt { font-size:11px; opacity:.7; margin-bottom:10px; }
+#lvlMenu .lk.on { font-size:12px; font-weight:800; margin:-4px 0 10px; color:#ffd166; }
 #lvlMenu .row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
 #lvlMenu button { padding:12px 4px; border-radius:14px; font-weight:900; font-size:13px; border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.07); color:#fff; cursor:pointer; }
 #lvlMenu button.play { background:linear-gradient(135deg,#7cdbff,#9cff9a); color:#0b1020; border:none; }
@@ -199,9 +200,20 @@ body.pp-official #opBar { display:flex; }
     ov.innerHTML = `<div class="card"><img alt="" src="${thumb(rec.id + '@' + (rec.savedAt || 0), rec.json, 640, 360)}">
       <div class="nm">${esc(rec.name)}</div>
       <div class="mt">${blocks} blocks${rec.savedAt ? ' · saved ' + new Date(rec.savedAt).toLocaleDateString() : ' · built-in'}${best ? ' · 🏁 best ' + fmt(best) : ''}</div>
+      <div class="lk"></div>
       <div class="row"><button class="play">▶ Play</button><button class="edit">✏️ Edit</button><button class="del" ${rec.builtin ? 'disabled' : ''}>🗑️ Delete</button>
       <button class="x">Close</button></div></div>`;
     document.body.appendChild(ov);
+    // a locked course: who may play it, as small sprites
+    try {
+      const lk = JSON.parse(rec.json).world.charLock;
+      if (Array.isArray(lk) && lk.length && window._ppCharRow) {
+        const box = ov.querySelector('.lk'); box.className = 'lk on';
+        const row = window._ppCharRow(lk, 0), n = row.querySelectorAll('.cl-sp:not(.cl-more)').length;
+        box.textContent = '🔒 For ' + (n === 1 ? 'one character' : n + ' characters') + ':';
+        box.appendChild(row);
+      }
+    } catch (e) {}
     const close = () => ov.remove();
     ov.addEventListener('pointerdown', ev => { if (ev.target === ov) close(); });
     ov.querySelector('.x').onclick = close;
