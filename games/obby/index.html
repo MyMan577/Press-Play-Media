@@ -38594,7 +38594,7 @@ function resolveCollisions(axis, dt) {
   function smInfo() {
     const SM = window.__smash; if (!SM || !SM.active || !SM.__state) return null;
     const s = SM.__state(), F = window._fighterPass;
-    const m = F ? (s.foe && s.foe.F === F ? s.foe : null) : s.me;
+    const m = F ? ((s.foes || [s.foe]).find(f => f && f.F === F) || null) : s.me;
     return m ? { m, stage: s.stage } : null;
   }
   // launched, grabbed, on a ledge or waiting to respawn: the ribbon can't hold you up
