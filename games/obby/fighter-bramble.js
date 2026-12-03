@@ -285,7 +285,7 @@
         const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
         let done = false;
         for (const e of FK.foes()) if (Math.abs(ex(e) - nx) < 0.3 + (e.w || 0.9) / 2 && Math.abs(ey(e) - ny) < 0.3 + (e.h || 0.9) / 2) { FK.hit(S, e, 2, { kx: b.f * 3, ky: -3, stun: 0.35, c: C_FX }); plant(S, ex(e), e.y + (e.h || 0.9) - 0.2, false); done = true; break; }
-        if (!done && b.vy > 0 && Math.floor(ny) > Math.floor(b.y)) { const tl = window._gameWorld && window._gameWorld.tiles, c = tl && tl.get(Math.floor(nx) + ',' + Math.floor(ny)); if (c && c.type === 'cloud') { plant(S, nx, Math.floor(ny) - 0.2, false); done = true; } }   // lands on a cloud platform
+        if (!done && b.vy > 0) { const ly = FK.landY(nx, b.y, ny); if (ly != null) { plant(S, nx, ly - 0.2, false); done = true; } }   // lands on any floor: blocks, slopes, clouds, platforms
         if (!done && FK.blocked(nx - 0.1, ny - 0.1, 0.2, 0.2)) { if (!FK.blocked(b.x - 0.1, ny - 0.1, 0.2, 0.2) && b.vy > 0) plant(S, b.x, ny - 0.2, false); else plant(S, b.x, b.y, false); done = true; }
         if (!done && b.t > 2) done = true;
         if (done) S.shots.splice(i, 1); else { b.x = nx; b.y = ny; }

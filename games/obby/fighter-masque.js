@@ -546,7 +546,8 @@
       }
       b.x += b.vx * dt; b.y += b.vy * dt;
       const wall = FK.blocked(b.x - 0.08, b.y - 0.08, 0.16, 0.16);
-      if (b.k === 'glob' && (wall || b.t >= b.life)) {   // splashes into a pool on the floor under it
+      const plat = b.k === 'glob' && b.vy > 0 && FK.landY(b.x, b.y - b.vy * dt + 0.08, b.y + 0.08) != null;   // (globs splash on clouds and platforms too)
+      if (b.k === 'glob' && (wall || plat || b.t >= b.life)) {   // splashes into a pool on the floor under it
         const fy = FK.floorAt(b.x - Math.sign(b.vx) * 0.2, b.y - 0.6, 5);
         if (fy != null) { if (S.pools.length >= 3) S.pools.shift(); S.pools.push({ x: b.x - Math.sign(b.vx) * 0.2, fy, w: 2.4 + 0.8 * (b.pw || 0), t: 0, life: 5 + 2 * (b.pw || 0) }); }
         FK.noise({ dur: 0.15, cut: 900, cutEnd: 300, q: 2, vol: 0.2 }); S.shots.splice(i, 1); continue;
@@ -582,7 +583,7 @@
         if (z.self <= 0 && !k.down && Math.abs(pcx(p) - z.x) < 0.9 && p.y + p.h > z.fy - 4 && p.y < z.fy + 0.1) { z.self = 0.5; p.vy = -14; p.onGround = false; S.airUp = false; }
       } else if (z.k === 'wave') {
         z.x += z.dir * 13 * dt;
-        if (FK.blocked(z.x - 0.1, z.fy - 0.7, 0.2, 0.4) || !FK.blocked(z.x - 0.1, z.fy + 0.1, 0.2, 0.2)) gone = true;
+        if (FK.blocked(z.x - 0.1, z.fy - 0.7, 0.2, 0.4) || !FK.hasFloor(z.x, z.fy)) gone = true;
         for (const e of foes) if (!z.hits.has(e) && Math.abs(ex(e) - z.x) < 0.9 && e.y + (e.h || 0.9) > z.fy - 2.2 && e.y < z.fy + 0.2) { z.hits.add(e); FK.hit(S, e, 3, { kx: z.dir * 10, ky: -7, stun: 0.5, c: FORMS[2].c, big: true }); FK.heal(S, p, 0.9, C_MEND); }
       } else if (z.k === 'spa') {
         z.tick -= dt;

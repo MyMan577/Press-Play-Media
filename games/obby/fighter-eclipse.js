@@ -847,7 +847,7 @@
         }
         const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
         if (b.k !== 'moon' && !b.back && FK.blocked(nx - 0.12, ny - 0.12, 0.24, 0.24)) { S.fx.push({ k: 'ring', x: b.x, y: b.y, R: 0.5, c: C_MOON, t: 0, life: 0.2 }); S.shots.splice(i, 1); continue; }
-        if (b.k === 'wave') { const fy = b.fy; b.x = nx; if (FK.blocked(b.x - 0.1, fy - 0.6, 0.2, 0.4) || !FK.blocked(b.x - 0.05, fy + 0.05, 0.1, 0.1)) b.t = b.life; }
+        if (b.k === 'wave') { const fy = b.fy; b.x = nx; if (FK.blocked(b.x - 0.1, fy - 0.6, 0.2, 0.4) || !FK.hasFloor(b.x, fy)) b.t = b.life; }
         else { b.x = nx; b.y = ny; }
         const R = b.k === 'moon' ? 0.75 : b.k === 'wave' ? 0.6 : 0.45;
         if (b.k === 'moon') {

@@ -161,7 +161,7 @@
       s.vy += s.g * dt; s.x += s.vx * dt; s.y += s.vy * dt;
       s.trail.push([s.x, s.y]); if (s.trail.length > 7) s.trail.shift();
       let gone = s.t - (s.delay || 0) > s.life;
-      if (!gone && !s.ghost && !(s.gy != null && s.y < s.gy) && FK.blocked(s.x - 0.1, s.y - 0.1, 0.2, 0.2)) { gone = true; s.landed = true; }
+      if (!gone && !s.ghost && !(s.gy != null && s.y < s.gy) && (FK.blocked(s.x - 0.1, s.y - 0.1, 0.2, 0.2) || (s.g > 0 && s.vy > 0 && FK.landY(s.x, s.y - s.vy * dt, s.y + 0.1) != null))) { gone = true; s.landed = true; }   // (lobbed shots land on clouds and platforms too)
       if (!gone) for (const e of FK.foes()) {
         if (Math.abs(ex(e) - s.x) > s.r + (e.w || 0.9) / 2 || Math.abs(ey(e) - s.y) > s.r + (e.h || 0.9) / 2) continue;
         if (s.zap) { if ((e._chZapT || 0) > S.clock) continue; e._chZapT = S.clock + 0.22; hit(e, s.dmg, { el: s.el, kx: 0, ky: -1.5, stun: 0.25, form: s.form }); push({ k: 'bolt', x1: s.x, y1: s.y, x2: ex(e), y2: ey(e), life: 0.12 }); if (--s.zap <= 0) { gone = true; break; } continue; }

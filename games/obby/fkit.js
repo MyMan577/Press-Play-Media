@@ -289,6 +289,19 @@
     }
     return null;
   };
+  // something falling from bottom y0 to y1 at x: the floor it lands on (any floor: blocks, half blocks, slopes, clouds,
+  // one-way platforms, movers), or null. Use it for things that should land, not FK.blocked (which only sees walls).
+  FK.landY = function (x, y0, y1) {
+    const wd = window._gameWorld; if (!wd || !wd.tiles || !(y1 >= y0)) return null;
+    const tx = Math.floor(x);
+    for (let ty = Math.floor(y0); ty <= Math.floor(y1); ty++) {
+      const top = surfaceIn(window._ppCellTile ? window._ppCellTile(tx, ty) : wd.tiles.get(tx + ',' + ty), x);
+      if (top != null && top >= y0 - 0.02 && top <= y1 + 1e-3) return top;
+    }
+    return null;
+  };
+  // is there floor (of any kind) right under x at height fy? (for waves and walkers that run along the floor)
+  FK.hasFloor = function (x, fy) { const f = FK.floorAt(x, fy - 0.15, 0.45); return f != null && Math.abs(f - fy) < 0.35; };
 
   // ---------------------------------------------------------------- power-up forms (M-Man, L-Brother)
   // Tasks fill up as you play. A finished task puts a TOOL CRATE in the air above you: jump up into it (bump it with your

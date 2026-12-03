@@ -1571,7 +1571,7 @@
     disc(p, dt, S, q) {   // SIEGE DISC (heavy)
       if (q.t < q.W) { S.target = PO.load; S.rate = 18; p.vx *= 0.3; chargeTick(S, p, q); return; }
       S.target = PO.throwR; S.rate = 50;
-      if (!q.done) { q.done = 1; release(S, p); ent(S, { k: 'disc', x: pcx(p) + q.f * 1.1, fy: p.y + p.h, vx: q.f * (8 + 2 * q.pw), life: 1.5, n: -1, sh: 1 }); FK.thud(false); FK.tone(140, { dur: 0.5, vol: 0.12, type: 'sawtooth', slide: 90 }); }
+      if (!q.done) { q.done = 1; release(S, p); ent(S, { k: 'disc', x: pcx(p) + q.f * 1.1, fy: (FK.floorAt(pcx(p) + q.f * 1.1, p.y + p.h - 0.8, 2) ?? (p.y + p.h)), vx: q.f * (8 + 2 * q.pw), life: 1.5, n: -1, sh: 1 }); FK.thud(false); FK.tone(140, { dur: 0.5, vol: 0.12, type: 'sawtooth', slide: 90 }); }
       if (q.t > q.W + 0.35) S.seq = null;
     },
     // ===== AEGIS · GROUND UP
@@ -2496,8 +2496,9 @@
       const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
       if (FK.blocked(nx - 0.2, b.y - 0.2, 0.4, 0.3)) return true;
       b.x = nx; b.y = ny;
-      if (b.vy > 0 && FK.blocked(b.x - 0.1, b.y + 0.25, 0.2, 0.1)) {
-        b.y = Math.floor(b.y + 0.35) - 0.26; b.vy = -8.5; b.n--; b.hit.clear();
+      const ly = b.vy > 0 ? FK.landY(b.x, b.y - b.vy * dt + 0.25, b.y + 0.35) : null;   // (any floor: clouds and platforms too)
+      if (ly != null || (b.vy > 0 && FK.blocked(b.x - 0.1, b.y + 0.25, 0.2, 0.1))) {
+        b.y = (ly != null ? ly : Math.floor(b.y + 0.35)) - 0.26; b.vy = -8.5; b.n--; b.hit.clear();
         vf(S, 'splash', 0.4, { x: b.x, y: b.y + 0.26, s: b.n });
         FK.tone(500 + b.n * 120, { dur: 0.06, vol: 0.07, type: 'square' });
         for (const e of FK.within(b.x, b.y - 0.2, 1.3)) { b.hit.add(e); hit(S, p, e, 2, { kx: Math.sign(b.vx) * 2, ky: -11, stun: 0.5 }, true); }
@@ -2507,8 +2508,11 @@
       return b.t > b.life;
     },
     disc(b, p, dt, S) {   // Siege Disc
-      const nx = b.x + b.vx * dt, fl = FK.floorAt(nx, b.fy - 0.8, 2);
-      if (fl == null || FK.blocked(nx - 0.1 + Math.sign(b.vx) * 0.6, b.fy - 1.4, 0.2, 1.0)) b.t = Math.max(b.t, b.life); else { b.x = nx; b.fy = fl; }
+      // it rolls over the floor and up small steps (half blocks, slopes); a step of more than ~0.6 or a wall stops it
+      const nx = b.x + b.vx * dt, fl = FK.floorAt(nx, b.fy - 0.8, 2), ax = nx + Math.sign(b.vx) * 0.6, fa = FK.floorAt(nx + Math.sign(b.vx) * 0.4, b.fy - 0.8, 2);
+      if (fl == null || (fa != null && b.fy - fa > 0.62) || FK.blocked(ax - 0.1, b.fy - 1.45, 0.2, 0.4)) b.t = Math.max(b.t, b.life); else { b.x = nx; b.fy = fl; }
+      // where it is drawn: resting on the highest ground under its width, so on a slope or a step it sits on it, not in it
+      b.gy = b.fy; for (const d of [-0.45, 0.45]) { const g = FK.floorAt(b.x + d, b.fy - 0.6, 1); if (g != null && g < b.gy && b.fy - g < 0.6) b.gy = g; }
       b.rot = (b.rot || 0) + b.vx * dt / 0.75;
       const n = Math.floor(b.t / 0.1);
       if (n !== b.n) { b.n = n; for (const e of FK.within(b.x, b.fy - 0.75, 1.15)) hit(S, p, e, 0.7, { kx: 0, ky: -2, stun: 0.35 }, true); FK.noise({ dur: 0.06, cut: 600, q: 2, vol: 0.06 }); }
@@ -3004,7 +3008,7 @@
     },
     skip(ctx, V, b, T) { spunShield(ctx, V.SX(b.x), V.SY(b.y), T * 0.32, b.spin, V.now); },
     disc(ctx, V, b, T) {
-      const x = V.SX(b.x), y = V.SY(b.fy) - T * 0.75, r = T * 0.75;
+      const x = V.SX(b.x), y = V.SY(b.gy != null ? b.gy : b.fy) - T * 0.64, r = T * 0.75;   // (sunk a little: its rim and teeth bite into the floor it rolls on)
       shield(ctx, x, y, r, V.now, true, false);
       ctx.save(); ctx.translate(x, y); ctx.rotate(b.rot || 0); FK.solid(ctx, '#e3e8f5', 0.9); ctx.lineWidth = 3;
       for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(-r * 0.85, 0); ctx.lineTo(r * 0.85, 0); ctx.stroke(); }
