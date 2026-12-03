@@ -177,19 +177,19 @@
     battlefield: { n: 'Battlefield', e: '🏟️', d: 'Wide floor, 3 floating platforms',
       build: function (o) { rowT(o, 184, 216, 50); rowT(o, 186, 214, 51); rowT(o, 189, 211, 52);
         rowT(o, 187, 193, 47, 'cloud'); rowT(o, 207, 213, 47, 'cloud'); rowT(o, 197, 203, 44, 'cloud');
-        return { spawn: [{ x: 190, y: 50 }, { x: 210, y: 50 }], respawn: { x: 200, y: 38 } }; } },
+        return { spawn: [{ x: 190, y: 50 }, { x: 210, y: 50 }, { x: 200, y: 44 }, { x: 186, y: 50 }, { x: 214, y: 50 }, { x: 200, y: 50 }], respawn: { x: 200, y: 38 } }; } },
     pit: { n: 'Final Pit', e: '⬛', d: 'Flat and small. No platforms, no excuses',
       build: function (o) { rowT(o, 188, 212, 50); rowT(o, 190, 210, 51); rowT(o, 193, 207, 52);
-        return { spawn: [{ x: 192, y: 50 }, { x: 208, y: 50 }], respawn: { x: 200, y: 40 } }; } },
+        return { spawn: [{ x: 192, y: 50 }, { x: 208, y: 50 }, { x: 200, y: 50 }, { x: 196, y: 50 }, { x: 204, y: 50 }, { x: 189.5, y: 50 }], respawn: { x: 200, y: 40 } }; } },
     tower: { n: 'Tower', e: '🗼', d: 'Narrow base, tall platforms',
       build: function (o) { rowT(o, 192, 208, 52); rowT(o, 194, 206, 53);
         rowT(o, 185, 191, 49, 'cloud'); rowT(o, 209, 215, 49, 'cloud'); rowT(o, 195, 205, 46, 'cloud'); rowT(o, 197, 203, 43, 'cloud');
-        return { spawn: [{ x: 195, y: 52 }, { x: 205, y: 52 }], respawn: { x: 200, y: 38 } }; } },
+        return { spawn: [{ x: 195, y: 52 }, { x: 205, y: 52 }, { x: 200, y: 46 }, { x: 188, y: 49 }, { x: 212, y: 49 }, { x: 200, y: 43 }], respawn: { x: 200, y: 38 } }; } },
     isles: { n: 'Isles', e: '🏝️', d: 'Three islands with gaps between',
       build: function (o) { rowT(o, 194, 206, 50); rowT(o, 196, 204, 51);
         rowT(o, 180, 187, 48); rowT(o, 181, 186, 49); rowT(o, 213, 220, 48); rowT(o, 214, 219, 49);
         rowT(o, 197, 203, 45, 'cloud');
-        return { spawn: [{ x: 183, y: 48 }, { x: 217, y: 48 }], respawn: { x: 200, y: 38 } }; } },
+        return { spawn: [{ x: 183, y: 48 }, { x: 217, y: 48 }, { x: 200, y: 50 }, { x: 200, y: 45 }, { x: 196, y: 50 }, { x: 204, y: 50 }], respawn: { x: 200, y: 38 } }; } },
     course: { n: 'My Course', e: '🧱', d: 'Fight on your own build, around its Smash spots or the start', build: null }
   };
   var STAGE_ORDER = ['battlefield', 'pit', 'tower', 'isles', 'course'];
@@ -208,13 +208,25 @@
   // ---------------------------------------------------------------- state
   var SM = { active: false, phase: 'off', cfg: null, net: null };
   var me = null, foe = null, stage = null, backup = null, fx = [], banner = null, matchT = 0, clock = 0;
+  // Up to 6 fighters: you (me) and up to 5 CPUs (foes). `foe` is the CPU being run right now (the CPU code was
+  // written for one opponent, so each CPU gets its turn with foe pointing at it), and `opp` is who that CPU is
+  // after this turn: you or another CPU. Online there is one foe: the other phone's player.
+  var foes = [], opp = null, outOrder = [];
+  var SLOT_C = ['#ff6b6b', '#ffd166', '#6bd0ff', '#8fe388', '#c69cff', '#ff9ad5'];
+  function multi() { return foes.length > 1; }
+  function bodyOf(s) { return s === me ? G().player : s; }
+  function sideOfF(F) { for (var i = 0; i < foes.length; i++) if (foes[i].F === F) return foes[i]; return null; }
+  function alive(s) { return !!s && !s.out; }
+  function sides() { return [me].concat(foes); }
+  // run fn with foe = f (and its target in opp), then put foe back on the first CPU
+  function withFoe(f, fn) { var k = foe, ko = opp; foe = f; opp = f.opp || me; try { return fn(); } finally { foe = k; opp = ko; } }
   var down = {}, prevDown = {}, blocked = false, saved = null, guardBtn = false;
   var MOVE_KEYS = ['a', 'd', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', ' ', 's'];
   SM.__bal = BAL; SM.__ch = CH; SM.__roster = roster; SM.__fighters = FIGHTERS;
 
   var BIG = 1e6;
-  function mkEnt() {
-    return { type: 'enemy_fighter', x: 0, y: 0, w: .72, h: .92, vx: 0, vy: 0, onGround: false, hp: BIG, maxHp: BIG,
+  function mkEnt(side) {
+    return { _side: side || null, type: 'enemy_fighter', x: 0, y: 0, w: .72, h: .92, vx: 0, vy: 0, onGround: false, hp: BIG, maxHp: BIG,
       hitFlash: 0, stunTimer: 0, slowTimer: 0, slowHitsLeft: 0, dir: 1, timer: 0, alertTimer: 0, dead: false,
       _held: true, _thrown: false, _smashHidden: true, _smashFoe: true };
   }
@@ -344,6 +356,29 @@
       if (u1) st.spawns[0] = { x: u1.x, y: u1.y };   // set spots are used exactly as placed
       if (u2) st.spawns[1] = { x: u2.x, y: u2.y };
       st.respawn = { x: (minX + maxX) / 2, y: minY - 4 };
+      // more fighters: more spots, on the tops of floors and platforms near the first two, spread apart
+      var c0 = st.spawns[0], c1 = st.spawns[1], mx = (c0.x + c1.x) / 2, my = (c0.y + c1.y) / 2, cand = [];
+      segs.forEach(function (sg) {
+        for (var x = sg.x0 + 0.5; x < sg.x1; x += 1) {
+          if (isFull(tileAt(Math.floor(x), sg.y - 1)) || isFull(tileAt(Math.floor(x), sg.y - 2))) continue;   // no room to stand
+          var d = Math.hypot(x - mx, (sg.y - my) * 1.5);
+          if (d < 22) cand.push({ x: x, y: sg.y, d: d });
+        }
+      });
+      cand.sort(function (a, b) { return a.d - b.d; });
+      while (st.spawns.length < 6) {
+        var pick = null;
+        for (var ci = 0; ci < cand.length && !pick; ci++) {
+          var q = cand[ci], ok = st.spawns.every(function (s0) { return Math.hypot(s0.x - q.x, s0.y - q.y) >= 3; });
+          if (ok) pick = q;
+        }
+        for (var o = 1; !pick && o < 12; o++) {                          // nothing spread out: line up beside the first spot
+          var qx = clampv(c0.x + (o % 2 ? 1 : -1) * Math.ceil(o / 2) * 1.5, 1, (window._WORLD_W || 400) - 1);
+          if (st.spawns.every(function (s0) { return Math.abs(s0.x - qx) > 1 || Math.abs(s0.y - c0.y) > 1; })) pick = { x: qx, y: c0.y };
+        }
+        if (!pick) pick = { x: c0.x, y: c0.y };
+        st.spawns.push({ x: pick.x, y: pick.y });
+      }
     }
     return st;
   }
@@ -356,6 +391,7 @@
 
   SM.start = function (cfg) {
     var g = G(); if (!g) return;
+    if (LVL) lvlEnd();   // a level's 🥊 Character still around (ending it later would wipe this match's settings)
     camS = null;
     cfg = Object.assign({ stage: 'battlefield', stocks: 3, time: 180, cpu: 2, cpuChar: 'random', char: g.char, online: false }, cfg || {});
     if (!isFighter(cfg.char)) cfg.char = 'brawler';
@@ -378,31 +414,48 @@
     g.setMode('play');
     g.enemies.length = 0;
     g.resetPlayer();
-    me = newSide(cfg.char, cfg.stocks);
-    foe = newSide(cfg.cpuChar, cfg.stocks); foe.kind = cfg.online ? 'remote' : 'cpu';
-    foe.lvl = cfg.cpu; foe.ent = mkEnt(); foe.w = .72; foe.h = .92; foe.vx = 0; foe.vy = 0; foe.onGround = false; foe.face = -1;
-    cpuReset(foe); foe.cd = 1; foe.think = 0; foe.atk = null; foe.jumps = 2; foe.burst = 1; foe.guardLeft = 0; foe.drop = 0; foe.rx = 0; foe.ry = 0; foe.stun2 = 0; foe.nav = 0;
+    me = newSide(cfg.char, cfg.stocks); me.slot = 0; me.out = false;
+    // the CPUs: cfg.cpus = [{ lvl, ch }] (one per CPU); older saves only have cpu / cpuChar for a single one
+    var cl = cfg.online ? [{ lvl: cfg.cpu, ch: cfg.cpuChar }] : (cfg.cpus && cfg.cpus.length ? cfg.cpus.slice(0, 5) : [{ lvl: cfg.cpu, ch: cfg.cpuChar }]);
+    cl = cl.map(function (c) { var o = { lvl: c.lvl == null ? cfg.cpu : +c.lvl, ch: c.ch || 'random' }; if (o.ch === 'random' || !isFighter(o.ch)) o.ch = list[Math.floor(Math.random() * list.length)].id; return o; });
+    cfg.cpus = cl; cfg.cpu = cl[0].lvl; cfg.cpuChar = cl[0].ch;
     if (cfg.online && SM.net && SM.net.role === 'guest') { var t0 = stage.spawns[0]; stage.spawns[0] = stage.spawns[1]; stage.spawns[1] = t0; }
-    placeAt(me, stage.spawns[0]); placeAt(foe, stage.spawns[1]);
-    if (foe.kind === 'cpu' && foe.lvl > 0 && REAL_CPU[foe.char] && g.fighterNew) realSetup(foe);
-    foe.face = stage.spawns[1].x < stage.spawns[0].x ? -1 : 1;
-    var P = g.player; P.x = stage.spawns[0].x - P.w / 2; P.y = stage.spawns[0].y - P.h + 0.95 - 0.95; P.dashDir = foe.x > P.x ? 1 : -1;
-    P.x = stage.spawns[0].x - P.w / 2; P.y = stage.spawns[0].y - P.h - 0.01; P.vx = P.vy = 0;
-    if (g.enemies.indexOf(foe.ent) < 0 && foe.kind === 'cpu') g.enemies.push(foe.ent);
-    if (foe.kind === 'remote') g.enemies.push(foe.ent);
+    foes = []; outOrder = []; refl.length = 0;
+    stage.ledges.forEach(function (Lg) { Lg.occ = null; });
+    cl.forEach(function (c, i) {
+      var f = newSide(c.ch, cfg.stocks); f.kind = cfg.online ? 'remote' : 'cpu'; f.slot = i + 1; f.out = false; f.kos = 0;
+      f.lvl = c.lvl; f.ent = mkEnt(f); f.w = .72; f.h = .92; f.vx = 0; f.vy = 0; f.onGround = false; f.face = -1;
+      cpuReset(f); f.cd = 1 + i * 0.15; f.think = 0; f.atk = null; f.jumps = 2; f.burst = 1; f.guardLeft = 0; f.drop = 0; f.rx = 0; f.ry = 0; f.stun2 = 0; f.nav = 0;
+      foes.push(f);
+      placeAt(f, stage.spawns[(i + 1) % stage.spawns.length]);
+      foe = f;
+      if (f.kind === 'cpu' && f.lvl > 0 && REAL_CPU[f.char] && g.fighterNew) realSetup(f);
+      f.face = (f.x + f.w / 2) < (stage.x0 + stage.x1) / 2 ? 1 : -1;   // facing into the stage
+      f.opp = me;
+      if (g.enemies.indexOf(f.ent) < 0) g.enemies.push(f.ent);
+    });
+    foe = foes[0]; opp = me;
+    if (foes.length === 1) foe.face = stage.spawns[1].x < stage.spawns[0].x ? -1 : 1;
+    if (foes.length > 1) foes.forEach(realTargets);
+    var P = g.player;
+    P.x = stage.spawns[0].x - P.w / 2; P.y = stage.spawns[0].y - P.h - 0.01; P.vx = P.vy = 0; P.dashDir = foe.x > P.x ? 1 : -1;
     fx = []; matchT = cfg.time || 0; clock = 0; banner = null;
     SM.active = true; SM.phase = 'countdown'; SM.cd = 3.2; SM.over = null; SM.lastCount = 4;
     buildHud(); showHud(true);
     g.setMessage('🥊 Smash! Hold 🛡️/X to guard. Hold it + a direction (or drag it) to roll / air dodge.');
   };
   function placeAt(s, p) { if (s === me) return; s.x = p.x - s.w / 2; s.y = p.y - s.h - 0.01; s.vx = s.vy = 0; }
+  // where a side comes back after a KO: everyone over the middle, spread out so two respawns don't stack
+  var RESP_OFF = [0, -2.4, 2.4, -4.8, 4.8, 0];
+  function respawnX(s) { return stage.respawn.x + (multi() ? RESP_OFF[(s.slot || 0) % RESP_OFF.length] : 0); }
+  function respawnY(s) { return stage.respawn.y - (multi() && (s.slot || 0) === 5 ? 2.5 : 0); }
 
   SM.stop = function (silent) {
     var g = G();
     if (!SM.active && !backup) return;
     SM.active = false; SM.phase = 'off';
-    if (foe && foe.ent) { foe.ent.dead = true; var i = g.enemies.indexOf(foe.ent); if (i >= 0) g.enemies.splice(i, 1); }
-    releaseLedge(me); releaseLedge(foe);
+    foes.forEach(function (f) { if (f.ent) { f.ent.dead = true; var i = g.enemies.indexOf(f.ent); if (i >= 0) g.enemies.splice(i, 1); } releaseLedge(f); });
+    releaseLedge(me);
     if (g && g.player) g.player.hitstun = 0;   // outside Smash nothing is ever in hitstun
     if (backup) {
       if (SM.cfg && (SM.cfg.stage !== 'course' || SM.cfg.courseJson)) { try { g.importLevel(backup.json); } catch (e) {} }
@@ -510,8 +563,15 @@
     if (!SM.active) { if (LVL) lvlPre(dt); return; }
     var g = G(), P = g.player;
     dt = Math.min(dt, 0.033);
+    for (var fi = 0; fi < foes.length; fi++) foePre(g, foes[fi], dt);
+    foe = foes[0];
+    preMe(g, P, dt);
+  };
+  function foePre(g, f, dt) {
+    var foe = f;   // (this function's own name for the CPU it is about)
     // keep the hidden opponent in the enemy list and mirror its body
     var ent = foe.ent;
+    if (foe.out) { var oi = g.enemies.indexOf(ent); if (oi >= 0) g.enemies.splice(oi, 1); return; }   // knocked out of the match: nothing can hit it
     if (g.enemies.indexOf(ent) < 0) g.enemies.push(ent);
     // hits from the strike engine land in the rAF-hub tick, which runs AFTER post() and BEFORE this pre().
     // Read them now, or the reset below throws them away (that was why almost nothing connected).
@@ -532,9 +592,11 @@
         if (SM.net && SM.net.sendHold && clock - (foe.holdSent == null ? -9 : foe.holdSent) >= 0.03) { foe.holdSent = clock; SM.net.sendHold(ent.x, ent.y); }
       }
     }
-    var fp = foePos(); ent.x = fp.x; ent.y = fp.y; ent.w = fp.w; ent.h = fp.h; ent.hitFlash = 0; ent._preFlash = 0;
+    var fp = foePos(foe); ent.x = fp.x; ent.y = fp.y; ent.w = fp.w; ent.h = fp.h; ent.hitFlash = 0; ent._preFlash = 0;
     foe._entX = ent.x; foe._entY = ent.y;
     foe._hp0 = BIG;
+  }
+  function preMe(g, P, dt) {
     P.hp = P.maxHp; P.hpInvuln = Math.max(P.hpInvuln || 0, 0.01);
     // gate: when are you not allowed to act?
     if (me.heldT > 0) me.heldT -= dt;
@@ -576,7 +638,7 @@
     var g = G(), P = g.player;
     if (g.mode !== 'play') { SM.stop(); return; }
     dt = Math.min(dt, 0.033); clock += dt;
-    if (g.enemies.length > 1) { for (var i = g.enemies.length - 1; i >= 0; i--) if (g.enemies[i] !== foe.ent) g.enemies.splice(i, 1); }
+    if (g.enemies.length > 1) { for (var i = g.enemies.length - 1; i >= 0; i--) if (!(g.enemies[i]._side && foes.indexOf(g.enemies[i]._side) >= 0)) g.enemies.splice(i, 1); }
     if (SM.phase === 'countdown') {
       SM.cd -= dt; var c = Math.ceil(SM.cd);
       if (c !== SM.lastCount) { SM.lastCount = c; if (c > 0) showBanner(String(c), 0.7); }
@@ -585,7 +647,8 @@
     if (SM.phase === 'fight' && matchT > 0) { matchT -= dt; if (matchT <= 0) { matchT = 0; timeUp(); } }
     if (SM.phase !== 'over') { playerPost(g, P, dt); }
     if (SM.phase === 'fight') stepRefl(dt); else refl.length = 0;
-    foePost(g, P, dt);
+    if (multi()) { syncBodies(); for (var fj = 0; fj < foes.length; fj++) if (!foes[fj].out) pickTarget(foes[fj], dt); }
+    for (var fk = 0; fk < foes.length; fk++) { if (foes[fk].out) continue; foe = foes[fk]; opp = foe.opp || me; try { foePost(g, P, dt); } finally { foe = foes[0]; opp = me; } }
     updateFx(dt);
     camera(g, P, dt);
     hud();
@@ -599,11 +662,32 @@
 
   function timeUp() {
     if (SM.net && SM.net.role === 'guest') return;                     // online: the host calls time
-    var a = me.stocks, b = foe.stocks;
-    if (SM.cfg.stocks === 0) { a = -(me.falls || 0); b = -(foe.falls || 0); }   // ∞: fewer falls wins
-    if (a !== b) endMatch(a > b ? 'me' : 'foe');
-    else if (Math.abs(me.pct - foe.pct) > 0.5) endMatch(me.pct < foe.pct ? 'me' : 'foe');
-    else endMatch('draw');
+    var r = ranking();
+    if (r.length > 1 && cmpSide(r[0], r[1]) === 0) endMatch(r[0] === me || r[1] === me ? 'draw' : 'foe');
+    else endMatch(r[0] === me ? 'me' : 'foe');
+  }
+  // who is ahead: more stocks (∞ training: fewer falls), then less percent
+  function score(s) { return SM.cfg.stocks === 0 ? -(s.falls || 0) : Math.max(0, s.stocks); }
+  function cmpSide(a, b) {
+    var d = score(b) - score(a); if (d) return d;
+    if (Math.abs(a.pct - b.pct) > 0.5) return a.pct - b.pct;
+    return 0;
+  }
+  // final places: everyone still in, best first, then the knocked-out ones (the last one out placed highest)
+  function ranking() {
+    var inn = sides().filter(alive).sort(cmpSide);
+    return inn.concat(outOrder.slice().reverse());
+  }
+  // a fighter is out of stocks: it leaves the match. The match ends when you are out, or one fighter is left.
+  function eliminate(s) {
+    s.out = true; releaseLedge(s); s.guarding = false; s.atk = null;
+    if (outOrder.indexOf(s) < 0) outOrder.push(s);
+    if (s !== me && s.ent) { var g = G(), i = g.enemies.indexOf(s.ent); if (i >= 0) g.enemies.splice(i, 1); }
+    foes.forEach(function (f) { if (f.opp === s) f.opp = null; if (!f.out) realTargets(f); });
+    var left = sides().filter(alive);
+    if (s === me) { endMatch(left.length === 0 ? 'draw' : 'foe'); return; }
+    if (left.length <= 1) { endMatch(left[0] === me ? 'me' : 'foe'); return; }
+    if (multi()) showBanner(fInfo(s.char).n + ' is out!', 1.1);
   }
 
   // ---------------------------------------------------------------- player side
@@ -616,50 +700,63 @@
   //  _armorT > 0: super armor, the hit's percent counts but there is no launch or hitstun (up to 30% hits).
   //  _grabInv > 0: mid-throw, nothing touches it.
   var refl = [];
-  function defend(isMe, h) {
-    var g = G(), P = g.player, st = isMe ? P : (foe.F ? foe.F.st : null), chr = isMe ? me.char : foe.char, side = isMe ? me : foe;
+  // vs: the side being hit, h: the hit ({ pct, ... }), as: the side that threw it
+  function defend(vs, h, as) {
+    var g = G(), P = g.player, isMe = vs === me;
+    as = as || (isMe ? foe : me);
+    var st = isMe ? P : (vs.F ? vs.F.st : null), side = vs, vb = bodyOf(vs), ab = as ? bodyOf(as) : vb;
     if (!st) return false;
     if (st._grabInv > 0) return true;
-    var vx = isMe ? P.x + P.w / 2 : foe.x + foe.w / 2, vy = isMe ? P.y + P.h / 2 : foe.y + foe.h / 2;
-    var ax = isMe ? foe.x + foe.w / 2 : P.x + P.w / 2, ay = isMe ? foe.y + foe.h / 2 : P.y + P.h / 2;
+    var seen = isMe || as === me;                                        // you are in it: show it big
+    var vx = vb.x + vb.w / 2, vy = vb.y + vb.h / 2;
+    var ax = ab.x + ab.w / 2, ay = ab.y + ab.h / 2;
     if (st._parryT > 0) {
       var far = Math.hypot(ax - vx, ay - vy) > 2.6, d = sgn(ax - vx) || 1;
       st._parryT = 0; st._parried = 0.45; st._parryFar = far; st._parryDir = d;
       side.invuln = Math.max(side.invuln || 0, st._dodgeT > 0 ? 0.25 : 0.45); side.hitstun = 0;
       if (st._dodgeT > 0) { st._dodgeT = 0; addFx('ring', vx, vy, '#8fd8ff'); return true; }   // (his own EEP! shows it: no banner across the screen)   // a pure dodge (L-Brother): no counter, no reflect
-      window._ppHitstop = Math.max(window._ppHitstop || 0, 0.1); g.shake(7);
+      if (seen) { window._ppHitstop = Math.max(window._ppHitstop || 0, 0.1); g.shake(7); }
       addFx('ring', vx, vy, '#ffffff'); addFx('burst', vx, vy, far ? '#7cdbff' : '#ffd166', 18);
-      showBanner(far ? 'REFLECT!' : 'PARRY!', 0.55);
-      if (far) refl.push({ x: vx, y: vy, toMe: !isMe, pct: Math.max(6, h.pct * 1.25), t: 0, trail: [] });
+      if (seen) showBanner(far ? 'REFLECT!' : 'PARRY!', 0.55);
+      if (!as || as.out) return true;
+      if (far) refl.push({ x: vx, y: vy, to: as, by: vs, pct: Math.max(6, h.pct * 1.25), t: 0, trail: [] });
       else if (!st._parryGrab) {                                          // (a grappler's parry turns into its own grab instead)
         var cp = Math.max(8, h.pct * 1.2);
-        if (isMe) hitFoe(g, P, cp, d * 9, -9, 1, true); else hitMe({ pct: cp, ix: d * 9, iy: -9, fromX: vx, k: 1, noDef: true });
+        hitSide(as, { pct: cp, ix: d * 9, iy: -9, fromX: vx, k: 1, noDef: true }, vs);
       }
       return true;
     }
     if (st._armorT > 0 && h.pct < 30) {
       side.pct = Math.min(999, side.pct + h.pct * 0.85); side.flash = 0.1;
-      addFx('ring', vx, vy, '#ffb347'); g.shake(3);
+      addFx('ring', vx, vy, '#ffb347'); if (seen) g.shake(3);
       return true;
     }
     return false;
   }
   // reflected bolts home in on whoever threw the attack
   function stepRefl(dt) {
-    var g = G(), P = g.player;
     for (var i = refl.length - 1; i >= 0; i--) {
       var r = refl[i]; r.t += dt;
-      var tx = r.toMe ? P.x + P.w / 2 : foe.x + foe.w / 2, ty = r.toMe ? P.y + P.h / 2 : foe.y + foe.h / 2;
+      if (!r.to || r.to.out) { refl.splice(i, 1); continue; }
+      var tb = bodyOf(r.to), tx = tb.x + tb.w / 2, ty = tb.y + tb.h / 2;
       var dx = tx - r.x, dy = ty - r.y, d = Math.hypot(dx, dy) || 1, sp = 26 * dt;
       r.trail.push([r.x, r.y]); if (r.trail.length > 8) r.trail.shift();
       if (d <= sp + 0.5) {
         var ux = dx / d;
-        if (r.toMe) hitMe({ pct: r.pct, ix: sgn(ux) * 10, iy: -7, fromX: r.x, k: 1, noDef: true }); else hitFoe(g, P, r.pct, sgn(ux) * 10, -7, 1, true);
+        hitSide(r.to, { pct: r.pct, ix: sgn(ux) * 10, iy: -7, fromX: r.x, k: 1, noDef: true }, r.by);
         addFx('burst', tx, ty, '#7cdbff', 14); refl.splice(i, 1); continue;
       }
       r.x += dx / d * sp; r.y += dy / d * sp;
       if (r.t > 2.5) refl.splice(i, 1);
     }
+  }
+  // a hit on any side, thrown by side `by`
+  function hitSide(v, h, by) {
+    if (!v || v.out) return false;
+    h.by = by;
+    if (v === me) return hitMe(h);
+    hitFoe(v, by || me, h.pct, h.ix, h.iy, h.k, h.noDef, h.stun, h.fromX);
+    return true;
   }
   function drawRefl(ctx, cam) {
     for (var i = 0; i < refl.length; i++) {
@@ -677,7 +774,8 @@
     if (LVL && !SM.active) return lvlHitMe(h);
     var g = G(), P = g.player;
     if (SM.phase !== 'fight' || me.invuln > 0 || me.dodge > 0 || me.ledgeInv > 0 || me.respawnHold > 0) return false;
-    if (!h.noDef && defend(true, h)) return true;
+    var by = h.by || (multi() ? null : foe);   // (stage damage: nobody's hit when there are several CPUs)
+    if (!h.noDef && defend(me, h, by)) return true;
     if (me.guarding && P.onGround) {
       me.shield -= h.pct * 0.9 + 4; me.flash = 0.12;
       addFx('ring', P.x + P.w / 2, P.y + P.h / 2, '#7cdbff');
@@ -685,7 +783,8 @@
       return true;
     }
     me.pct = Math.min(999, me.pct + h.pct);
-    if (foe && foe.F) leech(foe, h.pct);
+    if (by && by !== me) { me.lastBy = by; me.lastByT = clock; }
+    if (by && by.F) leech(by, h.pct);
     var Ln = launch(h.ix, h.iy, me.pct, ch(me.char).w, h.k, h.fromX, P.x + P.w / 2, P.onGround);
     var kind = styleLaunch(Ln, classify(h.ix, h.iy), P.onGround, me);
     // survival DI: holding up/down/sideways bends the launch a little (max ~12 degrees)
@@ -705,7 +804,7 @@
     P.isDashing = false;
     addFx('burst', P.x + P.w / 2, P.y + P.h / 2, pctColor(me.pct), Ln.L);
     if (kind) flair(kind, P);
-    if (kind === 'lift' && foe && foe.lvl > 0 && me.pct < 100 && clock - (foe.hopAt || -9) > BAL.hopCD) { foe.hopAt = clock; foe.vy = -BAL.hopV; foe.onGround = false; }
+    if (kind === 'lift' && by && by !== me && by.lvl > 0 && me.pct < 100 && clock - (by.hopAt || -9) > BAL.hopCD) { by.hopAt = clock; by.vy = -BAL.hopV; by.onGround = false; }
     g.shake(Math.min(9, 2 + Ln.L * 0.18));
     if (Ln.L > 20) window._ppHitstop = Math.max(window._ppHitstop || 0, Math.min(0.12, 0.03 + Ln.L * 0.0018));
     return true;
@@ -774,7 +873,7 @@
     else if (!P.onGround && m.hitstun <= 0 && m.ledgeCD <= 0 && P.vy > -3 && m.respawnHold <= 0 && m.dodge <= 0) tryGrab(g, P, m, true);
     // respawn platform hold
     if (m.respawnHold > 0) {
-      m.respawnHold -= dt; m.respawnAge += dt; P.vx = 0; P.vy = 0; P.x = stage.respawn.x - P.w / 2; P.y = stage.respawn.y; P.onGround = false;
+      m.respawnHold -= dt; m.respawnAge += dt; P.vx = 0; P.vy = 0; P.x = respawnX(m) - P.w / 2; P.y = respawnY(m); P.onGround = false;
       var act = held('a') || held('d') || held('arrowleft') || held('arrowright') || held('w') || held('arrowup') || held('s') || held(' ') || held('shift') || held('arrowdown') || tch.left || tch.right || tch.jump;
       if (m.respawnHold <= 0 || (act && m.respawnAge > 0.35)) { m.respawnHold = 0; }
     }
@@ -798,20 +897,24 @@
   }
 
   function koMe(g, P) {
-    if (foe && foe.kind === 'cpu' && foe.lvl > 0 && Math.random() < 0.7) foe.tauntQ = true;
+    var kb = koBy(me);
+    if (kb && kb.kind === 'cpu' && kb.lvl > 0 && Math.random() < 0.7) kb.tauntQ = true;
+    if (kb) kb.kos = (kb.kos || 0) + 1;
     me.stocks--; me.pct = 0; me.hitstun = 0; me.kvx = 0; releaseLedge(me);
     addFx('ko', Math.max(stage.blast.left + 1, Math.min(stage.blast.right - 1, P.x)), Math.max(stage.blast.top + 1, Math.min(stage.blast.bottom - 1, P.y)), '#ff4d4d');
     g.shake(12); window._ppHitstop = 0.22;
     if (SM.net && SM.net.sendKO) SM.net.sendKO();
     me.falls = (me.falls || 0) + 1;
-    if (SM.cfg.stocks > 0 && me.stocks <= 0) { endMatch('foe'); P.vx = P.vy = 0; P.y = -50; me.respawnHold = 99; return; }
+    if (SM.cfg.stocks > 0 && me.stocks <= 0) { P.vx = P.vy = 0; P.y = -50; me.respawnHold = 99; eliminate(me); return; }
     if (SM.cfg.stocks === 0) me.stocks = 0;   // ∞ training: never runs out
     showBanner('KO!', 0.7);
     g.resetPlayer();
     me.shield = BAL.shieldMax; me.guarding = false; me.guardBreak = 0; me.dodge = 0; me.airDodged = false;
     me.respawnHold = BAL.respawnHold; me.respawnAge = 0; me.invuln = BAL.respawnInv + 0.2;
-    P.x = stage.respawn.x - P.w / 2; P.y = stage.respawn.y; P.vx = P.vy = 0;
+    P.x = respawnX(me) - P.w / 2; P.y = respawnY(me); P.vx = P.vy = 0;
   }
+  // who gets the KO: the last one to hit them, if that was recent
+  function koBy(s) { var b = s.lastBy; return b && !b.out && b !== s && clock - (s.lastByT || -99) < 6 ? b : (!multi() && s === me ? foe : !multi() ? me : null); }
 
   // ledge (shared by the player and the CPU)
   function body(s, g) { return s === me ? g.player : s; }
@@ -855,7 +958,7 @@
   }
 
   // ---------------------------------------------------------------- opponent
-  function foePos() {
+  function foePos(foe) {
     if (foe.kind === 'remote' && SM.net && SM.net.remotePos) { var r = SM.net.remotePos(); if (r) { foe.x = r.x; foe.y = r.y; foe.w = r.w || .72; foe.h = r.h || .92; foe.char = r.char || foe.char; foe.vx = r.vx || 0; foe.vy = r.vy || 0; foe.onGround = !!r.onGround; foe.remEm = r.em || null; foe.remFk = r.fk || null;
       // held by one of your moves: shown where the move holds them, unless their phone says it didn't take (they shielded or dodged)
       if (foe.holdT > 0 && !(r.hd === 0 && clock - foe.holdStart > 0.25)) { foe.x = foe.holdX; foe.y = foe.holdY; } } }
@@ -904,7 +1007,7 @@
       }
       f.hitLock = BAL.rehit;
       var tm = tame(f, Math.hypot((f.x + f.w / 2) - (P.x + P.w / 2), (f.y + f.h / 2) - (P.y + P.h / 2)));
-      hitFoe(g, P, pct * tm.p, ix, iy, cm.k * tm.k, false, A.stun);
+      hitFoe(f, me, pct * tm.p, ix, iy, cm.k * tm.k, false, A.stun);
       if (mvM && mvGood) {
         if (mvMeteor && mvM.bounce) { P.vy = -12; P.onGround = false; addFx('ring', P.x + P.w / 2, P.y + P.h, '#ffd23b'); }
         else if (!mvMeteor && mvM.rocket) { P.vy = -14; P.onGround = false; addFx('ring', P.x + P.w / 2, P.y + P.h, '#6bd0ff'); }
@@ -923,25 +1026,30 @@
   }
   // a life leecher takes a share of the percent it just dealt off its own
   function leech(s, pct) { var l = ch(s.char).leech; if (l && s.pct > 0) { s.pct = Math.max(0, s.pct - pct * l); s.leechT = 0.25; } }
-  function hitFoe(g, P, pct, ix, iy, k, noDef, stun) {
-    var f = foe;
-    if (SM.phase !== 'fight') return;
-    if (!noDef && f.kind !== 'remote' && !(f.invuln > 0 || f.dodge > 0 || f.respawnHold > 0) && defend(false, { pct: pct })) return;
+  // a hit on CPU (or online player) f, thrown by side att (you, or another CPU)
+  function hitFoe(f, att, pct, ix, iy, k, noDef, stun, fromX) {
+    var g = G(); att = att || me;
+    if (SM.phase !== 'fight' || !f || f.out) return;
+    var P = bodyOf(att), seen = att === me;                               // (CPU on CPU: smaller shakes, no banners)
+    if (fromX == null) fromX = P.x + P.w / 2;
+    if (!noDef && f.kind !== 'remote' && !(f.invuln > 0 || f.dodge > 0 || f.respawnHold > 0) && defend(f, { pct: pct }, att)) return;
     if (f.kind === 'remote') { if (SM.net && SM.net.sendHit) SM.net.sendHit(pct, ix, iy, P.x + P.w / 2, k, stun); f.flash = 0.12; addFx('burst', f.x + f.w / 2, f.y + f.h / 2, '#fff', 10); return; }
     if (f.invuln > 0 || f.dodge > 0 || f.ledgeInv > 0 || f.respawnHold > 0 && f.lvl > 0 && false) return;
     if (f.respawnHold > 0) return;
     if (f.lvl > 0 && f.guarding) {
       f.shield -= pct * 0.9 + 4; f.flash = 0.1; addFx('ring', f.x + f.w / 2, f.y + f.h / 2, '#7cdbff');
-      if (f.shield <= 0) { f.guarding = false; f.guardBreak = BAL.shieldBreakStun; f.shield = BAL.shieldMax * 0.5; f.vy = -9; f.onGround = false; showBanner('GUARD BREAK', 0.8); }
+      if (f.shield <= 0) { f.guarding = false; f.guardBreak = BAL.shieldBreakStun; f.shield = BAL.shieldMax * 0.5; f.vy = -9; f.onGround = false; if (seen) showBanner('GUARD BREAK', 0.8); }
       return;
     }
     f.pct = Math.min(999, f.pct + pct);
+    f.lastBy = att; f.lastByT = clock;
+    if (att !== me && multi() && att !== f.opp && Math.random() < 0.6) { f.opp = att; f.oppT = rnd(2, 4); }   // a CPU turns on whoever just hit it
     if (LVL && !SM.active) {
       LVL.hitT = clock;
       if (LVL.mode === 'hp') { LVL.hp -= pct; f.pct = 45; if (LVL.hp <= 0) { lvlBeat(g, 'is out of stamina'); return; } }   // (stamina: a steady launch)
     }
-    leech(me, pct);
-    var Ln = launch(ix, iy, f.pct, 1.0, k, P.x + P.w / 2, f.x + f.w / 2, f.onGround);
+    leech(att, pct);
+    var Ln = launch(ix, iy, f.pct, 1.0, k, fromX, f.x + f.w / 2, f.onGround);
     var kind = styleLaunch(Ln, classify(ix, iy), f.onGround, f);
     if (f.lvl >= 2 && stage) cpuDI(Ln, f, LV[f.lvl] || LV[2]);
     f.kvx = Ln.vx; f.vx = Ln.vx; f.vy = Ln.vy; f.hitstun = Ln.stun; f.flash = 0.14; f.atk = null; f.guarding = false; f.taunt = 0;
@@ -950,25 +1058,26 @@
     releaseLedge(f);
     addFx('burst', f.x + f.w / 2, f.y + f.h / 2, pctColor(f.pct), Ln.L);
     if (kind) flair(kind, f);
-    if (kind === 'lift' && f.pct < 100 && clock - (me.hopAt || -9) > BAL.hopCD) { me.hopAt = clock; P.vy = -BAL.hopV; P.onGround = false; }
+    if (kind === 'lift' && f.pct < 100 && clock - (att.hopAt || -9) > BAL.hopCD && (att === me || att.lvl > 0)) { att.hopAt = clock; P.vy = -BAL.hopV; P.onGround = false; }
+    if (!seen) { g.shake(Math.min(3, 1 + Ln.L * 0.06)); return; }
     g.shake(Math.min(8, 2 + Ln.L * 0.16));
     if (Ln.L > 20) window._ppHitstop = Math.max(window._ppHitstop || 0, Math.min(0.12, 0.03 + Ln.L * 0.0018));
   }
   // may a move drag / hold whoever this stand-in is for right now? (not while they shield, dodge, are safe or hang on a ledge)
   SM.__canHold = function (e) {
-    var s = foe && e === foe.ent ? foe : foe && e === foe.tgt ? me : null;
+    var s = e && e._side ? e._side : foe && e === foe.ent ? foe : foe && e === foe.tgt ? me : null;
     return !s || !(s.guarding || s.dodge > 0 || s.invuln > 0 || s.ledge || s.respawnHold > 0);
   };
   // a fighter's own healing move (Chroma's Lumen form): takes percent off whoever is acting, you or the CPU.
   // pts are in the game's damage points; returns the percent it took off
   SM.__heal = function (pts) {
-    var s = window._fighterPass ? foe : me;
+    var s = window._fighterPass ? (sideOfF(window._fighterPass) || foe) : me;
     if (SM.phase !== 'fight' || !s || !(pts > 0) || !(s.pct > 0)) return 0;
     var d = Math.min(s.pct, pts * BAL.pctPerDmg * BAL.healK);
     s.pct -= d; s.leechT = 0.25;
     return d;
   };
-  SM.__hitFoe = function (pct, ix, iy) { var g = G(); hitFoe(g, g.player, pct, ix, iy, 1); };
+  SM.__hitFoe = function (pct, ix, iy) { hitFoe(foe, me, pct, ix, iy, 1); };
 
   function foePost(g, P, dt) {
     var f = foe;
@@ -980,7 +1089,7 @@
     if (f._entX != null && (Math.abs(e0.x - f._entX) > 0.01 || Math.abs(e0.y - f._entY) > 0.01) && f.respawnHold <= 0 && !f.ledge) {
       f.x = e0.x; f.y = e0.y; f.vx = f.vy = 0; f.liftHold = 0.12; f.onGround = false;
     }
-    cpuStep(g, P, dt);
+    cpuStep(g, bodyOf(opp), dt);                                        // (its target: you, or another CPU)
     var e = f.ent;
     e.x = f.x; e.y = f.y; f._entX = e.x; f._entY = e.y;                  // what Smash wrote: any change after this is one of your moves
   }
@@ -988,17 +1097,48 @@
   function koFoe(g) {
     var f = foe;
     if (LVL && !SM.active) { lvlBeat(g, 'was launched out'); return; }   // (a level's Character)
-    f.stocks--; f.pct = 0; f.hitstun = 0; f.kvx = 0; f.atk = null; f.guarding = false; releaseLedge(f);
+    var kb = koBy(f);
+    if (kb) { kb.kos = (kb.kos || 0) + 1; if (kb !== me && kb.kind === 'cpu' && kb.lvl > 0 && Math.random() < 0.5) kb.tauntQ = true; }
+    f.stocks--; f.pct = 0; f.hitstun = 0; f.kvx = 0; f.atk = null; f.guarding = false; releaseLedge(f); f.lastBy = null;
     addFx('ko', Math.max(stage.blast.left + 1, Math.min(stage.blast.right - 1, f.x)), Math.max(stage.blast.top + 1, Math.min(stage.blast.bottom - 1, f.y)), '#ffd24d');
-    g.shake(12); window._ppHitstop = 0.22;
+    if (!multi() || kb === me) { g.shake(12); window._ppHitstop = 0.22; } else g.shake(5);
     f.falls = (f.falls || 0) + 1;
-    if (SM.cfg.stocks > 0 && f.stocks <= 0) { endMatch('me'); f.x = stage.respawn.x; f.y = stage.respawn.y; return; }
+    if (SM.cfg.stocks > 0 && f.stocks <= 0) { f.x = stage.respawn.x; f.y = stage.respawn.y - 60; f.vx = f.vy = 0; eliminate(f); return; }
     if (SM.cfg.stocks === 0) f.stocks = 0;
-    showBanner('KO!', 0.7);
-    f.rx = stage.respawn.x - f.w / 2; f.ry = stage.respawn.y; f.x = f.rx; f.y = f.ry; f.vx = f.vy = 0;
+    if (!multi() || kb === me) showBanner('KO!', 0.7);
+    f.rx = respawnX(f) - f.w / 2; f.ry = respawnY(f); f.x = f.rx; f.y = f.ry; f.vx = f.vy = 0;
     f.respawnHold = f.lvl > 0 ? 2.0 : 1.0; f.invuln = BAL.respawnInv; f.shield = BAL.shieldMax; f.guardBreak = 0; f.dodge = 0;
     f.jumps = 2; f.burst = 1;
     f.chasing = false; f.threatAt = 0; f.punishUntil = 0; f.airDodged = false; f.recWas = false; f.atk = null; f.taunt = 0; f.tauntQ = false;
+  }
+
+  // -------- more than one opponent
+  // The CPU brain reads its target's body (where it is, whether it is swinging): give each CPU the same fields you have
+  function syncBodies() {
+    foes.forEach(function (f) {
+      var st = f.F && f.F.st;
+      f.punchTimer = st ? st.punchTimer || 0 : (f.atk ? 0.1 : 0);
+      f.slashTimer = st ? st.slashTimer || 0 : 0;
+      f.isDashing = st ? !!st.isDashing : !!(f.atk && f.atk.d.lunge);
+      f._invisT = st ? st._invisT || 0 : 0;
+    });
+  }
+  // Each CPU picks who to go after: someone close, preferably hurt, not one waiting to respawn, and not the one every
+  // other CPU is already on (so they don't all pile on you). It keeps a target for a few seconds; getting hit can turn it.
+  function pickTarget(f, dt) {
+    f.oppT = (f.oppT || 0) - dt;
+    var cur = f.opp;
+    if (cur && alive(cur) && cur !== f && f.oppT > 0) return;
+    var fb = f, best = null, bs = 1e9;
+    sides().forEach(function (s) {
+      if (s === f || !alive(s)) return;
+      var b = bodyOf(s), d = Math.hypot((b.x + b.w / 2) - (fb.x + fb.w / 2), ((b.y + b.h / 2) - (fb.y + fb.h / 2)) * 1.4);
+      var crowd = foes.filter(function (o) { return o !== f && !o.out && o.opp === s; }).length;
+      var sc = d + (s.respawnHold > 0 ? 25 : 0) + crowd * 3 - Math.min(s.pct, 150) * 0.03 - (s === cur ? 2.5 : 0) + Math.random() * 3;
+      if (sc < bs) { bs = sc; best = s; }
+    });
+    if (best !== cur) { f.threatAt = 0; f.punishUntil = 0; f.chasing = false; if (f.mem) { f.mem.oppAtk = false; f.mem.oppGuard = false; f.mem.oppDodge = false; f.mem.oppHS = false; f.mem.oppOff = false; } }
+    f.opp = best || me; f.oppT = rnd(2, 4.5);
   }
 
   // -------- CPU brain
@@ -1033,15 +1173,15 @@
     if (atk && !m.oppAtk) { m.atkN++; m.oppAtkStart = clock; f.threatAt = clock + L.react * (0.7 + Math.random() * 0.6); }
     if (!atk && m.oppAtk) { m.oppAtkEnd = clock; f.punishUntil = clock + 0.45; f.punishOK = Math.random() < L.punish; }
     m.oppAtk = atk;
-    var gd = !!me.guarding;
+    var gd = !!opp.guarding;
     if (gd && !m.oppGuard) m.shieldN++;
     if (!gd && m.oppGuard) { m.oppGuardEnd = clock; f.punishUntil = clock + 0.3; f.punishOK = Math.random() < L.punish; }
     m.oppGuard = gd;
-    var dg = me.dodge > 0 && !me.dodgeAir;
+    var dg = opp.dodge > 0 && !opp.dodgeAir;
     if (dg && !m.oppDodge) m.rollN++;
     if (!dg && m.oppDodge) { m.oppDodgeEnd = clock; f.punishUntil = clock + 0.3; f.punishOK = Math.random() < Math.min(1, L.punish * (1 + 0.5 * L.read)); }
     m.oppDodge = dg;
-    var hs = me.hitstun > 0;
+    var hs = opp.hitstun > 0;
     if (hs && !m.oppHS) f.comboOK = Math.random() < L.combo;
     m.oppHS = hs;
     var air = !P.onGround;
@@ -1066,7 +1206,7 @@
       2: { a: 0.26, b: 0.10, n: 0.34, i: 0.10, h: 0.04, s: 0.16 },
       3: { a: 0.38, b: 0.12, n: 0.32, i: 0.04, h: 0.02, s: 0.12 }
     }[foe.lvl] || { a: 0.16, b: 0.10, n: 0.32, i: 0.16, h: 0.08, s: 0.18 };
-    var wA = MW.a + (me.pct > 110 ? 0.08 : 0);                       // smells a KO: press
+    var wA = MW.a + (opp.pct > 110 ? 0.08 : 0);                       // smells a KO: press
     var wB = MW.b + L.read * T.shield * 0.2 + (foe.pct > 110 ? 0.06 : 0);
     var wN = MW.n;
     var wI = MW.i + (foe.pct > 120 ? 0.05 : 0);
@@ -1097,7 +1237,7 @@
   }
   // how likely is this move to finish the player off right now? 0..1
   function killPotential(d, dir, gain, castX, P) {
-    var Ln = launch(d.ix * (Math.abs(d.ix) > 3 ? dir : dir * 0.4), d.iy, me.pct + gain, ch(me.char).w, 1, castX, P.x + P.w / 2, P.onGround);
+    var Ln = launch(d.ix * (Math.abs(d.ix) > 3 ? dir : dir * 0.4), d.iy, opp.pct + gain, ch(opp.char).w, 1, castX, P.x + P.w / 2, P.onGround);
     var mg = simMargin(P.x + P.w / 2, P.y + P.h / 2, Ln.vx, Ln.vy, Ln.stun);
     return mg <= 0 ? 1 : clampv(1 - mg / 14, 0, 0.75) * 0.5;
   }
@@ -1124,7 +1264,7 @@
     var fdir = dir; if (d.back) dir = -dir;
     var tHit = d.wind + d.act * 0.5;
     // invulnerable for the whole swing: wasted
-    var inv = Math.max(me.invuln, me.ledgeInv, me.respawnHold > 0 ? 9 : 0, me.dodge > 0 ? me.dodge + 0.05 : 0);
+    var inv = Math.max(opp.invuln, opp.ledgeInv, opp.respawnHold > 0 ? 9 : 0, opp.dodge > 0 ? opp.dodge + 0.05 : 0);
     if (inv > d.wind + d.act * 0.6) return null;
     if (d.lunge && f.onGround && groundBelow(c.x + dir * (d.lunge * d.act + 0.7), f.y + f.h - 0.2, 3) === null) return null; // don't lunge off the stage
     var ppx = P.x + P.vx * tHit * L.pred, ppy = P.y + clampv(P.vy * tHit * L.pred, -3, 3);
@@ -1138,12 +1278,12 @@
     }
     if (fit < 0.1) return null;
     var gain = d.d * BAL.pctPerDmg * L.dmg, sc = gain + Math.min(fit, 0.8) * 2;
-    var conf = me.hitstun > 0 || me.guardBreak > 0;
-    if (L.kill > 0 && me.pct + gain > 55) sc += killPotential(d, dir, gain, c.x, P) * 40 * L.kill;
-    if (me.guarding && P.onGround) {
-      sc += (d.d - 1.2) * 3 * (1 - me.shield / BAL.shieldMax);
-      if (me.shield > 35 && d.d < 2) sc -= 5;                    // don't poke a full shield
-    } else if (me.guardBreak > 0) sc += d.d * 6;
+    var conf = opp.hitstun > 0 || opp.guardBreak > 0;
+    if (L.kill > 0 && opp.pct + gain > 55) sc += killPotential(d, dir, gain, c.x, P) * 40 * L.kill;
+    if (opp.guarding && P.onGround) {
+      sc += (d.d - 1.2) * 3 * (1 - opp.shield / BAL.shieldMax);
+      if (opp.shield > 35 && d.d < 2) sc -= 5;                    // don't poke a full shield
+    } else if (opp.guardBreak > 0) sc += d.d * 6;
     if (!conf) sc -= (d.wind + d.rec) * 14;                      // endlag is a risk unless the hit is already confirmed
     else if (d.wind <= 0.1) sc += 4;                             // fast moves for follow-ups
     if (name === f.lastMove) sc -= 1.5;                          // don't be predictable
@@ -1395,33 +1535,33 @@
     }
     // 2. where will they be? (a short look-ahead on their movement)
     var qx = px + P.vx * 0.18 * L.pred, qdx = qx - cx, qadx = Math.abs(qdx);
-    var oppLedge = me.ledge ? me.ledge.L : null;
+    var oppLedge = opp.ledge ? opp.ledge.L : null;
     var oppOff = !P.onGround && (!!oppLedge || ((px < stage.x0 - 0.3 || px > stage.x1 + 0.3) && py > stage.top - 4) || py > stage.bottom + 0.5);
-    if (oppOff && !m.oppOff) m.chaseOK = L.edge > 0 && me.hitstun <= 0 && !oppLedge && Math.random() < L.edge * 0.45 && f.pct < 110 && f.jumps >= 2 && f.burst > 0 && adx < 9;
+    if (oppOff && !m.oppOff) m.chaseOK = L.edge > 0 && opp.hitstun <= 0 && !oppLedge && Math.random() < L.edge * 0.45 && f.pct < 110 && f.jumps >= 2 && f.burst > 0 && adx < 9;
     m.oppOff = oppOff;
     if (!oppOff) f.chasing = false;
     var gp = (oppOff && L.edge > 0 && !f.chasing) ? (oppLedge || guardPoint(px, py)) : null;
     // 3. how close do we want to be?
     var hold = m.mood === 'aggro' ? 1.35 : m.mood === 'bait' ? 3.1 : 2.3;
     hold += Math.sin(now * 2.4 + m.seed) * 0.4 * (0.4 + L.mix);
-    var punish = (f.punishUntil > now && f.punishOK) || (me.guardBreak > 0 && Math.random() < 0.3 + 0.7 * L.punish);
-    var follow = me.hitstun > 0 && f.comboOK;
+    var punish = (f.punishUntil > now && f.punishOK) || (opp.guardBreak > 0 && Math.random() < 0.3 + 0.7 * L.punish);
+    var follow = opp.hitstun > 0 && f.comboOK;
     if (follow || punish) hold = 0.9;
-    else if (me.guarding) hold = me.shield < 32 ? 1.3 : 2.9;           // pressure a weak shield, wait out a strong one
+    else if (opp.guarding) hold = opp.shield < 32 ? 1.3 : 2.9;           // pressure a weak shield, wait out a strong one
     // calm moods (only when nothing urgent is going on)
     var urgent = follow || punish || !!gp || f.chasing || oppOff;
-    var calm = !urgent && (m.mood === 'idle' || m.mood === 'hop' || m.mood === 'stand' || me.respawnHold > 0);
+    var calm = !urgent && (m.mood === 'idle' || m.mood === 'hop' || m.mood === 'stand' || opp.respawnHold > 0);
     var wander = m.mood === 'idle' || m.mood === 'hop';
     var threatened = adx < 2.6 && Math.abs(dy) < 2.2;           // you're in its face: it fights back
-    if (!urgent && me.respawnHold > 0) hold = 4.2;                      // don't camp the respawn platform
-    if (f.tauntQ && me.respawnHold <= 0 && adx < 4) f.tauntQ = false;        // the moment passed
+    if (!urgent && opp.respawnHold > 0) hold = 4.2;                      // don't camp the respawn platform
+    if (f.tauntQ && opp.respawnHold <= 0 && adx < 4) f.tauntQ = false;        // the moment passed
     // a quick taunt: after a KO, or now and then during a breather when you're far away
     if (f.onGround && !f.atk && (f.tauntQ || (calm && wander && !m.taunted && adx > 4.5 && Math.random() < dt * 0.7))) {
-      if (f.tauntQ || (adx > 4.5 && me.hitstun <= 0)) { startTaunt(); return; }
+      if (f.tauntQ || (adx > 4.5 && opp.hitstun <= 0)) { startTaunt(); return; }
     }
     f.preShieldCD = Math.max(0, (f.preShieldCD || 0) - dt);
     var tdx = qdx, tadx = qadx;
-    if (calm && wander && me.respawnHold <= 0) {
+    if (calm && wander && opp.respawnHold <= 0) {
       // wander somewhere on the stage, away from you, at a walk
       if (f.wanderX === null || Math.abs(f.wanderX - cx) < 0.4 && Math.random() < dt * 0.8) {
         var lo = stage.x0 + 1.5, hi = stage.x1 - 1.5, wx = rnd(lo, hi);
@@ -1436,8 +1576,8 @@
     else if (oppOff && m.chaseOK && f.onGround && f.jumps >= 2) { f.chasing = true; hold = 0; }
     var want = 0;
     if (tadx > hold + 0.25) want = sgn(tdx);
-    else if (!gp && !f.chasing && qadx < hold - 0.7 && f.cd > 0.05 && me.hitstun <= 0) want = -sgn(qdx);
-    if (calm && m.mood === 'stand' && me.respawnHold <= 0) {
+    else if (!gp && !f.chasing && qadx < hold - 0.7 && f.cd > 0.05 && opp.hitstun <= 0) want = -sgn(qdx);
+    if (calm && m.mood === 'stand' && opp.respawnHold <= 0) {
       // hold the spot, but shuffle on it like a person (a half step in, a half step out), and walk in if you're far
       want = qadx > 5 ? sgn(qdx) : 0; inp.speed = 0.5;
       if (!want && f.onGround) { f.shufT = (f.shufT || 0) - dt; if (f.shufT <= 0) { f.shufT = rnd(0.35, 0.8); f.shufD = Math.random() < 0.5 ? 0 : (Math.random() < 0.55 ? 1 : -1) * sgn(qdx || f.face); } if (f.shufT > 0.2 && groundAhead(f, f.shufD || 1)) want = f.shufD || 0; }
@@ -1449,7 +1589,7 @@
     }
     // footsies: parked at its spacing with nothing going on, it doesn't stand still waiting for you to move.
     // It dances in and out, and every so often commits and walks in to swing.
-    if (!calm && !urgent && want === 0 && f.onGround && !f.atk && me.hitstun <= 0 && me.respawnHold <= 0 && f.lvl > 0) {
+    if (!calm && !urgent && want === 0 && f.onGround && !f.atk && opp.hitstun <= 0 && opp.respawnHold <= 0 && f.lvl > 0) {
       f.commitT = Math.max(0, (f.commitT || 0) - dt);
       if (f.commitT > 0) { if (qadx > 1.0) want = sgn(qdx); }
       else {
@@ -1471,7 +1611,7 @@
       var navved = false;
       if (!gp && !f.chasing && !calm && tFeet < fFeet - 1.4 && m.navOK) { navved = navToward(f, cx, fFeet, px, tFeet, inp); if (navved) want = inp.dir; }
       if (!navved) {
-        if (dy < -1.6 && adx < 2.4 && f.jumpCD <= 0 && (me.hitstun > 0 || Math.random() < 0.5)) { inp.jump = true; f.jumpCD = 0.35; }
+        if (dy < -1.6 && adx < 2.4 && f.jumpCD <= 0 && (opp.hitstun > 0 || Math.random() < 0.5)) { inp.jump = true; f.jumpCD = 0.35; }
         if (dy < -1.6 && adx >= 2.4 && want !== 0 && wallAhead(f, want)) inp.jump = true;
       }
       if (dy > 1.8 && adx < 1.8) { var under = tileAt(Math.floor(cx), Math.floor(f.y + f.h + 0.1)); if (under && under.type === 'cloud') f.drop = 0.3; }
@@ -1490,7 +1630,7 @@
     }
     // human-looking approaches at Lv2+: a stutter step now and then, and a mix of running in and jumping in,
     // so it doesn't glide at you on rails
-    if (!calm && !urgent && f.lvl >= 2 && f.onGround && want === sgn(qdx) && me.hitstun <= 0) {
+    if (!calm && !urgent && f.lvl >= 2 && f.onGround && want === sgn(qdx) && opp.hitstun <= 0) {
       f.stutT = Math.max(0, (f.stutT || 0) - dt);
       if (f.stutT > 0.12) want = 0;                                     // brief hesitation
       else if (f.stutT <= 0 && qadx > 2.6 && qadx < 5.5 && Math.random() < dt * (0.5 + L.mix)) f.stutT = rnd(0.18, 0.4);
@@ -1499,7 +1639,7 @@
       }
     }
     // after a whiff it sometimes backs off instead of standing there
-    if (f.backOff > 0) { f.backOff -= dt; if (!urgent && me.hitstun <= 0 && f.onGround && groundAhead(f, -sgn(qdx))) want = -sgn(qdx); }
+    if (f.backOff > 0) { f.backOff -= dt; if (!urgent && opp.hitstun <= 0 && f.onGround && groundAhead(f, -sgn(qdx))) want = -sgn(qdx); }
     inp.dir = want;
     // hop mood: jump around for no real reason, sometimes double jump, sometimes drop through a cloud
     if (calm && m.mood === 'hop' && !threatened) {
@@ -1508,7 +1648,7 @@
       if (f.onGround && Math.random() < dt * 0.5) { var un = tileAt(Math.floor(cx), Math.floor(f.y + f.h + 0.1)); if (un && un.type === 'cloud') f.drop = 0.3; }
     }
     // a CPU that's minding its own business still shields a swing it sees coming
-    if (calm && threatened && f.onGround && me.hitstun <= 0 && f.mem.oppAtk && f.shield > 25 && (f.preShieldCD || 0) <= 0 && Math.random() < 0.25 + L.shield * 0.5) {
+    if (calm && threatened && f.onGround && opp.hitstun <= 0 && f.mem.oppAtk && f.shield > 25 && (f.preShieldCD || 0) <= 0 && Math.random() < 0.25 + L.shield * 0.5) {
       f.guarding = true; f.guardLeft = rnd(0.3, 0.6); f.preShieldCD = rnd(0.8, 1.8); inp.dir = 0; return;
     }
     // 5. attack
@@ -1572,7 +1712,12 @@
   function kit(f) { return KIT[f.char] || {}; }
   // post-draw: the CPU's own plugin ticks (Slugger's gloves fly, hit and are drawn here, like yours are)
   (window.__fighterHubs = window.__fighterHubs || []).push(function (dt) {
-    if (!(SM.active || LVL) || !foe || !foe.F || SM.phase !== 'fight' || foe.respawnHold > 0) return;   // (a match, or a level's Character)
+    if (!(SM.active || LVL) || SM.phase !== 'fight') return;   // (a match, or a level's Character)
+    var list = SM.active ? foes : [foe];
+    for (var i = 0; i < list.length; i++) { var f = list[i]; if (f && !f.out) withFoe(f, function () { hubTick(f, dt); }); }
+  });
+  function hubTick(foe, dt) {
+    if (!foe || !foe.F || foe.respawnHold > 0) return;
     var st0 = foe.F.st, bx = st0.x, by = st0.y;
     st0.hitstun = foe.hitstun > 0 ? foe.hitstun : 0;
     // its moves can't carry it (or you) through walls either (index.html _ppSweep*)
@@ -1581,7 +1726,7 @@
     if (sn && window._ppSweepCheck) { try { window._ppSweepCheck(sn); } catch (e) {} }
     var st1 = foe.F.st;                                                   // a plugin moved it (Chroma's tongue pull): keep that
     if (Math.abs(st1.x - bx) > 1e-4 || Math.abs(st1.y - by) > 1e-4) { foe.x = st1.x; foe.y = st1.y; foe.vx = st1.vx; foe.vy = st1.vy; }
-  });
+  }
   // stop whatever its strike engine is doing, keeping its bookkeeping (an empty state would read as a
   // character change and cancel the next thing it presses)
   function realCancel(f) {
@@ -1598,17 +1743,29 @@
     var g = G();
     f.F = g.fighterNew(f.char, f.x, f.y);
     realProgress(f);
-    f.tgt = mkEnt(); f.F.targets = [f.tgt];
+    f.tgt = mkEnt(me); f.tgts = [{ side: me, ent: f.tgt }]; f.F.targets = [f.tgt];
     f.w = f.F.st.w || f.w; f.h = f.F.st.h || f.h;
     f.act = null; f.tgtLock = 0;
   }
+  // more than one opponent: a stand-in for each of the others (you and the other CPUs). Whatever its moves do to a
+  // stand-in happens to that fighter. Rebuilt when someone is knocked out of the match.
+  function realTargets(f) {
+    if (!f.F) return;
+    var keep = f.tgts || [];
+    f.tgts = sides().filter(function (s) { return s !== f && alive(s); }).map(function (s) {
+      for (var i = 0; i < keep.length; i++) if (keep[i].side === s) return keep[i];
+      return { side: s, ent: s === me && f.tgt ? f.tgt : mkEnt(s) };
+    });
+    f.F.targets = f.tgts.map(function (q) { return q.ent; });
+  }
+
   // Pick what to press, the way a player would with Brawler's kit:
   //  tap S = the punch combo (up/down/back change it), hold S then let go = a special (side METEOR FIST,
   //  up RISING DRAGON, down EARTHQUAKE; longer hold = stronger), dash then S = a dash attack.
   function realPick(f, L, dir, dx, dy, adx) {
     if (f.act) return false;
-    if (G().player._invisT > 0 && Math.random() < 0.65) return false;   // you vanished (Sleight): it loses track of you
-    var killy = me.pct > 85, air = !f.onGround, r = Math.random(), K = kit(f);
+    if (bodyOf(opp)._invisT > 0 && Math.random() < 0.65) return false;   // its target vanished (Sleight): it loses track of them
+    var killy = opp.pct > 85, air = !f.onGround, r = Math.random(), K = kit(f);
     var A = null;
     if (K.gen && !A) {
       var R = K.gen;
@@ -1727,11 +1884,16 @@
       if (A.v === 'up') F.keys.add('arrowup'); else if (A.v === 'down') F.keys.add('arrowdown'); else if (A.v === 'side' && (A.type !== 'charge' || release)) d = A.dir;   // read at the moment S is let go
     }
     if (d > 0) F.keys.add('d'); else if (d < 0) F.keys.add('a');
-    realHarvest(f, P);                                                     // hits from the post-draw tick (thrown gloves)
-    var t = f.tgt;
-    if (f._tgtX != null && (Math.abs(t.x - f._tgtX) > 0.01 || Math.abs(t.y - f._tgtY) > 0.01)) realGrab(P, t);   // moved after the last frame was drawn
-    t._held = true; t._thrown = false;
-    t.x = P.x; t.y = P.y; f._tgtX = t.x; f._tgtY = t.y; t.w = P.w; t.h = P.h; t.hp = BIG; t.vx = 0; t.vy = 0; t.hitFlash = 0; t.dead = false; t.stunTimer = 0;
+    realHarvest(f);                                                        // hits from the post-draw tick (thrown gloves)
+    // put a stand-in on each fighter it can hit (and notice if one was moved since the last frame: a grab)
+    var tg = f.tgts || [{ side: me, ent: f.tgt }];
+    tg.forEach(function (q) {
+      var t = q.ent, b = bodyOf(q.side);
+      if (q.px != null && (Math.abs(t.x - q.px) > 0.01 || Math.abs(t.y - q.py) > 0.01)) realGrab(q.side, t);   // moved after the last frame was drawn
+      b = bodyOf(q.side);
+      t._held = true; t._thrown = false;
+      t.x = b.x; t.y = b.y; q.px = t.x; q.py = t.y; t.w = b.w; t.h = b.h; t.hp = BIG; t.vx = 0; t.vy = 0; t.hitFlash = 0; t.dead = !!(q.side.out); t.stunTimer = 0;
+    });
     var jump = (inp.jump || f.recJump) && !(A && A.type === 'charge'); f.recJump = false;   // the game counts its own jumps
     F.st.hitstun = f.hitstun > 0 ? f.hitstun : 0;
     g.fighterRun(F, function () {
@@ -1747,27 +1909,35 @@
     f.x = st.x; f.y = st.y; f.vx = st.vx; f.vy = st.vy; f.onGround = !!st.onGround; f.w = st.w || f.w; f.h = st.h || f.h;
     if (st.lastMoveDir) f.face = st.lastMoveDir;
     if (f.onGround) f.jumps = 2; else if (jump) f.jumps = Math.max(0, f.jumps - 1);
-    f.tgtLock = Math.max(0, f.tgtLock - dt);
-    if (Math.abs(t.x - f._tgtX) > 0.01 || Math.abs(t.y - f._tgtY) > 0.01) { realGrab(P, t); f._tgtX = t.x; f._tgtY = t.y; }
-    realHarvest(f, P);
+    tg.forEach(function (q) {
+      q.lock = Math.max(0, (q.lock || 0) - dt);
+      var t = q.ent;
+      if (Math.abs(t.x - q.px) > 0.01 || Math.abs(t.y - q.py) > 0.01) { realGrab(q.side, t); q.px = t.x; q.py = t.y; }
+    });
+    realHarvest(f);
   }
-  // one of its moves moved you (a tongue pull, a lift, a yank or a hold): you go where it put you and can't act meanwhile
-  function realGrab(P, t) {
-    if (SM.phase !== 'fight' || me.respawnHold > 0 || me.invuln > 0) return;
-    releaseLedge(me); P.x = t.x; P.y = t.y; P.vx = 0; P.vy = 0; P.onGround = false; me.heldT = 0.12; me.guarding = false;
+  // one of its moves moved a fighter (a tongue pull, a lift, a yank or a hold): they go where it put them and can't act meanwhile
+  function realGrab(v, t) {
+    if (SM.phase !== 'fight' || !v || v.out || v.respawnHold > 0 || v.invuln > 0) return;
+    releaseLedge(v);
+    if (v === me) { var P = G().player; P.x = t.x; P.y = t.y; P.vx = 0; P.vy = 0; P.onGround = false; me.heldT = 0.12; me.guarding = false; }
+    else { v.x = t.x; v.y = t.y; v.vx = 0; v.vy = 0; v.onGround = false; v.liftHold = 0.12; v.guarding = false; v.atk = null; }
   }
-  // what its attack did to the stand-in is what it does to you
-  function realHarvest(f, P) {
-    var t = f.tgt, L = LV[f.lvl] || LV[2], cm = ch(f.char), dmg = BIG - t.hp;
-    if (dmg > 0 && t.hitFlash < 0.2 && !t.vx && !t.vy) { chip(me, dmg * cm.d * L.dmg); t.hp = BIG; return; }   // its poison / beam ticks on you
-    if ((dmg > 0 || t.hitFlash >= 0.2) && f.tgtLock <= 0 && SM.phase === 'fight') {
-      var fx0 = f.x + f.w / 2, pct = Math.min(BAL.maxPctHit, Math.max(BAL.flinch, dmg * BAL.pctPerDmg) * cm.d * L.dmg);
-      var ix = t.vx, iy = t.vy; if (!ix && !iy) { ix = sgn(P.x + P.w / 2 - fx0) * 3; iy = -2; }
-      f.tgtLock = BAL.rehit;
-      var tm = tame(me, Math.hypot(fx0 - (P.x + P.w / 2), (f.y + f.h / 2) - (P.y + P.h / 2)));
-      hitMe({ pct: pct * tm.p, ix: ix, iy: iy, fromX: fx0, k: cm.k * tm.k });
-    }
-    t.hp = BIG; t.vx = 0; t.vy = 0; t.hitFlash = 0; t.dead = false;
+  // what its attack did to a stand-in is what it does to that fighter
+  function realHarvest(f) {
+    var L = LV[f.lvl] || LV[2], cm = ch(f.char);
+    (f.tgts || [{ side: me, ent: f.tgt }]).forEach(function (q) {
+      var t = q.ent, v = q.side, dmg = BIG - t.hp, P = bodyOf(v);
+      if (dmg > 0 && t.hitFlash < 0.2 && !t.vx && !t.vy) { if (!v.out) chip(v, dmg * cm.d * L.dmg); t.hp = BIG; return; }   // its poison / beam ticks
+      if ((dmg > 0 || t.hitFlash >= 0.2) && !(q.lock > 0) && SM.phase === 'fight' && !v.out) {
+        var fx0 = f.x + f.w / 2, pct = Math.min(BAL.maxPctHit, Math.max(BAL.flinch, dmg * BAL.pctPerDmg) * cm.d * L.dmg);
+        var ix = t.vx, iy = t.vy; if (!ix && !iy) { ix = sgn(P.x + P.w / 2 - fx0) * 3; iy = -2; }
+        q.lock = BAL.rehit;
+        var tm = tame(v, Math.hypot(fx0 - (P.x + P.w / 2), (f.y + f.h / 2) - (P.y + P.h / 2)));
+        hitSide(v, { pct: pct * tm.p, ix: ix, iy: iy, fromX: fx0, k: cm.k * tm.k }, f);
+      }
+      t.hp = BIG; t.vx = 0; t.vy = 0; t.hitFlash = 0; t.dead = !!v.out; t.stunTimer = 0;
+    });
   }
   var TAUNTS = ['Too easy!', 'Come on!', '😤', 'Is that all?', '💪', 'Nice try!', '😎', 'Catch me!', '🥱', 'Ha!'];
   function startTaunt() {
@@ -1803,14 +1973,14 @@
       a.box = r;
       if (r.x < P.x + P.w && r.x + r.w > P.x && r.y < P.y + P.h && r.y + r.h > P.y) {
         a.hit = true;
-        a.blocked = !!(me.guarding && P.onGround);
-        a.landed = hitMe({ pct: Math.min(BAL.maxPctHit, d.d * BAL.pctPerDmg * L.dmg), ix: d.ix * (Math.abs(d.ix) > 3 ? a.dir : a.dir * 0.4), iy: d.iy, fromX: c.x, k: 1 }) && !a.blocked;
+        a.blocked = !!(opp.guarding && P.onGround);
+        a.landed = hitSide(opp, { pct: Math.min(BAL.maxPctHit, d.d * BAL.pctPerDmg * L.dmg), ix: d.ix * (Math.abs(d.ix) > 3 ? a.dir : a.dir * 0.4), iy: d.iy, fromX: c.x, k: 1 }, f) && !a.blocked;
       }
     }
     if (a.t >= d.wind + d.act + d.rec) {
       f.atk = null;
       // a confirmed hit: stay on them. otherwise a normal breather
-      f.cd = (a.landed && me.hitstun > 0) ? 0.03 : rnd(L.cd, L.cd * 1.8);
+      f.cd = (a.landed && opp.hitstun > 0) ? 0.03 : rnd(L.cd, L.cd * 1.8);
       f.backOff = (!a.landed && f.lvl >= 2 && Math.random() < 0.45) ? rnd(0.2, 0.45) : 0;   // whiffed: sometimes step back out
     }
   }
@@ -1819,11 +1989,18 @@
   var camS = null;
   function camera(g, P, dt) {
     var cam = g.cam, vw = g.viewW, vh = g.viewH, tw = vw / T, th = vh / T;
-    var mx = P.x + P.w / 2, my = P.y + P.h / 2, fx2 = foe.x + foe.w / 2, fy2 = foe.y + foe.h / 2;
-    // Frame both fighters while they fit, and fade smoothly toward just you as they drift apart
-    // (a hard on/off switch here made the view lurch).
-    var wx = clampv((tw - 7 - Math.abs(mx - fx2)) / 4 + 1, 0, 1), wy = clampv((th - 5 - Math.abs(my - fy2)) / 3 + 1, 0, 1), wN = wx * wy;
-    var tx = mx + (fx2 - mx) * 0.5 * wN, ty = my + (fy2 - my) * 0.5 * wN;
+    var mx = P.x + P.w / 2, my = P.y + P.h / 2;
+    // Frame every fighter while they fit, and fade smoothly toward just you as they drift apart
+    // (a hard on/off switch here made the view lurch). With one opponent: the middle of the two of you.
+    var x0 = mx, x1 = mx, y0 = my, y1 = my;
+    for (var i = 0; i < foes.length; i++) {
+      var f = foes[i]; if (f.out || (multi() && f.respawnHold > 0)) continue;
+      var fx2 = f.x + f.w / 2, fy2 = f.y + f.h / 2;
+      x0 = Math.min(x0, fx2); x1 = Math.max(x1, fx2); y0 = Math.min(y0, fy2); y1 = Math.max(y1, fy2);
+    }
+    if (me.out) { mx = (x0 + x1) / 2; my = (y0 + y1) / 2; }               // (you are out: watch the rest)
+    var wx = clampv((tw - 7 - (x1 - x0)) / 4 + 1, 0, 1), wy = clampv((th - 5 - (y1 - y0)) / 3 + 1, 0, 1), wN = wx * wy;
+    var tx = mx + ((x0 + x1) / 2 - mx) * wN, ty = my + ((y0 + y1) / 2 - my) * wN;
     var wantX = tx * T - vw / 2, wantY = ty * T - vh * 0.5;
     var WW = window._WORLD_W * T, WH = window._WORLD_H * T;
     wantX = clampv(wantX, 0, Math.max(0, WW - vw)); wantY = clampv(wantY, 0, Math.max(0, WH - vh));
@@ -1844,16 +2021,33 @@
     var g = G(), ctx = g.ctx, cam = g.cam, P = g.player; if (!ctx) return;
     ctx.save();
     drawRefl(ctx, cam);
+    var all = SM.active ? sides() : [me, foe];
     // respawn platform
-    [[me, P], [foe, foe]].forEach(function (pr) {
-      var s = pr[0]; if (s.respawnHold > 0) {
-        var x = (stage.respawn.x - 1.3) * T - cam.x, y = (stage.respawn.y + 0.92) * T - cam.y;
+    all.forEach(function (s) {
+      if (s.respawnHold > 0 && !s.out) {
+        var x = ((SM.active ? respawnX(s) : stage.respawn.x) - 1.3) * T - cam.x, y = ((SM.active ? respawnY(s) : stage.respawn.y) + 0.92) * T - cam.y;
         ctx.fillStyle = 'rgba(160,200,255,.85)'; ctx.fillRect(x, y, 2.6 * T, 7); ctx.fillStyle = 'rgba(160,200,255,.25)'; ctx.fillRect(x, y + 7, 2.6 * T, 3);
       }
     });
-    // the opponent
-    if (foe.kind === 'cpu' && SM.phase !== 'off') {
-      var f = foe;
+    // the opponents
+    (SM.active ? foes : [foe]).forEach(function (f) { if (!f.out) drawFoe(g, ctx, cam, f); });
+    if (LVL && !SM.active && LVL.mode === 'hp') {
+      var hbx = (foe.x + foe.w / 2) * T - cam.x - 22, hby = foe.y * T - cam.y - 24, k2 = Math.max(0, LVL.hp) / HP_MAX;
+      ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(hbx - 1, hby - 1, 46, 7);
+      ctx.fillStyle = k2 > 0.5 ? '#5be37a' : k2 > 0.25 ? '#ffd23b' : '#ff5a3a'; ctx.fillRect(hbx, hby, 44 * k2, 5);
+    }
+    // more than one opponent: a P1 tag over you, so you can find yourself in the crowd
+    if (SM.active && multi() && !me.out && me.respawnHold <= 0) {
+      var tx0 = (P.x + P.w / 2) * T - cam.x, ty0 = P.y * T - cam.y - 10;
+      ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.fillStyle = SLOT_C[0];
+      ctx.strokeText('P1', tx0, ty0); ctx.fillText('P1', tx0, ty0);
+      ctx.beginPath(); ctx.moveTo(tx0 - 5, ty0 + 3); ctx.lineTo(tx0 + 5, ty0 + 3); ctx.lineTo(tx0, ty0 + 8); ctx.fill();
+    }
+    drawRest(g, ctx, cam, P, all);
+    ctx.restore();
+  };
+  function drawFoe(g, ctx, cam, f) {
+    if (f.kind === 'cpu' && SM.phase !== 'off') {
       if (!(f.respawnHold > 0 && Math.floor(clock * 14) % 2)) {
         var cx = (f.x + f.w / 2) * T - cam.x, cy = (f.y + f.h / 2) * T - cam.y;
         ctx.save();
@@ -1867,11 +2061,11 @@
           var dst = f.F.st; dst.x = f.x; dst.y = f.y - hop; dst.vx = f.vx; dst.vy = f.vy; dst.onGround = f.onGround;
           window._ppDrawAnyChar = f.char;
           try { g.fighterDraw(f.F, spin); } finally { window._ppDrawAnyChar = null; }
-          ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3;
-          ctx.strokeText(foeLabel(), cx, f.y * T - cam.y - 8); ctx.fillText(foeLabel(), cx, f.y * T - cam.y - 8);
+          ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = foeLabelC(f); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3;
+          ctx.strokeText(foeLabel(f), cx, f.y * T - cam.y - 8); ctx.fillText(foeLabel(f), cx, f.y * T - cam.y - 8);
         } else g.drawAs({ x: f.x, y: f.y - hop, w: f.w, h: f.h, vx: f.vx, vy: f.vy, onGround: f.onGround, dashDir: f.face, isDashing: !!(f.atk && f.atk.d.lunge && f.atk.t > f.atk.d.wind),
           char: f.char, em: fem, slashTimer: f.atk ? 0.15 : 0, swordMode: 'blue', gravityFlipped: false, isWallSliding: false, onWall: false, wallSide: 0,
-          fk: f.kind === 'remote' ? f.remFk || undefined : undefined }, foeLabel());   // (online: their fighter's pose)
+          fk: f.kind === 'remote' ? f.remFk || undefined : undefined }, foeLabel(f));   // (online: their fighter's pose)
         // online: their fighter's projectiles, kites, items and hit sparks, from the copy their phone sends
         if (f.kind === 'remote' && f.remFk && f.remFk.w && window.FKit && FKit.drawRemote) FKit.drawRemote(f.char, f.remFk.w, { x: f.x, y: f.y, w: f.w, h: f.h, dashDir: f.face, onGround: f.onGround }, ctx, cam);
         ctx.restore();
@@ -1892,14 +2086,12 @@
         }
       }
     }
-    if (LVL && !SM.active && LVL.mode === 'hp') {
-      var hbx = (foe.x + foe.w / 2) * T - cam.x - 22, hby = foe.y * T - cam.y - 24, k2 = Math.max(0, LVL.hp) / HP_MAX;
-      ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(hbx - 1, hby - 1, 46, 7);
-      ctx.fillStyle = k2 > 0.5 ? '#5be37a' : k2 > 0.25 ? '#ffd23b' : '#ff5a3a'; ctx.fillRect(hbx, hby, 44 * k2, 5);
-    }
+  }
+  function drawRest(g, ctx, cam, P, all) {
     // shields
-    [[me, P], [foe, foe]].forEach(function (pr) {
-      var s = pr[0], b = pr[1]; if (s.guarding || (s.guardBreak > 0)) {
+    all.forEach(function (s) {
+      if (s.out) return;
+      var b = bodyOf(s); if (s.guarding || (s.guardBreak > 0)) {
         var r = (0.55 + 0.55 * Math.max(0.15, s.shield / BAL.shieldMax)) * T * 0.7;
         ctx.fillStyle = s.guardBreak > 0 ? 'rgba(255,120,120,.35)' : 'rgba(110,200,255,.30)'; ctx.strokeStyle = 'rgba(160,220,255,.9)'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc((b.x + b.w / 2) * T - cam.x, (b.y + b.h / 2) * T - cam.y, r, 0, 6.3); ctx.fill(); ctx.stroke();
@@ -1916,16 +2108,27 @@
       else if (e.k === 'ko') { ctx.globalAlpha = 1 - u; ctx.strokeStyle = e.c; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(clampv(x, 20, g.viewW - 20), clampv(y, 20, g.viewH - 20), 10 + u * 160, 0, 6.3); ctx.stroke(); }
       ctx.globalAlpha = 1;
     });
-    // pointer to an off-screen opponent
-    var fxp = (foe.x + foe.w / 2) * T - cam.x, fyp = (foe.y + foe.h / 2) * T - cam.y;
-    if (SM.phase === 'fight' && (fxp < 0 || fxp > g.viewW || fyp < 0 || fyp > g.viewH)) {
+    // pointers to off-screen opponents (in their colour when there are several)
+    if (SM.phase !== 'fight') return;
+    (SM.active ? foes : [foe]).forEach(function (f) {
+      if (f.out) return;
+      var fxp = (f.x + f.w / 2) * T - cam.x, fyp = (f.y + f.h / 2) * T - cam.y;
+      if (!(fxp < 0 || fxp > g.viewW || fyp < 0 || fyp > g.viewH)) return;
       var ex = clampv(fxp, 22, g.viewW - 22), ey = clampv(fyp, 22, g.viewH - 22);
       ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.arc(ex, ey, 17, 0, 6.3); ctx.fill();
-      ctx.fillStyle = pctColor(foe.pct); ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(Math.round(foe.pct) + '%', ex, ey + 4);
-    }
-    ctx.restore();
-  };
-  function foeLabel() { if (LVL && !SM.active) return fInfo(foe.char).n + (LVL.mode === 'hp' ? ' ❤ ' + Math.max(0, Math.ceil(LVL.hp)) : ' ' + Math.round(foe.pct) + '%'); return foe.kind === 'cpu' ? (foe.lvl ? 'CPU ' + foe.lvl : 'Dummy') : 'Friend'; }
+      if (multi()) { ctx.strokeStyle = SLOT_C[f.slot % SLOT_C.length]; ctx.lineWidth = 2.5; ctx.stroke(); }
+      ctx.fillStyle = pctColor(f.pct); ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(Math.round(f.pct) + '%', ex, ey + 4);
+    });
+  }
+  // the name tag over a CPU: its level (one CPU), or its player number and level (several, in its colour)
+  function foeLabel(f) {
+    f = f || foe;
+    if (LVL && !SM.active) return fInfo(f.char).n + (LVL.mode === 'hp' ? ' ❤ ' + Math.max(0, Math.ceil(LVL.hp)) : ' ' + Math.round(f.pct) + '%');
+    if (f.kind !== 'cpu') return 'Friend';
+    if (multi()) return 'P' + (f.slot + 1) + ' · ' + (f.lvl ? 'Lv' + f.lvl : 'Dummy');
+    return f.lvl ? 'CPU ' + f.lvl : 'Dummy';
+  }
+  function foeLabelC(f) { return multi() && SM.active ? SLOT_C[f.slot % SLOT_C.length] : '#fff'; }
 
   // ---------------------------------------------------------------- HUD + menu
   var hudEl = null;
@@ -1942,6 +2145,13 @@
       '#smHud .st{font-size:13px;letter-spacing:2px;min-height:15px}' +
       '#smHud .sh{height:4px;border-radius:3px;background:rgba(255,255,255,.18);margin-top:3px;overflow:hidden}' +
       '#smHud .sh i{display:block;height:100%;background:#7cdbff;width:100%}' +
+      // several fighters: smaller cards, each with its fighter's colour along the top
+      '#smHud.many .row{justify-content:center;flex-wrap:wrap;gap:4px;padding:4px 6px}' +
+      '#smHud.many .card{min-width:64px;padding:3px 7px 4px;border-radius:10px;border-top:3px solid var(--c,#fff)}' +
+      '#smHud.many .nm{font-size:9.5px;max-width:92px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '#smHud.many .pc{font-size:22px}#smHud.many .pc small{font-size:11px}#smHud.many .st{font-size:10px;min-height:12px}' +
+      '#smHud .card.out{opacity:.38}' +
+      '#smHud.many .quit{position:static;display:block;margin:2px auto 0;transform:none}' +
       '#smHud .tm{background:rgba(10,12,24,.78);border-radius:10px;padding:4px 10px;font:800 15px system-ui;margin-top:2px}' +
       '#smHud .quit{pointer-events:auto;position:absolute;left:50%;transform:translateX(-50%);top:46px;border:0;border-radius:999px;padding:5px 10px;background:rgba(255,255,255,.16);color:#fff;font:700 12px system-ui}' +
       '#smBanner{position:fixed;left:0;right:0;top:34%;text-align:center;z-index:8600;pointer-events:none;font:900 64px system-ui;color:#fff;text-shadow:0 4px 0 #000,0 0 18px rgba(255,160,40,.9);opacity:0;transition:opacity .12s}' +
@@ -1954,6 +2164,9 @@
       '#smMenu .chip{border:2px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff;border-radius:11px;padding:7px 10px;font:700 13px system-ui}' +
       '#smMenu .chip.on{border-color:#ffb347;background:rgba(255,179,71,.2)}' +
       '#smMenu .chip small{display:block;font:500 10px system-ui;opacity:.7;margin-top:2px}' +
+      '#smMenu .cpuRow{display:flex;gap:6px;align-items:center;margin:6px 0}' +
+      '#smMenu .cpuRow b{width:26px;font:900 13px system-ui}' +
+      '#smMenu select{flex:1;min-width:0;background:#22273f;color:#fff;border:2px solid rgba(255,255,255,.14);border-radius:10px;padding:7px 6px;font:700 13px system-ui}' +
       '#smMenu .go,#smResult .go{width:100%;margin-top:14px;border:0;border-radius:12px;padding:12px;background:linear-gradient(#ff9d3d,#ff6a2a);color:#fff;font:900 16px system-ui}' +
       '#smMenu .x,#smResult .x{width:100%;margin-top:8px;border:0;border-radius:12px;padding:9px;background:rgba(255,255,255,.1);color:#fff;font:700 13px system-ui}' +
       // landscape phone: bigger shield button, in the bottom row just left of the action buttons
@@ -1964,9 +2177,7 @@
     css();
     if (!hudEl) {
       hudEl = document.createElement('div'); hudEl.id = 'smHud';
-      hudEl.innerHTML = '<div class="row"><div class="card" id="smMe"><div class="nm"></div><div class="pc"></div><div class="st"></div><div class="sh"><i></i></div></div>' +
-        '<div class="tm" id="smTm"></div><div class="card" id="smFoe"><div class="nm"></div><div class="pc"></div><div class="st"></div><div class="sh"><i></i></div></div></div>' +
-        '<button class="quit" id="smQuit" type="button">✕ Quit</button>';
+      hudEl.innerHTML = '<div class="row" id="smRow"></div><button class="quit" id="smQuit" type="button">✕ Quit</button>';
       document.body.appendChild(hudEl);
       var bn = document.createElement('div'); bn.id = 'smBanner'; document.body.appendChild(bn);
       var gb = document.createElement('button'); gb.id = 'smGuard'; gb.type = 'button'; gb.textContent = '🛡️'; document.body.appendChild(gb);
@@ -1995,7 +2206,15 @@
       gb.addEventListener('mousedown', on); window.addEventListener('mouseup', off);
       document.getElementById('smQuit').addEventListener('click', function () { if (SM.net && SM.net.quit) SM.net.quit(); else SM.stop(); });
     }
+    // one card per fighter: you, the timer, then the CPUs (a new set each match)
+    var card = function (id) { return '<div class="card" id="' + id + '"><div class="nm"></div><div class="pc"></div><div class="st"></div><div class="sh"><i></i></div></div>'; };
+    var row = document.getElementById('smRow'), h = card('smMe') + '<div class="tm" id="smTm"></div>';
+    foes.forEach(function (f, i) { h += card(i ? 'smFoe' + i : 'smFoe'); });
+    row.innerHTML = h;
+    hudEl.classList.toggle('many', multi());
+    sides().forEach(function (s) { var el = cardEl(s); if (el) el.style.setProperty('--c', SLOT_C[(s.slot || 0) % SLOT_C.length]); });
   }
+  function cardEl(s) { if (s === me) return document.getElementById('smMe'); var i = foes.indexOf(s); return i < 0 ? null : document.getElementById(i ? 'smFoe' + i : 'smFoe'); }
   function showHud(on) {
     if (!hudEl) return; hudEl.style.display = on ? 'block' : 'none';
     var gb = document.getElementById('smGuard'); if (gb) gb.style.display = on ? 'block' : 'none';
@@ -2005,9 +2224,13 @@
   function stocksStr(n, max) { if (max === 0) return '∞'; var s = ''; for (var i = 0; i < Math.max(n, 0); i++) s += '●'; return s; }
   function hud() {
     if (!hudEl) return;
-    var cfg = SM.cfg, a = document.getElementById('smMe'), b = document.getElementById('smFoe');
-    fillCard(a, 'YOU · ' + fInfo(me.char).n, me, cfg.stocks);
-    fillCard(b, (foe.kind === 'cpu' ? (foe.lvl ? 'CPU Lv' + foe.lvl : 'DUMMY') : 'FRIEND') + ' · ' + fInfo(foe.char).n, foe, cfg.stocks);
+    var cfg = SM.cfg, a = document.getElementById('smMe');
+    if (a) fillCard(a, (multi() ? 'P1 · ' : 'YOU · ') + fInfo(me.char).n, me, cfg.stocks);
+    foes.forEach(function (f) {
+      var b = cardEl(f); if (!b) return;
+      var who = f.kind === 'cpu' ? (f.lvl ? 'CPU Lv' + f.lvl : 'DUMMY') : 'FRIEND';
+      fillCard(b, (multi() ? 'P' + (f.slot + 1) + ' · ' + (f.lvl ? 'Lv' + f.lvl : 'Dummy') : who) + ' · ' + fInfo(f.char).n, f, cfg.stocks);
+    });
     var tm = document.getElementById('smTm');
     setTxt(tm, cfg.time > 0 ? Math.floor(matchT / 60) + ':' + ('0' + Math.floor(matchT % 60)).slice(-2) : '');
     setSty(tm, 'display', cfg.time > 0 ? 'block' : 'none');
@@ -2022,8 +2245,9 @@
     var q = el._q;
     setTxt(q.nm, name);
     setHtml(q.pc, Math.floor(s.pct) + '<small>%</small>'); setSty(q.pc, 'color', pctColor(s.pct));
-    setTxt(q.st, max === 0 && s.falls ? '∞ · ' + s.falls + ' KO' + (s.falls === 1 ? '' : 's') : stocksStr(s.stocks, max));
+    setTxt(q.st, s.out ? 'OUT' : max === 0 && s.falls ? '∞ · ' + s.falls + ' KO' + (s.falls === 1 ? '' : 's') : stocksStr(s.stocks, max));
     setSty(q.sh, 'width', Math.round(Math.max(0, s.shield / BAL.shieldMax * 100)) + '%');
+    if (!!el._out !== !!s.out) { el._out = !!s.out; el.classList.toggle('out', !!s.out); }
   }
   var bannerTO = 0;
   function showBanner(t, sec) {
@@ -2035,6 +2259,21 @@
     var el = document.getElementById('smResult');
     if (!el) { el = document.createElement('div'); el.id = 'smResult'; document.body.appendChild(el); }
     var guest = SM.net && SM.net.role === 'guest';
+    var body;
+    if (multi()) {
+      // several fighters: everyone's place, best first
+      var rk = ranking(), myPlace = rk.indexOf(me) + 1;
+      if (w === 'foe') w = 'place';
+      body = '<div style="font:600 14px system-ui;line-height:1.75">' + rk.map(function (s, i) {
+        var nm = s === me ? 'You' : 'P' + (s.slot + 1) + ' CPU' + (s.lvl ? ' Lv' + s.lvl : ' dummy');
+        return '<div style="display:flex;gap:8px;align-items:center' + (s === me ? ';color:#ffd166' : ';opacity:.85') + '"><b style="width:30px">' + ordinal(i + 1) + '</b>' +
+          '<i style="width:10px;height:10px;border-radius:50%;background:' + SLOT_C[(s.slot || 0) % SLOT_C.length] + '"></i>' +
+          '<span style="flex:1">' + nm + ' · ' + fInfo(s.char).e + ' ' + fInfo(s.char).n + '</span><span style="opacity:.75;font-weight:500">' + (s.out ? 'out' : sideLine(s)) + ' · ' + (s.kos || 0) + ' KO</span></div>';
+      }).join('') + '</div>';
+      var title = w === 'me' ? '🏆 You win!' : w === 'draw' ? '🤝 Draw' : '💥 You came ' + ordinal(myPlace);
+      el.innerHTML = '<div class="box"><h2>' + title + '</h2>' + body +
+      '<button class="go" id="smAgain" type="button">Rematch</button><button class="x" id="smExit" type="button">Exit to build</button></div>';
+    } else
     el.innerHTML = '<div class="box"><h2>' + (w === 'me' ? '🏆 You win!' : w === 'foe' ? '💥 You lost' : '🤝 Draw') + '</h2>' +
       '<div style="opacity:.8;font:600 14px system-ui">You: ' + sideLine(me) + '<br>' +
       (foe.kind === 'cpu' ? 'CPU' : 'Friend') + ': ' + sideLine(foe) + '</div>' +
@@ -2044,6 +2283,7 @@
     if (again) again.onclick = function () { el.style.display = 'none'; if (SM.net && SM.net.rematch) SM.net.rematch(); else SM.rematch(); };   // online: both phones pick fighters again
     document.getElementById('smExit').onclick = function () { el.style.display = 'none'; if (SM.net && SM.net.quit) SM.net.quit(); else SM.stop(); };
   }
+  function ordinal(n) { return n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'); }
   SM.rematch = function () {
     var cfg = SM.cfg, keep = backup; backup = null;
     // start() re-reads the backup; keep the original one so Exit still restores the right course
@@ -2052,11 +2292,19 @@
   };
 
   // ---- setup menu
-  var sel = { stage: 'battlefield', stocks: 3, time: 180, cpu: 2, cpuChar: 'random', char: 'brawler' };
+  var sel = { stage: 'battlefield', stocks: 3, time: 180, cpu: 2, cpuChar: 'random', char: 'brawler', fighters: 2, cpus: [] };
   // the menu's picks are remembered on this device
   var SEL_KEY = 'obby_smash_sel';
-  try { var sv = JSON.parse(localStorage.getItem(SEL_KEY) || 'null'); if (sv && typeof sv === 'object') ['stage', 'stocks', 'time', 'cpu', 'cpuChar', 'char'].forEach(function (k) { if (sv[k] != null) sel[k] = sv[k]; }); } catch (e) {}
+  try { var sv = JSON.parse(localStorage.getItem(SEL_KEY) || 'null'); if (sv && typeof sv === 'object') ['stage', 'stocks', 'time', 'cpu', 'cpuChar', 'char', 'fighters', 'cpus'].forEach(function (k) { if (sv[k] != null) sel[k] = sv[k]; }); } catch (e) {}
   if (!STAGES[sel.stage]) sel.stage = 'battlefield';
+  sel.fighters = Math.max(2, Math.min(6, +sel.fighters || 2));
+  // one { lvl, ch } per CPU slot; the first one is the old single-opponent pick (cpu / cpuChar)
+  function fixCpus() {
+    if (!Array.isArray(sel.cpus)) sel.cpus = [];
+    for (var i = 0; i < 5; i++) { var c = sel.cpus[i] || {}; sel.cpus[i] = { lvl: c.lvl == null ? sel.cpu : Math.max(0, Math.min(3, +c.lvl || 0)), ch: c.ch || 'random' }; }
+    sel.cpus[0] = { lvl: sel.cpu, ch: sel.cpuChar };
+  }
+  fixCpus();
   function saveSel() { try { localStorage.setItem(SEL_KEY, JSON.stringify(sel)); } catch (e) {} }
   function chips(id, items, key, cur) {
     return '<div class="ch" data-k="' + key + '">' + items.map(function (it) {
@@ -2087,19 +2335,21 @@
       '<div class="lb">Stage</div>' + chips('st', STAGE_ORDER.map(function (k) { return { v: k, l: STAGES[k].e + ' ' + STAGES[k].n, s: STAGES[k].d }; }), 'stage', sel.stage) +
       '<div class="lb">Stocks</div>' + chips('sk', [{ v: 1, l: '1' }, { v: 3, l: '3' }, { v: 5, l: '5' }].concat(online ? [] : [{ v: 0, l: '∞ training' }]), 'stocks', sel.stocks) +
       '<div class="lb">Time limit</div>' + chips('tm', [{ v: 0, l: 'None' }, { v: 180, l: '3:00' }, { v: 300, l: '5:00' }], 'time', sel.time) +
-      (online ? '' : '<div class="lb">Opponent</div>' + chips('cp', [{ v: 0, l: '🎯 Dummy' }, { v: 1, l: 'CPU 1', s: 'easy' }, { v: 2, l: 'CPU 2', s: 'normal' }, { v: 3, l: 'CPU 3', s: 'hard' }], 'cpu', sel.cpu) +
-        '<div class="lb">Opponent fighter</div>' + chips('cc', [{ v: 'random', l: '🎲 Random' }].concat(ros), 'cpuChar', sel.cpuChar)) +
+      (online ? '' : '<div class="lb">Fighters</div>' + chips('nf', [{ v: 2, l: '1 vs 1' }, { v: 3, l: '3' }, { v: 4, l: '4' }, { v: 5, l: '5' }, { v: 6, l: '6' }], 'fighters', sel.fighters) +
+        '<div class="lb" id="smOppLb"></div><div id="smCpus"></div>') +
       (online ? '<div id="smNote" style="font:600 13px system-ui;margin:12px 0 2px;opacity:.85"></div>' : '') +
       '<button class="go" id="smGo" type="button">' + (online ? 'Start match' : 'Fight!') + '</button>' +
       (online || !(window.__obbyNet && window.__obbyNet.smash) ? '' : '<button class="go" id="smNet" type="button" style="background:#3b5bdb">🌐 Play a friend (2 phones)</button>') +
       '<button class="x" id="smNo" type="button">Cancel</button></div>';
     el.innerHTML = html; el.style.display = 'flex';
+    if (!online && !guestMenu) cpuRows(ros);
     el.querySelectorAll('.ch').forEach(function (row) {
       row.addEventListener('click', function (e) {
         var b = e.target.closest('.chip'); if (!b) return; var k = row.getAttribute('data-k'), v = b.getAttribute('data-v');
         sel[k] = (k === 'stage' || k === 'char' || k === 'cpuChar') ? v : +v;
         if (!guestMenu) saveSel();
         row.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c === b); });
+        if (k === 'fighters') cpuRows(ros);
         if (k === 'char' && opts.onChar) { if (guestMenu) setReady(false); opts.onChar(v); }   // online: tell the other phone (a changed pick is not ready yet)
       });
     });
@@ -2112,11 +2362,36 @@
     else goBtn.onclick = function () {
       if (opts.needReady && !menuFriendReady) { SM.menuNote('⏳ Wait for your friend to tap Ready.'); return; }
       var cfg = Object.assign({}, sel); if (cfg.cpu === 0) { cfg.stocks = cfg.stocks; }
+      fixCpus(); cfg.cpus = sel.cpus.slice(0, Math.max(1, sel.fighters - 1)).map(function (c) { return { lvl: c.lvl, ch: c.ch }; });
       if (opts.onGo) opts.onGo(cfg); else SM.start(cfg);
     };
     menuFriendReady = false;
     if (opts.needReady) { goBtn.style.opacity = 0.5; }
     if (opts.note) SM.menuNote(opts.note);
+  }
+  // one row per CPU: its level and its fighter (P2 is the old single opponent)
+  function cpuRows(ros) {
+    var box = document.getElementById('smCpus'); if (!box) return;
+    fixCpus();
+    var n = Math.max(1, sel.fighters - 1), lb = document.getElementById('smOppLb');
+    if (lb) lb.textContent = n > 1 ? 'Opponents (everyone for themselves)' : 'Opponent';
+    var lv = [{ v: 0, l: '🎯 Dummy' }, { v: 1, l: 'CPU Lv1 · easy' }, { v: 2, l: 'CPU Lv2 · normal' }, { v: 3, l: 'CPU Lv3 · hard' }];
+    var fs = [{ v: 'random', l: '🎲 Random' }].concat(ros);
+    var opt = function (list, cur) { return list.map(function (o) { return '<option value="' + o.v + '"' + (String(o.v) === String(cur) ? ' selected' : '') + '>' + o.l + '</option>'; }).join(''); };
+    var h = '';
+    for (var i = 0; i < n; i++) {
+      var c = sel.cpus[i], ch0 = c.ch !== 'random' && !isFighter(c.ch) ? 'random' : c.ch;
+      h += '<div class="cpuRow"><b style="color:' + SLOT_C[i + 1] + '">P' + (i + 2) + '</b><select data-i="' + i + '" data-f="lvl">' + opt(lv, c.lvl) + '</select><select data-i="' + i + '" data-f="ch">' + opt(fs, ch0) + '</select></div>';
+    }
+    box.innerHTML = h;
+    box.querySelectorAll('select').forEach(function (se) {
+      se.addEventListener('change', function () {
+        var i = +se.getAttribute('data-i'), f = se.getAttribute('data-f'), v = se.value;
+        if (f === 'lvl') sel.cpus[i].lvl = +v; else sel.cpus[i].ch = v;
+        if (i === 0) { sel.cpu = sel.cpus[0].lvl; sel.cpuChar = sel.cpus[0].ch; }
+        saveSel();
+      });
+    });
   }
   // online: what the other phone has picked, and whether they are ready (the host's Start match waits for it)
   var menuFriendReady = false;
@@ -2142,7 +2417,7 @@
   addButton();
 
   // ---------------------------------------------------------------- test / online hooks
-  SM.__state = function () { return { me: me, foe: foe, stage: stage, phase: SM.phase, matchT: matchT }; };
+  SM.__state = function () { return { me: me, foe: foe, foes: foes, stage: stage, phase: SM.phase, matchT: matchT }; };
   SM.__fx = function () { return fx.length; };
   SM.setNet = function (n) { SM.net = n; };
   Object.defineProperty(SM, 'me', { get: function () { return me; } });
@@ -2179,11 +2454,12 @@
     try { stage = analyze(null, cfg); } finally { w.spawn = keepSp; }
     stage.respawn = { x: t.x + 0.5, y: t.y };
     me = newSide(g.char, 99);
-    foe = newSide(cfg.cpuChar, 1); foe.kind = 'cpu'; foe.lvl = cfg.cpu; foe.ent = mkEnt();
+    foe = newSide(cfg.cpuChar, 1); foe.kind = 'cpu'; foe.lvl = cfg.cpu; foe.ent = mkEnt(foe);
     foe.w = .72; foe.h = .92; foe.vx = 0; foe.vy = 0; foe.onGround = false;
     cpuReset(foe); foe.cd = 1; foe.think = 0; foe.atk = null; foe.jumps = 2; foe.burst = 1; foe.guardLeft = 0; foe.drop = 0; foe.rx = 0; foe.ry = 0; foe.stun2 = 0; foe.nav = 0;
     foe.x = t.x + 0.5 - foe.w / 2; foe.y = t.y + 1 - foe.h - 0.01;
     foe.face = (P.x + P.w / 2) < t.x + 0.5 ? -1 : 1;
+    foe.slot = 1; foes = [foe]; opp = me; outOrder = [];
     if (REAL_CPU[foe.char] && g.fighterNew) realSetup(foe);
     if (g.enemies.indexOf(foe.ent) < 0) g.enemies.push(foe.ent);
     fx = []; clock = 0; SM.phase = 'fight';
