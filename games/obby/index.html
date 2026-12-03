@@ -2889,7 +2889,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       color: '#cccccc',
       emoji: '⚔️',
       ability: 'multiMode',
-      description: 'Slash walls to switch stance. Blue is fast, red jumps 3 times, yellow breaks blocks.',
+      description: 'Dash switches stance. Blue is fast and shrugs off wind, red jumps 3 times and slashes off walls, yellow breaks blocks.',
       stats: { speed: 1.05, jump: 0.85, dashRegen: 0 }
     },
     
@@ -4703,20 +4703,9 @@ function performJump() {
     }
 
     
-    if (char.ability === 'multiMode' && player.swordMode === 'red') {
-      if (player.redJumps < 3) {
-        player.vy = -14 * char.stats.jump;
-        player.onGround = false;
-        player.redJumps++;
-        
-        player.isFloating = false;
-        return true;
-      }
-      return false;
-    }
-
-    
-    const maxJumps = char.stats.maxJumps ?? (char.ability === 'Barebones' ? 2 : 2);
+    // Swordsman's red stance: 3 jumps, through the normal jump (it had a jump system of its own that only got its
+    // jumps back on solid blocks, never on clouds, slopes or platforms)
+    const maxJumps = (char.ability === 'multiMode' && player.swordMode === 'red') ? 3 : (char.stats.maxJumps ?? (char.ability === 'Barebones' ? 2 : 2));
     if (jumpCount < maxJumps) { 
       
       const runBonus = player.runFrames >= 3 ? 1 + (Math.min(player.runFrames, 10) / 10) * 0.14 : 1.0;
@@ -5076,7 +5065,6 @@ function performJump() {
     }
 
     if (char.ability !== 'multiMode') return;
-    if (player.swordCooldown > 0) return;
 
     player.slashTimer = 0.3; 
     player.slashCombo++;
@@ -5085,45 +5073,37 @@ function performJump() {
     let hitSomething = false;
 
     
-    if (player.swordMode === 'yellow') {
-      
-      const range = 1.5;
-      const px = player.x + player.w/2;
-      const py = _moveCenterY();
-      
-      for (const [key, tile] of world.tiles) {
-        if (tile.type === 'breakable') {
-          const tx = tile.x + 0.5;
-          const ty = tile.y + 0.5;
-          const dist = Math.sqrt((px-tx)**2 + (py-ty)**2);
-          if (dist < range) {
-            
-            world.tiles.delete(key);
-            player.swordCooldown = hasUpgrade('sw1') ? 16 : 20;
-            setMessage(`⚔️ Wall Broken! Cooldown: ${hasUpgrade('sw1') ? 16 : 20}s`);
-            hitSomething = true;
-            
-            for(let i=0; i<15; i++) {
-              particles.push({
-                x: tile.x * TILE + Math.random()*TILE,
-                y: tile.y * TILE + Math.random()*TILE,
-                vx: (Math.random()-0.5)*15, vy: (Math.random()-0.5)*15,
-                life: 0.8, color: palette.breakable, size: 5
-              });
-            }
-            break; 
-          }
+    if (player.swordMode === 'yellow' && !(player.swordCooldown > 0)) {
+      // the nearest breakable blocks in reach (1, or 3 with Shatter), then a short break cooldown (it used to lock
+      // every slash for 20 s and break whichever block came first in the level, not the nearest)
+      const range = 1.6, px = player.x + player.w / 2, py = _moveCenterY(), near = [];
+      for (let ty = Math.floor(py - range) - 1; ty <= Math.floor(py + range) + 1; ty++)
+        for (let tx = Math.floor(px - range) - 1; tx <= Math.floor(px + range) + 1; tx++) {
+          const tile = world.tiles.get(tx + ',' + ty);
+          if (!tile || tile.type !== 'breakable') continue;
+          const d = Math.hypot(px - (tx + 0.5), py - (ty + 0.5)); if (d < range) near.push({ key: tx + ',' + ty, tile, d });
         }
+      near.sort((a, b) => a.d - b.d);
+      const broke = near.slice(0, hasUpgrade('sw3') ? 3 : 1);
+      for (const { key, tile } of broke) {
+        world.tiles.delete(key);
+        for (let i = 0; i < 15; i++) particles.push({ x: tile.x * TILE + Math.random() * TILE, y: tile.y * TILE + Math.random() * TILE, vx: (Math.random() - 0.5) * 15, vy: (Math.random() - 0.5) * 15, life: 0.8, color: palette.breakable, size: 5 });
+      }
+      if (broke.length) {
+        const cd = hasUpgrade('sw1') ? 2.4 : 3;
+        player.swordCooldown = cd; hitSomething = true;
+        setMessage(`⚔️ ${broke.length > 1 ? broke.length + ' blocks' : 'Wall'} broken! Breaking again in ${cd}s`);
       }
     }
 
-    
     if (player.swordMode === 'red' && player.onWall) {
       
-      player.vx = -player.wallSide * 100; 
-      player.vy = -12; 
-      player.onGround = false;
-      player.redJumps = 0; 
+      player.vx = player.wallSide * 13;   // away from the wall (wallSide is -1 for a wall on his right)
+      player.vy = -12;
+      player.onGround = false; player.onWall = false; player.isWallSliding = false;
+      player.dashDir = player.lastMoveDir = player.wallSide;
+      player._reboundT = 0.22;   // holding toward the wall can't cancel the push for a moment
+      jumpCount = 0;
       setMessage(`⚔️ Wall Rebound! Jumps Reset!`);
       hitSomething = true;
     }
@@ -5132,7 +5112,7 @@ function performJump() {
     
     const SWORD_REACH = 2.2;
     const SWORD_H     = 1.1;
-    const facingDir   = player.vx >= 0 ? 1 : -1;
+    const facingDir   = player.dashDir || player.lastMoveDir || (player.vx >= 0 ? 1 : -1);
     const slashRects  = [];
 
     if (player.swordMode === 'yellow') {
@@ -8425,7 +8405,6 @@ function activateDash() {
   if (char.ability === 'multiMode') {
     if (player.swordMode === 'blue') {
       player.swordMode = 'red';
-      player.redJumps = 0;
       setMessage(`⚔️ Mode: RED (Triple Jump/Rebound)`);
     } else if (player.swordMode === 'red') {
       player.swordMode = 'yellow';
@@ -9048,7 +9027,6 @@ function resetPlayer() {
   player.swordCooldown = 0;
   player.slashTimer = 0;
   player.slashCombo = 0;
-  player.redJumps = 0;
   
   
   glitchTerminal = null;
@@ -12616,8 +12594,10 @@ function applyTileEffect(tile) {
          const _cutsceneLocked = archmageSacrificeCutscene && selectedCharacter === 'archmage';
          
          const _lbroPouncing = selectedCharacter === 'cb_luigi_ref' && !!player.isDashing && !!window._lbroCatPouncing;
-         const left = !mirrorLocked && !_cutsceneLocked && !_lbroPouncing && (inputInverted ? _rawRight : _rawLeft);
-         const right = !mirrorLocked && !_cutsceneLocked && !_lbroPouncing && (inputInverted ? _rawLeft : _rawRight);
+         if (player._reboundT > 0) player._reboundT -= dt;
+         const _rebounding = player._reboundT > 0;   // Swordsman's wall rebound: the push off the wall plays out
+         const left = !mirrorLocked && !_cutsceneLocked && !_lbroPouncing && !_rebounding && (inputInverted ? _rawRight : _rawLeft);
+         const right = !mirrorLocked && !_cutsceneLocked && !_lbroPouncing && !_rebounding && (inputInverted ? _rawLeft : _rawRight);
          
          
          if (left) { player.dashDir = -1; player.lastMoveDir = -1; } 
@@ -12626,6 +12606,7 @@ function applyTileEffect(tile) {
          
          let speedMult = char.stats.speed;
          if (char.ability === 'multiMode' && player.swordMode === 'blue') speedMult *= 1.5;
+         if (char.ability === 'multiMode' && player.swordMode === 'red' && hasUpgrade('sw2')) speedMult *= 1.15;   // Battlecry
          
          
          if (char.ability === 'elementalForms') {
@@ -17209,11 +17190,6 @@ function resolveCollisions(axis, dt) {
             if (p.vy > 0) {
                 p.y = r.y - p.h;
                 p.onGround = true;
-                
-                const char = getChar();
-                if (char.ability === 'multiMode' && player.swordMode === 'red') {
-                    player.redJumps = 0;
-                }
                 
                 if (tile.type === 'ice') {
                     player.lastSurface = 'ice';
@@ -24425,7 +24401,7 @@ function resolveCollisions(axis, dt) {
     if (char.ability === 'multiMode') {
       let modeColor = player.swordMode === 'blue' ? '#7cdbff' : (player.swordMode === 'red' ? '#ff6b6b' : '#ffd700');
       swordInfo = `<br>⚔️ Mode: <b style="color:${modeColor}">${player.swordMode.toUpperCase()}</b>`;
-      if (player.swordCooldown > 0) swordInfo += ` <span style="color:#ff6b6b">(${Math.ceil(player.swordCooldown)}s)</span>`;
+      if (player.swordCooldown > 0 && player.swordMode === 'yellow') swordInfo += ` <span style="color:#ff6b6b">(break ${Math.ceil(player.swordCooldown)}s)</span>`;
     }
 
     
