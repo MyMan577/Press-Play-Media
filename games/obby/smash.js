@@ -214,6 +214,13 @@
   var foes = [], opp = null, outOrder = [];
   var SLOT_C = ['#ff6b6b', '#ffd166', '#6bd0ff', '#8fe388', '#c69cff', '#ff9ad5'];
   function multi() { return foes.length > 1; }
+  // Teams (SM.cfg.teams): each side has a team (0 red, 1 blue, 2 green, 3 yellow). Teammates can't hit each other,
+  // CPUs only go after the other teams, and the match is won by the last team with anyone left.
+  var TEAM_C = ['#ff5a5a', '#4da3ff', '#5bd67a', '#ffd23b'], TEAM_N = ['Red', 'Blue', 'Green', 'Yellow'];
+  function teams() { return !!(SM.cfg && SM.cfg.teams && multi()); }
+  function enemy(a, b) { return !!a && !!b && a !== b && !(teams() && a.team === b.team); }
+  function colorOf(s) { return teams() ? TEAM_C[(s.team || 0) % 4] : SLOT_C[(s.slot || 0) % SLOT_C.length]; }
+  function teamsLeft() { var t = []; sides().forEach(function (s) { if (alive(s) && t.indexOf(s.team) < 0) t.push(s.team); }); return t; }
   function bodyOf(s) { return s === me ? G().player : s; }
   function sideOfF(F) { for (var i = 0; i < foes.length; i++) if (foes[i].F === F) return foes[i]; return null; }
   function alive(s) { return !!s && !s.out; }
@@ -417,28 +424,44 @@
     me = newSide(cfg.char, cfg.stocks); me.slot = 0; me.out = false;
     // the CPUs: cfg.cpus = [{ lvl, ch }] (one per CPU); older saves only have cpu / cpuChar for a single one
     var cl = cfg.online ? [{ lvl: cfg.cpu, ch: cfg.cpuChar }] : (cfg.cpus && cfg.cpus.length ? cfg.cpus.slice(0, 5) : [{ lvl: cfg.cpu, ch: cfg.cpuChar }]);
-    cl = cl.map(function (c) { var o = { lvl: c.lvl == null ? cfg.cpu : +c.lvl, ch: c.ch || 'random' }; if (o.ch === 'random' || !isFighter(o.ch)) o.ch = list[Math.floor(Math.random() * list.length)].id; return o; });
+    cl = cl.map(function (c, i) { var o = { lvl: c.lvl == null ? cfg.cpu : +c.lvl, ch: c.ch || 'random', team: c.team == null ? (i % 2 ? 0 : 1) : (+c.team || 0) % 4 }; if (o.ch === 'random' || !isFighter(o.ch)) o.ch = list[Math.floor(Math.random() * list.length)].id; return o; });
     cfg.cpus = cl; cfg.cpu = cl[0].lvl; cfg.cpuChar = cl[0].ch;
     if (cfg.online && SM.net && SM.net.role === 'guest') { var t0 = stage.spawns[0]; stage.spawns[0] = stage.spawns[1]; stage.spawns[1] = t0; }
+    // teams need 3+ fighters and at least two different teams; otherwise it is everyone for themselves
+    var myTeam = (+cfg.myTeam || 0) % 4;
+    cfg.teams = !!cfg.teams && !cfg.online && cl.length > 1 && cl.some(function (c) { return c.team !== myTeam; });
+    me.team = myTeam;
+    // where each fighter starts: teams start on the same side of the stage, together
+    var spot = [], nF = cl.length + 1;
+    for (var si = 0; si < nF; si++) spot[si] = stage.spawns[si % stage.spawns.length];
+    if (cfg.teams) {
+      var pts = stage.spawns.slice(0, nF).sort(function (a, b) { return a.x - b.x; });
+      var tmOf = function (k) { return k === 0 ? myTeam : cl[k - 1].team; };
+      var ord = []; for (si = 0; si < nF; si++) ord.push(si);
+      ord.sort(function (a, b) { return tmOf(a) - tmOf(b) || a - b; });
+      ord.forEach(function (k, j) { spot[k] = pts[j]; });
+    }
     foes = []; outOrder = []; refl.length = 0;
     stage.ledges.forEach(function (Lg) { Lg.occ = null; });
     cl.forEach(function (c, i) {
-      var f = newSide(c.ch, cfg.stocks); f.kind = cfg.online ? 'remote' : 'cpu'; f.slot = i + 1; f.out = false; f.kos = 0;
+      var f = newSide(c.ch, cfg.stocks); f.kind = cfg.online ? 'remote' : 'cpu'; f.slot = i + 1; f.out = false; f.kos = 0; f.team = cfg.teams ? c.team : i + 1;
       f.lvl = c.lvl; f.ent = mkEnt(f); f.w = .72; f.h = .92; f.vx = 0; f.vy = 0; f.onGround = false; f.face = -1;
       cpuReset(f); f.cd = 1 + i * 0.15; f.think = 0; f.atk = null; f.jumps = 2; f.burst = 1; f.guardLeft = 0; f.drop = 0; f.rx = 0; f.ry = 0; f.stun2 = 0; f.nav = 0;
       foes.push(f);
-      placeAt(f, stage.spawns[(i + 1) % stage.spawns.length]);
+      placeAt(f, spot[i + 1]);
       foe = f;
       if (f.kind === 'cpu' && f.lvl > 0 && REAL_CPU[f.char] && g.fighterNew) realSetup(f);
       f.face = (f.x + f.w / 2) < (stage.x0 + stage.x1) / 2 ? 1 : -1;   // facing into the stage
       f.opp = me;
-      if (g.enemies.indexOf(f.ent) < 0) g.enemies.push(f.ent);
+      if (g.enemies.indexOf(f.ent) < 0 && !(cfg.teams && f.team === myTeam)) g.enemies.push(f.ent);   // (a teammate: your attacks pass through it)
     });
+    if (!cfg.teams) me.team = 0;
     foe = foes[0]; opp = me;
     if (foes.length === 1) foe.face = stage.spawns[1].x < stage.spawns[0].x ? -1 : 1;
     if (foes.length > 1) foes.forEach(realTargets);
     var P = g.player;
-    P.x = stage.spawns[0].x - P.w / 2; P.y = stage.spawns[0].y - P.h - 0.01; P.vx = P.vy = 0; P.dashDir = foe.x > P.x ? 1 : -1;
+    P.x = spot[0].x - P.w / 2; P.y = spot[0].y - P.h - 0.01; P.vx = P.vy = 0; P.dashDir = (stage.x0 + stage.x1) / 2 > P.x + P.w / 2 ? 1 : -1;
+    if (foes.length === 1) P.dashDir = foe.x > P.x ? 1 : -1;
     fx = []; matchT = cfg.time || 0; clock = 0; banner = null;
     SM.active = true; SM.phase = 'countdown'; SM.cd = 3.2; SM.over = null; SM.lastCount = 4;
     buildHud(); showHud(true);
@@ -572,6 +595,7 @@
     // keep the hidden opponent in the enemy list and mirror its body
     var ent = foe.ent;
     if (foe.out) { var oi = g.enemies.indexOf(ent); if (oi >= 0) g.enemies.splice(oi, 1); return; }   // knocked out of the match: nothing can hit it
+    if (!enemy(me, foe)) { var ti = g.enemies.indexOf(ent); if (ti >= 0) g.enemies.splice(ti, 1); foe._entX = null; return; }   // a teammate: your attacks pass through it
     if (g.enemies.indexOf(ent) < 0) g.enemies.push(ent);
     // hits from the strike engine land in the rAF-hub tick, which runs AFTER post() and BEFORE this pre().
     // Read them now, or the reset below throws them away (that was why almost nothing connected).
@@ -596,7 +620,10 @@
     foe._entX = ent.x; foe._entY = ent.y;
     foe._hp0 = BIG;
   }
+  // you're out but your team is still in: you watch from off the top of the screen, and nothing you press does anything
+  function parkMe(P) { P.x = stage.respawn.x - P.w / 2; P.y = -60; P.vx = 0; P.vy = 0; P.onGround = false; P.isDashing = false; }
   function preMe(g, P, dt) {
+    if (me.out) { parkMe(P); P.hp = P.maxHp; P.hpInvuln = 0.01; blocked = true; suppressKeys(g); me.guarding = false; return; }
     P.hp = P.maxHp; P.hpInvuln = Math.max(P.hpInvuln || 0, 0.01);
     // gate: when are you not allowed to act?
     if (me.heldT > 0) me.heldT -= dt;
@@ -638,14 +665,15 @@
     var g = G(), P = g.player;
     if (g.mode !== 'play') { SM.stop(); return; }
     dt = Math.min(dt, 0.033); clock += dt;
-    if (g.enemies.length > 1) { for (var i = g.enemies.length - 1; i >= 0; i--) if (!(g.enemies[i]._side && foes.indexOf(g.enemies[i]._side) >= 0)) g.enemies.splice(i, 1); }
+    if (g.enemies.length > 1) { for (var i = g.enemies.length - 1; i >= 0; i--) if (!(g.enemies[i]._side && foes.indexOf(g.enemies[i]._side) >= 0 && enemy(me, g.enemies[i]._side))) g.enemies.splice(i, 1); }
     if (SM.phase === 'countdown') {
       SM.cd -= dt; var c = Math.ceil(SM.cd);
       if (c !== SM.lastCount) { SM.lastCount = c; if (c > 0) showBanner(String(c), 0.7); }
       if (SM.cd <= 0) { SM.phase = 'fight'; showBanner('GO!', 0.8); }
     }
     if (SM.phase === 'fight' && matchT > 0) { matchT -= dt; if (matchT <= 0) { matchT = 0; timeUp(); } }
-    if (SM.phase !== 'over') { playerPost(g, P, dt); }
+    if (me.out) parkMe(P);
+    else if (SM.phase !== 'over') { playerPost(g, P, dt); }
     if (SM.phase === 'fight') stepRefl(dt); else refl.length = 0;
     if (multi()) { syncBodies(); for (var fj = 0; fj < foes.length; fj++) if (!foes[fj].out) pickTarget(foes[fj], dt); }
     for (var fk = 0; fk < foes.length; fk++) { if (foes[fk].out) continue; foe = foes[fk]; opp = foe.opp || me; try { foePost(g, P, dt); } finally { foe = foes[0]; opp = me; } }
@@ -662,6 +690,12 @@
 
   function timeUp() {
     if (SM.net && SM.net.role === 'guest') return;                     // online: the host calls time
+    if (teams()) {                                                      // teams: the team with more stocks left (then less percent) wins
+      var tr = teamRank();
+      if (tr.length > 1 && cmpTeam(tr[0], tr[1]) === 0) endMatch(tr[0].t === me.team || tr[1].t === me.team ? 'draw' : 'foe');
+      else endMatch(tr[0].t === me.team ? 'me' : 'foe');
+      return;
+    }
     var r = ranking();
     if (r.length > 1 && cmpSide(r[0], r[1]) === 0) endMatch(r[0] === me || r[1] === me ? 'draw' : 'foe');
     else endMatch(r[0] === me ? 'me' : 'foe');
@@ -676,8 +710,23 @@
   // final places: everyone still in, best first, then the knocked-out ones (the last one out placed highest)
   function ranking() {
     var inn = sides().filter(alive).sort(cmpSide);
-    return inn.concat(outOrder.slice().reverse());
+    var all = inn.concat(outOrder.slice().reverse());
+    if (!teams()) return all;
+    var tr = teamRank(), out = [];                                      // teams: by team place, then within the team
+    tr.forEach(function (T) { all.forEach(function (s) { if (s.team === T.t) out.push(s); }); });
+    return out;
   }
+  // teams, best first: teams still in (more stocks, then less percent), then the knocked-out teams (the last one out highest)
+  function teamRank() {
+    var list = [];
+    sides().forEach(function (s) {
+      var T = null; for (var i = 0; i < list.length; i++) if (list[i].t === s.team) T = list[i];
+      if (!T) { T = { t: s.team, sc: 0, pct: 0, in: false, lastOut: -1 }; list.push(T); }
+      T.sc += score(s); if (alive(s)) { T.in = true; T.pct += s.pct; } else T.lastOut = Math.max(T.lastOut, outOrder.indexOf(s));
+    });
+    return list.sort(function (a, b) { if (a.in !== b.in) return a.in ? -1 : 1; if (!a.in) return b.lastOut - a.lastOut; return cmpTeam(a, b); });
+  }
+  function cmpTeam(a, b) { var d = b.sc - a.sc; if (d) return d; if (Math.abs(a.pct - b.pct) > 0.5) return a.pct - b.pct; return 0; }
   // a fighter is out of stocks: it leaves the match. The match ends when you are out, or one fighter is left.
   function eliminate(s) {
     s.out = true; releaseLedge(s); s.guarding = false; s.atk = null;
@@ -685,6 +734,12 @@
     if (s !== me && s.ent) { var g = G(), i = g.enemies.indexOf(s.ent); if (i >= 0) g.enemies.splice(i, 1); }
     foes.forEach(function (f) { if (f.opp === s) f.opp = null; if (!f.out) realTargets(f); });
     var left = sides().filter(alive);
+    if (teams()) {
+      var tl = teamsLeft();
+      if (tl.length <= 1) { endMatch(tl[0] === me.team ? 'me' : 'foe'); return; }
+      showBanner(s === me ? 'You’re out! Your team fights on' : fInfo(s.char).n + ' is out!', s === me ? 1.8 : 1.1);
+      return;
+    }
     if (s === me) { endMatch(left.length === 0 ? 'draw' : 'foe'); return; }
     if (left.length <= 1) { endMatch(left[0] === me ? 'me' : 'foe'); return; }
     if (multi()) showBanner(fInfo(s.char).n + ' is out!', 1.1);
@@ -753,6 +808,7 @@
   // a hit on any side, thrown by side `by`
   function hitSide(v, h, by) {
     if (!v || v.out) return false;
+    if (by && !enemy(v, by)) return false;                              // teammates can't hurt each other
     h.by = by;
     if (v === me) return hitMe(h);
     hitFoe(v, by || me, h.pct, h.ix, h.iy, h.k, h.noDef, h.stun, h.fromX);
@@ -772,6 +828,7 @@
 
   function hitMe(h) { // h: { pct, ix, iy, fromX, k }
     if (LVL && !SM.active) return lvlHitMe(h);
+    if (me.out) return false;
     var g = G(), P = g.player;
     if (SM.phase !== 'fight' || me.invuln > 0 || me.dodge > 0 || me.ledgeInv > 0 || me.respawnHold > 0) return false;
     var by = h.by || (multi() ? null : foe);   // (stage damage: nobody's hit when there are several CPUs)
@@ -985,6 +1042,7 @@
     var f = foe, e = f.ent;
     f.hitLock = Math.max(0, f.hitLock - dt);
     harvestHit(f);
+    if (!enemy(me, f)) { f.acc = null; return; }                        // a teammate
     if (f.acc && f.hitLock <= 0) {
       var A = f.acc; f.acc = null;
       var cm = ch(me.char);
@@ -1128,13 +1186,13 @@
   function pickTarget(f, dt) {
     f.oppT = (f.oppT || 0) - dt;
     var cur = f.opp;
-    if (cur && alive(cur) && cur !== f && f.oppT > 0) return;
+    if (cur && alive(cur) && enemy(f, cur) && f.oppT > 0) return;
     var fb = f, best = null, bs = 1e9;
     sides().forEach(function (s) {
-      if (s === f || !alive(s)) return;
+      if (!enemy(f, s) || !alive(s)) return;
       var b = bodyOf(s), d = Math.hypot((b.x + b.w / 2) - (fb.x + fb.w / 2), ((b.y + b.h / 2) - (fb.y + fb.h / 2)) * 1.4);
       var crowd = foes.filter(function (o) { return o !== f && !o.out && o.opp === s; }).length;
-      var sc = d + (s.respawnHold > 0 ? 25 : 0) + crowd * 3 - Math.min(s.pct, 150) * 0.03 - (s === cur ? 2.5 : 0) + Math.random() * 3;
+      var sc = d + (s.respawnHold > 0 ? 25 : 0) + crowd * (teams() ? 1 : 3) - Math.min(s.pct, 150) * 0.03 - (s === cur ? 2.5 : 0) + Math.random() * 3;
       if (sc < bs) { bs = sc; best = s; }
     });
     if (best !== cur) { f.threatAt = 0; f.punishUntil = 0; f.chasing = false; if (f.mem) { f.mem.oppAtk = false; f.mem.oppGuard = false; f.mem.oppDodge = false; f.mem.oppHS = false; f.mem.oppOff = false; } }
@@ -1752,7 +1810,7 @@
   function realTargets(f) {
     if (!f.F) return;
     var keep = f.tgts || [];
-    f.tgts = sides().filter(function (s) { return s !== f && alive(s); }).map(function (s) {
+    f.tgts = sides().filter(function (s) { return enemy(f, s) && alive(s); }).map(function (s) {
       for (var i = 0; i < keep.length; i++) if (keep[i].side === s) return keep[i];
       return { side: s, ent: s === me && f.tgt ? f.tgt : mkEnt(s) };
     });
@@ -2039,7 +2097,7 @@
     // more than one opponent: a P1 tag over you, so you can find yourself in the crowd
     if (SM.active && multi() && !me.out && me.respawnHold <= 0) {
       var tx0 = (P.x + P.w / 2) * T - cam.x, ty0 = P.y * T - cam.y - 10;
-      ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.fillStyle = SLOT_C[0];
+      ctx.font = '900 12px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.fillStyle = colorOf(me);
       ctx.strokeText('P1', tx0, ty0); ctx.fillText('P1', tx0, ty0);
       ctx.beginPath(); ctx.moveTo(tx0 - 5, ty0 + 3); ctx.lineTo(tx0 + 5, ty0 + 3); ctx.lineTo(tx0, ty0 + 8); ctx.fill();
     }
@@ -2116,7 +2174,7 @@
       if (!(fxp < 0 || fxp > g.viewW || fyp < 0 || fyp > g.viewH)) return;
       var ex = clampv(fxp, 22, g.viewW - 22), ey = clampv(fyp, 22, g.viewH - 22);
       ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.arc(ex, ey, 17, 0, 6.3); ctx.fill();
-      if (multi()) { ctx.strokeStyle = SLOT_C[f.slot % SLOT_C.length]; ctx.lineWidth = 2.5; ctx.stroke(); }
+      if (multi()) { ctx.strokeStyle = colorOf(f); ctx.lineWidth = 2.5; ctx.stroke(); }
       ctx.fillStyle = pctColor(f.pct); ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(Math.round(f.pct) + '%', ex, ey + 4);
     });
   }
@@ -2128,7 +2186,7 @@
     if (multi()) return 'P' + (f.slot + 1) + ' · ' + (f.lvl ? 'Lv' + f.lvl : 'Dummy');
     return f.lvl ? 'CPU ' + f.lvl : 'Dummy';
   }
-  function foeLabelC(f) { return multi() && SM.active ? SLOT_C[f.slot % SLOT_C.length] : '#fff'; }
+  function foeLabelC(f) { return multi() && SM.active ? colorOf(f) : '#fff'; }
 
   // ---------------------------------------------------------------- HUD + menu
   var hudEl = null;
@@ -2166,6 +2224,7 @@
       '#smMenu .chip small{display:block;font:500 10px system-ui;opacity:.7;margin-top:2px}' +
       '#smMenu .cpuRow{display:flex;gap:6px;align-items:center;margin:6px 0}' +
       '#smMenu .cpuRow b{width:26px;font:900 13px system-ui}' +
+      '#smMenu .tmb{border:0;border-radius:10px;padding:8px 0;width:64px;flex:none;color:#10131f;font:900 12px system-ui}' +
       '#smMenu select{flex:1;min-width:0;background:#22273f;color:#fff;border:2px solid rgba(255,255,255,.14);border-radius:10px;padding:7px 6px;font:700 13px system-ui}' +
       '#smMenu .go,#smResult .go{width:100%;margin-top:14px;border:0;border-radius:12px;padding:12px;background:linear-gradient(#ff9d3d,#ff6a2a);color:#fff;font:900 16px system-ui}' +
       '#smMenu .x,#smResult .x{width:100%;margin-top:8px;border:0;border-radius:12px;padding:9px;background:rgba(255,255,255,.1);color:#fff;font:700 13px system-ui}' +
@@ -2212,7 +2271,7 @@
     foes.forEach(function (f, i) { h += card(i ? 'smFoe' + i : 'smFoe'); });
     row.innerHTML = h;
     hudEl.classList.toggle('many', multi());
-    sides().forEach(function (s) { var el = cardEl(s); if (el) el.style.setProperty('--c', SLOT_C[(s.slot || 0) % SLOT_C.length]); });
+    sides().forEach(function (s) { var el = cardEl(s); if (el) el.style.setProperty('--c', colorOf(s)); });
   }
   function cardEl(s) { if (s === me) return document.getElementById('smMe'); var i = foes.indexOf(s); return i < 0 ? null : document.getElementById(i ? 'smFoe' + i : 'smFoe'); }
   function showHud(on) {
@@ -2267,10 +2326,23 @@
       body = '<div style="font:600 14px system-ui;line-height:1.75">' + rk.map(function (s, i) {
         var nm = s === me ? 'You' : 'P' + (s.slot + 1) + ' CPU' + (s.lvl ? ' Lv' + s.lvl : ' dummy');
         return '<div style="display:flex;gap:8px;align-items:center' + (s === me ? ';color:#ffd166' : ';opacity:.85') + '"><b style="width:30px">' + ordinal(i + 1) + '</b>' +
-          '<i style="width:10px;height:10px;border-radius:50%;background:' + SLOT_C[(s.slot || 0) % SLOT_C.length] + '"></i>' +
+          '<i style="width:10px;height:10px;border-radius:50%;background:' + colorOf(s) + '"></i>' +
           '<span style="flex:1">' + nm + ' · ' + fInfo(s.char).e + ' ' + fInfo(s.char).n + '</span><span style="opacity:.75;font-weight:500">' + (s.out ? 'out' : sideLine(s)) + ' · ' + (s.kos || 0) + ' KO</span></div>';
       }).join('') + '</div>';
       var title = w === 'me' ? '🏆 You win!' : w === 'draw' ? '🤝 Draw' : '💥 You came ' + ordinal(myPlace);
+      if (teams()) {
+        // teams: each team's place, its fighters under it
+        var tr = teamRank();
+        body = '<div style="font:600 14px system-ui;line-height:1.7">' + tr.map(function (T, i) {
+          var mem = rk.filter(function (s) { return s.team === T.t; }).map(function (s) {
+            var nm = s === me ? 'You' : 'P' + (s.slot + 1) + ' CPU' + (s.lvl ? ' Lv' + s.lvl : ' dummy');
+            return '<div style="display:flex;gap:8px;padding-left:38px' + (s === me ? ';color:#ffd166' : ';opacity:.85') + '"><span style="flex:1">' + nm + ' · ' + fInfo(s.char).e + ' ' + fInfo(s.char).n + '</span>' +
+              '<span style="opacity:.75;font-weight:500">' + (s.out ? 'out' : sideLine(s)) + ' · ' + (s.kos || 0) + ' KO</span></div>';
+          }).join('');
+          return '<div style="display:flex;gap:8px;align-items:center;margin-top:4px"><b style="width:30px">' + ordinal(i + 1) + '</b><i style="width:12px;height:12px;border-radius:3px;background:' + TEAM_C[T.t] + '"></i><b>' + TEAM_N[T.t] + ' team</b></div>' + mem;
+        }).join('') + '</div>';
+        title = w === 'me' ? '🏆 Your team wins!' : w === 'draw' ? '🤝 Draw' : '💥 ' + TEAM_N[tr[0].t] + ' team wins';
+      }
       el.innerHTML = '<div class="box"><h2>' + title + '</h2>' + body +
       '<button class="go" id="smAgain" type="button">Rematch</button><button class="x" id="smExit" type="button">Exit to build</button></div>';
     } else
@@ -2292,18 +2364,21 @@
   };
 
   // ---- setup menu
-  var sel = { stage: 'battlefield', stocks: 3, time: 180, cpu: 2, cpuChar: 'random', char: 'brawler', fighters: 2, cpus: [] };
+  var sel = { stage: 'battlefield', stocks: 3, time: 180, cpu: 2, cpuChar: 'random', char: 'brawler', fighters: 2, cpus: [], mode: 'ffa', myTeam: 0 };
   // the menu's picks are remembered on this device
   var SEL_KEY = 'obby_smash_sel';
-  try { var sv = JSON.parse(localStorage.getItem(SEL_KEY) || 'null'); if (sv && typeof sv === 'object') ['stage', 'stocks', 'time', 'cpu', 'cpuChar', 'char', 'fighters', 'cpus'].forEach(function (k) { if (sv[k] != null) sel[k] = sv[k]; }); } catch (e) {}
+  try { var sv = JSON.parse(localStorage.getItem(SEL_KEY) || 'null'); if (sv && typeof sv === 'object') ['stage', 'stocks', 'time', 'cpu', 'cpuChar', 'char', 'fighters', 'cpus', 'mode', 'myTeam'].forEach(function (k) { if (sv[k] != null) sel[k] = sv[k]; }); } catch (e) {}
   if (!STAGES[sel.stage]) sel.stage = 'battlefield';
   sel.fighters = Math.max(2, Math.min(6, +sel.fighters || 2));
   // one { lvl, ch } per CPU slot; the first one is the old single-opponent pick (cpu / cpuChar)
   function fixCpus() {
     if (!Array.isArray(sel.cpus)) sel.cpus = [];
-    for (var i = 0; i < 5; i++) { var c = sel.cpus[i] || {}; sel.cpus[i] = { lvl: c.lvl == null ? sel.cpu : Math.max(0, Math.min(3, +c.lvl || 0)), ch: c.ch || 'random' }; }
-    sel.cpus[0] = { lvl: sel.cpu, ch: sel.cpuChar };
+    for (var i = 0; i < 5; i++) { var c = sel.cpus[i] || {}; sel.cpus[i] = { lvl: c.lvl == null ? sel.cpu : Math.max(0, Math.min(3, +c.lvl || 0)), ch: c.ch || 'random', team: c.team == null ? (i % 2 ? 0 : 1) : (+c.team || 0) % 4 }; }
+    sel.cpus[0].lvl = sel.cpu; sel.cpus[0].ch = sel.cpuChar;
+    sel.myTeam = (+sel.myTeam || 0) % 4; if (sel.mode !== 'teams') sel.mode = 'ffa';
   }
+  // teams picked in the menu: is anyone on a different team from the rest?
+  function teamsOK() { var n = Math.max(1, sel.fighters - 1); for (var i = 0; i < n; i++) if (sel.cpus[i].team !== sel.myTeam) return true; return false; }
   fixCpus();
   function saveSel() { try { localStorage.setItem(SEL_KEY, JSON.stringify(sel)); } catch (e) {} }
   function chips(id, items, key, cur) {
@@ -2362,7 +2437,9 @@
     else goBtn.onclick = function () {
       if (opts.needReady && !menuFriendReady) { SM.menuNote('⏳ Wait for your friend to tap Ready.'); return; }
       var cfg = Object.assign({}, sel); if (cfg.cpu === 0) { cfg.stocks = cfg.stocks; }
-      fixCpus(); cfg.cpus = sel.cpus.slice(0, Math.max(1, sel.fighters - 1)).map(function (c) { return { lvl: c.lvl, ch: c.ch }; });
+      fixCpus(); cfg.cpus = sel.cpus.slice(0, Math.max(1, sel.fighters - 1)).map(function (c) { return { lvl: c.lvl, ch: c.ch, team: c.team }; });
+      cfg.teams = !opts.online && sel.fighters > 2 && sel.mode === 'teams'; cfg.myTeam = sel.myTeam;
+      if (cfg.teams && !teamsOK()) { var tn = document.getElementById('smTmNote'); if (tn) tn.textContent = '⚠️ Put someone on another team first.'; return; }
       if (opts.onGo) opts.onGo(cfg); else SM.start(cfg);
     };
     menuFriendReady = false;
@@ -2373,22 +2450,43 @@
   function cpuRows(ros) {
     var box = document.getElementById('smCpus'); if (!box) return;
     fixCpus();
-    var n = Math.max(1, sel.fighters - 1), lb = document.getElementById('smOppLb');
-    if (lb) lb.textContent = n > 1 ? 'Opponents (everyone for themselves)' : 'Opponent';
+    var n = Math.max(1, sel.fighters - 1), lb = document.getElementById('smOppLb'), tm = n > 1 && sel.mode === 'teams';
+    if (lb) lb.textContent = n > 1 ? (tm ? 'Teams' : 'Opponents (everyone for themselves)') : 'Opponent';
+    var tbtn = function (i, t) { return '<button type="button" class="tmb" data-i="' + i + '" style="background:' + TEAM_C[t] + '">' + TEAM_N[t] + '</button>'; };
     var lv = [{ v: 0, l: '🎯 Dummy' }, { v: 1, l: 'CPU Lv1 · easy' }, { v: 2, l: 'CPU Lv2 · normal' }, { v: 3, l: 'CPU Lv3 · hard' }];
     var fs = [{ v: 'random', l: '🎲 Random' }].concat(ros);
     var opt = function (list, cur) { return list.map(function (o) { return '<option value="' + o.v + '"' + (String(o.v) === String(cur) ? ' selected' : '') + '>' + o.l + '</option>'; }).join(''); };
     var h = '';
+    if (n > 1) h += '<div class="ch" id="smMode">' + [['ffa', '⚔️ Everyone for themselves'], ['teams', '🤝 Teams']].map(function (m) {
+      return '<button type="button" class="chip' + (sel.mode === m[0] ? ' on' : '') + '" data-v="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>';
+    if (tm) h += '<div class="cpuRow" style="margin-top:8px"><b style="color:' + SLOT_C[0] + '">P1</b><span style="flex:1;font:700 13px system-ui">You</span>' + tbtn(-1, sel.myTeam) + '</div>';
     for (var i = 0; i < n; i++) {
       var c = sel.cpus[i], ch0 = c.ch !== 'random' && !isFighter(c.ch) ? 'random' : c.ch;
-      h += '<div class="cpuRow"><b style="color:' + SLOT_C[i + 1] + '">P' + (i + 2) + '</b><select data-i="' + i + '" data-f="lvl">' + opt(lv, c.lvl) + '</select><select data-i="' + i + '" data-f="ch">' + opt(fs, ch0) + '</select></div>';
+      h += '<div class="cpuRow"><b style="color:' + SLOT_C[i + 1] + '">P' + (i + 2) + '</b><select data-i="' + i + '" data-f="lvl">' + opt(lv, c.lvl) + '</select><select data-i="' + i + '" data-f="ch">' + opt(fs, ch0) + '</select>' + (tm ? tbtn(i, c.team) : '') + '</div>';
     }
+    if (tm) h += '<div style="display:flex;gap:8px;align-items:center;margin-top:4px"><button type="button" class="chip" id="smEven">⚖️ Even teams</button>' +
+      '<span id="smTmNote" style="font:600 12px system-ui;opacity:.8">' + (teamsOK() ? 'Tap a team to change it.' : '⚠️ Everyone is on one team.') + '</span></div>';
     box.innerHTML = h;
+    var md = document.getElementById('smMode');
+    if (md) md.addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; sel.mode = b.getAttribute('data-v'); saveSel(); cpuRows(ros); });
+    box.querySelectorAll('.tmb').forEach(function (b) {
+      b.addEventListener('click', function () {                        // tap: next team colour
+        var i = +b.getAttribute('data-i');
+        if (i < 0) sel.myTeam = (sel.myTeam + 1) % 4; else sel.cpus[i].team = (sel.cpus[i].team + 1) % 4;
+        saveSel(); cpuRows(ros);
+      });
+    });
+    var ev = document.getElementById('smEven');
+    if (ev) ev.addEventListener('click', function () {                 // you + every other CPU on red, the rest on blue
+      sel.myTeam = 0; for (var i = 0; i < 5; i++) sel.cpus[i].team = i % 2 ? 0 : 1;
+      saveSel(); cpuRows(ros);
+    });
     box.querySelectorAll('select').forEach(function (se) {
       se.addEventListener('change', function () {
         var i = +se.getAttribute('data-i'), f = se.getAttribute('data-f'), v = se.value;
         if (f === 'lvl') sel.cpus[i].lvl = +v; else sel.cpus[i].ch = v;
         if (i === 0) { sel.cpu = sel.cpus[0].lvl; sel.cpuChar = sel.cpus[0].ch; }
+        fixCpus();
         saveSel();
       });
     });
