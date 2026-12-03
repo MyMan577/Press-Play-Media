@@ -267,7 +267,28 @@
   };
   FK.moveX = function (p, dx) { const nx = p.x + dx; if (!FK.blocked(nx, p.y + 0.02, p.w, p.h - 0.04)) { p.x = nx; return true; } return false; };
   // the floor under a point (first blocked tile going down, at most n tiles), or null
-  FK.floorAt = function (x, y, n) { for (let i = 0; i <= (n || 6) * 4; i++) { const yy = y + i * 0.25; if (FK.blocked(x - 0.05, yy, 0.1, 0.1)) return Math.floor(yy); } return null; };
+  // the exact height of the ground under x, from y down (up to n tiles): the top of a block, a bottom half block's top,
+  // the surface of a slope at x, a cloud or one-way platform. (It used to snap to the top of the tile and skip slopes,
+  // clouds and many floor types, so things laid on the floor floated above slopes and half blocks or fell through.)
+  const FLOOR_FULL = new Set(['solid', 'ice', 'crumble', 'mover', 'breakable', 'sand', 'sticky', 'oily', 'conveyor', 'conveyor_l', 'drillable', 'phantom', 'oneWayL', 'oneWayR', 'oneWayD', 'oneWayU', 'cloud']);
+  function surfaceIn(tl, x) {
+    if (!tl) return null;
+    if (tl.type === 'mover' && window._ppRect) { const r = window._ppRect(tl); return x >= r.x - 0.05 && x <= r.x + r.w + 0.05 ? r.y : null; }
+    if (FLOOR_FULL.has(tl.type)) return tl.y;
+    if (tl.type === 'half') return tl.halfVariant === 'top' ? tl.y : tl.y + 0.5;
+    if (tl.type === 'slopeUp' || tl.type === 'slopeDown') { const rx = Math.max(0, Math.min(1, x - tl.x)); return tl.y + (tl.type === 'slopeDown' ? rx : 1 - rx); }
+    return null;
+  }
+  FK.floorAt = function (x, y, n) {
+    const wd = window._gameWorld; if (!wd || !wd.tiles) return null;
+    const tx = Math.floor(x), y0 = Math.floor(y), n1 = Math.ceil(n || 6);
+    for (let ty = y0; ty <= y0 + n1; ty++) {
+      const tl = window._ppCellTile ? window._ppCellTile(tx, ty) : wd.tiles.get(tx + ',' + ty);
+      const top = surfaceIn(tl, x);
+      if (top != null && (top >= y - 0.02 || (tl.type !== 'cloud' && tl.type !== 'oneWayU')) && top <= y + (n || 6)) return top;   // (inside a block: its top, as before)
+    }
+    return null;
+  };
 
   // ---------------------------------------------------------------- power-up forms (M-Man, L-Brother)
   // Tasks fill up as you play. A finished task puts a TOOL CRATE in the air above you: jump up into it (bump it with your
