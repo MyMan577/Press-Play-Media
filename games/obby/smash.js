@@ -84,8 +84,20 @@
     spikeBounce: 0.8,    // a spiked victim that hits the floor bounces back up with this share of the speed
     popUp: 13,           // a meteor hit on a grounded victim pops them up instead (tiles/s)
     liftK: 1.12,         // launchers (launch straight up): extra height, less sideways drift
-    hopV: 11, hopCD: 0.9 // a launcher below kill range lets the attacker hop after the victim (juggle)
+    hopV: 11, hopCD: 0.9, // a launcher below kill range lets the attacker hop after the victim (juggle)
+    // multi-hits and volleys: each hit landing within burstGap of the last on the same victim counts for less
+    burstGap: 0.4, burstPct: 0.8, burstPctMin: 0.4, burstK: 0.8, burstKMin: 0.5,
+    // hits from range (projectiles, homing shots): a bit less percent, noticeably less launch
+    farD: 3, farPct: 0.85, farK: 0.75
   };
+  // percent and launch multipliers for a hit on side s, landed from dist tiles away
+  function tame(s, dist) {
+    var n = (s.burstT != null && clock - s.burstT < BAL.burstGap) ? (s.burstN || 0) + 1 : 0;
+    s.burstN = n; s.burstT = clock;
+    var far = dist > BAL.farD;
+    return { p: Math.max(BAL.burstPctMin, Math.pow(BAL.burstPct, n)) * (far ? BAL.farPct : 1),
+             k: Math.max(BAL.burstKMin, Math.pow(BAL.burstK, n)) * (far ? BAL.farK : 1) };
+  }
   // per fighter: w = weight (heavier flies less), d = damage dealt multiplier, k = knockback dealt multiplier
   var CH = {
     brawler:        { w: 1.10, d: 1.00, k: 1.00, mv: {
@@ -891,7 +903,8 @@
         }
       }
       f.hitLock = BAL.rehit;
-      hitFoe(g, P, pct, ix, iy, cm.k, false, A.stun);
+      var tm = tame(f, Math.hypot((f.x + f.w / 2) - (P.x + P.w / 2), (f.y + f.h / 2) - (P.y + P.h / 2)));
+      hitFoe(g, P, pct * tm.p, ix, iy, cm.k * tm.k, false, A.stun);
       if (mvM && mvGood) {
         if (mvMeteor && mvM.bounce) { P.vy = -12; P.onGround = false; addFx('ring', P.x + P.w / 2, P.y + P.h, '#ffd23b'); }
         else if (!mvMeteor && mvM.rocket) { P.vy = -14; P.onGround = false; addFx('ring', P.x + P.w / 2, P.y + P.h, '#6bd0ff'); }
@@ -1751,7 +1764,8 @@
       var fx0 = f.x + f.w / 2, pct = Math.min(BAL.maxPctHit, Math.max(BAL.flinch, dmg * BAL.pctPerDmg) * cm.d * L.dmg);
       var ix = t.vx, iy = t.vy; if (!ix && !iy) { ix = sgn(P.x + P.w / 2 - fx0) * 3; iy = -2; }
       f.tgtLock = BAL.rehit;
-      hitMe({ pct: pct, ix: ix, iy: iy, fromX: fx0, k: cm.k });
+      var tm = tame(me, Math.hypot(fx0 - (P.x + P.w / 2), (f.y + f.h / 2) - (P.y + P.h / 2)));
+      hitMe({ pct: pct * tm.p, ix: ix, iy: iy, fromX: fx0, k: cm.k * tm.k });
     }
     t.hp = BIG; t.vx = 0; t.vy = 0; t.hitFlash = 0; t.dead = false;
   }
