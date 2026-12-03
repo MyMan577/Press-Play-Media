@@ -137,7 +137,7 @@
       const f = q.f;
       if (!q.go) {
         q.go = 1; p.vy = -14 - 2 * q.pw; p.onGround = false; FK.whoosh(true, true);
-        for (let i = 0; i < S.wisps; i++) S.shots.push({ k: 'wisp', x: pcx(p), y: pcy(p), vx: (i - 1) * 5, vy: -9, t: 0, life: 1.6, dmg: 2.5, hits: new Set(), home: 1 });
+        for (let i = 0; i < S.wisps; i++) S.shots.push({ k: 'wisp', x: pcx(p), y: pcy(p), vx: (i - 1) * 5, vy: -9, t: 0, life: 1.6, dmg: 1.8, hits: new Set(), home: 1 });
         if (S.wisps) { FK.label(S, p, 'FOXFIRE!', '#7cf3ff', true); S.wisps = 0; }
       }
       S.target = PO.kick; S.rate = 45; S.rot = -FK.ease(Math.min(1, q.t / 0.36)) * Math.PI * 2 * f;

@@ -5693,12 +5693,12 @@ function performJump() {
 
       // ARCANE BURST: five homing bolts
       if (movingFwd) {
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 3; i++) {
           archQueue(i * 0.06, () => {
             archmageSpells.push({
               type:'arcaneBolt', x: player.x + player.w/2, y: _moveCenterY(),
-              vx: dir * 19, vy: (i - 2) * 1.6,
-              life: 1.0, dir, home: true
+              vx: dir * 19, vy: (i - 1) * 1.6,
+              life: 1.0, dir, aim: true
             });
             if (i === 0) screenShake = Math.max(screenShake, 3);
             const bx = (player.x + player.w/2) * 40, by = (_moveCenterY()) * 40;
@@ -5706,7 +5706,7 @@ function performJump() {
           });
         }
         player.vy = Math.min(player.vy, 1);
-        setMessage('✨ Arcane Burst! 5 homing bolts!' + archWeave('burst'));
+        setMessage('✨ Arcane Burst! 3 aimed bolts!' + archWeave('burst'));
         archmageSpellEndlag = 0.4;
         return;
       }
@@ -5730,8 +5730,8 @@ function performJump() {
       const arrowCenterX = tgA ? tgA.x + tgA.w / 2 : player.x + player.w/2 + dir * 3;
       const arrowTopY = (tgA ? tgA.y : _moveTopY()) - 7;
       setMessage('🏹 Arrow Overdrive!' + archWeave('arrows'));
-      for (let i = 0; i < 10; i++) {
-        archQueue(0.3 + i * 0.06, () => {
+      for (let i = 0; i < 6; i++) {
+        archQueue(0.3 + i * 0.07, () => {
           archmageSpells.push({
             type:'arrow', x: arrowCenterX + (Math.random()-0.5)*3,
             y: arrowTopY + (Math.random() - 0.5),
@@ -7798,6 +7798,11 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
       }
 
       else if (sp.type === 'arcaneBolt') {
+        if (sp.aim) {   // aimed: turns toward the nearest foe once, when it leaves his hand, then flies straight
+          sp.aim = false; let tg = null, bd = 12;
+          for (const e of enemies) { if (e.dead) continue; const d = Math.hypot((e.x+e.w/2)-sp.x, (e.y+e.h/2)-sp.y); if (d < bd && ((e.x+e.w/2)-sp.x) * sp.dir > -0.5) { bd = d; tg = e; } }
+          if (tg) { const spd = Math.hypot(sp.vx, sp.vy), a = Math.atan2((tg.y+tg.h/2)-sp.y, (tg.x+tg.w/2)-sp.x) + sp.vy / spd * 0.5; sp.vx = Math.cos(a)*spd; sp.vy = Math.sin(a)*spd; }
+        }
         if (sp.home) {
           let tg = null, bd = 9;
           for (const e of enemies) { if (e.dead) continue; const d = Math.hypot((e.x+e.w/2)-sp.x, (e.y+e.h/2)-sp.y); if (d < bd) { bd = d; tg = e; } }
@@ -10171,6 +10176,7 @@ function resetPlayer() {
 
   function performAttackAction() {
     if (mode !== 'play') return;
+    if (window.__smash && window.__smash.active && window.__smash.phase !== 'fight') return;   // Smash: no attacking during the 3-2-1 (or after the match)
     
     if (selectedCharacter === 'cb_titan' && !player.onGround && !player._titanPounding) {
       player._titanPounding = true;

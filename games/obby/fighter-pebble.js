@@ -17,7 +17,8 @@
  *          throw that lands as a block to stand on), up STONE STAIRS (three steps rise in front, launching foes),
  *          down RUNE MINE (a trap that erupts in spikes under the first foe to step on it).
  *  Air:    neutral GRAVEL SPRAY (stones in every direction), side LANDSLIDE (a shoulder dash: a foe hit against a wall or his
- *          stone is CRUSHED), up STEPPING STONE (a stone under his feet to jump off; it stays), down STALACTITE (a spike
+ *          stone is CRUSHED), up STEPPING STONE (a stone under his feet to jump off; it stays. One air platform per jump: Stepping Stone, Stone Bridge
+ *          or Tower; it comes back on solid ground, not on stone he made in the air), down STALACTITE (a spike
  *          shot straight down that sticks in the floor as a spike trap).
  * CHARGED (hold S to full), ground / air:
  *  neutral MEGALITH FIST / METEOR SHOWER, side AVALANCHE / STONE BRIDGE, up OBELISK / TOWER, down RUNE CIRCLE / RUNE COMET.
@@ -48,8 +49,10 @@
   function addStone(S, o) { S.stones.push(Object.assign({ t: 0, life: 7, hits: new Set(), rise: 0.15 }, o)); while (S.stones.length > MAX_STONE) S.stones.shift(); }
   function addMine(S, x, fy) { S.mines.push({ x, fy, t: 0 }); while (S.mines.length > MAX_MINES) S.mines.shift(); FK.tone(520, { dur: 0.15, vol: 0.1, type: 'triangle', slide: 780 }); }
   function rock(S, o) { S.rocks.push(Object.assign({ t: 0, hits: new Set(), r: 0.2, grav: 26, dmg: 1.5, rot: 0 }, o)); }
+  // the stone of his he is standing on, if any
+  function standOn(S, p) { if (!p.onGround) return null; const feet = p.y + p.h; return S.stones.find(st => st.top != null && Math.abs(feet - (st.cur != null ? st.cur : st.top)) < 0.12 && Math.abs(pcx(p) - st.x) < st.w / 2 + 0.2) || null; }
   // HOME GROUND: is he standing on his own stone?
-  function home(S, p) { if (!p.onGround) return false; const feet = p.y + p.h; return S.stones.some(st => st.top != null && Math.abs(feet - st.top) < 0.12 && Math.abs(pcx(p) - st.x) < st.w / 2 + 0.2); }
+  function home(S, p) { return !!standOn(S, p); }
   function detonate(S, p, m, big) {
     const i = S.mines.indexOf(m); if (i >= 0) S.mines.splice(i, 1);
     const R = big ? 2.6 : 1.6;
@@ -109,7 +112,7 @@
     },
     stepstone(p, dt, S, q) {   // STEPPING STONE: a stone appears under his feet; he jumps off it, and it stays
       anim(S, { sy: q.t < 0.08 ? 0.75 : 1.25, sx: q.t < 0.08 ? 1.2 : 0.85, aFy: -1, aBy: -1 }); S.rate = 45;
-      if (!q.done) { q.done = 1; addStone(S, { kind: 'stepping', x: pcx(p), top: p.y + p.h, w: 1.3, life: 5, rise: 0 }); p.vy = 0; plink(0); }
+      if (!q.done) { q.done = 1; addStone(S, { kind: 'stepping', x: pcx(p), top: p.y + p.h, w: 1.3, life: 5, rise: 0, air: true }); p.vy = 0; plink(0); }
       if (q.t >= 0.08 && !q.go) { q.go = 1; p.vy = -16; p.onGround = false; FK.whoosh(true, false); }
       if (q.t > 0.3) S.seq = null;
     },
@@ -150,7 +153,7 @@
     },
     bridge(p, dt, S, q) {   // STONE BRIDGE: a long slab shoots out ahead at his feet and he lands on it
       anim(S, { sx: 1.15, sy: 0.9, aF: 1, aFy: 0.4, tilt: 0.2 }); S.rate = 40;
-      if (!q.done) { q.done = 1; addStone(S, { kind: 'bridge', x: pcx(p) + q.f * 2.4, top: p.y + p.h + 0.05, w: 5.5, life: 8, rise: 0, grow: q.f }); p.vy = Math.min(p.vy, 0); knock(true); }
+      if (!q.done) { q.done = 1; addStone(S, { kind: 'bridge', x: pcx(p) + q.f * 2.4, top: p.y + p.h + 0.05, w: 5.5, life: 8, rise: 0, grow: q.f, air: true }); p.vy = Math.min(p.vy, 0); knock(true); }
       if (q.t > 0.3) S.seq = null;
     },
     comet(p, dt, S, q) {   // RUNE COMET: wrapped in rune light he plunges like a comet; the impact presses a rune mine in on each side
@@ -167,11 +170,11 @@
     },
     tower(p, dt, S, q) {   // TOWER: a column of stone grows up under him, carrying him high; it stays as a lookout
       anim(S, { sy: 0.9, sx: 1.1, aFy: 0.5, aBy: 0.5 }); S.rate = 30;
-      if (!q.st) { const fy = FK.floorAt(pcx(p), p.y + p.h, 12); q.st = { kind: 'tower', x: pcx(p), top: p.y + p.h, bottom: fy == null ? p.y + p.h + 0.6 : fy, w: 1.2, life: 8, rise: 0 }; addStone(S, q.st); q.y0 = p.y + p.h; }
+      if (!q.st) { const fy = FK.floorAt(pcx(p), p.y + p.h, 12); q.st = { kind: 'tower', x: pcx(p), top: p.y + p.h, bottom: fy == null ? p.y + p.h + 0.6 : fy, w: 1.2, life: 8, rise: 0, air: true }; addStone(S, q.st); q.y0 = p.y + p.h; }
       const top = q.y0 - Math.min(1, q.t / 0.45) * 3;
       if (!FK.blocked(p.x, top - p.h, p.w, p.h - 0.05)) { q.st.top = top; p.y = top - p.h; p.vy = 0; p.onGround = true; S.selfMove = true; if (window._setJumpCount) window._setJumpCount(0); }
       for (const e of FK.within(pcx(p), p.y - 0.4, 1.3)) if (!q.hits.has(e)) { q.hits.add(e); hit(S, e, 3, { kx: 0, ky: -16, stun: 0.5, big: true }); }
-      if (q.t > 0.5) { S.airUp = false; S.seq = null; }
+      if (q.t > 0.5) S.seq = null;
     },
   };
 
@@ -258,10 +261,13 @@
     moves: MOVES, mfd: MFD,
     fresh: () => ({ seq: null, anim: Object.assign({}, BASE), goal: Object.assign({}, BASE), rate: 18, walk: 0, rocks: [], stones: [], mines: [], spikes: [], skips: 0, squash: 0, fist: 0, comet: 0, home: false, homeWas: 0, airUp: false }),
     busy: S => !!S.seq,
-    can(key, S) { if (key === 'air_up' && S.airUp) return 'Stepping Stone comes back when you land'; return null; },
+    can(key, S) { if (key === 'air_up' && S.airUp) return 'One stone platform per jump: it comes back when you land on solid ground'; return null; },
     charged: {
       neutral: (p, f, S, air) => { startSeq(S, air ? 'meteors' : 'megalith', { f }); return air ? 'METEOR SHOWER' : 'MEGALITH FIST'; },
-      side: (p, f, S, air) => { startSeq(S, air ? 'bridge' : 'avalanche', { f }); return air ? 'STONE BRIDGE' : 'AVALANCHE'; },
+      side: (p, f, S, air) => {
+        if (air && S.airUp) { startSeq(S, 'landslide', { f, pw: 1 }); return 'LANDSLIDE'; }   // the air platform is used up: a plain Landslide
+        if (air) S.airUp = true;
+        startSeq(S, air ? 'bridge' : 'avalanche', { f }); return air ? 'STONE BRIDGE' : 'AVALANCHE'; },
       up: (p, f, S, air) => { if (air) S.airUp = true; startSeq(S, air ? 'tower' : 'obelisk', { f }); return air ? 'TOWER' : 'OBELISK'; },
       down: (p, f, S, air) => { startSeq(S, air ? 'comet' : 'circle', { f }); return air ? 'RUNE COMET' : 'RUNE CIRCLE'; },
     },
@@ -289,7 +295,9 @@
         else anim(S, { sy: 1.0, sx: 1.0, aF: 0.4, aB: 0.4, aFy: -0.6, aBy: -0.6, tilt: Math.sin(performance.now() / 90) * 0.06 });
       }
       stepWorld(p, dt, S, k);
-      if (p.onGround) S.airUp = false;
+      // the air platform (Stepping Stone, Stone Bridge, Tower: one per trip) comes back only on real ground or stone raised
+      // from it, not on stone he made in the air (landing on that again and again let him stay up forever)
+      if (p.onGround) { const st = standOn(S, p); if (!st || !st.air) S.airUp = false; }
       if (S.squash > 0) S.squash = Math.max(0, S.squash - dt * 5);
       const r = 1 - Math.exp(-dt * S.rate);
       for (const key in BASE) S.anim[key] += (S.goal[key] - S.anim[key]) * (key === 'roll' ? 1 : r);

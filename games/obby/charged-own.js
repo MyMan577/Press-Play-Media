@@ -155,6 +155,10 @@
     return add(Object.assign({ life: 1.5, r: 0.35, pierce: 1, n: 0 }, o, {
       step(s, dt) {
         if (s.delay && s.t < s.delay) { if (s.hold) s.hold(s, dt); return; }
+        if (s.aim) {   // aimed, not homing: points at the nearest foe once when it sets off, then flies straight
+          s.aim = false; const tg = nearest(s.x, s.y, s.seek || 9);
+          if (tg) { const sp = Math.hypot(s.vx, s.vy) || 1, a = Math.atan2(ey(tg) - s.y, ex(tg) - s.x) + (s.spread || 0); s.vx = Math.cos(a) * sp; s.vy = Math.sin(a) * sp; }
+        }
         if (s.home) {
           const tg = (s.tg && !s.tg.dead) ? s.tg : (s.tg = nearest(s.x, s.y, s.seek || 9));
           if (tg) { const a = Math.atan2(ey(tg) - s.y, ex(tg) - s.x), sp = Math.hypot(s.vx, s.vy) || 1, cur = Math.atan2(s.vy, s.vx);
@@ -340,9 +344,9 @@
           draw: (s, ctx, D) => { orbDraw(AM[0], AM[1], 1.2)(s, ctx, D); rune(ctx, D.SX(s.x), D.SY(s.y), s.r * D.T * 1.9, s.t * 3, AM[1], 0.5); } });
       }],
       ground_side: ['MAGIC MISSILES', (p, f, k) => {
-        const n = 5 + Math.round(2 * k.pw);
+        const n = 3 + Math.round(k.pw);
         for (let i = 0; i < n; i++) { const a = (f > 0 ? 0 : Math.PI) + (i - (n - 1) / 2) * 0.35 * f - 0.4;
-          shot({ x: pcx(p), y: pcy(p) - 0.3, vx: Math.cos(a) * 12, vy: Math.sin(a) * 12, delay: i * 0.05, life: 1.6, r: 0.25, home: 9, seek: 10, onHit: e => hit(e, k.dmg(2) * 0.5 + 0.5, { kx: f * 5, ky: -4, stun: 0.4, c: AM[0] }),
+          shot({ x: pcx(p), y: pcy(p) - 0.3, vx: Math.cos(a) * 12, vy: Math.sin(a) * 12, delay: i * 0.05, life: 1.6, r: 0.25, aim: 1, spread: (i - (n - 1) / 2) * 0.12, seek: 10, onHit: e => hit(e, k.dmg(2) * 0.5 + 0.5, { kx: f * 5, ky: -4, stun: 0.4, c: AM[0] }),
             pts: [], draw: (s, ctx, D) => { if (s.t < s.delay) return; s.pts.push([s.x, s.y]); if (s.pts.length > 8) s.pts.shift(); trail(ctx, D, s.pts, AM[0], D.T * 0.25); glow(ctx, AM[1], 1); star(ctx, D.SX(s.x), D.SY(s.y), D.T * 0.2, s.t * 10); } }); }
       }],
       ground_up: ['METEOR CALL', (p, f, k) => {
@@ -470,8 +474,8 @@
       }],
       air_neutral: ['ARPEGGIO STORM', (p, f, k) => {
         p.vy = Math.min(p.vy, -2);
-        for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * 0.35;
-          shot({ x: pcx(p), y: pcy(p), vx: Math.cos(a) * 9, vy: Math.sin(a) * 9, delay: i * 0.05, life: 1.6, r: 0.28, home: 8, seek: 10, c: CR[i % 3],
+        for (let i = 0; i < 4; i++) { const a = -Math.PI / 2 + (i - 1.5) * 0.45;
+          shot({ x: pcx(p), y: pcy(p), vx: Math.cos(a) * 9, vy: Math.sin(a) * 9, delay: i * 0.05, life: 1.6, r: 0.28, aim: 1, spread: (i - 1.5) * 0.15, seek: 10, c: CR[i % 3],
             onHit: e => hit(e, k.dmg(2) * 0.6, { kx: f * 3, ky: -5, stun: 0.4, c: CR[i % 3] }), draw: (s, ctx, D) => { if (s.t < s.delay) return; note(ctx, D.SX(s.x), D.SY(s.y), D.T * 0.32, s.c); } }); }
       }],
       air_side: ['GLISSANDO', (p, f, k) => {
