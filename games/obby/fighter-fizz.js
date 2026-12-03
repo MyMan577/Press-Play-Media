@@ -315,7 +315,9 @@
       if (!b.land) {
         b.vy += 26 * dt; const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
         if (FK.blocked(nx - 0.2, b.y - 0.2, 0.4, 0.4)) b.vx = -b.vx * 0.4; else b.x = nx;
-        if (FK.blocked(b.x - 0.2, ny - 0.2, 0.4, 0.4)) { if (b.vy > 0) { b.land = 0.001; b.vx = 0; b.vy = 0; FK.thud(false); } else b.vy = 0; } else b.y = ny;
+        const ly = b.vy > 0 ? FK.landY(b.x, b.y + 0.2, ny + 0.2) : null;   // (clouds and platforms too)
+        if (ly != null) { b.y = ly - 0.2; b.land = 0.001; b.vx = 0; b.vy = 0; FK.thud(false); }
+        else if (FK.blocked(b.x - 0.2, ny - 0.2, 0.4, 0.4)) { if (b.vy > 0) { b.land = 0.001; b.vx = 0; b.vy = 0; FK.thud(false); } else b.vy = 0; } else b.y = ny;
         if (b.t > 3) b.land = 0.001;
       } else {
         b.land += dt;

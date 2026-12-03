@@ -280,7 +280,7 @@
     }
     for (let i = S.waves.length - 1; i >= 0; i--) {
       const w = S.waves[i]; w.t += dt; w.x += w.dir * w.sp * dt;
-      const gone = w.t > w.life || FK.blocked(w.x - 0.1, w.fy - 0.6, 0.2, 0.4) || !FK.blocked(w.x - 0.1, w.fy + 0.1, 0.2, 0.2);
+      const gone = w.t > w.life || FK.blocked(w.x - 0.1, w.fy - 0.6, 0.2, 0.4) || !FK.hasFloor(w.x, w.fy);
       for (const e of foes) if (!w.hits.has(e) && Math.abs(ex(e) - w.x) < 0.7 && Math.abs(e.y + (e.h || 0.9) - w.fy) < 1.0) { w.hits.add(e); FK.hit(S, e, w.dmg, { kx: w.dir * 3, ky: -10, stun: 0.5, c: C_FX, big: true }); FK.smack(false); }
       if (Math.floor(w.t * 20) !== w.d) { w.d = Math.floor(w.t * 20); S.fx.push({ k: 'rock', x: w.x, y: w.fy - 0.1, vx: -w.dir * 1.5, vy: -4 - Math.random() * 3, t: 0, life: 0.4, r: 0.1 + Math.random() * 0.08, rot: Math.random() * 6 }); }
       if (gone) S.waves.splice(i, 1);

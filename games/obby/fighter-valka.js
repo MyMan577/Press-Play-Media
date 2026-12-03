@@ -264,7 +264,8 @@
       if (!C.land) {
         C.y += C.vy * dt;
         for (const e of foes) if (!C.hits.has(e) && Math.abs(ex(e) - C.x) < 0.7 && Math.abs(ey(e) - C.y) < 1.2) { C.hits.add(e); FK.hit(S, e, 4, { kx: 0, ky: 16, stun: 0.5, c: C_GOLD, big: true, stop: 0.08 }); }
-        if (FK.blocked(C.x - 0.1, C.y + 0.2, 0.2, 0.2) || C.t > 2) { C.land = 0.001; C.fy = Math.ceil(C.y); FK.thud(true); FK.shake(8); }
+        const ly = FK.landY(C.x, C.y + 0.2 - C.vy * dt, C.y + 0.4);   // (clouds and platforms too)
+        if (ly != null || FK.blocked(C.x - 0.1, C.y + 0.2, 0.2, 0.2) || C.t > 2) { C.land = 0.001; C.fy = ly != null ? ly : Math.ceil(C.y); FK.thud(true); FK.shake(8); }
       } else {
         C.land += dt;
         for (const e of foes) if (!C.hits.has(e) && Math.abs(e.y + (e.h || 0.9) - C.fy) < 1 && Math.abs(ex(e) - C.x) < 0.5 + C.land * 12 && Math.abs(ex(e) - C.x) > C.land * 12 - 1) { C.hits.add(e); FK.hit(S, e, 3.5, { kx: (Math.sign(ex(e) - C.x) || 1) * 6, ky: -14, stun: 0.5, c: C_GOLD, big: true }); }

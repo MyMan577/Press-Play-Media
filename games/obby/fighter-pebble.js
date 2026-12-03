@@ -200,7 +200,9 @@
       let gone = r.t > (r.life || 3);
       if (FK.blocked(nx - r.r * 0.5, r.y - r.r * 0.5, r.r, r.r)) { if (r.kind === 'roll') r.vx = 0; else gone = true; } else r.x = nx;
       let landed = false;
-      if (FK.blocked(r.x - r.r * 0.5, ny - r.r * 0.5, r.r, r.r)) { if (r.kind === 'roll' && r.vy > 0) { r.vy = 0; } else if (r.vy > 0) landed = true; else gone = true; } else r.y = ny;
+      const ly = r.vy > 0 ? FK.landY(r.x, r.y + r.r * 0.5, ny + r.r * 0.5) : null;   // (any floor: clouds and platforms too)
+      if (ly != null) { r.y = ly - r.r * 0.5; if (r.kind === 'roll') r.vy = 0; else { landed = true; r.fy = ly; } }
+      else if (FK.blocked(r.x - r.r * 0.5, ny - r.r * 0.5, r.r, r.r)) { if (r.kind === 'roll' && r.vy > 0) { r.vy = 0; } else if (r.vy > 0) landed = true; else gone = true; } else r.y = ny;
       if (r.kind === 'roll' && !r.vx) gone = true;
       for (const e of foes) if (!r.hits.has(e) && Math.abs(ex(e) - r.x) < r.r + (e.w || 0.9) / 2 && Math.abs(ey(e) - r.y) < r.r + (e.h || 0.9) / 2) {
         r.hits.add(e);
@@ -211,7 +213,7 @@
       }
       for (const m of S.mines.slice()) if (m.t > 0.3 && Math.abs(r.x - m.x) < 0.7 && Math.abs(r.y - (m.fy - 0.3)) < 0.8) { detonate(S, p, m, true); if (r.kind !== 'roll') gone = true; }
       if (landed) {
-        const fy = Math.ceil(r.y + r.r * 0.5 - 0.01);
+        const fy = r.fy != null ? r.fy : Math.ceil(r.y + r.r * 0.5 - 0.01);
         if (r.kind === 'boulder') { addStone(S, { kind: 'block', x: r.x, top: fy - 0.9, bottom: fy, w: 1.0, life: 8, rise: 0 }); knock(true); FK.shake(3); }
         else if (r.kind === 'spike') { S.spikes.push({ x: r.x, fy, t: 0, life: 6, cool: new Map() }); if (S.spikes.length > 3) S.spikes.shift(); knock(false); }
         else if (r.kind === 'meteor') { S.fx.push({ k: 'shock', x: r.x, y: fy, R: 1.1, c: C_RUNE, t: 0, life: 0.3 }); for (const e of FK.within(r.x, fy - 0.4, 1.1)) if (!r.hits.has(e)) hit(S, e, 1.5, { kx: (Math.sign(ex(e) - r.x) || 1) * 5, ky: -9, stun: 0.35 }); knock(false); }

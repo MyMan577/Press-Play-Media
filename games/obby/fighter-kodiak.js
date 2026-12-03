@@ -280,10 +280,11 @@
         S.rot = Math.PI; S.target = PO.tuck;
         const step = 30 * dt, d = 2.0;
         const fyFoe = pcy(p) + d + (e.h || 0.9) / 2;           // the foe's feet... well, head: it hits first
-        const hitFloor = FK.blocked(pcx(p) - 0.3, fyFoe, 0.6, step + 0.05) || FK.blocked(p.x, p.y + p.h, p.w, step + 0.02);
+        const platY = FK.landY(pcx(p), fyFoe - 0.02, fyFoe + step + 0.05);   // (clouds and platforms count as floor too)
+        const hitFloor = platY != null || FK.blocked(pcx(p) - 0.3, fyFoe, 0.6, step + 0.05) || FK.blocked(p.x, p.y + p.h, p.w, step + 0.02);
         if (hitFloor) {
           // IMPACT
-          let gy = fyFoe; for (let i = 0; i < 12 && !FK.blocked(pcx(p) - 0.3, gy, 0.6, 0.1); i++) gy += 0.1;
+          let gy = fyFoe; if (platY != null) gy = platY; else for (let i = 0; i < 12 && !FK.blocked(pcx(p) - 0.3, gy, 0.6, 0.1); i++) gy += 0.1;
           holdFoe(e, pcx(p), gy - (e.h || 0.9) / 2);
           letGo(e);
           FK.hit(S, e, 8 + 3 * q.pw, { kx: f * 3, ky: -13 - 3 * q.pw, stun: 0.8, c: C_FX, big: true, stop: 0.2, shake: 16 });

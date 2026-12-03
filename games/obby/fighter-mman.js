@@ -335,7 +335,9 @@
       const b = S.shots[i]; b.t += dt; if (!b.nograv) b.vy += 24 * dt;
       const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
       if (FK.blocked(nx - 0.12, b.y - 0.12, 0.24, 0.24)) { b.vx *= -0.6; } else b.x = nx;
-      if (FK.blocked(b.x - 0.12, ny - 0.12, 0.24, 0.24)) { if (b.vy > 0) { b.bounces++; b.vy = -Math.abs(b.vy) * 0.62; FK.tone(900, { dur: 0.05, vol: 0.06, type: 'square' }); } else b.vy = 0; } else b.y = ny;
+      const ly = b.vy > 0 ? FK.landY(b.x, b.y + 0.12, ny + 0.12) : null;   // (clouds and platforms too)
+      if (ly != null) { b.y = ly - 0.12; b.bounces++; b.vy = -Math.abs(b.vy) * 0.62; FK.tone(900, { dur: 0.05, vol: 0.06, type: 'square' }); }
+      else if (FK.blocked(b.x - 0.12, ny - 0.12, 0.24, 0.24)) { if (b.vy > 0) { b.bounces++; b.vy = -Math.abs(b.vy) * 0.62; FK.tone(900, { dur: 0.05, vol: 0.06, type: 'square' }); } else b.vy = 0; } else b.y = ny;
       let gone = b.t > b.life || b.bounces > 3;
       if (!gone) for (const e of foes) if (Math.abs(ex(e) - b.x) < 0.6 && Math.abs(ey(e) - b.y) < 0.6) { hit(S, e, 1.6, { kx: Math.sign(b.vx || 1) * 7, ky: -6, stun: 0.35 }); gone = true; break; }
       if (gone) { S.fx.push({ k: 'ember', x: b.x, y: b.y, vx: 0, t: 0, life: 0.3, c: FORMS.forge.c }); S.shots.splice(i, 1); }

@@ -274,9 +274,10 @@
       const s = S.shots[i]; s.t += dt; s.vy += s.grav * dt;
       const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
       let gone = s.t > s.life;
-      if (s.bomb && FK.blocked(nx - 0.1, ny - 0.1, 0.2, 0.2)) { fxRing(s.x, s.y, s.bomb, '#ff6b35'); for (const e of circ(s.x, s.y, s.bomb)) hit(e, 2, { kx: Math.sign(ex(e) - s.x) * 5, ky: -7, el: 'flame', burn: 3 }); sfx.flame(); }
-      if (s.k === 'roller') { if (FK.blocked(nx - 0.2, s.y - 0.2, 0.4, 0.3)) gone = true; else s.x = nx; if (FK.blocked(s.x - 0.2, ny, 0.4, 0.45)) s.vy = 0; else s.y = ny; }
-      else { if (FK.blocked(nx - 0.1, ny - 0.1, 0.2, 0.2)) gone = true; s.x = nx; s.y = ny; }
+      const onPlat = s.vy > 0 && s.k !== 'roller' && FK.landY(nx, s.y + 0.1, ny + 0.1) != null;   // (lands on clouds and platforms too)
+      if (s.bomb && (FK.blocked(nx - 0.1, ny - 0.1, 0.2, 0.2) || onPlat)) { fxRing(s.x, s.y, s.bomb, '#ff6b35'); for (const e of circ(s.x, s.y, s.bomb)) hit(e, 2, { kx: Math.sign(ex(e) - s.x) * 5, ky: -7, el: 'flame', burn: 3 }); sfx.flame(); }
+      if (s.k === 'roller') { if (FK.blocked(nx - 0.2, s.y - 0.2, 0.4, 0.3)) gone = true; else s.x = nx; const rl = s.vy > 0 ? FK.landY(s.x, s.y + 0.45, ny + 0.45) : null; if (rl != null) { s.y = rl - 0.45; s.vy = 0; } else if (FK.blocked(s.x - 0.2, ny, 0.4, 0.45)) s.vy = 0; else s.y = ny; }
+      else { if (FK.blocked(nx - 0.1, ny - 0.1, 0.2, 0.2) || (s.bomb && onPlat)) gone = true; s.x = nx; s.y = ny; }
       for (const w of S.walls) if (!w.stone && Math.abs(s.x - w.x) < w.w / 2 + 0.1 && s.y > w.fy - w.H && s.y < w.fy) { shatter(w); gone = true; }
       if (!gone) for (const e of foes) if (!s.hs.has(e) && Math.abs(ex(e) - s.x) < s.r + (e.w || 0.9) / 2 && Math.abs(ey(e) - s.y) < s.r + (e.h || 0.9) / 2) { s.hs.add(e); hit(e, s.dmg, { kx: s.kx, ky: s.ky, chill: s.chill, el: s.el }); if (!s.pierce) { gone = true; break; } }
       if (gone) { S.fx.push({ k: 'pop', x: s.x, y: s.y, t: 0, life: 0.2, kind: s.k }); S.shots.splice(i, 1); }
