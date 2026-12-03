@@ -305,7 +305,7 @@
   const CHARGE_NEW = {
     sword: {
       ground_neutral: [
-        { id: 'c_bladestorm', seq: 'bladestorm', name: 'Blade Storm', icon: '🌀', desc: 'Twelve swords of light circle him, then each one hunts down the nearest foe.' },
+        { id: 'c_bladestorm', seq: 'bladestorm', name: 'Blade Storm', icon: '🌀', desc: 'Six swords of light circle him, then each one hunts down the nearest foe.' },
         { id: 'c_timecut', seq: 'timecut', name: 'Time Cut', icon: '⏳', desc: 'Time stops. He cuts the frozen air five times, and everyone within 5 tiles takes it all at once when time moves again.' },
       ],
       ground_side: [
@@ -433,7 +433,7 @@
       { id: 'cancel', icon: '⛓️', name: 'Cancel Master', cost: 1, desc: 'Cancel any move into another after 60% of it, even when it misses.' },
       { id: 'exec', icon: '💀', name: 'Executioner', cost: 2, desc: '+40% damage to dazed foes.' },
       { id: 'heavy', icon: '🔨', name: 'Unshakable', cost: 2, desc: 'Heavy moves wind up 30% faster, and nothing knocks him out of the windup.' },
-      { id: 'air', icon: '✈️', name: 'Air Ace', cost: 3, desc: 'Landing a hit in the air gives back his once-per-jump air moves.' } ] },
+      { id: 'air', icon: '✈️', name: 'Air Ace', cost: 3, desc: 'Landing a hit in the air gives back his once-per-jump air moves (once per jump).' } ] },
     { id: 'aegis', name: 'Aegis', icon: '🛡️', c: '#7cdbff', nodes: [
       { id: 'aegisform', icon: '🛡️', name: 'Aegis Stance', cost: 1, desc: 'Unlocks the AEGIS FORM (F cycles forms): slower, heavier shield moves, and BULWARK (↓ + S): his parry.' },
       { id: 'bastion', icon: '🏰', name: 'Bastion', cost: 1, desc: '+1 Guard pip, and the perfect-parry window is 50% longer.' },
@@ -583,9 +583,12 @@
     }
     if (S.form === 'blitz' && tal(S, 'afterburn') && ++S.burn >= 4) { S.burn = 0; if (p.dashCharges < p.maxDashes) { p.dashCharges++; FK.label(S, p, '+DASH', C_BLITZ, false); } }
     if (tal(S, 'leech') && S.hitN % 10 === 0) FK.heal(S, p, 4, C_GOLD);
-    if (tal(S, 'air') && !p.onGround) { S.airUp = false; S.airSide = false; S.airStep = false; }
+    if (tal(S, 'air') && !p.onGround) airBack(S, true);
     if (!was && e.dead && !S.cpu && !window._fighterPass && !FK.inSmash()) addXP(3);
   }
+  // a hit in the air gives back his once-per-jump air moves (Air Ace, Plunge, Pogo Edge, Volt Kick, Chain): only once
+  // per jump, or chaining them kept him up forever
+  function airBack(S, step) { if (S.airBack) return; S.airBack = true; S.airUp = false; S.airSide = false; if (step) S.airStep = false; }
   function swing(S, p, f, a0, a1, r, big) {
     S.fx.push({ k: 'arc', x: pcx(p), y: pcy(p) - 0.1, f, a0, a1, r: Math.min(1.5, (r || 1.9) * 0.62), c: climax(S) ? C_GOLD : C_EDGE, t: 0, life: big ? 0.3 : 0.2, big: !!big });
   }
@@ -953,7 +956,7 @@
       p.vy = 22; p.vx *= 0.8;
       for (const e of box(p, 1, -0.6, 1.2, 1.6, -0.9)) if (!q.hits.has(e)) {
         q.hits.add(e); hit(S, p, e, 3, { kx: 0, ky: 12, stun: 0.45, big: true, stop: 0.06 });
-        p.vy = -11; S.airUp = false; S.airSide = false; S.airStep = false; FK.smack(true); S.seq = null; return;
+        p.vy = -11; airBack(S, true); FK.smack(true); S.seq = null; return;
       }
       if (p.onGround || q.t > 1) { S.fx.push({ k: 'dust', x: pcx(p), y: p.y + p.h, vx: 0, t: 0, life: 0.3 }); FK.thud(false); S.seq = null; }
     },
@@ -968,7 +971,7 @@
     pogo(p, dt, S, q) {   // POGO EDGE
       S.target = PO.dive; S.rate = 60;
       p.vy = 14;
-      const bounce = () => { p.vy = -13 - 2 * q.pw; p.onGround = false; S.airUp = false; S.airSide = false; S.airStep = false; FK.tone(700, { dur: 0.1, vol: 0.1, type: 'square', slide: 1400 }); S.fx.push({ k: 'ring', x: pcx(p), y: p.y + p.h, R: 0.8, c: C_EDGE, t: 0, life: 0.2 }); S.seq = null; };
+      const bounce = () => { p.vy = -13 - 2 * q.pw; p.onGround = false; if (p.onGround || FK.blocked(p.x, p.y + p.h, p.w, 0.15)) { S.airUp = false; S.airSide = false; S.airStep = false; } else airBack(S, true); FK.tone(700, { dur: 0.1, vol: 0.1, type: 'square', slide: 1400 }); S.fx.push({ k: 'ring', x: pcx(p), y: p.y + p.h, R: 0.8, c: C_EDGE, t: 0, life: 0.2 }); S.seq = null; };
       for (const e of box(p, 1, -0.6, 1.2, 1.4, -0.9)) if (!q.hits.has(e)) { q.hits.add(e); hit(S, p, e, 1.5, { kx: 0, ky: 7, stun: 0.4 }); bounce(); return; }
       if (p.onGround || FK.blocked(p.x, p.y + p.h, p.w, 0.15)) { bounce(); return; }
       if (q.t > 0.45) S.seq = null;
@@ -1157,7 +1160,7 @@
       if (q.e && !q.tp && q.t > 0.16) {
         q.tp = 1; const e = q.e; if (!e.dead) {
           const x0 = pcx(p), y0 = pcy(p), nx = ex(e) - q.f * ((e.w || 0.9) / 2 + p.w / 2 + 0.2) - p.w / 2, ny = ey(e) - p.h / 2;
-          if (!FK.blocked(nx, ny, p.w, p.h)) { p.x = nx; p.y = ny; S.selfMove = true; p.vy = -2; S.airUp = false; S.airSide = false; S.fx.push({ k: 'bolt', x0, y0, x1: pcx(p), y1: pcy(p), t: 0, life: 0.22 }); FK.noise({ dur: 0.06, cut: 5000, q: 2, vol: 0.1 }); FK.label(S, p, 'CHASE!', C_BLITZ, false); }
+          if (!FK.blocked(nx, ny, p.w, p.h)) { p.x = nx; p.y = ny; S.selfMove = true; p.vy = -2; airBack(S); S.fx.push({ k: 'bolt', x0, y0, x1: pcx(p), y1: pcy(p), t: 0, life: 0.22 }); FK.noise({ dur: 0.06, cut: 5000, q: 2, vol: 0.1 }); FK.label(S, p, 'CHASE!', C_BLITZ, false); }
         }
       }
       if (q.t > (q.e ? 0.26 : 0.2)) S.seq = null;
@@ -1756,7 +1759,7 @@
     // ===== FULL CHARGE · SWORD (gold)
     bladestorm(p, dt, S, q) {   // BLADE STORM
       S.target = PO.hero; S.rate = 40; if (p.onGround) p.vx = 0; else p.vy = Math.min(p.vy, 0.5);
-      if (!q.done) { q.done = 1; for (let i = 0; i < 12; i++) ent(S, { k: 'homer', a: i * Math.PI / 6, go: 0.75 + i * 0.04, life: 2.4 }); FK.tone(880, { dur: 0.6, vol: 0.07, slide: 1760 }); }
+      if (!q.done) { q.done = 1; for (let i = 0; i < 6; i++) ent(S, { k: 'homer', a: i * Math.PI / 3, go: 0.75 + i * 0.08, life: 2.4 }); FK.tone(880, { dur: 0.6, vol: 0.07, slide: 1760 }); }
       if (q.t > 0.55) S.seq = null;
     },
     timecut(p, dt, S, q) {   // TIME CUT: the world stops; he cuts the frozen air; it all lands at once
@@ -2392,7 +2395,7 @@
       S.target = PO.thrust; S.rate = 90; q.hitAt = 0.05; S.rot = 0.6 * q.f; S.selfMove = true;
       FK.moveX(p, q.f * 16 * dt); p.vx = q.f * 3; p.vy = 18;
       S.kick = { x: pcx(p), y: pcy(p), f: q.f };
-      for (const e of box(p, q.f, -0.3, 1.3, 1.3, -0.4)) { hit(S, p, e, 2.5, { kx: q.f * 6, ky: 4, stun: 0.5 }); vf(S, 'kickspark', 0.3, { x: pcx(p) + q.f * 0.6, y: pcy(p) + 0.4, f: q.f }); p.vy = -10; p.vx = -q.f * 6; S.airSide = false; S.airUp = false; S.rot = 0; S.kick = null; S.seq = null; FK.smack(true); return; }
+      for (const e of box(p, q.f, -0.3, 1.3, 1.3, -0.4)) { hit(S, p, e, 2.5, { kx: q.f * 6, ky: 4, stun: 0.5 }); vf(S, 'kickspark', 0.3, { x: pcx(p) + q.f * 0.6, y: pcy(p) + 0.4, f: q.f }); p.vy = -10; p.vx = -q.f * 6; airBack(S); S.rot = 0; S.kick = null; S.seq = null; FK.smack(true); return; }
       if (p.onGround || q.t > 0.5) { S.rot = 0; S.kick = null; S.seq = null; }
     },
     snag(p, dt, S, q) {   // SNAG: grabs, swings them over his head, throws them the other way
@@ -3585,6 +3588,10 @@
     },
     act: ACT,
     charged: (() => { const c = {}; for (const d of ['neutral', 'side', 'up', 'down']) c[d] = (p, f, S, air) => {
+      // in the air: one charged special per jump, and a rising one (↑) only if he hasn't already risen this jump.
+      // Otherwise the slot's own move comes out (charging again and again in the air kept him up forever)
+      if (air && (S.airCharge || (d === 'up' && S.airUp))) { FK.msg('⚔️ One air special per jump: it comes back when you land'); return ACT['air_' + d](p, f, 1, S); }
+      if (air) { S.airCharge = true; if (d === 'up') S.airUp = true; }
       const m = chargeFor(S, (air ? 'air_' : 'ground_') + d);
       if (S.guard) aegisUp(S, p);
       startSeq(S, m.seq, { f, pw: 1, noCancel: true, dur: 0.6, lag: 0.35 });
@@ -3593,7 +3600,7 @@
     }; return c; })(),
     onTeleport(p, S) { S.seq = null; S.shots.length = 0; S.ghosts.length = 0; S.pillars.length = 0; S.walls.length = 0; S.echoes.length = 0; S.trails.length = 0; S.orbit = null; S.aegis = null; S.guard = null; S.rot = 0; S.dark = 0; S.ents.length = 0; S.beams = null; S.sawAt = null; S.spire = null; S.tornado = null; S.away = false; },
     step(p, dt, S, k, jumpEdge) {
-      if (p.onGround) { S.airUp = false; S.airSide = false; S.airStep = false; }
+      if (p.onGround) { S.airUp = false; S.airSide = false; S.airStep = false; S.airBack = false; S.airCharge = false; }
       const stun = p.hitstun > 0;
       if (stun && !S.wasStun) {   // he takes a punch: Hype, and his move is knocked out of him (not during an Unshakable windup)
         gainHype(S, 8);
