@@ -43204,6 +43204,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   var edBar = document.createElement('div'); edBar.id = 'pw-edbar'; edBar.hidden = true;
   edBar.innerHTML = '<button type="button" class="pw-ed-done" data-ed="done">Done</button><div class="pw-ed-title"></div>' +
     '<button type="button" data-ed="area" aria-label="Where it shows" hidden>' + svg('sliders') + '</button>' +
+    '<button type="button" data-ed="look" aria-label="Look" hidden>' + svg('palette') + '</button>' +
     '<button type="button" data-ed="undo" aria-label="Undo">' + svg('undo') + '</button><button type="button" class="pw-ed-add" data-ed="add">' + svg('plus') + 'Add</button>';
   body.appendChild(edBar);
   var sheet = document.createElement('div'); sheet.id = 'pw-sheet'; sheet.hidden = true;
@@ -43267,6 +43268,8 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   function zoneName(z){ return ZNAMES[z] || ((pageById(z.slice(5)) || {}).name || 'Page'); }
   function sessionName(ed){ return ed === 'player' ? 'the player' : ed === 'video' ? 'the video overlay' : ed === 'library' ? 'the Library' : ed === 'playlists' ? 'Playlists' : ed === 'settings' ? 'Settings' : ed === 'pendulum' ? 'Pendulum' : zoneName(ed); }
   function currentZoneOnScreen(){ var K = kit(); return rsOn() ? 'ring' : openPageId === POMO_ID ? 'pendulum' : openPageId ? 'page:' + openPageId : body.hasAttribute('data-pl-player') ? (body.classList.contains('pl-video') ? 'video' : 'player') : K && K.view() === 'playlists' ? 'playlists' : K && K.view() === 'library' ? 'library' : K && K.view() === 'settings' ? 'settings' : 'home'; }
+  // The look of each screen (what the old layout studio set): presets and every part's choices, from the Look button.
+  function lookOf(zone){ return { player:'aud', video:'vid', library:'lib', playlists:'pls', settings:'set' }[zone] || null; }
   function startEdit(zone){
     var K = kit();
     if (!K || !K.on()){ toast('Layout editing works in the media player layout (Settings).'); return; }
@@ -43301,6 +43304,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
       nm.addEventListener('input', function(){ clearTimeout(tmr); tmr = setTimeout(function(){ var p = pageById(pid); if (p){ p.name = nm.value.trim() || 'Page'; save(); applyTabs(); } }, 250); });
     } else ttl.textContent = 'Editing ' + sessionName(zone);
     edBar.querySelector('[data-ed="area"]').hidden = zone !== 'video';
+    edBar.querySelector('[data-ed="look"]').hidden = !(lookOf(zone) && window.PPStudio && window.PPStudio.lookSheet);
     refreshZone(); partsStart();
   }
   function stopEdit(){
@@ -43326,7 +43330,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   edBar.addEventListener('click', function(e){
     var b = e.target.closest('[data-ed]'); if (!b) return;
     var k = b.dataset.ed;
-    if (k === 'done') stopEdit(); else if (k === 'undo'){ undo(); refreshZone(); } else if (k === 'add') addSheet(); else if (k === 'area') videoAreaSheet();
+    if (k === 'done') stopEdit(); else if (k === 'undo'){ undo(); refreshZone(); } else if (k === 'add') addSheet(); else if (k === 'area') videoAreaSheet(); else if (k === 'look' && lookOf(editing) && window.PPStudio){ closeSheet(); window.PPStudio.lookSheet(lookOf(editing)); }
   });
   // Taps on boxes while editing: settings / remove / add. Capturing, so the app underneath never sees them.
   document.addEventListener('click', function(e){
@@ -45162,6 +45166,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     var top = bodyEl.scrollTop;
     if (sheetKind === 'part') bodyEl.innerHTML = partHTML(sheetPart);
     else if (sheetKind === 'presets') bodyEl.innerHTML = presetsHTML();
+    else if (sheetKind === 'look') bodyEl.innerHTML = lookHTML();
     else if (sheetKind === 'arrange') bodyEl.innerHTML = arrangeHTML();
     else if (sheetKind === 'menu') bodyEl.innerHTML = menuButtonsHTML();
     else if (sheetKind === 'item'){
@@ -45229,6 +45234,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     if (t.closest('[data-ls="x"]')){ closeSheet(); return; }
     if ((b = t.closest('[data-ls-tab]'))){ cur = b.dataset.lsTab; undoS = []; enterScreen(); applySpots(); if (sheetKind === 'screens') closeSheet(); return; }
     if ((b = t.closest('[data-part]'))){ openPart(+b.dataset.part); return; }
+    if (t.closest('[data-lb="arrange"]')){ openSheet('arrange', 'Arrange', arrangeHTML()); return; }
     if ((b = t.closest('[data-pre]'))){
       var sf = byId[cur], pr = sf.presets.find(function(x){ return x.id === b.dataset.pre; });
       if (pr){ remember(); if (Object.keys(pr.v).length) S[sf.id] = Object.assign({}, pr.v); else delete S[sf.id]; change(); }
@@ -45332,11 +45338,26 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     if (id === 'set') settingsDom();
     openPart(i);
   }
-  window.PPStudio = { open: openStudio, close: close, apply: apply, partSheet: partSheet, get: function(){ return JSON.parse(JSON.stringify(S)); },
+  // The whole look of one screen as a sheet, opened from Edit layout's Look button: presets, then each part.
+  function lookHTML(){
+    var sf = byId[cur];
+    return (sf.presets && sf.presets.length ? presetsHTML() : '') +
+      '<div class="pw-sh-h">Parts</div><div class="pw-tabs ls-screens">' + sf.parts.map(function(p, i){
+        return '<button type="button" class="pw-lp-row" data-part="' + i + '">' + svg('sliders') + '<b>' + esc(p.name) + '</b></button>'; }).join('') + '</div>' +
+      (arrangeHTML() ? '<div class="ls-foot"><button type="button" data-lb="arrange">Order and spots</button></div>' : '');
+  }
+  function lookSheet(id){
+    if (!byId[id]) return; cur = id; undoS = [];
+    var cs = getComputedStyle(body); el.style.fontFamily = cs.fontFamily; el.style.color = cs.color;
+    if (id === 'set') settingsDom();
+    openSheet('look', byId[id].title + ': look', lookHTML());
+  }
+  window.PPStudio = { lookSheet: lookSheet, open: openStudio, close: close, apply: apply, partSheet: partSheet, get: function(){ return JSON.parse(JSON.stringify(S)); },
     set: function(id, v){ if (!byId[id]) return; if (v && typeof v === 'object' && Object.keys(v).length) S[id] = v; else delete S[id]; save(); apply(); } };
 
   apply();
-  function boot(){ applySpots(); setTimeout(applySpots, 1200); entryRow(); watchPanel(); settingsButton(); watchSettings(); settingsDom(); setTimeout(settingsDom, 1500); }
+  // The studio's own screen is retired: its choices live in Edit layout (the Look button), so no ways in are added.
+  function boot(){ applySpots(); setTimeout(applySpots, 1200); watchSettings(); settingsDom(); setTimeout(settingsDom, 1500); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
 </script>

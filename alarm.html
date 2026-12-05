@@ -9156,6 +9156,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   var edBar = document.createElement('div'); edBar.id = 'pw-edbar'; edBar.hidden = true;
   edBar.innerHTML = '<button type="button" class="pw-ed-done" data-ed="done">Done</button><div class="pw-ed-title"></div>' +
     '<button type="button" data-ed="area" aria-label="Where it shows" hidden>' + svg('sliders') + '</button>' +
+    '<button type="button" data-ed="look" aria-label="Look" hidden>' + svg('palette') + '</button>' +
     '<button type="button" data-ed="undo" aria-label="Undo">' + svg('undo') + '</button><button type="button" class="pw-ed-add" data-ed="add">' + svg('plus') + 'Add</button>';
   body.appendChild(edBar);
   var sheet = document.createElement('div'); sheet.id = 'pw-sheet'; sheet.hidden = true;
@@ -9219,6 +9220,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function zoneName(z){ return ZNAMES[z] || ((pageById(z.slice(5)) || {}).name || 'Page'); }
   function sessionName(ed){ return ed === 'player' ? 'the player' : ed === 'video' ? 'the video overlay' : ed === 'library' ? 'the Library' : ed === 'playlists' ? 'Playlists' : ed === 'settings' ? 'Settings' : ed === 'pendulum' ? 'Pendulum' : zoneName(ed); }
   function currentZoneOnScreen(){ var K = kit(); return rsOn() ? 'ring' : openPageId === POMO_ID ? 'pendulum' : openPageId ? 'page:' + openPageId : body.hasAttribute('data-pl-player') ? (body.classList.contains('pl-video') ? 'video' : 'player') : K && K.view() === 'playlists' ? 'playlists' : K && K.view() === 'library' ? 'library' : K && K.view() === 'settings' ? 'settings' : 'home'; }
+  // The look of each screen (what the old layout studio set): presets and every part's choices, from the Look button.
+  function lookOf(zone){ return { player:'aud', video:'vid', library:'lib', playlists:'pls', settings:'set' }[zone] || null; }
   function startEdit(zone){
     var K = kit();
     if (!K || !K.on()){ toast('Layout editing works in the media player layout (Settings).'); return; }
@@ -9253,6 +9256,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       nm.addEventListener('input', function(){ clearTimeout(tmr); tmr = setTimeout(function(){ var p = pageById(pid); if (p){ p.name = nm.value.trim() || 'Page'; save(); applyTabs(); } }, 250); });
     } else ttl.textContent = 'Editing ' + sessionName(zone);
     edBar.querySelector('[data-ed="area"]').hidden = zone !== 'video';
+    edBar.querySelector('[data-ed="look"]').hidden = !(lookOf(zone) && window.PPStudio && window.PPStudio.lookSheet);
     refreshZone(); partsStart();
   }
   function stopEdit(){
@@ -9278,7 +9282,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   edBar.addEventListener('click', function(e){
     var b = e.target.closest('[data-ed]'); if (!b) return;
     var k = b.dataset.ed;
-    if (k === 'done') stopEdit(); else if (k === 'undo'){ undo(); refreshZone(); } else if (k === 'add') addSheet(); else if (k === 'area') videoAreaSheet();
+    if (k === 'done') stopEdit(); else if (k === 'undo'){ undo(); refreshZone(); } else if (k === 'add') addSheet(); else if (k === 'area') videoAreaSheet(); else if (k === 'look' && lookOf(editing) && window.PPStudio){ closeSheet(); window.PPStudio.lookSheet(lookOf(editing)); }
   });
   // Taps on boxes while editing: settings / remove / add. Capturing, so the app underneath never sees them.
   document.addEventListener('click', function(e){
