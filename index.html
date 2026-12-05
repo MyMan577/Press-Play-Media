@@ -29450,6 +29450,7 @@ async function ppMp4Chapters(blob){
     // One-time: levels 300+ got more expensive. Saves already past 300 keep
     // their level (and bar at 0%) instead of being knocked back.
     const ENDGAME_REBALANCE_FLAG = 'ppXpEndgameRebalanceV1';
+    const STREAK_RECOVERY_FLAG = 'ppStreakRecoveryV1';
 
     let state = {
       xp: 0,
@@ -29467,7 +29468,7 @@ async function ppMp4Chapters(blob){
       quizBonusClaimed: false,
       xpPending: 0,      // fractional XP carried between awards
       // Consistency: daily listening streak. lastDay is a local day number.
-      streak: { count: 0, lastDay: 0, bonusDay: 0, best: 0 }
+      streak: { count: 0, lastDay: 0, bonusDay: 0, best: 0, shield: 0 }   // shield: missed days that cost nothing (one-time recovery)
     };
 
     function loadState(){
@@ -29481,7 +29482,7 @@ async function ppMp4Chapters(blob){
         }
         if (saved && saved.quizBonusClaimed === true) state.quizBonusClaimed = true;
         if (saved && saved.streak && typeof saved.streak === 'object'){
-          ['count','lastDay','bonusDay','best'].forEach(k => { if (typeof saved.streak[k] === 'number') state.streak[k] = saved.streak[k]; });
+          ['count','lastDay','bonusDay','best','shield'].forEach(k => { if (typeof saved.streak[k] === 'number') state.streak[k] = saved.streak[k]; });
         }
         if (saved && typeof saved.xpPending === 'number') state.xpPending = saved.xpPending;
         if (saved && saved.instantCooldowns && typeof saved.instantCooldowns === 'object'){
@@ -29500,6 +29501,43 @@ async function ppMp4Chapters(blob){
       state.expMods.permanentMult = state.quizBonusClaimed ? 2 : 1; // 1 + the quiz's +1x
       applyOneTimeLevel60Reset();
       applyEndgameRebalance();
+      applyStreakRecovery();
+    }
+    // ---------- One-time streak recovery (December 2026) ----------
+    // Everyone who lost their listening streak gets the most recent one back, and everyone gets 3 protected days: the
+    // next 3 missed days (past the usual grace day) cost nothing. The streak before a break is rebuilt from the
+    // listening log (minutes per day, in the stats save), by the streak's own rule: a day, or a day after one missed
+    // day, continues it. Runs once.
+    function applyStreakRecovery(){
+      try {
+        if (localStorage.getItem(STREAK_RECOVERY_FLAG)) return;
+        const st = state.streak;
+        const dayNo = (d) => Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000);
+        const today = dayNo(new Date());
+        let log = {};
+        try { log = ((JSON.parse(localStorage.getItem('pppSaveV1')) || {}).x || {}).dayMs || {}; } catch(e){}
+        const days = Array.from(new Set(Object.keys(log).filter(k => log[k] > 0).map(k => {
+          const p = k.split('-'); return dayNo(new Date(+p[0], +p[1] - 1, +p[2]));
+        }).filter(n => isFinite(n) && n <= today))).sort((a, b) => a - b);
+        const runs = [];
+        days.forEach((d, i) => { if (i && d - days[i - 1] <= 2) runs[runs.length - 1].len++; else runs.push({ len: 1, end: d }); runs[runs.length - 1].end = d; });
+        const last = runs[runs.length - 1];
+        // About to be lost: not listened to since before yesterday's grace day
+        const pending = !!st.lastDay && today - st.lastDay > 2;
+        let restored = st.count, bridge = pending;
+        if (last && today - last.end > 2){ restored = Math.max(restored, last.len); bridge = true; }        // the latest streak ran out
+        else if (runs.length > 1) restored = Math.max(restored, runs[runs.length - 2].len + last.len);    // it broke, then started again: joined up
+        const before = st.count;
+        st.count = Math.max(st.count, restored);
+        if (bridge && st.count) st.lastDay = today - 1;   // as if listened yesterday: the next listen carries it on
+        st.best = Math.max(st.best || 0, st.count);
+        st.shield = 3;
+        localStorage.setItem(STREAK_RECOVERY_FLAG, '1');
+        saveState();
+        if (st.count && (st.count > before || bridge)) setTimeout(() => {
+          if (typeof showToast === 'function') showToast('🔥 Your ' + st.count + '-day streak is back! The next 3 days you miss won’t break it.');
+        }, 4000);
+      } catch(e){ /* ignore */ }
     }
     function applyEndgameRebalance(){
       try {
@@ -29956,7 +29994,8 @@ async function ppMp4Chapters(blob){
     // more and it drops by 1 for the first day past grace, plus 1 more for each
     // further missed day (never below 1). First listen each day also
     // pays a bonus worth 10 minutes of XP that compounds 15% per streak day
-    // (max 120 min), doubled on every 7th day.
+    // (max 120 min), doubled on every 7th day. Protected days (streak.shield, from the one-time recovery) are used up
+    // first on missed days past the grace day, so those cost nothing.
     const STREAK_GROWTH = 1.08, STREAK_MULT_MAX = 5;
     const STREAK_DAILY_GROWTH = 1.15, STREAK_DAILY_MAX_MIN = 120;
     function localDayNumber(){ const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); }
@@ -29968,7 +30007,8 @@ async function ppMp4Chapters(blob){
     function touchStreak(){
       const st = state.streak, today = localDayNumber();
       if (st.lastDay === today) return 0;
-      const gap = st.lastDay ? today - st.lastDay : 0;
+      let gap = st.lastDay ? today - st.lastDay : 0, saved = 0;
+      if (gap > 2 && st.shield > 0){ saved = Math.min(st.shield, gap - 2); st.shield -= saved; gap -= saved; }   // protected days
       if (!st.lastDay) st.count = 1;
       else if (gap <= 2) st.count += 1;                  // next day, or one missed day (grace)
       else st.count = Math.max(1, st.count - (gap - 2));   // longer break: lose 1 for the first day past grace, +1 more for each further missed day
@@ -29982,15 +30022,16 @@ async function ppMp4Chapters(blob){
       markDirty();
       if (typeof showToast === 'function'){
         showToast('🔥 ' + st.count + '-day streak! +' + Math.round((streakMultiplier() - 1) * 100) + '% XP' +
-          (bonus ? ' and a +' + bonus + ' XP daily bonus' : ''));
+          (bonus ? ' and a +' + bonus + ' XP daily bonus' : '') +
+          (saved ? ' 🛡️ ' + saved + ' protected day' + (saved === 1 ? '' : 's') + ' used, ' + st.shield + ' left' : ''));
       }
       return bonus;
     }
 
     // Read only, for the reminders and rewards notifications (pp-notify.js): where you are and what the next day pays.
     window.__ppProgress = () => {
-      const st = state.streak, li = levelInfo(state.xp), today = localDayNumber(), next = (st.lastDay === today || st.lastDay === today - 1 || st.lastDay === today - 2) ? st.count + 1 : 1;
-      return { level: li.level, xpToNext: Math.max(0, Math.round(li.xpForNext - li.xpIntoLevel)), streak: st.count, best: st.best || 0, lastDay: st.lastDay, today,
+      const st = state.streak, li = levelInfo(state.xp), today = localDayNumber(), next = (st.lastDay && today - st.lastDay <= 2 + (st.shield || 0)) ? st.count + 1 : 1;
+      return { level: li.level, xpToNext: Math.max(0, Math.round(li.xpForNext - li.xpIntoLevel)), streak: st.count, best: st.best || 0, shield: st.shield || 0, lastDay: st.lastDay, today,
         listenedToday: st.lastDay === today,
         nextBonus: Math.round(XP_PER_MINUTE * Math.min(STREAK_DAILY_MAX_MIN, 10 * Math.pow(STREAK_DAILY_GROWTH, next - 1)) * (next % 7 === 0 ? 2 : 1)), nextDay: next };
     };
@@ -30730,7 +30771,8 @@ async function ppMp4Chapters(blob){
         multValEl.textContent = formatMult(effectiveXpMultiplier());
         capValEl.textContent = expMultiplierCap() + 'x';
         const streakValEl = overlay.querySelector('#ppxp-expshop-streak-val');
-        if (streakValEl) streakValEl.textContent = state.streak.count ? ('🔥 ' + state.streak.count + ' days (+' + Math.round((streakMultiplier() - 1) * 100) + '%)') : 'Play today to start';
+        if (streakValEl) streakValEl.textContent = (state.streak.count ? ('🔥 ' + state.streak.count + ' days (+' + Math.round((streakMultiplier() - 1) * 100) + '%)') : 'Play today to start') +
+          (state.streak.shield ? ' · 🛡️ ' + state.streak.shield + ' protected day' + (state.streak.shield === 1 ? '' : 's') : '');
 
         if (isSprintActive()){
           const payoffCap = state.sprint.initialCost * SPRINT_PAYOFF_MULT;
