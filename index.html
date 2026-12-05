@@ -36952,6 +36952,14 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   .pw-pend-part > .ppd{ padding:0 24px; }
   .pw-pend-part > .ppd > .ppd-body, .pw-pend-part > .ppd > .ppd-body > .ppp{ display:block; }
   .pw-pend-part .ppp-ring{ margin-left:auto; margin-right:auto; }
+
+  /* Resize handle on the picked part (Edit layout) */
+  #pw-part-layer .pw-rsz{ position:absolute; left:0; top:0; width:28px; height:28px; pointer-events:auto; touch-action:none; cursor:nwse-resize;
+    border-radius:50%; background:var(--accent); box-shadow:0 2px 8px rgba(0,0,0,.4); transition:opacity .12s; }
+  #pw-part-layer .pw-rsz::before{ content:''; position:absolute; inset:8px; border-right:2px solid var(--on-accent, #0b0c0f); border-bottom:2px solid var(--on-accent, #0b0c0f); }
+  #pw-part-layer .pw-rsz span{ position:absolute; right:32px; top:4px; font-size:12px; font-weight:700; color:var(--text, #eee); background:rgba(0,0,0,.6); border-radius:6px; padding:0 6px; white-space:nowrap; }
+  #pw-part-layer .pw-rsz span:empty{ display:none; }
+  #pw-part-layer.pw-scrolling .pw-rsz{ opacity:0; pointer-events:none; }
   /* ===== Fidgets (pp-widgets-fidgets.js) ===== */
   .pw-fd{ position:relative; width:100%; color:var(--pw-fc, var(--accent)); -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
   .pw-fd button{ -webkit-tap-highlight-color:transparent; }
@@ -37915,7 +37923,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   function undo(){
     if (!undoStack.length){ toast('Nothing to undo.'); return; }
     var u = JSON.parse(undoStack.pop()), was = u && u.L ? u : { L: u, secs: null };
-    L = Object.assign(blank(), was.L); save();
+    L = Object.assign(blank(), was.L); save(); if (window.__ppApplySizes) window.__ppApplySizes();
     if (was.secs != null && was.secs !== secsNow()){ try { if (was.secs) localStorage.setItem(SECS_KEY, was.secs); else localStorage.removeItem(SECS_KEY); } catch(e){} if (window.__ppSettings) window.__ppSettings.run(); }
     refreshAll();
   }
@@ -42858,8 +42866,51 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
                : '<button type="button" data-pw-pdel="' + it.id + '" aria-label="Remove">' + svg('x') + '</button>');
     }
     partLayer.appendChild(pill);
+    var rh = document.createElement('div'); rh.className = 'pw-rsz'; rh.setAttribute('aria-label', 'Drag to resize, double-tap to reset');
+    rh.innerHTML = '<span></span>'; partLayer.appendChild(rh);
     partsSoon();
   }
+  // ---------- Resize handle: the corner of what is picked scales it (every song at once, for songs) ----------
+  function sizeKey(el){
+    var d = subOfEl(el);
+    if (d) return { k: 'sub|' + el.dataset.pwSub, sel: SUBS[el.dataset.pwSub].sel };
+    var zone = partZone(), it = (L.zones[zone] || []).find(function(x){ return x.id === el.dataset.wid; }), pd = it && partDef(zone, it.o.key);
+    return pd ? { k: zone + '|' + pd[0], sel: pd[2] } : null;
+  }
+  function applySizes(){
+    var st = document.getElementById('pw-sizes'); if (!st){ st = document.createElement('style'); st.id = 'pw-sizes'; document.head.appendChild(st); }
+    var z = L.sizes || {};
+    st.textContent = Object.keys(z).map(function(k){ return z[k].sel + '{ zoom:' + z[k].z + '; }'; }).join('\n');
+  }
+  applySizes(); window.__ppApplySizes = applySizes;
+  var rsz = null, rszTap = 0;
+  partLayer.addEventListener('pointerdown', function(e){
+    if (!e.target.closest('.pw-rsz')) return;
+    var el = selEl(), sk = el && sizeKey(el); if (!sk) return;
+    e.preventDefault(); e.stopPropagation();
+    var now = Date.now();
+    if (now - rszTap < 350){ remember(); if (L.sizes) delete L.sizes[sk.k]; save(); applySizes(); toast('Size reset'); rszTap = 0; partsSoon(); return; }
+    rszTap = now;
+    var r = el.getBoundingClientRect(), cur = (L.sizes && L.sizes[sk.k] && L.sizes[sk.k].z) || 1;
+    rsz = { sk: sk, x0: e.clientX, y0: e.clientY, w: r.width / cur, h: r.height / cur, z0: cur, z: cur, saved: false };
+    try { e.target.setPointerCapture(e.pointerId); } catch(err){}
+  }, true);
+  partLayer.addEventListener('pointermove', function(e){
+    if (!rsz) return;
+    var dx = e.clientX - rsz.x0, dy = e.clientY - rsz.y0;
+    var z = rsz.z0 * (1 + Math.max(dx / Math.max(rsz.w, 60), dy / Math.max(rsz.h, 40)));
+    z = Math.round(Math.max(.6, Math.min(1.6, z)) * 20) / 20;   // steps of 5%
+    if (z === rsz.z) return;
+    if (!rsz.saved){ remember(); rsz.saved = true; }
+    rsz.z = z; L.sizes = L.sizes || {};
+    if (z === 1) delete L.sizes[rsz.sk.k]; else L.sizes[rsz.sk.k] = { sel: rsz.sk.sel, z: z };
+    applySizes(); partsSoon();
+    var lab = partLayer.querySelector('.pw-rsz span'); if (lab) lab.textContent = Math.round(z * 100) + '%';
+  });
+  ['pointerup', 'pointercancel'].forEach(function(ev){ partLayer.addEventListener(ev, function(){
+    if (!rsz) return; if (rsz.saved) save(); rsz = null;
+    var lab = partLayer.querySelector('.pw-rsz span'); if (lab) lab.textContent = '';
+  }); });
   // The marks are re-checked twice a second and after a scroll, not on every frame (measuring every frame made
   // scrolling lag). While the screen scrolls the tag is hidden, then put back in place, so it never trails behind.
   var partScrollT = 0;
@@ -42893,6 +42944,12 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
       var show = r.height > 0 && r.bottom - 16 > barB && top < bottom - 32;
       pill.style.visibility = show ? '' : 'hidden';
       if (show) pill.style.transform = 'translate(' + left.toFixed(0) + 'px,' + Math.min(top, bottom - 32).toFixed(0) + 'px)';
+      var rh = partLayer.querySelector('.pw-rsz');
+      if (rh){
+        var rshow = r.height > 0 && r.bottom > barB + 10 && r.bottom < bottom + 10;
+        rh.style.visibility = rshow ? '' : 'hidden';
+        if (rshow) rh.style.transform = 'translate(' + Math.min(vw - 30, r.right - 14).toFixed(0) + 'px,' + Math.min(bottom - 28, r.bottom - 14).toFixed(0) + 'px)';
+      }
     }
   }
   // a tap while editing picks the innermost thing under it (a song before the list it is in); the app doesn't see it
