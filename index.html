@@ -2069,6 +2069,10 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
     display:none;
   }
   #repeat-btn.repeat-one .repeat-one-dot{ display:block; }
+  /* Play once (stop after this song): an arrow into a bar instead of the loop */
+  #repeat-btn .ico-once{ display:none; }
+  #repeat-btn.repeat-once > svg:first-child{ display:none; }
+  #repeat-btn.repeat-once .ico-once{ display:block; }
 
   #play-btn{
     width:56px; height:56px;
@@ -6049,6 +6053,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
         </button>
         <button class="ctrl-btn" id="repeat-btn" title="Repeat" aria-label="Repeat">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <svg class="ico-once" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h13M12 7l5 5-5 5M20 5v14"/></svg>
           <span class="repeat-one-dot"></span>
         </button>
       </div>
@@ -9127,6 +9132,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     catch(e){ return []; }
   }
   function savePlaylists(){
+    window.__ppCtxDirty = true;   // the queue follows the playlist it came from (21-separator-hooks-controls.js)
     if (window.__ppOnChange) window.__ppOnChange();
     try { localStorage.setItem(PLAYLISTS_KEY, JSON.stringify(playlists)); } catch(e){ /* storage full or unavailable */ }
   }
@@ -9821,6 +9827,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   let playingQueued = false;
   let forceQueuedK = -1;        // the next loadTrack plays userQueue[forceQueuedK], tapped out of order
   let queueCtxArr = null;       // the playQueue array at the last loadTrack: a new array means a new context
+  let queuePlId = null;         // the playlist playQueue was started from ('__all__' = the whole library), kept in step with it
+  let queueCustom = false;      // playQueue is not in the playlist's own order (reversed, dragged, sorted): new songs go on the end
   let queueVer = 0;             // bumped on every queue change, so the native engine re-reads what plays next
   try {
     const s = JSON.parse(localStorage.getItem('ppUserQueue') || 'null');
@@ -9878,7 +9886,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   }
   ['touchend', 'click'].forEach(ev => document.addEventListener(ev, unlockBgEl, { passive: true }));
   let shuffleOn = false;
-  let repeatMode = 0;   // 0 off, 1 all, 2 one
+  let repeatMode = 0;   // 0 off, 1 all, 2 one, 3 play once (stop after this song)
   let shuffleOrder = [];
 
   const SPEED_MIN = 0.25, SPEED_MAX = 4;
@@ -11073,6 +11081,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   }
 
   function saveLibraryMeta(){
+    window.__ppCtxDirty = true;
     const meta = tracks.map(t => ({
       dbId: t.dbId,
       artDbId: t.artDbId || null,
@@ -22202,11 +22211,64 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     return currentIndex;
   }
   function activeQueue(){
+    if (window.__ppCtxDirty) syncQueueToPlaylist();
     const ref = queueRef();
     if (playQueue.length && playQueue.includes(ref)) return playQueue;
     const curIsStem = !!(tracks[ref] && tracks[ref].stem);
     return tracks.map((_,i) => i).filter(i => !!tracks[i].stem === curIsStem);
   }
+  // ---------- The queue follows the playlist it was started from ----------
+  // A new queue is matched to the playlist (or the whole library) it holds. While it plays, songs added to
+  // or taken out of that playlist join or leave the queue. Saving playlists or the library sets __ppCtxDirty.
+  function plOrderIdxs(plId){
+    if (plId === '__all__') return tracks.map((_, i) => i).filter(i => !tracks[i].stem);
+    const pl = playlists.find(p => p.id === plId); if (!pl) return null;
+    const idx = []; tracks.forEach((t, i) => { if ((t.playlistIds || []).includes(plId)) idx.push(i); });
+    return orderIndicesForPlaylist(idx, pl);
+  }
+  function detectQueuePlaylist(){
+    queuePlId = null; queueCustom = false;
+    const q = playQueue; if (!q.length) return;
+    const set = new Set(q); if (set.size !== q.length) return;
+    for (const id of ['__all__'].concat(playlists.map(p => p.id))){
+      const o = plOrderIdxs(id);
+      if (o && o.length === q.length && o.every(i => set.has(i))){ queuePlId = id; queueCustom = o.some((x, k) => x !== q[k]); return; }
+    }
+  }
+  function syncQueueToPlaylist(){
+    window.__ppCtxDirty = false;
+    if (queuePlId == null || !playQueue.length) return;
+    const o = plOrderIdxs(queuePlId);
+    if (!o){ queuePlId = null; return; }   // the playlist was deleted: the queue stays as it is
+    const ref = queueRef(), inPl = new Set(o);
+    let q;
+    if (!queueCustom) q = o.slice();
+    else { const have = new Set(playQueue); q = playQueue.filter(i => inPl.has(i)).concat(o.filter(i => !have.has(i))); }
+    // the song playing keeps its place even if it was just taken out, so playback carries on from it
+    if (ref >= 0 && !inPl.has(ref) && playQueue.includes(ref)){
+      const qs = new Set(q), before = playQueue.slice(0, playQueue.indexOf(ref)).filter(i => qs.has(i));
+      q.splice(before.length ? q.indexOf(before[before.length - 1]) + 1 : 0, 0, ref);
+    }
+    if (q.length === playQueue.length && q.every((x, k) => x === playQueue[k])) return;
+    const sameCtx = playQueue === queueCtxArr;
+    playQueue = q; if (sameCtx) queueCtxArr = q;
+    if (shuffleOrder.length){
+      const qs = new Set(q), had = new Set(shuffleOrder);
+      shuffleOrder = shuffleOrder.filter(i => qs.has(i));
+      const p = shuffleOrder.indexOf(ref);
+      q.forEach(i => { if (!had.has(i)) shuffleOrder.splice(p + 1 + Math.floor(Math.random() * (shuffleOrder.length - p)), 0, i); });
+    }
+    saveUserQueue();
+  }
+  // The queue as a list of its own (not the library fallback), so it can be edited.
+  function ensurePlayQueue(){
+    const ref = queueRef();
+    if (playQueue.length && playQueue.includes(ref)) return;
+    const stem = !!(tracks[ref] && tracks[ref].stem);
+    playQueue = activeQueue().slice(); queueCtxArr = playQueue; queuePlId = stem ? null : '__all__'; queueCustom = false;
+  }
+  // Repeat off at the end of the queue, or "play once": nothing follows this song.
+  function stopsAfterThis(){ return repeatMode === 3 || (repeatMode === 0 && atQueueEnd()); }
   // Picked songs that are still in the library: [{i, k}] (k = place in userQueue). Missing songs drop out.
   function userQueueIdxs(){
     if (!userQueue.length) return [];
@@ -22247,6 +22309,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   function noteQueuePlay(i){
     const t = tracks[i], fresh = playQueue !== queueCtxArr;
     queueCtxArr = playQueue;
+    if (fresh) detectQueuePlaylist();
     let k = -1;
     if (t && forceQueuedK >= 0 && userQueue[forceQueuedK] && userQueue[forceQueuedK].id === t.dbId) k = forceQueuedK;
     else if (t && !fresh && userQueue.length && currentIndex >= 0){
@@ -22281,7 +22344,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (shuffleOn && !shuffleOrder.length) buildShuffleOrder();
     const ref = queueRef(), q = shuffleOn ? shuffleOrder : activeQueue(), p = q.indexOf(ref); if (p < 0) return out;
     for (let k = 1; k < q.length && out.length < n; k++){
-      if (repeatMode === 0 && p + k >= q.length) break;   // the queue ends here
+      if ((repeatMode === 0 || repeatMode === 3) && p + k >= q.length) break;   // the queue ends here
       const j = q[(p + k) % q.length];
       if (j !== currentIndex || playingQueued) out.push(j);   // a picked song playing doesn't hide its own place in the playlist
     }
@@ -22327,13 +22390,16 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       const j = Math.floor(Math.random()*(i+1));
       [shuffleOrder[i], shuffleOrder[j]] = [shuffleOrder[j], shuffleOrder[i]];
     }
+    // the song playing goes first, so with repeat off every other song still plays once before it stops
+    const p = shuffleOrder.indexOf(queueRef());
+    if (p > 0){ shuffleOrder.splice(p, 1); shuffleOrder.unshift(queueRef()); }
   }
 
   // Take a song out of what follows from playQueue (the playlist itself is not changed).
   function dropUpcoming(i){
     if (i === currentIndex) return;
-    const ref = queueRef();
-    if (!(playQueue.length && playQueue.includes(ref))) playQueue = activeQueue().slice();
+    ensurePlayQueue();
+    queueCustom = true;
     playQueue = playQueue.filter(x => x !== i);
     queueCtxArr = playQueue;   // same context, just edited
     shuffleOrder = shuffleOrder.filter(x => x !== i);
@@ -22381,10 +22447,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       const newSet = S.filter(e => e.k == null).map(e => e.i);
       // 1. the songs from playQueue take their new order in the same slots
       if (newSet.some((i, j) => i !== oldSet[j])){
-        if (!shuffleOn){
-          const ref = queueRef();
-          if (!(playQueue.length && playQueue.includes(ref))) playQueue = activeQueue().slice();
-        }
+        if (!shuffleOn){ ensurePlayQueue(); queueCustom = true; }
         const q = (shuffleOn ? shuffleOrder : playQueue).slice();
         const slots = oldSet.map(i => q.indexOf(i));
         if (slots.every(x => x >= 0)){
@@ -22409,6 +22472,20 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       playQueue = idxs.slice(); shuffleOrder = [];
       loadTrack(idxs[Math.max(0, Math.min(idxs.length - 1, startAt || 0))], true);
     },
+    // Turn the rest of the queue around: the songs after this one play in the opposite order.
+    reverse: () => {
+      if (currentIndex < 0) return;
+      if (shuffleOn){ if (!shuffleOrder.length) buildShuffleOrder(); } else ensurePlayQueue();
+      const q = (shuffleOn ? shuffleOrder : playQueue).slice(), p = q.indexOf(queueRef());
+      const out = q.slice(0, p + 1).concat(q.slice(p + 1).reverse());
+      if (shuffleOn) shuffleOrder = out; else { playQueue = out; queueCtxArr = out; queueCustom = true; }
+      saveUserQueue();
+    },
+    // Shuffle the rest of the queue: turns Shuffle on, or deals a new order when it is already on.
+    shuffle: () => {
+      if (!shuffleOn) shuffleBtn.click();
+      else { buildShuffleOrder(); saveUserQueue(); }
+    },
     version: () => queueVer,
     // What really follows when this song ends, by the same rules as onEnded(): -1 for repeat one, the end of the
     // queue with repeat off, the sleep timer stopping after this track, or an A-B loop. Used by Transitions.
@@ -22416,7 +22493,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       if (currentIndex === -1 || repeatMode === 2) return -1;
       if (sleepTimer && sleepTimer.mode === 'track') return -1;
       if (abLoop && abLoop.a != null && abLoop.b != null) return -1;
-      if (repeatMode === 0 && atQueueEnd()) return -1;
+      if (stopsAfterThis()) return -1;
       const n = nextTrackIndex();
       return n >= 0 && n !== currentIndex ? n : -1;
     },
@@ -22440,11 +22517,19 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     saveSettings();
     saveUserQueue();
   });
-  repeatBtn.addEventListener('click', () => {
-    repeatMode = (repeatMode + 1) % 3;
+  // Off -> Repeat all -> Repeat one -> Play once (stop after this song) -> Off
+  function paintRepeatBtn(){
     repeatBtn.classList.toggle('toggled', repeatMode !== 0);
     repeatBtn.classList.toggle('repeat-one', repeatMode === 2);
-    repeatBtn.title = repeatMode === 0 ? 'Repeat' : repeatMode === 1 ? 'Repeat all' : 'Repeat one';
+    repeatBtn.classList.toggle('repeat-once', repeatMode === 3);
+    repeatBtn.title = ['Repeat off', 'Repeat all', 'Repeat one', 'Play once (stop after this song)'][repeatMode] || 'Repeat';
+    repeatBtn.setAttribute('aria-label', repeatBtn.title);
+  }
+  window.__ppPaintRepeat = paintRepeatBtn;
+  repeatBtn.addEventListener('click', () => {
+    repeatMode = (repeatMode + 1) % 4;
+    paintRepeatBtn();
+    if (typeof showToast === 'function') showToast(['Repeat off: plays to the end of the queue, then stops', 'Repeat all', 'Repeat one', 'Play once: stops after this song'][repeatMode]);
     if (bgAudioActive) bgEl.loop = repeatMode === 2 && sleepTimer.mode !== 'track';
     syncAudioLoop();
     saveSettings();
@@ -22552,7 +22637,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       media().play();
       return;
     }
-    if (repeatMode === 0 && atQueueEnd()){
+    if (stopsAfterThis()){
       cancelResumeOnReturn();
       isPlaying = false;
       updatePlayIcon();
@@ -25636,11 +25721,10 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       if (shuffleOn) buildShuffleOrder();
     }
 
-    if (typeof s.repeatMode === 'number' && s.repeatMode >= 0 && s.repeatMode <= 2){
+    if (typeof s.repeatMode === 'number' && s.repeatMode >= 0 && s.repeatMode <= 3){
       repeatMode = s.repeatMode;
-      repeatBtn.classList.toggle('toggled', repeatMode !== 0);
-      repeatBtn.classList.toggle('repeat-one', repeatMode === 2);
-      repeatBtn.title = repeatMode === 0 ? 'Repeat' : repeatMode === 1 ? 'Repeat all' : 'Repeat one';
+      if (window.__ppPaintRepeat) window.__ppPaintRepeat();
+      else { repeatBtn.classList.toggle('toggled', repeatMode !== 0); repeatBtn.classList.toggle('repeat-one', repeatMode === 2); repeatBtn.classList.toggle('repeat-once', repeatMode === 3); }
       syncAudioLoop();
     }
 
@@ -26057,7 +26141,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     let n = null;
     try {
       if (currentIndex !== -1 && repeatMode !== 2 && !(sleepTimer && sleepTimer.mode === 'track')){
-        if (!(repeatMode === 0 && atQueueEnd())){
+        if (!stopsAfterThis()){
           const ni = nextTrackIndex();
           if (ni >= 0 && ni !== currentIndex) n = tracks[ni];
         }
@@ -34589,7 +34673,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
       var sh = $('shuffle-btn'), rp = $('repeat-btn');
       card.querySelector('[data-a="shuf"]').classList.toggle('on', !!(sh && sh.classList.contains('toggled')));
       card.querySelector('[data-a="rep"]').classList.toggle('on', !!(rp && rp.classList.contains('toggled')));
-      card.querySelector('[data-a="rep"] .one').textContent = rp && rp.classList.contains('repeat-one') ? '1' : '';
+      card.querySelector('[data-a="rep"] .one').textContent = rp && rp.classList.contains('repeat-one') ? '1' : rp && rp.classList.contains('repeat-once') ? '\u21e5' : '';
       renderPills(); syncSub();
     }
     function open(){ if (!host) return; if (!card) build(); card.style.display = ''; mini.classList.add('on'); refresh(); clearInterval(timer); timer = setInterval(refresh, 250); }
@@ -45399,7 +45483,8 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     pen: SVG('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>'),
     trash: SVG('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
     search: SVG('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'),
-    check: SVG('<path d="M5 12l5 5 9-10"/>')
+    check: SVG('<path d="M5 12l5 5 9-10"/>'),
+    reverse: SVG('<path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/>')
   };
 
   // ---------- Saved queues ----------
@@ -45551,6 +45636,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     var q = Q(), s = q ? q.state(400) : null, t = tracks(), first = s && s.up[0] ? t[s.up[0].i] : null, more = s ? Math.max(0, s.up.length - 1) : 0;
     var art = back.querySelector('.pq-b-art'), title = back.querySelector('.pq-b-title'), moreEl = back.querySelector('.pq-b-more');
     if (s && s.repeat === 2 && !(s.up[0] && s.up[0].k != null)) title.textContent = 'This song again (repeat one)';
+    else if (s && s.repeat === 3) title.innerHTML = '<span>Play once: stops after this song</span>';
     else title.innerHTML = first ? '<b>' + esc(first.title || 'Untitled') + '</b>' + (first.artist ? '<span> · ' + esc(first.artist) + '</span>' : '') : '<span>Nothing after this. Tap to add songs</span>';
     var src = first ? thumb(first) : null;
     art.innerHTML = src ? '<img alt="" src="' + esc(src) + '">' : I.note;
@@ -45641,7 +45727,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     } else {
       h += '<div class="pq-empty">Nothing is playing. Add songs below and they start straight away.</div>';
     }
-    var how = s.repeat === 2 ? 'repeat one is on' : s.shuffle ? 'shuffled' : s.repeat === 1 ? 'repeats' : '';
+    var how = s.repeat === 3 ? 'stops after this song' : s.repeat === 2 ? 'repeat one is on' : s.shuffle ? 'shuffled' : s.repeat === 1 ? 'repeats' : '';
     h += '<div class="pq-sec"><div class="pq-sec-h"><span>Up next</span><small>' + esc([s.up.length ? s.up.length + (s.up.length >= LIST_MAX + 400 ? '+' : '') + (s.up.length === 1 ? ' song' : ' songs') : '', how].filter(Boolean).join(' · ')) + '</small>' +
       (s.picked ? '<button type="button" class="pq-link" data-act="clear">Clear picked</button>' : '') + '</div>';
     if (s.up.length){
@@ -45666,7 +45752,9 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
       return '<form class="pq-foot pq-name"><input type="text" maxlength="60" aria-label="Queue name" placeholder="Name this queue" value="' + esc(editing.value || '') + '">' +
         '<button type="submit" class="pq-btn pq-btn-main">Save</button><button type="button" class="pq-btn" data-act="cancel-name">Cancel</button></form>';
     }
-    if (p.kind === 'live') return '<div class="pq-foot"><button type="button" class="pq-btn pq-btn-main" data-act="add-songs">' + I.plus + 'Add songs</button><button type="button" class="pq-btn" data-act="save-live">' + I.save + 'Save queue</button></div>';
+    if (p.kind === 'live') return '<div class="pq-foot"><button type="button" class="pq-btn pq-btn-main" data-act="add-songs">' + I.plus + 'Add songs</button><button type="button" class="pq-btn" data-act="save-live">' + I.save + 'Save queue</button>' +
+      '<button type="button" class="pq-iconbtn" data-act="shuffle-live" aria-label="Shuffle the queue" title="Shuffle the queue">' + I.shuffle + '</button>' +
+      '<button type="button" class="pq-iconbtn" data-act="reverse-live" aria-label="Reverse the queue" title="Reverse the queue">' + I.reverse + '</button></div>';
     var f = '<div class="pq-foot"><button type="button" class="pq-btn pq-btn-main" data-act="play-all">' + I.play + 'Play</button><button type="button" class="pq-btn" data-act="queue-all">' + I.plus + 'Add to queue</button>';
     if (p.kind === 'save') f += '<button type="button" class="pq-iconbtn" data-act="rename" aria-label="Rename this queue">' + I.pen + '</button><button type="button" class="pq-iconbtn pq-danger" data-act="delete" aria-label="Delete this queue">' + I.trash + '</button>';
     return f + '</div>';
@@ -45811,6 +45899,8 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
       case 'rm': removeRow(row, function(){ q.removeAt(pos); }); return;
       case 'clear': q.clearAdded(); toast('Cleared the songs you picked'); break;
       case 'add-songs': openAdd(); return;
+      case 'shuffle-live': if (q.state(1).cur < 0){ toast('Nothing is playing'); return; } q.shuffle(); toast('Queue shuffled'); break;
+      case 'reverse-live': if (q.state(1).cur < 0){ toast('Nothing is playing'); return; } q.reverse(); toast('Queue reversed'); break;
       case 'save-live': {
         var s = q.state(1);
         if (s.cur < 0 && !s.up.length){ toast('The queue is empty'); return; }
