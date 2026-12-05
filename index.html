@@ -293,6 +293,8 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
 <link rel="icon" type="image/png" sizes="32x32" href="./icon-32.png">
 <link rel="apple-touch-icon" href="./icon-180.png">
 <style>
+  /* No browser tap highlight: Android WebView drew a grey box over whatever was pressed. Buttons have their own :active looks. */
+  html, html *{ -webkit-tap-highlight-color:transparent; }
   :root{
     --bg: #0c0d10;
     --bg-elev: #16171b;
