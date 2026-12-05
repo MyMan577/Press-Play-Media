@@ -2256,6 +2256,29 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
   .pl-manager-selbar button:disabled{ opacity:.45; cursor:default; }
   .pl-manager-check{ width:18px; height:18px; flex:none; margin:0 4px 0 0; accent-color:var(--accent); }
   .pl-manager-item.picked{ outline:1px solid var(--accent-dim, var(--accent)); border-radius:calc(8px*var(--ui-round,1)); }
+
+  /* Song buttons: always shown, line icons, packed two rows high so they take little width */
+  #playlist .track-detailed-actions{
+    display:grid; grid-template-rows:repeat(2, 20px); grid-auto-flow:column; grid-auto-columns:20px;
+    gap:2px; align-content:center; flex-shrink:0; margin:0 0 0 auto;
+  }
+  #playlist .track-detailed-actions > span{ opacity:1; width:20px; height:20px; margin:0; display:flex; align-items:center; justify-content:center; border-radius:calc(5px*var(--ui-round,1)); color:var(--text-dim); cursor:pointer; }
+  #playlist .track-detailed-actions svg, .ph-trk-act svg{ width:13px; height:13px; display:block; }
+  #playlist .track-detailed-actions .track-pl-btn.has-playlists{ color:var(--accent); }
+  #playlist .track-detailed-actions .track-remove:hover{ color:var(--danger); }
+  .ph-trk-acts{
+    display:grid; grid-template-rows:repeat(2, 22px); grid-auto-flow:column; grid-auto-columns:22px;
+    gap:2px; flex:none; margin-left:4px;
+  }
+  .ph-trk-act{ display:flex; align-items:center; justify-content:center; border-radius:6px; color:var(--text-dim, #999); }
+  .ph-trk-act:active{ color:var(--accent); background:var(--accent-soft, rgba(95,211,181,.12)); }
+  body.select-mode .ph-trk-acts, body[data-lsl-acts="off"] .ph-trk-acts{ display:none; }
+
+  /* "Hidden until tapped" (Customise > Library > Edit buttons on rows): the first tap on the button area shows them */
+  body[data-lsl-acts="tap"] :is(#playlist .track-detailed-actions, .ph-trk-acts):not(.acts-open) > *{ opacity:0 !important; }
+  body[data-lsl-acts="tap"] :is(#playlist .track-detailed-actions, .ph-trk-acts):not(.acts-open){
+    border-radius:6px; background:repeating-linear-gradient(90deg, transparent 0 8px, color-mix(in srgb, var(--text-dim, #999) 10%, transparent) 8px 10px);
+  }
   /* ---------- Landscape on short viewports (phones rotated sideways) ----------
      The rules above key off width alone, which is wrong in landscape: a
      phone on its side is wide but short, so the tall single-column desktop
@@ -20485,6 +20508,24 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     seek.style.setProperty('--seek-pct', pct + '%');
   }
 
+  // Line icons for the song buttons (Library rows and the Home playlist page)
+  const ppSvgI = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const TRK_IC = {
+    conv: ppSvgI('<path d="M4 15v-3a8 8 0 0116 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>'),
+    rev: ppSvgI('<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>'),
+    pl: ppSvgI('<path d="M4 6h12M4 12h12M4 18h8M18 15v6M15 18h6"/>'),
+    thumb: ppSvgI('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>'),
+    edit: ppSvgI('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>'),
+    rm: ppSvgI('<path d="M6 6l12 12M18 6L6 18"/>')
+  };
+  window.__ppTrkIcons = TRK_IC;
+  // "Hidden until tapped": the first tap on a row's button area only shows its buttons; tapping elsewhere hides them again.
+  document.addEventListener('click', e => {
+    if (document.body.getAttribute('data-lsl-acts') !== 'tap') return;
+    const box = e.target.closest && e.target.closest('#playlist .track-detailed-actions, .ph-trk-acts');
+    document.querySelectorAll('.acts-open').forEach(b => { if (b !== box) b.classList.remove('acts-open'); });
+    if (box && !box.classList.contains('acts-open')){ box.classList.add('acts-open'); e.stopPropagation(); e.preventDefault(); }
+  }, true);
   function renderPlaylist(){
     if (window.__ppOnChange) window.__ppOnChange();
     if (selectMode){
@@ -20602,12 +20643,12 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
             ${metaLine ? `<div class="track-meta">${metaLine}</div>` : ''}
           </div>
           <div class="track-detailed-actions">
-            ${t.kind === 'video' ? `<span class="track-convert-btn" data-idx="${i}" title="Convert to MP3 (audio only)">🎧</span>` : ''}
-            ${t.convertedFromVideo ? `<span class="track-revert-btn" data-idx="${i}" title="Revert to video">🎬</span>` : ''}
-            <span class="track-pl-btn${hasPl ? ' has-playlists' : ''}" data-idx="${i}" title="Add to playlist">🗂️</span>
-            <span class="track-thumb-btn" data-idx="${i}" title="Change thumbnail">🖼️</span>
-            <span class="track-edit-btn" data-idx="${i}" title="Edit title/artist">✏️</span>
-            <span class="track-remove" data-idx="${i}" title="${removeTitle}">&times;</span>
+            ${t.kind === 'video' ? `<span class="track-convert-btn" data-idx="${i}" title="Convert to MP3 (audio only)">${TRK_IC.conv}</span>` : ''}
+            ${t.convertedFromVideo ? `<span class="track-revert-btn" data-idx="${i}" title="Revert to video">${TRK_IC.rev}</span>` : ''}
+            <span class="track-pl-btn${hasPl ? ' has-playlists' : ''}" data-idx="${i}" title="Add to playlist">${TRK_IC.pl}</span>
+            <span class="track-thumb-btn" data-idx="${i}" title="Change thumbnail">${TRK_IC.thumb}</span>
+            <span class="track-edit-btn" data-idx="${i}" title="Edit title/artist">${TRK_IC.edit}</span>
+            <span class="track-remove" data-idx="${i}" title="${removeTitle}">${TRK_IC.rm}</span>
           </div>
         `;
         if (t._artLazy) ppObserveArt(row.querySelector('img[data-lazy-art]'), t);
@@ -20621,11 +20662,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
             <div class="track-artist">${escapeHtml(t.artist)}</div>
           </div>
           <span class="track-dur">${t.duration ? fmtTime(t.duration) : ''}</span>
-          ${t.kind === 'video' ? `<span class="track-convert-btn" data-idx="${i}" title="Convert to MP3 (audio only)">🎧</span>` : ''}
-          ${t.convertedFromVideo ? `<span class="track-revert-btn" data-idx="${i}" title="Revert to video">🎬</span>` : ''}
-          <span class="track-thumb-btn" data-idx="${i}" title="Change thumbnail">🖼️</span>
-          <span class="track-edit-btn" data-idx="${i}" title="Edit title/artist">✏️</span>
-          <span class="track-remove" data-idx="${i}" title="Remove">&times;</span>
+          <div class="track-detailed-actions">
+          ${t.kind === 'video' ? `<span class="track-convert-btn" data-idx="${i}" title="Convert to MP3 (audio only)">${TRK_IC.conv}</span>` : ''}
+          ${t.convertedFromVideo ? `<span class="track-revert-btn" data-idx="${i}" title="Revert to video">${TRK_IC.rev}</span>` : ''}
+          <span class="track-pl-btn${(t.playlistIds||[]).length ? ' has-playlists' : ''}" data-idx="${i}" title="Add to playlist">${TRK_IC.pl}</span>
+          <span class="track-thumb-btn" data-idx="${i}" title="Change thumbnail">${TRK_IC.thumb}</span>
+          <span class="track-edit-btn" data-idx="${i}" title="Edit title/artist">${TRK_IC.edit}</span>
+          <span class="track-remove" data-idx="${i}" title="Remove">${TRK_IC.rm}</span>
+          </div>
         `;
       }
 
@@ -21903,6 +21947,15 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     gestureActions: () => GESTURE_ACTIONS,
     applyPlaylistStyle: el => applyStyleTo(el, uiCustomization.playlist),
     clearStyle: el => { clearCustomStyle(el); el.classList.remove('custom-bg-active', 'ppxp-anim-bg'); },
+    // The song buttons on the Home playlist page
+    trackAction: (act, i, anchor, plId) => {
+      if (!tracks[i]) return;
+      if (act === 'trk-pl') openTrackPlPopover(anchor, i);
+      else if (act === 'trk-thumb') openThumbnailModal(i);
+      else if (act === 'trk-edit') openTrackEditPopover(anchor, i);
+      else if (act === 'trk-conv') convertToMp3(i);
+      else if (act === 'trk-rm'){ if (plId) removeTrackFromPlaylist(i, plId); }
+    },
     play: (i, queue) => { playQueue = queue; shuffleOrder = []; loadTrack(i, true); },
     // Edit layout (pp-widgets-layout.js): move a song in the Library list, as its drag handle does. False when the
     // list can't be reordered right now (sorted, searching, a browse view or split tracks).
@@ -31893,6 +31946,11 @@ async function ppMp4Chapters(blob){
       return { total, first, counts };
     }
     if (openPlId && !plData.some(d => d.pl.id === openPlId)) openPlId = null;
+    const trkActs = (t, i, plId) => {
+      const IC = window.__ppTrkIcons; if (!IC) return '';
+      const b = (act, ic, label) => '<span class="ph-trk-act" role="button" data-act="' + act + '" data-idx="' + i + '" data-id="' + esc(plId) + '" title="' + label + '" aria-label="' + label + '">' + ic + '</span>';
+      return '<span class="ph-trk-acts">' + (t.kind === 'video' ? b('trk-conv', IC.conv, 'Convert to MP3') : '') + b('trk-pl', IC.pl, 'Playlists') + b('trk-thumb', IC.thumb, 'Change thumbnail') + b('trk-edit', IC.edit, 'Edit title/artist') + b('trk-rm', IC.rm, 'Remove from this playlist') + '</span>';
+    };
     if (openPlId){
       // One playlist on its own page
       const d = plData.find(x => x.pl.id === openPlId), pl = d.pl, n = plInfo(d.idxs);
@@ -31900,7 +31958,7 @@ async function ppMp4Chapters(blob){
         const t = tracks[i];
         return '<button type="button" class="ph-trk' + (i === cur ? ' cur' : '') + '" data-act="pl-play" data-id="' + esc(pl.id) + '" data-idx="' + i + '">' +
           thumbHTML(t, false) + (t.kind === 'video' ? IC_VID : IC_AUD) +
-          '<span class="ph-trk-title">' + esc(t.title) + '</span><span class="ph-trk-dur">' + fmtDur(t.duration) + '</span></button>';
+          '<span class="ph-trk-title">' + esc(t.title) + '</span><span class="ph-trk-dur">' + fmtDur(t.duration) + '</span>' + trkActs(t, i, pl.id) + '</button>';
       }).join('');
       plHTML = '<div class="ph-detail">' +
         '<button type="button" class="ph-back" data-act="pl-back">' + IC_BACK + 'Playlists</button>' +
@@ -32068,6 +32126,7 @@ async function ppMp4Chapters(blob){
     else if (act === 'pl-back'){ openPlId = null; renderHome(true); }
     else if (act === 'pl-thumb'){ if (A.pickPlaylistThumb) A.pickPlaylistThumb(el.dataset.id); }
     else if (act === 'pl-thumb-reset'){ if (A.clearPlaylistThumb) A.clearPlaylistThumb(el.dataset.id); }
+    else if (/^trk-/.test(act)){ if (A.trackAction) A.trackAction(act, +el.dataset.idx, el, el.dataset.id); }
     else if (act === 'pl-play'){
       const id = el.dataset.id;
       let queue = []; tracks.forEach((t, k) => { if ((t.playlistIds || []).includes(id)) queue.push(k); });
@@ -44467,7 +44526,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
         { name:'Text & buttons', opts:[
           { k:'sub', label:'Under the title', c:[['all','Artist and details'],['artist','Artist only'],['off','Nothing']] },
           { k:'num', label:'Track numbers', c:[['show','Shown'],['off','Hidden']] },
-          { k:'acts', label:'Edit buttons on rows', c:[['show','Shown'],['off','Hidden']] }] },
+          { k:'acts', label:'Edit buttons on rows', c:[['show','Shown'],['tap','Hidden until tapped'],['off','Off']] }] },
         { name:'Top of the list', opts:[
           { k:'top', label:'Extras', c:[['full','Everything'],['slim','Just Add, Sort and Search']] }] }
       ] },
