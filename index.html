@@ -2279,6 +2279,12 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
   body[data-lsl-acts="tap"] :is(#playlist .track-detailed-actions, .ph-trk-acts):not(.acts-open){
     border-radius:6px; background:repeating-linear-gradient(90deg, transparent 0 8px, color-mix(in srgb, var(--text-dim, #999) 10%, transparent) 8px 10px);
   }
+
+  /* Song size (Customize > Layout) */
+  body[data-song-size="s"] :is(#playlist .track, #pl-home .ph-trk){ zoom:.85; }
+  body[data-song-size="l"] :is(#playlist .track, #pl-home .ph-trk){ zoom:1.18; }
+  body[data-song-size="xl"] :is(#playlist .track, #pl-home .ph-trk){ zoom:1.36; }
+  .pw-songsize{ background:var(--bg-elev, #17181d); color:var(--text, #eee); border:1px solid var(--line, #2a2b30); border-radius:8px; padding:6px 8px; font:inherit; }
   /* ---------- Landscape on short viewports (phones rotated sideways) ----------
      The rules above key off width alone, which is wrong in landscape: a
      phone on its side is wide but short, so the tall single-column desktop
@@ -42231,6 +42237,13 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   var edZone = null;    // the zone in that session that taps, Add and settings act on
   var EDIT_GROUPS = { player: ['player-top', 'player'], library: ['library', 'lib-mid'], playlists: ['playlists', 'pls-mid'],
     settings: ['set-top', 'set-play', 'set-lib', 'set-look', 'set-data', 'set-fun'], pendulum: ['pend-top'] };
+  // Song size (Customize > Layout): scales the rows in the Library and on the Home playlist page.
+  function songSize(){ try { return localStorage.getItem('ppSongSize') || 'm'; } catch(e){ return 'm'; } }
+  function setSongSize(v){
+    try { if (v === 'm') localStorage.removeItem('ppSongSize'); else localStorage.setItem('ppSongSize', v); } catch(e){}
+    if (v === 'm') document.body.removeAttribute('data-song-size'); else document.body.setAttribute('data-song-size', v);
+  }
+  setSongSize(songSize());
   function zonesOf(ed){ return EDIT_GROUPS[ed] || [ed]; }
   function isEd(zone){ return !!editing && zonesOf(editing).indexOf(zone) >= 0; }
   function okCol(v){ return typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : ''; }
@@ -43767,6 +43780,10 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
         '<div class="pw-lp-row"><div><b>Home screen</b><small>' + (L.zones.home ? 'Your layout' : 'The app’s default') + '</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:home">Edit</button>' + (L.zones.home ? '<button type="button" class="settings-toggle-btn" data-lp="reset:home">Reset</button>' : '') + '</div>' +
         '<div class="pw-lp-row"><div><b>Playlists page</b><small>Widgets above your playlists</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:playlists">Edit</button>' + (L.zones.playlists ? '<button type="button" class="settings-toggle-btn" data-lp="reset:playlists">Reset</button>' : '') + '</div>' +
         '<div class="pw-lp-row"><div><b>Library</b><small>Widgets above your songs and videos</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:library">Edit</button>' + (L.zones.library ? '<button type="button" class="settings-toggle-btn" data-lp="reset:library">Reset</button>' : '') + '</div>' +
+        '<div class="pw-lp-row"><div><b>Song size</b><small>How big songs are in the Library and playlists</small></div><select class="pw-songsize" data-lp-size aria-label="Song size">' +
+          [['s','Small'],['m','Normal'],['l','Large'],['xl','Extra large']].map(function(o){ return '<option value="' + o[0] + '"' + (songSize() === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+        '<div class="pw-lp-row"><div><b>Settings page</b><small>Move, hide and add to the settings sections</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:settings">Edit</button></div>' +
+        '<div class="pw-lp-row"><div><b>Pendulum</b><small>The parts of the Pendulum page</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:pendulum">Edit</button></div>' +
         '<div class="pw-lp-row"><div><b>Tab bar</b><small>' + tabList().length + ' tabs</small></div><button type="button" class="settings-toggle-btn" data-lp="tabs">Edit</button></div>' +
         '<div class="pw-lp-row"><div><b>Over the video</b><small>' + (L.zones.video && L.zones.video.length ? L.zones.video.length + ' widget' + (L.zones.video.length === 1 ? '' : 's') + ' · ' : '') + 'Fades in and out with the video controls</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:video">Edit</button></div>' +
         '<div class="pw-lp-row"><div><b>Player widgets</b><small>At the top of the music player and above its controls</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:player">Edit</button></div>' +
@@ -43781,7 +43798,9 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
         '<div class="ppth-row"><button type="button" class="settings-toggle-btn ppth-danger" data-lp="resetall">Reset every layout</button></div>';
     }
     draw();
-    panel.addEventListener('change', function(e){ var c = e.target.closest && e.target.closest('[data-lp-hdr]'); if (c) toggleHide(c.dataset.lpHdr); });
+    panel.addEventListener('change', function(e){
+      if (e.target.matches && e.target.matches('[data-lp-size]')){ setSongSize(e.target.value); return; }
+      var c = e.target.closest && e.target.closest('[data-lp-hdr]'); if (c) toggleHide(c.dataset.lpHdr); });
     panel.addEventListener('click', function(e){
       var b = e.target.closest('[data-lp]'); if (!b) return;
       var k = b.dataset.lp;
