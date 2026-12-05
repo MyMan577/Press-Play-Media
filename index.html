@@ -11102,6 +11102,30 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     try { window.dispatchEvent(new Event('pp-library-saved')); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // vocal-separator.js re-fetches lyrics for tracks whose title changed
   }
 
+  // Files kept in the app's own database (imported from a backup, or added in the browser) get their blob: URL only
+  // when something first asks for it: playing the song, or showing its cover. Making one costs a round trip to the
+  // browser (about 1 ms each on a slow phone), so making them all at start slowed it down with every stored song.
+  function ppLazyUrl(t, prop, blob){
+    let v = null;
+    Object.defineProperty(t, prop, { configurable: true, enumerable: true,
+      get(){ if (v === null && blob){ v = URL.createObjectURL(blob); blob = null; if (prop === 'artUrl') t._artLazy = false; } return v; },
+      set(x){ v = x; blob = null; if (prop === 'artUrl') t._artLazy = false; } });
+    // "has a cover" without making its URL (the library rows and Home ask this of every song)
+    if (prop === 'artUrl') Object.defineProperty(t, '_artLazy', { value: !!blob, writable: true, configurable: true, enumerable: false });
+    return t;
+  }
+  window.ppHasArt = (t) => !!(t && (t._artLazy || t.artUrl));
+  // Library rows show a lazily made cover once they scroll near the screen.
+  const ppArtIO = ('IntersectionObserver' in window) ? new IntersectionObserver((ents) => {
+    ents.forEach(en => { if (!en.isIntersecting) return; const img = en.target; ppArtIO.unobserve(img); if (img._ppT && img._ppT.artUrl) img.src = img._ppT.artUrl; });
+  }, { rootMargin: '400px' }) : null;
+  function ppObserveArt(img, t){
+    if (!img) return;
+    if (!ppArtIO){ img.src = t.artUrl || ''; return; }
+    img._ppT = t; ppArtIO.observe(img);
+  }
+  window.ppObserveArt = ppObserveArt;   // the Home cards too (player-layout.js)
+
   async function restoreLibrary(){
     let meta;
     try { meta = JSON.parse(localStorage.getItem(PLAYLIST_KEY)) || []; }
@@ -11134,9 +11158,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
           continue;
         }
         if (m.nativeUri){   // lives on the device (SAF reference or app storage), no IndexedDB copy
-          let artUrl = null;
+          let artUrl = null, artBlobN = null;
           if (m.nativeArt && window.PPNative && PPNative.lib) artUrl = PPNative.lib.fileSrc(m.nativeArt);
-          else if (m.artDbId){ const ab = dbGet(m.artDbId); if (ab) artUrl = URL.createObjectURL(ab); }
+          else if (m.artDbId) artBlobN = dbGet(m.artDbId);   // its URL is made when first shown
           const vx = videoExtOf(m);
           const lost = !m.convertedFromVideo && m.kind === 'audio' && m.ext === 'mp3' && !!vx && !m.stem;   // stuck by the old bug
           const conv = !!m.convertedFromVideo || lost, back = conv && !keepMp3Conversions;
@@ -11154,16 +11178,13 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
             _origExt: conv && !back ? oExt : undefined, _origArtist: conv && !back ? oArtist : undefined,
             _origWidth: conv && !back ? (m.origWidth != null ? m.origWidth : null) : undefined,
             _origHeight: conv && !back ? (m.origHeight != null ? m.origHeight : null) : undefined });
+          if (artBlobN) ppLazyUrl(tracks[tracks.length - 1], 'artUrl', artBlobN);
           continue;
         }
         const blob = dbGet(m.dbId);
         if (!blob) continue; // bytes missing (cleared storage, etc.), skip silently
-        const url = URL.createObjectURL(blob);
-        let artUrl = null;
-        if (m.artDbId){
-          const artBlob = dbGet(m.artDbId);
-          if (artBlob) artUrl = URL.createObjectURL(artBlob);
-        }
+        const artBlob = m.artDbId ? dbGet(m.artDbId) : null;   // both URLs are made when first needed (ppLazyUrl)
+        const url = null, artUrl = null;
         // Auto-revert path: when the "keep conversions on reload" setting is
         // off, a track that was converted to MP3 loads back in as the video
         // it originally was, using the original values stashed at
@@ -11197,6 +11218,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
           _origWidth: autoRevert ? undefined : (m.origWidth != null ? m.origWidth : null),
           _origHeight: autoRevert ? undefined : (m.origHeight != null ? m.origHeight : null)
         });
+        { const t = tracks[tracks.length - 1]; delete t.url; delete t.artUrl; ppLazyUrl(t, 'url', blob); ppLazyUrl(t, 'artUrl', artBlob); }
       } catch(e){ /* skip any track that fails to restore */ }
     }
     // Persist the auto-reverted state so it doesn't need to reconstruct
@@ -20556,7 +20578,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       const dragHandle = dragEnabled ? `<span class="track-drag-handle" title="Drag to reorder">⠿</span>` : '';
 
       if (detailedPlaylistMode){
-        const thumbInner = t.artUrl ? `<img src="${t.artUrl}" alt="" loading="lazy" decoding="async">` : typeIcon;
+        const thumbInner = t._artLazy ? '<img data-lazy-art alt="" decoding="async">'   // cover made when it scrolls near
+          : t.artUrl ? `<img src="${t.artUrl}" alt="" loading="lazy" decoding="async">` : typeIcon;
         const metaLine = buildTrackMetaLine(t);
         const removeTitle = filteringByPlaylist ? 'Remove from this playlist' : 'Remove';
         const hasPl = (t.playlistIds||[]).length > 0;
@@ -20578,6 +20601,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
             <span class="track-remove" data-idx="${i}" title="${removeTitle}">&times;</span>
           </div>
         `;
+        if (t._artLazy) ppObserveArt(row.querySelector('img[data-lazy-art]'), t);
       } else {
         row.innerHTML = `
           ${dragHandle}
@@ -31646,10 +31670,12 @@ async function ppMp4Chapters(blob){
   }, { rootMargin:'200px' }) : null;
 
   function thumbHTML(t, showDur){
-    const src = t && thumbSrc(t);
+    // a cover kept in the app's database gets its URL when the card scrolls near the screen (see ppLazyUrl)
+    const lazy = !!(t && t._artLazy && !thumbCache.get(t.dbId) && window.ppObserveArt);
+    const src = !lazy && t && thumbSrc(t);
     const d = showDur && t ? fmtDur(t.duration) : '';
-    return '<div class="ph-thumb' + (src ? ' has-img' : '') + '" data-thumb-id="' + esc(t ? t.dbId : '') + '">' +
-      (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" decoding="async">' : '') +
+    return '<div class="ph-thumb' + (src || lazy ? ' has-img' : '') + '" data-thumb-id="' + esc(t ? t.dbId : '') + '">' +
+      (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" decoding="async">' : lazy ? '<img data-lazy-art alt="" decoding="async">' : '') +
       (t && t.kind === 'audio' ? IC_PH_AUDIO : IC_PH) +
       (d ? '<span class="ph-dur">' + d + '</span>' : '') + '</div>';
   }
@@ -31756,7 +31782,7 @@ async function ppMp4Chapters(blob){
     });
 
     const sig = JSON.stringify([
-      tracks.map(t => [t.dbId, t.title, t.kind, t.duration, !!t.artUrl, thumbCache.has(t.dbId), t.playlistIds]),
+      tracks.map(t => [t.dbId, t.title, t.kind, t.duration, window.ppHasArt ? ppHasArt(t) : !!t.artUrl, thumbCache.has(t.dbId), t.playlistIds]),
       pls, view, histAll.map(x => [x.h.id, x.h.at]), tracks.map(t => t.artist), cur, openSec, openPlId, (window.__ppEdition ? window.__ppEdition() : ''),
       (window.PPWidgets ? window.PPWidgets.sig() : '')
     ]);
@@ -31895,6 +31921,11 @@ async function ppMp4Chapters(blob){
     syncSelUI();
     if (window.__ppSyncTitle) window.__ppSyncTitle();
     if (thumbObserver) homeEl.querySelectorAll('.ph-thumb:not(.has-img)').forEach(el => thumbObserver.observe(el));
+    const lazyImgs = homeEl.querySelectorAll('img[data-lazy-art]:not([src])');
+    if (lazyImgs.length){
+      const byId = new Map(tracks.map(t => [t.dbId, t]));
+      lazyImgs.forEach(img => { const box = img.closest('[data-thumb-id]'), t = box && byId.get(box.dataset.thumbId); if (t) window.ppObserveArt(img, t); });
+    }
   }
   function scheduleHome(){
     if (homeTimer) return;
