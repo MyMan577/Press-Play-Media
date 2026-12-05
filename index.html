@@ -2233,17 +2233,17 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
 
 
   /* Batch cover sheet (select bar > Cover) and batch playlist sheet share this look */
-  #batch-cover-menu, #batch-pl-menu{ position:fixed; inset:0; z-index:99996; background:rgba(0,0,0,.55); display:flex; align-items:flex-end; justify-content:center; }
-  #batch-cover-menu .bcm-sheet, #batch-pl-menu .bcm-sheet{
+  #batch-cover-menu, #thumb-ask-menu, #batch-pl-menu{ position:fixed; inset:0; z-index:99996; background:rgba(0,0,0,.55); display:flex; align-items:flex-end; justify-content:center; }
+  #batch-cover-menu .bcm-sheet, #thumb-ask-menu .bcm-sheet, #batch-pl-menu .bcm-sheet{
     width:min(480px,100%); box-sizing:border-box; background:var(--bg-elev); color:var(--text); border:1px solid var(--line);
     border-radius:calc(16px*var(--ui-round,1)) calc(16px*var(--ui-round,1)) 0 0; padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));
     display:flex; flex-direction:column; gap:8px; max-height:86vh; overflow:auto; }
-  #batch-cover-menu .bcm-title, #batch-pl-menu .bcm-title{ font-weight:600; font-size:15px; margin:2px 2px 4px; }
-  #batch-cover-menu button, #batch-pl-menu button{
+  #batch-cover-menu .bcm-title, #thumb-ask-menu .bcm-title, #batch-pl-menu .bcm-title{ font-weight:600; font-size:15px; margin:2px 2px 4px; }
+  #batch-cover-menu button, #thumb-ask-menu button, #batch-pl-menu button{
     text-align:left; padding:12px 14px; border-radius:calc(10px*var(--ui-round,1)); border:1px solid var(--line);
     background:var(--bg); color:var(--text); font:inherit; font-size:14px; cursor:pointer; }
-  #batch-cover-menu button:active, #batch-pl-menu button:active{ filter:brightness(1.2); }
-  #batch-cover-menu .bcm-cancel, #batch-pl-menu .bcm-cancel{ text-align:center; color:var(--text-dim); }
+  #batch-cover-menu button:active, #thumb-ask-menu button:active, #batch-pl-menu button:active{ filter:brightness(1.2); }
+  #batch-cover-menu .bcm-cancel, #thumb-ask-menu .bcm-cancel, #batch-pl-menu .bcm-cancel{ text-align:center; color:var(--text-dim); }
   #batch-pl-menu .bcm-danger{ color:var(--danger,#e0667a); }
   /* Settings > Playlists: select several */
   .pl-manager-selbar{ display:flex; align-items:center; gap:8px; margin:0 0 8px; font-size:12.5px; color:var(--text-dim); }
@@ -8590,7 +8590,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 //   PPImageEdit.open(sources, opts) -> Promise<Blob|null>   (null: cancelled; rejects when no picture could be opened)
 //     sources: Files, Blobs, image URLs, canvases or images
 //     opts: { title, preset: 'track' | 'playlist' | 'screen' | 'free', out (longest side in px), transparent (allow
-//             see-through), quality, aspects: [[label, ratio]] (0 = the first picture's own), previews: [[label, shape, ratio, height]] }
+//             see-through), auto (no editor: laid out as it would open, then saved straight away), quality, aspects: [[label, ratio]] (0 = the first picture's own), previews: [[label, shape, ratio, height]] }
 //   PPImageEdit.toDataURL(blob) -> Promise<string>
 (function(){
   'use strict';
@@ -8998,6 +8998,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         S = { resolve: resolve, layers: [], sel: -1, aspects: aspects, aspectI: 0, previews: opts.previews || pre.previews, guide: opts.guide || pre.guide,
               out: opts.out || pre.out, quality: opts.quality, transparent: !!opts.transparent, bg: opts.bg || 'dark', color: '#203040', r: 1 };
         ov.querySelector('.pie-title').textContent = opts.title || 'Edit picture';
+        if (opts.auto){   // "use as it is": filled or tiled the way the editor would start, saved without showing it
+          S.r = ratio(); layout(); addLayers(got, true); save(); return;
+        }
         ov.classList.add('open');
         document.documentElement.classList.add('pie-lock');
         ov.querySelector('.pie-body').scrollTop = 0;
@@ -21442,6 +21445,42 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       .then(blob => { if (blob && tracks[idx] === t) applyNewThumbnail(idx, blob); })
       .catch(() => showToast('Could not read that image'));
   }
+  // New pictures (or a video frame) first ask: open the editor, or use them as they are. Resolves 'edit', 'use' or null.
+  function askEditOrUse(n){
+    return new Promise(resolve => {
+      const old = document.getElementById('thumb-ask-menu'); if (old) old.remove();
+      const o = document.createElement('div'); o.id = 'thumb-ask-menu';
+      o.innerHTML = '<div class="bcm-sheet"><div class="bcm-title">' + (n > 1 ? n + ' pictures' : 'New thumbnail') + '</div>' +
+        '<button type="button" data-ta="edit">✂️ ' + (n > 1 ? 'Arrange and crop them' : 'Crop it first') + '</button>' +
+        '<button type="button" data-ta="use">✓ ' + (n > 1 ? 'Use them as they are (side by side)' : 'Use it as it is') + '</button>' +
+        '<button type="button" data-ta="cancel" class="bcm-cancel">Cancel</button></div>';
+      const done = (v) => { o.remove(); resolve(v); };
+      o.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-ta]');
+        if (e.target === o || (b && b.dataset.ta === 'cancel')) return done(null);
+        if (b) done(b.dataset.ta);
+      });
+      document.body.appendChild(o);
+    });
+  }
+  // A single picture "as it is" is kept whole; several are tiled into one square without opening the editor.
+  async function newSongThumbnail(idx, sources, title){
+    const t = tracks[idx];
+    if (!t || !sources.length) return;
+    const pick = await askEditOrUse(sources.length);
+    if (!pick || tracks[idx] !== t) return;
+    if (pick === 'edit') return editSongThumbnail(idx, sources, title);
+    if (sources.length === 1){
+      const s = sources[0];
+      const blob = s instanceof HTMLCanvasElement ? await new Promise(r => s.toBlob(r, 'image/jpeg', 0.88)) : s;
+      if (blob) applyNewThumbnail(idx, blob);
+      return;
+    }
+    if (!window.PPImageEdit) return applyNewThumbnail(idx, sources[0]);
+    PPImageEdit.open(sources, { preset:'track', auto:true })
+      .then(blob => { if (blob && tracks[idx] === t) applyNewThumbnail(idx, blob); })
+      .catch(() => showToast('Could not read that image'));
+  }
 
   function refreshThumbnailPreview(){
     const t = tracks[thumbnailModalIdx];
@@ -21618,14 +21657,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       console.warn('thumbnail: could not capture frame', e);
       return;
     }
-    editSongThumbnail(thumbnailModalIdx, [c], 'Crop the frame');
+    newSongThumbnail(thumbnailModalIdx, [c], 'Crop the frame');
   });
 
   thumbnailUploadBtn.addEventListener('click', () => thumbnailFileInput.click());
   thumbnailFileInput.addEventListener('change', () => {
     const files = Array.from(thumbnailFileInput.files || []);
     thumbnailFileInput.value = '';
-    if (files.length) editSongThumbnail(thumbnailModalIdx, files, files.length > 1 ? 'Arrange your pictures' : 'Crop the picture');
+    if (files.length) newSongThumbnail(thumbnailModalIdx, files, files.length > 1 ? 'Arrange your pictures' : 'Crop the picture');
   });
   thumbnailCropBtn.addEventListener('click', () => {
     const src = currentThumbSource(tracks[thumbnailModalIdx]);
