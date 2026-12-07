@@ -30,11 +30,12 @@
     N.sampleLuma = function () { return Promise.reject(new Error('not native')); };
     N.setMemc = function () {};
     N.memcStatus = null;
-    N.mirror = N.decorateAnalyser = N.setVizTrim = N.queueNext = N.nowPlaying = N.updateMeta = N.setFxProvider = N.companionFx = N.setVideoFilterCss = N.screenOn = N.scheduleRect = N.resync = N.enterPip = function () {};
+    N.mirror = N.decorateAnalyser = N.setVizTrim = N.queueNext = N.queueNav = N.nowPlaying = N.updateMeta = N.setFxProvider = N.companionFx = N.setVideoFilterCss = N.screenOn = N.scheduleRect = N.resync = N.enterPip = function () {};
     N.boot = function () { return Promise.resolve(); };
     N.pushCatalog = N.migrateAll = function () {};
     N.snapshot = function () { return Promise.reject(new Error('not native')); };
     N.sameUri = function () { return false; };
+    N.canNative = function () { return false; };
     N.expectAdvance = function () {};
     N.crossfade = function () { return Promise.resolve(false); };
     N.cancelCrossfade = function () {};
@@ -389,6 +390,29 @@
     }).catch(function () {});
   };
 
+  // Can the native player play this track without the page (a device file or a stream, on an element native owns)?
+  N.canNative = function (t) {
+    return !!(enabled && t && (t.nativeUri || t.remoteUrl) && wrappers[t.kind === 'video' ? 'video' : 'audio']);
+  };
+
+  // The songs Next and Previous would pick from here, in order (next: the coming ones; prev: nearest first).
+  // While the app is hidden Android holds the page's scripts, so presses in the notification, on a headset or in the
+  // car waited and all ran at once when the app was opened. With these the native player moves through the songs
+  // by itself (NativePlayerPlugin.navStep) and the page follows when it runs again ('external').
+  var navToken = 0;
+  N.queueNav = function (next, prev) {
+    var tok = ++navToken;
+    var S = cur;
+    if (!S || !S.active || !Player.setNav) return;
+    var id = S.loadId, t0 = S.track;
+    var ready = S.loading || Promise.resolve();
+    ready.then(function () {
+      if (tok !== navToken || cur !== S || !S.active || id !== S.loadId || !S.uri) return;
+      var m = function (t) { return metaFor(t, t.nativeUri || t.remoteUrl); };
+      return Player.setNav({ forUri: S.uri, cur: metaFor(t0, S.uri), next: next.map(m), prev: prev.map(m) });
+    }).catch(function () {});
+  };
+
   // A video playing in the web engine has no ExoPlayer behind it, so Android would show no media notification.
   // Mirror its state into the media session (see WebMirrorPlayer); notification presses return as cmd events.
   var mirrorLast = null;
@@ -487,8 +511,11 @@
       S.err = e.message || e.code || 'error'; emit(S, 'error');
       if (N.hooks.toast) N.hooks.toast('Playback error: ' + S.err, 'error');
     });
-    Player.addListener('external', function (s) {          // Android Auto / Assistant / car kit started something
-      if (N.hooks.syncTo && s.uri) N.hooks.syncTo(s.uri);
+    // Android Auto / Assistant / car kit started something, or Next / Previous moved on while the app was hidden.
+    // Several can arrive at once when the page wakes up: follow what is playing NOW, not each step on the way.
+    Player.addListener('external', function () {
+      if (!N.hooks.syncTo) return;
+      Player.getState().then(function (s) { if (s && !s.alarm && s.uri) N.hooks.syncTo(s.uri); }).catch(function () {});
     });
     Player.addListener('diag', function (d) { if (N.hooks.toast) N.hooks.toast(d.msg, 'error'); });
     Player.addListener('notice', function (d) { if (N.hooks.toast) N.hooks.toast(d.msg); });
@@ -703,7 +730,8 @@
       var shown = box.checkVisibility ? box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
         : (bs.visibility !== 'hidden' && +bs.opacity > 0 && bs.display !== 'none');
       var onScreen = b.right > 2 && b.bottom > 2 && b.left < window.innerWidth - 2 && b.top < window.innerHeight - 2;   // a player slid away counts as closed
-      var vis = b.width > 2 && b.height > 2 && onScreen && getComputedStyle(S.raw).display !== 'none' && shown && !document.hidden;
+      var vis = b.width > 2 && b.height > 2 && onScreen && getComputedStyle(S.raw).display !== 'none' && shown && !document.hidden
+        && !document.body.classList.contains('bb-open');   // the Beat Bubble is open: keep the page solid, no see-through video box
       var cs = getComputedStyle(S.raw), vf = (getComputedStyle(wrapBox).getPropertyValue('--vfit') || cs.objectFit || '').trim();
       var m = /matrix\(([^)]+)\)/.exec(cs.transform || ''), mv = m ? m[1].split(',').map(parseFloat) : [1, 0, 0, 1, 0, 0];
       r = { x: Math.round(b.left * dpr), y: Math.round(b.top * dpr), w: Math.round(b.width * dpr), h: Math.round(b.height * dpr), visible: vis,
