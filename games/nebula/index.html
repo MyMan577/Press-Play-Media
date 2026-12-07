@@ -1027,6 +1027,7 @@ import * as THREE from 'three';
     uniform float uSizeScale;
     uniform vec2 uRes;
     uniform float uWidth;
+    uniform float uStreakNorm; // > 0: long streaks spread their light (Super res), in device px
     varying vec3 vColor;
     varying float vAlpha;
     varying float vHeat;
@@ -1058,6 +1059,12 @@ import * as THREE from 'three';
       vR = r;
       vColor = aColor;
       vAlpha = aAlpha * thin;
+      // Super res: a long streak spreads most of its light along its length,
+      // like motion blur, instead of every pixel of it shining at full strength.
+      // With 262,144 lights, full-strength streaks covered the screen many
+      // times over whenever a touch set the whole field moving, and the
+      // screen flashed white.
+      if (uStreakNorm > 0.0 && len > uStreakNorm) vAlpha *= pow(uStreakNorm / len, 0.8);
       vHeat = aHeat;
       gl_Position = vec4(p / halfRes * cH.w, cH.z, cH.w);
     }
@@ -1105,7 +1112,8 @@ import * as THREE from 'three';
       uCoreMix: { value: 1 },
       uRes: { value: new THREE.Vector2(1, 1) },
       uWidth: { value: 0.6 },
-      uHalo: { value: 1 }
+      uHalo: { value: 1 },
+      uStreakNorm: { value: 0 }
     },
     transparent: true,
     depthTest: false,
@@ -1983,6 +1991,7 @@ import * as THREE from 'three';
     uniforms: {
       uSizeScale: particleMaterial.uniforms.uSizeScale, uCoreMix: particleMaterial.uniforms.uCoreMix, uRes: particleMaterial.uniforms.uRes,
       uWidth: particleMaterial.uniforms.uWidth, uHalo: particleMaterial.uniforms.uHalo,
+      uStreakNorm: particleMaterial.uniforms.uStreakNorm,
       uPosTex: { value: null }, uVelTex: { value: null }, uTexW: { value: GPU_TEX_W }, uHalfView: { value: new THREE.Vector2() },
       uPal: { value: gpuPalette }, uPalN: { value: 1 }, uGSize: { value: 1 }, uTailK: { value: 1 }, uMaxStreak: { value: 120 },
       uHeatK: { value: 0 }, uLight: { value: 1 }, uTime: { value: 0 }, uWorld: { value: 0 }, uRot: { value: gpuRot }
@@ -2150,6 +2159,7 @@ import * as THREE from 'three';
     gu.uTime.value = simTime;
     particleMaterial.uniforms.uWidth.value = (superRes ? 0.12 : 0.18) * (MODES_3D.has(mode) ? 1.3 : 1);
     particleMaterial.uniforms.uHalo.value = superRes ? 0.3 : 0.45;
+    particleMaterial.uniforms.uStreakNorm.value = superRes ? 2 * DPR : 0;
   }
 
   resize();
@@ -4423,6 +4433,7 @@ import * as THREE from 'three';
     heatAttr.needsUpdate = true;
     particleMaterial.uniforms.uWidth.value = (superRes ? 0.12 : 0.18) * (MODES_3D.has(mode) ? 1.3 : 1);
     particleMaterial.uniforms.uHalo.value = superRes ? 0.3 : 0.45;
+    particleMaterial.uniforms.uStreakNorm.value = superRes ? 2 * DPR : 0;
     if (particleColorDirty) {
       colorAttr.needsUpdate = true;
       particleColorDirty = false;
