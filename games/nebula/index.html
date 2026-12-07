@@ -4244,7 +4244,7 @@ import * as THREE from 'three';
     }`, { uP: { value: null }, uVel: { value: null } });
   const liqShow = liqMat(`
     uniform sampler2D uDye; uniform float uBright; uniform vec3 uBg; uniform int uLook;
-    uniform sampler2D uVel; uniform vec2 uScreen; uniform float uCell;
+    uniform sampler2D uVel; uniform vec2 uScreen; uniform float uCell; uniform vec3 uPalBase;
     // dye as Ink shows it: bright, its hue kept when colours mix, rolled off without bleaching
     vec3 tone(vec3 c) {
       c = max(c, 0.0) * uBright * 2.2;
@@ -4271,6 +4271,27 @@ import * as THREE from 'three';
         } else if (uLook == 7) { // Dots: a halftone, each dot as big as the dye is thick
           float r = uCell * 0.5 * sqrt(clamp(amt, 0.0, 1.0));
           o = col / max(amt, 0.001) * (1.0 - smoothstep(r - 0.8, r + 0.8, length(q))) * min(1.0, amt * 4.0);
+        } else if (uLook == 8) { // Boxes: a hollow square in every cell, always faintly there;
+          // the fluid lights it, swells it, thickens its lines and nudges it the way the flow
+          // goes; boxes never turn. The lines are round like
+          // tubes (lit along their middle), the corners stay square.
+          vec2 v = texture2D(uVel, cuv).xy;
+          float sp = length(v);
+          float lit = smoothstep(0.05, 0.6, amt);
+          float fast = clamp(sp / 70.0, 0.0, 1.0);
+          vec2 r = q - (sp > 0.01 ? v / sp : vec2(0.0)) * uCell * 0.07 * fast; // slides with the flow
+          float h = uCell * (0.22 + 0.09 * lit + 0.03 * fast); // with the slide and the line, stays inside its cell
+          float w = uCell * (0.045 + 0.03 * lit);
+          float d = abs(max(abs(r.x), abs(r.y)) - h); // distance to the square's outline, sharp corners
+          float tube = sqrt(max(0.0, 1.0 - (d * d) / (w * w)));  // round cross-section
+          float edge = 1.0 - smoothstep(w - 0.8, w + 0.8, d);
+          float halo = exp(-d / (uCell * 0.1)) * 0.3 * lit;
+          vec3 base = uPalBase * 0.16;                      // the resting grid
+          vec3 hue = amt > 0.001 ? col / amt : uPalBase;
+          vec3 on = hue * (0.45 + 0.75 * amt);
+          o = mix(base, on, lit) * (tube * edge * (0.75 + 0.25 * tube)) + hue * halo;
+          o = mix(o, vec3(1.0), edge * tube * smoothstep(0.8, 1.0, amt) * 0.5);
+          o += tone(texture2D(uDye, vUv).rgb) * 0.08;
         } else { // Neon: a glowing tube in every cell, turned to follow the flow
           vec2 v = texture2D(uVel, cuv).xy;
           float sp = length(v);
@@ -4283,7 +4304,7 @@ import * as THREE from 'three';
           float wall = exp(-(d * d) / (w * w));                 // the bright glass edge
           float inside = (1.0 - smoothstep(-0.5, 0.5, d)) * 0.25;  // faintly lit inside
           float halo = exp(-max(d, 0.0) / (uCell * 0.12)) * 0.35;
-          float lit = smoothstep(0.03, 0.35, amt);
+          float lit = smoothstep(0.28, 0.7, amt); // only where the colour is thick
           vec3 hue = col / max(amt, 0.001);
           o = hue * (wall + inside + halo) * lit * (0.5 + 0.7 * amt);
           o = mix(o, vec3(1.0), wall * smoothstep(0.75, 1.0, amt) * 0.6); // the brightest tubes burn white
@@ -4338,7 +4359,7 @@ import * as THREE from 'three';
       c += spec * 0.9;
       gl_FragColor = vec4(uBg + min(c, 1.0) * (1.0 - uBg), 1.0);
     }`, { uDye: { value: null }, uBright: { value: 1 }, uBg: { value: new THREE.Color(0, 0, 0) }, uLook: { value: 0 },
-      uVel: { value: null }, uScreen: { value: new THREE.Vector2(1, 1) }, uCell: { value: 24 } });
+      uVel: { value: null }, uScreen: { value: new THREE.Vector2(1, 1) }, uCell: { value: 24 }, uPalBase: { value: new THREE.Vector3(1, 1, 1) } });
   // Heat rises, water drops sink: the dye pushes the flow up or down by how much of it there is.
   const liqBuoy = liqMat(`
     uniform sampler2D uVel, uDye; uniform float uK, uDt;
@@ -4390,7 +4411,8 @@ import * as THREE from 'three';
     { name: 'Smoke', look: 3, curl: 1.6,  velDiss: 0.3,  dyeDiss: 0.7,  buoy: 140,  pour: 'jet', up: 120, amt: 0.22, width: 1.2 },
     { name: 'Lava',  look: 4, curl: 0.15, velDiss: 2.2,  dyeDiss: 0.35, buoy: 0,    pour: 'stroke', ink: 0.3 },
     // the same fluid as Ink, drawn as a grid; cell is the grid size in screen pixels
-    { name: 'Neon',   look: 6, curl: 1, velDiss: 0.25, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 24 },
+    { name: 'Neon',   look: 6, curl: 1, velDiss: 0.25, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 28 },
+    { name: 'Boxes',  look: 8, curl: 1, velDiss: 0.25, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 26 },
     { name: 'Pixels', look: 5, curl: 1, velDiss: 0.25, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 11 },
     { name: 'Dots',   look: 7, curl: 1, velDiss: 0.25, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 10 }
   ];
@@ -4546,6 +4568,8 @@ import * as THREE from 'three';
     liqShow.uniforms.uVel.value = liq.vel.read.texture;
     liqShow.uniforms.uScreen.value.set(dst.width, dst.height);
     liqShow.uniforms.uCell.value = (ty.cell || 24) * DPR * Math.sqrt(sizeScale);
+    const pb = liqColor(t * 0.05);
+    liqShow.uniforms.uPalBase.value.set(pb[0], pb[1], pb[2]);
     liqShow.uniforms.uBg.value.setRGB(paletteBgFloat[0], paletteBgFloat[1], paletteBgFloat[2]);
     liqPass(liqShow, dst, liq.dw, liq.dh);
     if (bloomEnabled && bloomStrengthMult > 0) {
