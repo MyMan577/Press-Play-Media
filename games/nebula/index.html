@@ -1587,6 +1587,69 @@ import * as THREE from 'three';
     uniform vec4 uFV[5];
     uniform vec3 uViewZ;
     uniform float uRC, uHY, uT, uTS, uFlowDrag;
+    uniform float uCount;
+    const float TAU = 6.2831853;
+    vec2 rot2(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
+    // Swirl's current: a stream function whose curl the lights follow. Each
+    // finger stirs a lobed eddy (alternate fingers turn the other way), with
+    // smaller eddies inside it, so the lights fold into marbled filaments.
+    float psiSwirl(vec2 q, float t, float R) {
+      float s = 0.0;
+      for (int i = 0; i < 5; i++) {
+        if (i >= uNP) break;
+        vec2 d = q - uP[i].xy;
+        float r = length(d) + 1.0;
+        float th = atan(d.y, d.x + 1e-4);
+        float sgn = (uNP >= 3 && (i - (i / 2) * 2) == 1) ? -1.0 : 1.0;
+        float lobes = 1.0 + 0.45 * sin(3.0 * th - r * 0.03 + t * 0.9 * sgn) + 0.25 * sin(5.0 * th + r * 0.05 - t * 1.3 * sgn);
+        s += sgn * 2.6 * R * exp(-r / R) * lobes;
+        s += 0.55 * R * exp(-r / (1.8 * R)) * sin(q.x * 0.023 + t * 0.4 + float(i)) * sin(q.y * 0.019 - t * 0.31);
+      }
+      return s;
+    }
+    // Where this light sits on its mode's figure, relative to the finger.
+    vec2 figure(int mode, uint idx, float t, float S, float r1, float r2) {
+      if (mode == 2) { // Attract: a sunflower; seed n sits the golden angle n times round, its arms twisting back and forth.
+        // At most 1,597 seeds: with more lights than that they share seeds and each seed is a brighter bead,
+        // so the spirals stay visible instead of filling in solid.
+        float ns = min(1597.0, max(1.0, uCount));
+        uint seed = idx % uint(ns);
+        float u = sqrt((float(seed) + 0.5) / ns);
+        float R = S * 0.42 * (0.94 + 0.06 * sin(t * 0.7));
+        float th = float(seed * 2654435769u) / 4294967296.0 * TAU + t * 0.12 + 1.1 * sin(t * 0.35) * (1.0 - u);
+        vec2 bead = (vec2(r1, r2) - 0.5) * 2.2;
+        return vec2(cos(th), sin(th)) * R * u + bead;
+      }
+      if (mode == 3) { // Orbit: four nested spirographs, each a closed curve its lights run along
+        float k = floor(r1 * 4.0);
+        float r = k < 1.0 ? 0.4 : (k < 2.0 ? 0.25 : (k < 3.0 ? 0.6 : 0.2857143));
+        float d = k < 1.0 ? 0.55 : (k < 2.0 ? 0.4 : (k < 3.0 ? 0.75 : 0.5));
+        float turns = k < 1.0 ? 2.0 : (k < 2.0 ? 1.0 : (k < 3.0 ? 3.0 : 2.0));
+        float dir = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
+        float size = S * (0.13 + 0.075 * k) / (1.0 - r + d);
+        float ph = r2 * TAU * turns + t * 0.45 * dir;
+        float q = (1.0 - r) / r;
+        vec2 c = vec2(cos(ph), sin(ph)) * (1.0 - r) + vec2(cos(q * ph), -sin(q * ph)) * d;
+        return rot2(c * size, -t * 0.05 * dir + k * 0.7);
+      }
+      if (mode == 5) { // Gravity Well: a spiral galaxy. Each light runs an ellipse, inner ones faster;
+        // every ellipse is turned a little more than the one inside it, and that draws the arms.
+        float r0 = S * 0.46 * (0.06 + 0.94 * pow(r1, 0.8));
+        float om = min(6.0, 0.9 * pow(r0 / (0.2 * S), -1.5));
+        float ph = r2 * TAU + t * om;
+        return rot2(vec2(cos(ph) * r0, sin(ph) * r0 * 0.68), r0 / S * 9.0 - t * 0.12);
+      }
+      // Bloom: a mandala of four rose curves (3, 5/4, 7/3 and 4/7 petals) that opens and closes
+      float k = floor(r1 * 4.0);
+      float n = k < 1.0 ? 3.0 : (k < 2.0 ? 5.0 : (k < 3.0 ? 7.0 : 4.0));
+      float dd = k < 1.0 ? 1.0 : (k < 2.0 ? 4.0 : (k < 3.0 ? 3.0 : 7.0));
+      float span = mod(n * dd, 2.0) > 0.5 ? dd * 3.14159265 : dd * TAU;
+      float open = 0.55 + 0.45 * sin(t * 0.45 + k * 0.8);
+      float A = S * (0.44 - 0.085 * k) * (0.7 + 0.3 * open);
+      float dir = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
+      float th = r2 * span + t * 0.25 * dir;
+      return rot2(vec2(cos(th), sin(th)) * A * cos(n / dd * th), t * 0.06 * dir + k);
+    }
 
     vec4 flowVelocity(uint idx, vec4 P, vec4 V) {
       vec3 x3 = P.xyz, v3 = V.xyz, acc = vec3(0.0);
@@ -1717,6 +1780,7 @@ import * as THREE from 'three';
       if (uMode >= 30) { gl_FragColor = flowVelocity(idx, P, V); return; }
 
       bool isFlat = uMode < 20;
+      bool held = false, rim = false;
       vec2 p = P.xy, v = V.xy;
       float glow = V.z;
       float dt = uDt, tdt = uTouchDt;
@@ -1730,6 +1794,15 @@ import * as THREE from 'three';
           float ph = p.x * 0.018 + p.y * 0.014 + wob * 2.7;
           v += vec2(cos(ph), sin(ph * 1.23)) * uTurb * 0.035 * dt;
         }
+        // Every mode draws its own figure out of the lights. Most use each
+        // light's own fixed random numbers (r1, r2) to give it a place in the
+        // figure, so the lights move in many different ways at once instead
+        // of all being pushed the same way.
+        float t = uTime / 60.0;              // seconds of sim time
+        float S = min(uView.x, uView.y);
+        vec2 G = vec2(0.0);                  // Lattice / Pulse: slope of the light pattern, summed over fingers
+        float E = 0.0;                       // and how strongly the fingers reach this light
+        float Fv = 0.0;                      // Lattice: the pattern's value here
         for (int i = 0; i < 5; i++) {
           if (i >= uNP) break;
           vec4 F = uP[i];
@@ -1738,74 +1811,123 @@ import * as THREE from 'three';
           vec2 n = d / dist;
           vec2 tg = vec2(-n.y, n.x);
           float fall = uReach / (uReach + dist);
-          if (uMode == 0) { // Swirl: stir; with 3+ fingers alternate the spin
-            float sgn = (uNP >= 3 && (i - (i / 2) * 2) == 1) ? -1.0 : 1.0;
-            v += tg * fall * 0.9 * tdt * sgn;
-          } else if (uMode == 1) { // Repel
-            v += n * fall * fall * 2.4 * tdt;
-          } else if (uMode == 2) { // Attract: lights fall through the finger and swing back out,
-            // tracing slim petal loops, so the field becomes a slowly turning starburst
-            // instead of collapsing into one dot. Near the finger the pull grows with
-            // distance (a spring, which makes clean loops); far away it is constant.
-            v -= d * 0.0035 * min(1.0, 220.0 / dist) * tdt * uPointerScale;
-            // each light keeps a set amount of sideways speed, so its loop stays a
-            // narrow petal (not a line, not a ring); half go each way round
-            float side = (r2 < 0.5 ? -1.0 : 1.0) * (0.5 + r1 * 0.9) * fall;
-            v += tg * (side - dot(v, tg)) * 0.02 * tdt;
-          } else if (uMode == 3) { // Orbit: five rings around the finger, inner ones turning
-            // faster than outer ones, like a spiral galaxy's disc
-            float band = floor(r1 * 5.0);
-            float tr = 70.0 * (0.8 + band * 0.55) * (0.96 + r2 * 0.08) * (1.0 + 0.05 * sin(wob * 0.6));
-            float vr = dot(v, n);
-            v -= n * ((dist - tr) * 0.05 + vr * 0.04) * tdt * uPointerScale; // settle on the ring, without bouncing
-            v += tg * (2.2 * sqrt(70.0 / tr) - dot(v, tg)) * 0.05 * tdt;     // and travel round it at the ring's speed
-          } else if (uMode == 4) { // Wind: push along the finger's motion
+          float th = atan(d.y, d.x + 1e-4);
+          if (uMode == 0) { // Swirl: marbled eddies (see the velocity field after the loop)
+            E += exp(-dist / (uReach * 0.85));
+          } else if (uMode == 1) { // Repel: a crown of curling rays around the finger
+            float ray = sin(7.0 * th + 1.6 * sin(dist * 0.018 - t * 1.1) + t * 0.35);
+            float f2 = fall * fall;
+            v += n * f2 * (1.0 + 1.8 * max(0.0, ray)) * tdt;
+            v += tg * f2 * 1.2 * ray * tdt;   // lights slide sideways into the rays, so each ray is a bright curled spoke
+            if (ray > 0.6) glow = min(2.2, glow + (ray - 0.6) * 0.08 * fall * tdt);
+          } else if (uMode == 4) { // Wind: push along the finger, with a wake of eddies behind it
+            float w = length(F.zw);
             v += F.zw * fall * 0.6 * tdt * uPointerScale;
-          } else if (uMode == 5) { // Gravity Well: real (softened) inverse-square gravity, and every
-            // light keeps its own swing, so it loops round the well on an orbit that slowly
-            // turns, and together they trace a rosette instead of falling into one point
-            v -= n * max(2500.0 / (dist * dist + 400.0), 0.03) * tdt; // a gentle floor, so distant lights still fall in
-            float lt = (r2 < 0.5 ? -1.0 : 1.0) * sqrt(2500.0 * 1.5 * (20.0 + r1 * 90.0));
-            v += tg * (lt / dist - dot(v, tg)) * 0.02 * tdt;
-            if (dist < 50.0) glow = min(2.2, glow + (1.0 - dist / 50.0) * 0.08 * tdt);
-          } else if (uMode == 6) { // Comet
-            if (dist < 70.0) {
-              float near = 1.0 - dist / 70.0;
-              float w = length(F.zw);
-              if (w > 0.6) v -= F.zw / w * near * near * 5.5 * tdt;
-              else v += n * near * near * 4.5 * tdt;
-              glow = min(2.2, glow + near * 0.1 * tdt);
-            } else v += n * fall * 0.05 * tdt;
-          } else if (uMode == 7) { // Bloom: a six-petal flower around the finger that slowly
-            // opens and closes, and turns. Each light rests at its own depth inside a petal,
-            // and drifts round, so the lights trace the petal outlines.
-            float ang = atan(d.y, d.x);
-            float open = 0.5 + 0.5 * sin(uTime * 0.035);
-            float petal = 0.3 + 0.7 * pow(abs(cos(ang * 3.0 + uTime * 0.004)), 0.8);
-            float target = (60.0 + 170.0 * open) * petal * (0.25 + 0.75 * r1);
-            float vr = dot(v, n);
-            v -= n * ((dist - target) * 0.03 + vr * 0.03) * tdt * uPointerScale;
-            v += tg * (0.6 - dot(v, tg)) * 0.03 * tdt;
-            if (open > 0.85) glow = min(2.2, glow + (open - 0.85) * 0.3 * tdt);
-          } else if (uMode == 8) { // Lattice
-            vec2 cell = floor(d / 42.0 + 0.5);
-            vec2 e = p - (F.xy + cell * 42.0);
-            float chk = mod(cell.x + cell.y + floor(r1 * 5.0), 2.0) > 0.5 ? 1.0 : -1.0;
-            v -= e * 0.045 * fall * tdt * uPointerScale;
-            v += vec2(-e.y, e.x) * 0.006 * chk * fall * tdt;
-            if (abs(e.x) + abs(e.y) < 12.0) glow = min(2.2, glow + 0.025 * tdt);
-          } else if (uMode == 9) { // Whirlpool
-            float cl = 1.0 - min(1.0, dist / uReach);
-            v += tg * fall * 0.8 * (1.0 + cl * cl * 3.0) * tdt;
-            if (dist < 34.0) {
-              float ej = (1.0 - dist / 34.0) * 3.2;
-              v += (tg + n * 0.5) * ej * tdt;
-              glow = min(2.2, glow + ej * 0.02 * tdt);
-            } else v -= n * fall * fall * 1.7 * tdt * uPointerScale;
-          } else if (uMode == 10) { // Pulse: rings that travel outward
-            float wave = sin(dist * 0.09 - uTime * 6.0);
-            v += n * wave * fall * 1.3 * tdt;
-            if (wave > 0.6) glow = min(2.2, glow + (wave - 0.6) * 0.3 * tdt);
+            if (w > 0.4) {
+              vec2 dir = F.zw / w, side = vec2(-dir.y, dir.x);
+              float u = -dot(d, dir), sw = dot(d, side);
+              float wake = smoothstep(-20.0, 60.0, u) * exp(-u / 520.0) * exp(-abs(sw) / 150.0);
+              float ph = u * 0.034 - t * 4.0;
+              // a street of eddies turning in alternate directions, shed behind the finger
+              vec2 ed = side * sin(ph) * cos(sw * 0.028) + dir * cos(ph) * sin(sw * 0.028);
+              v += ed * min(w, 8.0) * 0.3 * wake * tdt;
+              glow = min(2.2, glow + wake * 0.015 * tdt);
+            }
+          } else if (uMode == 6) { // Comet: a bright head and a fanned tail of braided strands
+            float w = length(F.zw);
+            vec2 dir = w > 0.3 ? F.zw / w : vec2(0.0, -1.0);
+            vec2 side = vec2(-dir.y, dir.x);
+            float u = -dot(d, dir), sw = dot(d, side);
+            if (u < 10.0 && dist < 90.0) { // swept up by the head
+              v += (F.zw - v) * 0.08 * tdt;
+              v -= d * 0.012 * tdt;
+              glow = min(2.2, glow + (1.0 - dist / 90.0) * 0.12 * tdt);
+            }
+            float lane = r1 * 2.0 - 1.0;
+            float cone = smoothstep(-10.0, 40.0, u) * exp(-u / 650.0) * step(abs(sw), 50.0 + u * 0.65);
+            float want = lane * (10.0 + u * 0.3) + sin(u * 0.03 - t * 3.0 + lane * 5.0) * (5.0 + u * 0.1);
+            v += side * ((want - sw) * 0.03 - dot(v, side) * 0.08) * cone * tdt;
+            v += -dir * (1.0 - dot(v, -dir)) * 0.03 * cone * tdt;
+            glow = min(2.2, glow + cone * 0.02 * tdt);
+          } else if (uMode == 8) { // Lattice: a quasicrystal, seven waves crossing, that slowly shifts
+            float env = exp(-dist / (uReach * 1.6));
+            float ca = cos(t * 0.03), sa = sin(t * 0.03);
+            vec2 q = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca);
+            vec2 g = vec2(0.0); float f = 0.0;
+            for (int j = 0; j < 7; j++) {
+              float a = float(j) * 0.44879895;
+              vec2 uu = vec2(cos(a), sin(a));
+              float ph = 0.09 * dot(q, uu) + t * ((j - (j / 2) * 2) == 0 ? 0.35 : -0.35);
+              f += cos(ph);
+              g -= sin(ph) * 0.09 * uu;
+            }
+            g = vec2(g.x * ca + g.y * sa, -g.x * sa + g.y * ca);
+            G += g * env;
+            Fv += f * env;
+            E += env;
+          } else if (uMode == 9) { // Whirlpool: five spiral arms draining in; drained lights come back at the rim
+            float R = uReach * 1.5;
+            if (dist < R) {
+              float k = 1.0 - dist / R;
+              float arm = sin(5.0 * th + 4.0 * log(dist + 1.0) - t * 2.2);
+              float vt = min(4.5, 1.6 * sqrt(R / max(dist, 15.0)));
+              float vr = -(0.45 + 0.9 * k) * (1.0 + 0.7 * arm);
+              float vtNow = dot(v, tg);
+              v -= n * (vtNow * vtNow / dist) * min(1.0, tdt); // the pull that keeps a circling light on its circle
+              v += ((tg * vt + n * vr) * uTS - v) * min(1.0, 0.2 * tdt * (0.3 + k));
+              if (arm > 0.3) glow = min(2.2, glow + arm * k * 0.04 * tdt);
+              if (dist < 16.0) rim = true;
+            } else v -= n * fall * fall * 0.8 * tdt * uPointerScale;
+          } else if (uMode == 10) { // Pulse: rings running outward; two fingers make them interfere
+            float ph = dist * 0.075 - t * 4.0;
+            float wv = cos(ph) * fall;
+            G += -sin(ph) * 0.075 * fall * n;
+            E += fall;
+            if (wv > 0.45) glow = min(2.2, glow + (wv - 0.45) * 0.12 * tdt);
+          }
+        }
+        if (uNP > 0) {
+          if (uMode == 0) { // Swirl: the lights follow a stirred, marbled current (the curl of psiSwirl)
+            float R = uReach * 0.55;
+            float e = 2.0;
+            vec2 cv = vec2(psiSwirl(p + vec2(0.0, e), t, R) - psiSwirl(p - vec2(0.0, e), t, R),
+                           psiSwirl(p - vec2(e, 0.0), t, R) - psiSwirl(p + vec2(e, 0.0), t, R)) / (2.0 * e);
+            float w = min(1.0, E);
+            v += (cv * uTS / uMS - v) * min(1.0, 0.14 * tdt * w);
+            glow = min(2.2, glow + min(1.0, length(cv) * 0.3) * 0.03 * w * tdt);
+          } else if (uMode == 8) {
+            // gather on the pattern's zero lines, which make a web of tiles
+            // and stars, and slide along them
+            float side = r2 < 0.5 ? 1.0 : -1.0;
+            float gl = length(G) + 1e-4;
+            vec2 toLine = -Fv * G / (gl * gl + 0.0004) * 0.1;
+            float tl = length(toLine);
+            if (tl > 3.0) toLine *= 3.0 / tl;
+            vec2 want = toLine + vec2(-G.y, G.x) / gl * 1.1 * side * min(1.0, E);
+            v += (want * uTS - v) * min(1.0, 0.12 * tdt * min(1.0, E));
+            float onLine = exp(-abs(Fv) / (gl * 6.0));
+            glow = min(2.2, glow + onLine * 0.03 * min(1.0, E) * tdt);
+          } else if (uMode == 10) {
+            // gather on the wave crests and ride them outward, sliding along them
+            float side = r2 < 0.5 ? 1.0 : -1.0;
+            vec2 want = G * 55.0 + vec2(-G.y, G.x) * 14.0 * side;
+            v += (want * uTS - v) * min(1.0, 0.14 * tdt * min(1.0, E));
+          } else if (uMode == 2 || uMode == 3 || uMode == 5 || uMode == 7) {
+            // Figures: each light has its own spot on a figure drawn round the
+            // nearest finger, and travels along the figure with it.
+            int own = 0; float best = 1e20;
+            for (int i = 0; i < 5; i++) { if (i >= uNP) break; vec2 dd = p - uP[i].xy; float q = dot(dd, dd); if (q < best) { best = q; own = i; } }
+            vec2 F = uP[own].xy;
+            float dtS = 1.0 / 60.0;
+            vec2 a0 = figure(uMode, idx, t, S, r1, r2), a1 = figure(uMode, idx, t + dtS, S, r1, r2);
+            vec2 e = F + a0 - p;
+            vec2 pull = e * 0.07;
+            float pl = length(pull);
+            if (pl > 9.0) pull *= 9.0 / pl;
+            vec2 want = (a1 - a0 + pull) / uMS;
+            v += (want - v) * min(1.0, 0.12 * tdt);
+            held = true;
+            glow = min(2.2, glow + 0.004 * tdt);
           }
         }
       } else if (uNP > 0) {
@@ -1853,8 +1975,8 @@ import * as THREE from 'three';
       }
       float sp2 = dot(v, v);
       if (sp2 > uMaxSpeed * uMaxSpeed) v *= uMaxSpeed / sqrt(sp2);
-      // Attract's and Gravity Well's loops need to keep their energy, or they shrink back into a dot
-      v *= ((uMode == 2 || uMode == 5) && uNP > 0) ? pow(0.9985, dt) : uDrag;
+      // a light held on a figure keeps its speed, or it would lag behind its spot
+      v *= held ? 1.0 : uDrag;
       glow += (1.0 - glow) * min(1.0, 0.12 * dt);
 
       // Leaving the screen while a finger is down: come back beside a finger
@@ -1862,7 +1984,9 @@ import * as THREE from 'three';
       float tele = 0.0;
       vec2 np = p + v * dt * uMS;
       bool off = np.x < -10.0 || np.x > uView.x + 10.0 || np.y < -10.0 || np.y > uView.y + 10.0;
-      if (off && uNP > 0 && uWrapOnly < 0.5) {
+      if (held) tele = 0.25; // on a figure: may leave the screen for a moment, no wrapping
+      else if (rim) tele = 2.0;
+      else if (off && uNP > 0 && uWrapOnly < 0.5) {
         tele = 1.0;
         float a = h1(idx * 17u + uint(uFrame)) * 6.2831853;
         v = vec2(cos(a), sin(a)) * (0.4 + 0.8 * h1(idx * 19u + uint(uFrame)));
@@ -1872,7 +1996,7 @@ import * as THREE from 'three';
     uDt: { value: 1 }, uTouchDt: { value: 1 }, uDrag: { value: 1 }, uTime: { value: 0 }, uAmbient: { value: 1 }, uTurb: { value: 0 },
     uVortex: { value: 0 }, uEdge: { value: 0 }, uMaxSpeed: { value: 32 }, uMS: { value: 1 }, uPointerScale: { value: 1 }, uWrapOnly: { value: 0 }, uReach: { value: 260 },
     uNB: { value: 0 }, uB: { value: gpuBursts }, uFW: { value: gpuFingersW }, uFV: { value: gpuFingersWV }, uViewZ: { value: gpuViewZ },
-    uRC: { value: 200 }, uHY: { value: 300 }, uT: { value: 0 }, uTS: { value: 1 }, uFlowDrag: { value: 0.99 }
+    uRC: { value: 200 }, uHY: { value: 300 }, uT: { value: 0 }, uTS: { value: 1 }, uFlowDrag: { value: 0.99 }, uCount: { value: 1 }
   });
 
   // Position pass: move by the new velocity; wrap, bring a teleported light
@@ -1904,12 +2028,17 @@ import * as THREE from 'three';
       float z = P.z;
       if (V.w > 0.5 && uNP > 0) {
         int k = min(uNP - 1, int(floor(h1(idx * 23u + uint(uFrame)) * float(uNP))));
-        float a = atan(V.y, V.x);
-        p = uP[k].xy + vec2(cos(a), sin(a)) * (14.0 + 32.0 * h1(idx * 29u + uint(uFrame)));
+        if (V.w > 1.5) { // Whirlpool: a drained light comes back in at the rim
+          float a = h1(idx * 31u + uint(uFrame)) * 6.2831853;
+          p = uP[k].xy + vec2(cos(a), sin(a)) * min(330.0, 0.6 * max(uView.x, uView.y)) * (0.8 + 0.2 * h1(idx * 37u + uint(uFrame)));
+        } else {
+          float a = atan(V.y, V.x);
+          p = uP[k].xy + vec2(cos(a), sin(a)) * (14.0 + 32.0 * h1(idx * 29u + uint(uFrame)));
+        }
       } else {
         p += V.xy * uDt * uMS;
-        if (p.x < -10.0) p.x = uView.x + 10.0; else if (p.x > uView.x + 10.0) p.x = -10.0;
-        if (p.y < -10.0) p.y = uView.y + 10.0; else if (p.y > uView.y + 10.0) p.y = -10.0;
+        if (V.w < 0.2 && p.x < -10.0) p.x = uView.x + 10.0; else if (p.x > uView.x + 10.0) p.x = -10.0;
+        if (V.w < 0.2) { if (p.y < -10.0) p.y = uView.y + 10.0; else if (p.y > uView.y + 10.0) p.y = -10.0; }
       }
       if (uMode < 20) z += (0.0 - z) * min(1.0, 0.12 * uDt); // flat modes settle back to a plane
       else if (uNP > 0) z += (shapeTarget(idx).z - z) * min(1.0, 0.12 * uDt);
@@ -1962,7 +2091,7 @@ import * as THREE from 'three';
         aHeat = clamp(length(V.xyz) * uHeatK, 0.0, 1.0);
       } else {
         iPos = vec3(P.x - uHalfView.x, uHalfView.y - P.y, P.z);
-        mv = vec3(V.x, -V.y, 0.0) * uTailK * (1.0 - P.w);
+        mv = vec3(V.x, -V.y, 0.0) * uTailK * (P.w > 0.5 ? 0.0 : 1.0);
         glow = V.z;
         aHeat = clamp(length(V.xy) * uHeatK, 0.0, 1.0);
       }
@@ -2109,6 +2238,7 @@ import * as THREE from 'three';
     vu.uWrapOnly.value = (mode === 'Wind' || mode === 'Lattice' || forceWrap) ? 1 : 0;
     vu.uReach.value = REACH_BY_MODE[mode] || FALLOFF_REACH;
     vu.uTS.value = touchStrength;
+    vu.uCount.value = count;
     if (flow) vu.uFlowDrag.value = Math.pow(Math.min(0.999, PHYS_DRAG[mode] * (1 + ((dragCoef - 0.9) / 0.099 - 0.66) * 0.03)), stepReactiveDt);
     for (let step = 0; step < substeps; step++) {
       if (flow) {
