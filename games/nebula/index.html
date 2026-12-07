@@ -4201,11 +4201,14 @@ import * as THREE from 'three';
     uniforms: Object.assign({ uTexel: { value: new THREE.Vector2() } }, uniforms), depthTest: false, depthWrite: false
   });
   const liqSplat = liqMat(`
-    uniform sampler2D uTarget; uniform float uAspect, uRadius; uniform vec3 uColor; uniform vec2 uPoint;
+    uniform sampler2D uTarget; uniform float uAspect, uRadius, uMix; uniform vec3 uColor; uniform vec2 uPoint;
     void main() {
       vec2 p = vUv - uPoint; p.x *= uAspect;
-      gl_FragColor = vec4(texture2D(uTarget, vUv).rgb + exp(-dot(p, p) / uRadius) * uColor, 1.0);
-    }`, { uTarget: { value: null }, uAspect: { value: 1 }, uRadius: { value: 0.002 }, uColor: { value: new THREE.Vector3() }, uPoint: { value: new THREE.Vector2() } });
+      float g = exp(-dot(p, p) / uRadius);
+      vec3 cur = texture2D(uTarget, vUv).rgb;
+      // uMix > 0: steer toward uColor (a fingertip setting the fluid's speed) instead of adding to it
+      gl_FragColor = vec4(uMix > 0.0 ? mix(cur, uColor, g * uMix) : cur + g * uColor, 1.0);
+    }`, { uTarget: { value: null }, uAspect: { value: 1 }, uRadius: { value: 0.002 }, uMix: { value: 0 }, uColor: { value: new THREE.Vector3() }, uPoint: { value: new THREE.Vector2() } });
   const liqAdvect = liqMat(`
     uniform sampler2D uVel, uSrc; uniform vec2 uVelTexel; uniform float uDt, uDiss;
     void main() {
@@ -4415,16 +4418,16 @@ import * as THREE from 'three';
   // the colour fades (Trail); buoy lifts (heat) or sinks (water) the flow where
   // the dye is; pour is how a finger adds it: a stroke, a rising jet, or a spray of drops.
   const LIQ_TYPES = [
-    { name: 'Ink',   look: 0, curl: 1,    velDiss: 0.25, dyeDiss: 1,    buoy: 0,    pour: 'stroke' },
+    { name: 'Ink',   look: 0, curl: 1,    velDiss: 0.1, dyeDiss: 1,    buoy: 0,    pour: 'stroke' },
     { name: 'Fire',  look: 1, curl: 2.2,  velDiss: 0.7,  dyeDiss: 2.2,  buoy: 320,  pour: 'jet', up: 230, amt: 0.7, width: 0.6 },
     { name: 'Water', look: 2, curl: 0.5,  velDiss: 0.12, dyeDiss: 0.9,  buoy: -230, pour: 'spray' },
     { name: 'Smoke', look: 3, curl: 1.6,  velDiss: 0.3,  dyeDiss: 0.7,  buoy: 140,  pour: 'jet', up: 120, amt: 0.22, width: 1.2 },
     { name: 'Lava',  look: 4, curl: 0.15, velDiss: 2.2,  dyeDiss: 0.35, buoy: 0,    pour: 'stroke', ink: 0.3 },
     // the same fluid as Ink, drawn as a grid; cell is the grid size in screen pixels
-    { name: 'Neon',   look: 6, curl: 1, velDiss: 0.25, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 28 },
-    { name: 'Boxes',  look: 8, curl: 1, velDiss: 0.25, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 26 },
-    { name: 'Pixels', look: 5, curl: 1, velDiss: 0.25, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 11 },
-    { name: 'Dots',   look: 7, curl: 1, velDiss: 0.25, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 10 }
+    { name: 'Neon',   look: 6, curl: 1, velDiss: 0.1, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 28 },
+    { name: 'Boxes',  look: 8, curl: 1, velDiss: 0.1, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 26 },
+    { name: 'Pixels', look: 5, curl: 1, velDiss: 0.1, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 11 },
+    { name: 'Dots',   look: 7, curl: 1, velDiss: 0.1, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 10 }
   ];
   let liqType = 0;
   // Liquid touch: how fingers pour. Flow drags and pours (each fluid's own way); Jet
@@ -4528,9 +4531,29 @@ import * as THREE from 'three';
     const a = colorFloat(cols[i0]), b = colorFloat(cols[(i0 + 1) % cols.length]);
     return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
   }
+  // A fingertip in the fluid: only a small core right under it is made to move at
+  // the finger's speed (steered to it, not added to every frame), and that core
+  // shoves the fluid around it through the pressure solve, so the fluid pushes the
+  // fluid instead of a whole patch sliding along with the finger. Dye is poured
+  // over the wider radius as before.
+  function liqStir(x, y, vx, vy, col, radius) {
+    const u = liqSplat.uniforms;
+    u.uAspect.value = W / H;
+    u.uPoint.value.set(x / W, 1 - y / H);
+    u.uRadius.value = radius * 0.3;
+    u.uMix.value = 0.55;
+    u.uTarget.value = liq.vel.read.texture; u.uColor.value.set(vx, vy, 0);
+    liqPass(liqSplat, liq.vel.write, liq.sw, liq.sh); liq.vel.swap();
+    u.uMix.value = 0;
+    if (col[0] + col[1] + col[2] <= 0) return;
+    u.uRadius.value = radius;
+    u.uTarget.value = liq.dye.read.texture; u.uColor.value.set(col[0], col[1], col[2]);
+    liqPass(liqSplat, liq.dye.write, liq.dw, liq.dh); liq.dye.swap();
+  }
   function liqSplatAt(x, y, fx, fy, col, radius) {
     const u = liqSplat.uniforms;
     u.uAspect.value = W / H;
+    u.uMix.value = 0;
     u.uPoint.value.set(x / W, 1 - y / H);
     u.uRadius.value = radius;
     u.uTarget.value = liq.vel.read.texture; u.uColor.value.set(fx, fy, 0);
@@ -4568,7 +4591,9 @@ import * as THREE from 'three';
     const radius = 0.0022 * sizeScale;
     const ty = LIQ_TYPES[liqType];
     const per = Math.min(2, dt60 * 2); // how much of a 60 Hz frame's pour this frame gets
-    const k = 60 * pxToSim * 2.6 * touchStrength * liqPush / liqTimeScale; // a faster flow needs less push to travel as far
+    const k = 60 * pxToSim * 2.6 * touchStrength * liqPush / liqTimeScale; // jets: a faster flow needs less push to travel as far
+    // a fingertip moves the fluid under it at the finger's own speed (Strength can exaggerate it)
+    const kF = 60 * pxToSim * 1.25 * touchStrength * liqPush / liqTimeScale;
     const jet = (x, y, vx, vy, i) => { // a flame or smoke plume: rises from the point, flickering
       const wob = Math.sin(t * 17 + i * 3) * 0.5 + (Math.random() - 0.5);
       const a = per * 0.5 * ty.amt * liqInk;
@@ -4609,11 +4634,11 @@ import * as THREE from 'three';
       const sp = Math.hypot(p.vx, p.vy);
       if (sp > 1.5) liqLastSwipe.set(i, Math.atan2(p.vy, p.vx));
       if (liqTouch === 1) { spray(p.x, p.y, liqJetAngle(p.x, p.y, t, i, liqLastSwipe.get(i)), p.vx, p.vy, i); continue; }
-      if (liqTouch === 2) { liqSplatAt(p.x, p.y, p.vx * k, -p.vy * k, [0, 0, 0], radius); continue; } // with nozzles, fingers only stir
+      if (liqTouch === 2) { liqStir(p.x, p.y, p.vx * kF, -p.vy * kF, [0, 0, 0], radius); continue; } // with nozzles, fingers only stir
       if (ty.pour === 'jet') { jet(p.x, p.y, p.vx, p.vy, i); continue; }
       if (ty.pour === 'spray') {
         // the finger moves the water, and flicks out drops that then fall
-        liqSplatAt(p.x, p.y, p.vx * k, -p.vy * k, [0, 0, 0], radius);
+        liqStir(p.x, p.y, p.vx * kF, -p.vy * kF, [0, 0, 0], radius);
         const drops = Math.floor(per * 0.5 * (1 + Math.min(3, sp / 6)) + Math.random());
         for (let j = 0; j < drops; j++) {
           const a = Math.random() * Math.PI * 2, r = Math.random() * 16 * sizeScale, fl = (150 + Math.random() * 300) * liqPush;
@@ -4624,7 +4649,7 @@ import * as THREE from 'three';
       }
       const amt = (0.015 + Math.min(1, sp / 18) * 0.1) * per;
       const col = liqColor(i * 1.7 + t * liqShiftRate).map((v) => v * amt * 2.2 * liqInk * (ty.ink || 1));
-      liqSplatAt(p.x, p.y, p.vx * k, -p.vy * k, col, radius * (ty.look === 4 ? 1.5 : 1));
+      liqStir(p.x, p.y, p.vx * kF, -p.vy * kF, col, radius * (ty.look === 4 ? 1.5 : 1));
     }
     if (!activePointers.length) liqLastSwipe.clear();
     if (activePointers.length) { liqIdle = 0; liqIdleJet = null; }
@@ -4652,7 +4677,7 @@ import * as THREE from 'three';
     liqScale.uniforms.uSrc.value = liq.prs.read.texture; liqScale.uniforms.uK.value = 0.8;
     liqPass(liqScale, liq.prs.write, sw, sh); liq.prs.swap();
     liqPress.uniforms.uDiv.value = liq.div.texture;
-    const iters = superRes ? 30 : 22;
+    const iters = superRes ? 50 : 40; // more steps: a push reaches further through the fluid
     for (let i = 0; i < iters; i++) {
       liqPress.uniforms.uP.value = liq.prs.read.texture;
       liqPass(liqPress, liq.prs.write, sw, sh); liq.prs.swap();
