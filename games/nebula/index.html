@@ -2297,7 +2297,8 @@ import * as THREE from 'three';
   // ---------- Interaction modes ----------
   // These describe HOW touch pushes the always-on field of particles around,
   // not spawn effects — the particle count never changes when you touch.
-  const MODES = ['Swirl', 'Repel', 'Attract', 'Orbit', 'Wind', 'Gravity Well', 'Comet', 'Sphere', 'Cosmos', 'Whirlpool', 'Pulse', 'Bloom', 'Lattice', 'Orbit 3D', 'Tornado', 'Magnet', 'Fluid'];
+  // Liquid is a real fluid (see liquidFrame); it needs float render targets.
+  const MODES = ['Liquid', 'Swirl', 'Repel', 'Attract', 'Orbit', 'Wind', 'Gravity Well', 'Comet', 'Sphere', 'Cosmos', 'Whirlpool', 'Pulse', 'Bloom', 'Lattice', 'Orbit 3D', 'Tornado', 'Magnet', 'Fluid'].filter((m) => m !== 'Liquid' || hdrLayer);
   let mode = 'Swirl';
   // Every mode in this set gets the same real-depth treatment Sphere
   // pioneered: wider orbitRadius camera framing, a rotating formX/Y/Z
@@ -2562,7 +2563,7 @@ import * as THREE from 'three';
   //              rhythm happened to be at the moment of release
   function releaseBurst(id) {
     const p = pointers.get(id);
-    if (!p) return;
+    if (!p || mode === 'Liquid') return;
     if (FLOW_3D_MODES.has(mode)) {
       if (gpuActive()) gpuQueueWorldBurst(p, RELEASE_STRENGTH * releaseStrength);
       else physRelease(p, RELEASE_STRENGTH * releaseStrength);
@@ -2742,6 +2743,7 @@ import * as THREE from 'three';
 
   // A gentle random kick applied to the existing field — never changes count.
   function scatterField() {
+    if (mode === 'Liquid') { liqRandomSplats(6, 1); return; }
     if (gpuActive()) gpuQueueBurst(0, 0, 0, 3);
     particles.forEach((pt) => {
       const a = rand(0, Math.PI * 2);
@@ -4163,6 +4165,247 @@ import * as THREE from 'three';
     Kinetic:    { motion: 0.82, trail: 0.10, bassSize: 0.54, kickSize: 0.46, kickForce: 1.35, snareForce: 1.55, highGlow: 1.08, bassGlow: 0.34, kickGlow: 0.78, hatGlow: 0.55, zKick: 0.14, zBass: 0.05 }
   };
 
+  // ---------- Liquid mode: a real fluid ----------
+  // A grid fluid solver on the graphics chip (the "stable fluids" method):
+  // fingers push the fluid and pour coloured dye into it; each frame the
+  // flow carries itself and the dye along (advection), small swirls are
+  // kept alive (vorticity confinement), and a pressure solve keeps the
+  // fluid from compressing, which is what makes it curl and roll like a
+  // real liquid. The dye is then drawn with a little relief shading.
+  const LIQ_TYPE = hdrLayer ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  const liqVS = `
+    uniform vec2 uTexel;
+    varying vec2 vUv, vL, vR, vT, vB;
+    void main() {
+      vUv = uv;
+      vL = uv - vec2(uTexel.x, 0.0); vR = uv + vec2(uTexel.x, 0.0);
+      vT = uv + vec2(0.0, uTexel.y); vB = uv - vec2(0.0, uTexel.y);
+      gl_Position = vec4(position.xy, 0.0, 1.0);
+    }`;
+  const LIQ_HEAD = 'precision highp float;\nvarying vec2 vUv, vL, vR, vT, vB;\nuniform vec2 uTexel;\n';
+  const liqMat = (fs, uniforms) => new THREE.ShaderMaterial({
+    vertexShader: liqVS, fragmentShader: LIQ_HEAD + fs,
+    uniforms: Object.assign({ uTexel: { value: new THREE.Vector2() } }, uniforms), depthTest: false, depthWrite: false
+  });
+  const liqSplat = liqMat(`
+    uniform sampler2D uTarget; uniform float uAspect, uRadius; uniform vec3 uColor; uniform vec2 uPoint;
+    void main() {
+      vec2 p = vUv - uPoint; p.x *= uAspect;
+      gl_FragColor = vec4(texture2D(uTarget, vUv).rgb + exp(-dot(p, p) / uRadius) * uColor, 1.0);
+    }`, { uTarget: { value: null }, uAspect: { value: 1 }, uRadius: { value: 0.002 }, uColor: { value: new THREE.Vector3() }, uPoint: { value: new THREE.Vector2() } });
+  const liqAdvect = liqMat(`
+    uniform sampler2D uVel, uSrc; uniform vec2 uVelTexel; uniform float uDt, uDiss;
+    void main() {
+      vec2 c = vUv - uDt * texture2D(uVel, vUv).xy * uVelTexel;
+      gl_FragColor = texture2D(uSrc, c) / (1.0 + uDiss * uDt);
+    }`, { uVel: { value: null }, uSrc: { value: null }, uVelTexel: { value: new THREE.Vector2() }, uDt: { value: 0.016 }, uDiss: { value: 0 } });
+  const liqCurl = liqMat(`
+    uniform sampler2D uVel;
+    void main() {
+      float L = texture2D(uVel, vL).y, R = texture2D(uVel, vR).y, T = texture2D(uVel, vT).x, B = texture2D(uVel, vB).x;
+      gl_FragColor = vec4(0.5 * (R - L - T + B), 0.0, 0.0, 1.0);
+    }`, { uVel: { value: null } });
+  const liqVort = liqMat(`
+    uniform sampler2D uVel, uCurl; uniform float uCurlK, uDt;
+    void main() {
+      float L = texture2D(uCurl, vL).x, R = texture2D(uCurl, vR).x, T = texture2D(uCurl, vT).x, B = texture2D(uCurl, vB).x, C = texture2D(uCurl, vUv).x;
+      vec2 f = 0.5 * vec2(abs(T) - abs(B), abs(R) - abs(L));
+      f /= length(f) + 0.0001;
+      f *= uCurlK * C; f.y *= -1.0;
+      vec2 v = texture2D(uVel, vUv).xy + f * uDt;
+      gl_FragColor = vec4(clamp(v, -1000.0, 1000.0), 0.0, 1.0);
+    }`, { uVel: { value: null }, uCurl: { value: null }, uCurlK: { value: 30 }, uDt: { value: 0.016 } });
+  const liqDiv = liqMat(`
+    uniform sampler2D uVel;
+    void main() {
+      vec2 C = texture2D(uVel, vUv).xy;
+      float L = texture2D(uVel, vL).x, R = texture2D(uVel, vR).x, T = texture2D(uVel, vT).y, B = texture2D(uVel, vB).y;
+      // the screen edges are walls
+      if (vL.x < 0.0) L = -C.x; if (vR.x > 1.0) R = -C.x; if (vT.y > 1.0) T = -C.y; if (vB.y < 0.0) B = -C.y;
+      gl_FragColor = vec4(0.5 * (R - L + T - B), 0.0, 0.0, 1.0);
+    }`, { uVel: { value: null } });
+  const liqScale = liqMat(`
+    uniform sampler2D uSrc; uniform float uK;
+    void main() { gl_FragColor = texture2D(uSrc, vUv) * uK; }`, { uSrc: { value: null }, uK: { value: 0.8 } });
+  const liqPress = liqMat(`
+    uniform sampler2D uP, uDiv;
+    void main() {
+      float L = texture2D(uP, vL).x, R = texture2D(uP, vR).x, T = texture2D(uP, vT).x, B = texture2D(uP, vB).x;
+      gl_FragColor = vec4((L + R + B + T - texture2D(uDiv, vUv).x) * 0.25, 0.0, 0.0, 1.0);
+    }`, { uP: { value: null }, uDiv: { value: null } });
+  const liqGrad = liqMat(`
+    uniform sampler2D uP, uVel;
+    void main() {
+      float L = texture2D(uP, vL).x, R = texture2D(uP, vR).x, T = texture2D(uP, vT).x, B = texture2D(uP, vB).x;
+      gl_FragColor = vec4(texture2D(uVel, vUv).xy - vec2(R - L, T - B), 0.0, 1.0);
+    }`, { uP: { value: null }, uVel: { value: null } });
+  const liqShow = liqMat(`
+    uniform sampler2D uDye; uniform float uBright; uniform vec3 uBg;
+    void main() {
+      vec3 c = texture2D(uDye, vUv).rgb;
+      // relief: light falls on the dye as if it had thickness
+      float dx = length(texture2D(uDye, vR).rgb) - length(texture2D(uDye, vL).rgb);
+      float dy = length(texture2D(uDye, vT).rgb) - length(texture2D(uDye, vB).rgb);
+      vec3 n = normalize(vec3(dx, dy, length(uTexel)));
+      c *= clamp(n.z + 0.7, 0.7, 1.0);
+      // roll off brightness without bleaching: scale the colour as a whole, so thick dye keeps its hue
+      c = max(c, 0.0) * uBright * 2.2;
+      // dyes of different colours mixing drift toward grey: push the mix back toward its hue
+      float lum = dot(c, vec3(0.299, 0.587, 0.114));
+      c = max(mix(vec3(lum), c, 1.45), 0.0);
+      float m = max(max(c.r, c.g), c.b);
+      c *= m > 0.0001 ? (1.0 - exp(-m * 1.5)) / m : 1.5;
+      gl_FragColor = vec4(uBg + c * (1.0 - uBg), 1.0);
+    }`, { uDye: { value: null }, uBright: { value: 1 }, uBg: { value: new THREE.Color(0, 0, 0) } });
+  const liqBright = new THREE.ShaderMaterial({
+    vertexShader: fadeVS,
+    fragmentShader: `
+      precision highp float;
+      varying vec2 vUv; uniform sampler2D uSrc; uniform float uThreshold;
+      void main() {
+        vec3 c = texture2D(uSrc, vUv).rgb;
+        float lum = dot(c, vec3(0.299, 0.587, 0.114));
+        gl_FragColor = vec4(c * smoothstep(uThreshold, uThreshold + 0.25, lum), 1.0);
+      }`,
+    uniforms: { uSrc: { value: null }, uThreshold: { value: 0.35 } }, depthTest: false, depthWrite: false
+  });
+  const liqScene = new THREE.Scene();
+  const liqQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), liqSplat);
+  liqQuad.frustumCulled = false;
+  liqScene.add(liqQuad);
+  function liqPass(mat, target, w, h) {
+    if (mat.uniforms.uTexel) mat.uniforms.uTexel.value.set(1 / w, 1 / h);
+    liqQuad.material = mat;
+    renderer.setRenderTarget(target);
+    renderer.render(liqScene, postCamera);
+  }
+  function liqRT(w, h) {
+    return new THREE.WebGLRenderTarget(w, h, { type: LIQ_TYPE, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+      wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, depthBuffer: false, stencilBuffer: false });
+  }
+  const liqPair = (w, h) => ({ w, h, read: liqRT(w, h), write: liqRT(w, h), swap() { const t = this.read; this.read = this.write; this.write = t; } });
+  let liq = null;
+  let liqWasActive = false;
+  let liqIdle = 0;
+  function liqEnsure() {
+    const key = W + 'x' + H + (superRes ? 's' : '');
+    if (liq && liq.key === key) return;
+    if (liq) [liq.vel, liq.dye, liq.prs].forEach((p) => { p.read.dispose(); p.write.dispose(); }), liq.div.dispose(), liq.curl.dispose();
+    // the flow runs on a coarse grid (it is smooth), the dye on a fine one (it is what you see)
+    const simShort = superRes ? 192 : 128, dyeShort = superRes ? 1440 : 1024;
+    const asp = W / H;
+    const dims = (n) => asp >= 1 ? [Math.round(n * asp), n] : [n, Math.round(n / asp)];
+    const [sw, sh] = dims(simShort), [dw, dh] = dims(dyeShort);
+    liq = { key, sw, sh, dw, dh, vel: liqPair(sw, sh), prs: liqPair(sw, sh), dye: liqPair(dw, dh), div: liqRT(sw, sh), curl: liqRT(sw, sh) };
+    [liq.vel, liq.prs, liq.dye].forEach((p) => { renderer.setRenderTarget(p.read); renderer.setClearColor(_clearBlack, 0); renderer.clear(true, false, false); renderer.setRenderTarget(p.write); renderer.clear(true, false, false); });
+    liqWasActive = false;
+  }
+  // A colour from the current palette, sliding smoothly through it over time.
+  function liqColor(seed) {
+    const cols = PALETTES[paletteKey].colors;
+    const x = ((seed % cols.length) + cols.length) % cols.length;
+    const i0 = Math.floor(x), f = x - i0;
+    const a = colorFloat(cols[i0]), b = colorFloat(cols[(i0 + 1) % cols.length]);
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
+  function liqSplatAt(x, y, fx, fy, col, radius) {
+    const u = liqSplat.uniforms;
+    u.uAspect.value = W / H;
+    u.uPoint.value.set(x / W, 1 - y / H);
+    u.uRadius.value = radius;
+    u.uTarget.value = liq.vel.read.texture; u.uColor.value.set(fx, fy, 0);
+    liqPass(liqSplat, liq.vel.write, liq.sw, liq.sh); liq.vel.swap();
+    u.uTarget.value = liq.dye.read.texture; u.uColor.value.set(col[0], col[1], col[2]);
+    liqPass(liqSplat, liq.dye.write, liq.dw, liq.dh); liq.dye.swap();
+  }
+  // a few random pours: on entering the mode, for Scatter, and now and then while nobody touches it
+  function liqRandomSplats(n, strength) {
+    if (!liq) return;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (600 + Math.random() * 900) * strength;
+      const c = liqColor(Math.random() * 8).map((v) => v * (0.5 + 0.5 * strength) * 1.6);
+      liqSplatAt(W * (0.15 + Math.random() * 0.7), H * (0.15 + Math.random() * 0.7), Math.cos(a) * sp, Math.sin(a) * sp, c, 0.004 * sizeScale);
+    }
+  }
+  function liquidFrame(frameMs, dt60, activePointers) {
+    liqEnsure();
+    if (!liqWasActive) { liqWasActive = true; liqIdle = 0; liqRandomSplats(5, 1); }
+    const dt = Math.min(2, dt60) / 60; // seconds of fluid time this frame (Speed is already in dt60)
+    const t = performance.now() / 1000;
+    const pxToSim = liq.sw / W;
+    const radius = 0.0022 * sizeScale;
+    // fingers: push the fluid the way they move, and pour dye
+    for (let i = 0; i < Math.min(5, activePointers.length); i++) {
+      const p = activePointers[i];
+      const sp = Math.hypot(p.vx, p.vy);
+      const k = 60 * pxToSim * 2.6 * touchStrength;
+      const amt = (0.015 + Math.min(1, sp / 18) * 0.1) * Math.min(2, dt60 * 2);
+      const col = liqColor(i * 1.7 + t * 0.55).map((v) => v * amt * 2.2);
+      liqSplatAt(p.x, p.y, p.vx * k, -p.vy * k, col, radius);
+    }
+    if (activePointers.length) liqIdle = 0;
+    else if ((liqIdle += frameMs) > 3200) { liqIdle = 0; liqRandomSplats(1, 0.55); }
+
+    const sw = liq.sw, sh = liq.sh;
+    // swirls
+    liqCurl.uniforms.uVel.value = liq.vel.read.texture;
+    liqPass(liqCurl, liq.curl, sw, sh);
+    liqVort.uniforms.uVel.value = liq.vel.read.texture; liqVort.uniforms.uCurl.value = liq.curl.texture;
+    liqVort.uniforms.uDt.value = dt; liqVort.uniforms.uCurlK.value = 18;
+    liqPass(liqVort, liq.vel.write, sw, sh); liq.vel.swap();
+    // keep it from compressing: solve for the pressure, then remove its push
+    liqDiv.uniforms.uVel.value = liq.vel.read.texture;
+    liqPass(liqDiv, liq.div, sw, sh);
+    liqScale.uniforms.uSrc.value = liq.prs.read.texture; liqScale.uniforms.uK.value = 0.8;
+    liqPass(liqScale, liq.prs.write, sw, sh); liq.prs.swap();
+    liqPress.uniforms.uDiv.value = liq.div.texture;
+    const iters = superRes ? 30 : 22;
+    for (let i = 0; i < iters; i++) {
+      liqPress.uniforms.uP.value = liq.prs.read.texture;
+      liqPass(liqPress, liq.prs.write, sw, sh); liq.prs.swap();
+    }
+    liqGrad.uniforms.uP.value = liq.prs.read.texture; liqGrad.uniforms.uVel.value = liq.vel.read.texture;
+    liqPass(liqGrad, liq.vel.write, sw, sh); liq.vel.swap();
+    // carry the flow and the dye along
+    const au = liqAdvect.uniforms;
+    au.uVelTexel.value.set(1 / sw, 1 / sh); au.uDt.value = dt;
+    au.uVel.value = liq.vel.read.texture; au.uSrc.value = liq.vel.read.texture; au.uDiss.value = 0.25;
+    liqPass(liqAdvect, liq.vel.write, sw, sh); liq.vel.swap();
+    // Trail sets how long the dye lingers
+    au.uVel.value = liq.vel.read.texture; au.uSrc.value = liq.dye.read.texture;
+    au.uDiss.value = 0.08 + 1.6 * Math.pow(1 - trailAmt / 100, 1.5);
+    liqPass(liqAdvect, liq.dye.write, liq.dw, liq.dh); liq.dye.swap();
+
+    // draw: dye with relief into the frame target, then the same glow as the light modes
+    const dst = fbos[1 - pingpong];
+    liqShow.uniforms.uDye.value = liq.dye.read.texture;
+    liqShow.uniforms.uBright.value = brightnessMult;
+    liqShow.uniforms.uBg.value.setRGB(paletteBgFloat[0], paletteBgFloat[1], paletteBgFloat[2]);
+    liqPass(liqShow, dst, liq.dw, liq.dh);
+    if (bloomEnabled && bloomStrengthMult > 0) {
+      liqBright.uniforms.uSrc.value = dst.texture;
+      liqBright.uniforms.uThreshold.value = glowThreshold + 0.15;
+      renderer.setRenderTarget(bloomFBOs[0]); renderer.render(liqBrightScene, postCamera);
+      blurMaterial.uniforms.uSrc.value = bloomFBOs[0].texture;
+      blurMaterial.uniforms.uDirection.value.set(1 / bloomFBOs[0].width, 0);
+      renderer.setRenderTarget(bloomFBOs[1]); renderer.render(blurScene, postCamera);
+      blurMaterial.uniforms.uSrc.value = bloomFBOs[1].texture;
+      blurMaterial.uniforms.uDirection.value.set(0, 1 / bloomFBOs[1].height);
+      renderer.setRenderTarget(bloomFBOs[0]); renderer.render(blurScene, postCamera);
+      compositeMaterial.uniforms.uBase.value = dst.texture;
+      compositeMaterial.uniforms.uBloom.value = bloomFBOs[0].texture;
+      compositeMaterial.uniforms.uBloomStrength.value = BLOOM_STRENGTH * bloomStrengthMult * 0.45;
+      renderer.setRenderTarget(null); renderer.render(compositeScene, postCamera);
+    } else {
+      fadeMaterial.uniforms.uPrev.value = dst.texture;
+      fadeMaterial.uniforms.uBg.value.setRGB(0, 0, 0);
+      fadeMaterial.uniforms.uFadeAlpha.value = 0;
+      renderer.setRenderTarget(null); renderer.render(postScene, postCamera);
+    }
+  }
+  const liqBrightScene = new THREE.Scene();
+  liqBrightScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), liqBright));
+
   function frame(now) {
     if (pausedForVisibility) return; // don't reschedule — visibilitychange restarts the loop when visible again
     if (pendingQualityScale !== null) {
@@ -4204,6 +4447,17 @@ import * as THREE from 'three';
     // the same at 60 and 120 Hz.
     const frameScale = Math.min(4, Math.max(0.25, rawFrameMs / 16.67)) || 1;
 
+    if (mode === 'Liquid') {
+      points.visible = false;
+      gpuMesh.visible = false;
+      if (cameraDirty) updateCamera(); // touch positions are mapped through the camera
+      flushPointerSamples();
+      liquidFrame(rawFrameMs, dt, pointers.size ? Array.from(pointers.values()) : EMPTY_POINTERS);
+      pingpong = 1 - pingpong;
+      rafHandle = requestAnimationFrame(frame);
+      return;
+    }
+    liqWasActive = false;
     const useGpu = gpuActive();
     if (!useGpu) reconcilePopulation();
     points.visible = !useGpu;
