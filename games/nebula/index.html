@@ -717,6 +717,8 @@
       <div class="section-head"><div class="label">Interaction mode</div></div>
       <p class="section-note">Pick what your finger does.</p>
       <div class="mode-row" id="modeRow"></div>
+      <div class="section-head"><div class="label">Liquid</div></div>
+      <div class="slider-group" id="grp-liquid"></div>
     </section>
 
     <section class="menu-section" data-menu-panel="appearance">
@@ -4286,6 +4288,8 @@ import * as THREE from 'three';
   const liqPair = (w, h) => ({ w, h, read: liqRT(w, h), write: liqRT(w, h), swap() { const t = this.read; this.read = this.write; this.write = t; } });
   let liq = null;
   let liqWasActive = false;
+  // Liquid's own settings (see SLIDERS, group grp-liquid)
+  let liqColourMode = 0, liqShiftRate = 0.56, liqCurlK = 6, liqTimeScale = 1, liqPush = 1, liqInk = 1;
   let liqIdle = 0;
   function liqEnsure() {
     const key = W + 'x' + H + (superRes ? 's' : '');
@@ -4302,7 +4306,13 @@ import * as THREE from 'three';
   }
   // A colour from the current palette, sliding smoothly through it over time.
   function liqColor(seed) {
+    if (liqColourMode === 1) { // every colour: round the colour wheel, fully saturated
+      const h = ((seed / 6) % 1 + 1) % 1 * 6, x = 1 - Math.abs(h % 2 - 1);
+      const c = h < 1 ? [1, x, 0] : h < 2 ? [x, 1, 0] : h < 3 ? [0, 1, x] : h < 4 ? [0, x, 1] : h < 5 ? [x, 0, 1] : [1, 0, x];
+      return c;
+    }
     const cols = PALETTES[paletteKey].colors;
+    if (liqColourMode === 2) return colorFloat(cols[0]).slice();
     const x = ((seed % cols.length) + cols.length) % cols.length;
     const i0 = Math.floor(x), f = x - i0;
     const a = colorFloat(cols[i0]), b = colorFloat(cols[(i0 + 1) % cols.length]);
@@ -4330,7 +4340,7 @@ import * as THREE from 'three';
   function liquidFrame(frameMs, dt60, activePointers) {
     liqEnsure();
     if (!liqWasActive) { liqWasActive = true; liqIdle = 0; liqRandomSplats(5, 1); }
-    const dt = Math.min(2, dt60) / 60; // seconds of fluid time this frame (Speed is already in dt60)
+    const dt = Math.min(2, dt60) / 60 * liqTimeScale; // seconds of fluid time this frame (Speed is already in dt60)
     const t = performance.now() / 1000;
     const pxToSim = liq.sw / W;
     const radius = 0.0022 * sizeScale;
@@ -4338,9 +4348,9 @@ import * as THREE from 'three';
     for (let i = 0; i < Math.min(5, activePointers.length); i++) {
       const p = activePointers[i];
       const sp = Math.hypot(p.vx, p.vy);
-      const k = 60 * pxToSim * 2.6 * touchStrength;
+      const k = 60 * pxToSim * 2.6 * touchStrength * liqPush / liqTimeScale; // a faster flow needs less push to travel as far
       const amt = (0.015 + Math.min(1, sp / 18) * 0.1) * Math.min(2, dt60 * 2);
-      const col = liqColor(i * 1.7 + t * 0.55).map((v) => v * amt * 2.2);
+      const col = liqColor(i * 1.7 + t * liqShiftRate).map((v) => v * amt * 2.2 * liqInk);
       liqSplatAt(p.x, p.y, p.vx * k, -p.vy * k, col, radius);
     }
     if (activePointers.length) liqIdle = 0;
@@ -4351,7 +4361,7 @@ import * as THREE from 'three';
     liqCurl.uniforms.uVel.value = liq.vel.read.texture;
     liqPass(liqCurl, liq.curl, sw, sh);
     liqVort.uniforms.uVel.value = liq.vel.read.texture; liqVort.uniforms.uCurl.value = liq.curl.texture;
-    liqVort.uniforms.uDt.value = dt; liqVort.uniforms.uCurlK.value = 18;
+    liqVort.uniforms.uDt.value = dt; liqVort.uniforms.uCurlK.value = liqCurlK;
     liqPass(liqVort, liq.vel.write, sw, sh); liq.vel.swap();
     // keep it from compressing: solve for the pressure, then remove its push
     liqDiv.uniforms.uVel.value = liq.vel.read.texture;
@@ -4902,8 +4912,21 @@ import * as THREE from 'three';
   const densityFromPos = (p) => Math.round(DENSITY_MIN * Math.pow(DENSITY_MAX / DENSITY_MIN, p / 1000) / (p < 500 ? 10 : 50)) * (p < 500 ? 10 : 50);
   const densityToPos = (n) => Math.round(1000 * Math.log(Math.max(DENSITY_MIN, Math.min(DENSITY_MAX, n)) / DENSITY_MIN) / Math.log(DENSITY_MAX / DENSITY_MIN));
   const pct = (v) => v + '%';
+  const LIQ_COLOUR_NAMES = ['Palette', 'Rainbow', 'One colour'];
   const SLIDERS = [
     // group, key (saved name), label, hint, min, max, step, default, apply, format
+    { group: 'grp-liquid', key: 'liqColours', label: 'Colour', hint: 'Palette, rainbow, or one colour', min: 0, max: 2, step: 1, def: 0,
+      apply: (v) => { liqColourMode = v; }, fmt: (v) => LIQ_COLOUR_NAMES[v] || '' },
+    { group: 'grp-liquid', key: 'liqShift', label: 'Colour shift', hint: 'How quickly the colour you pour changes', min: 0, max: 100, step: 1, def: 40,
+      apply: (v) => { liqShiftRate = v / 100 * 1.4; } },
+    { group: 'grp-liquid', key: 'liqCurl', label: 'Curls', hint: 'How much the fluid curls into small swirls', min: 0, max: 100, step: 1, def: 15,
+      apply: (v) => { liqCurlK = v * 0.4; } },
+    { group: 'grp-liquid', key: 'liqSwipe', label: 'Swipe speed', hint: 'How fast the fluid travels after a swipe', min: 25, max: 250, step: 5, def: 100,
+      apply: (v) => { liqTimeScale = v / 100; }, fmt: pct },
+    { group: 'grp-liquid', key: 'liqStrength', label: 'Strength', hint: 'How hard your finger pushes the fluid', min: 25, max: 300, step: 5, def: 100,
+      apply: (v) => { liqPush = v / 100; }, fmt: pct },
+    { group: 'grp-liquid', key: 'liqInk', label: 'Ink', hint: 'How much colour each touch pours', min: 25, max: 300, step: 5, def: 100,
+      apply: (v) => { liqInk = v / 100; }, fmt: pct },
     { group: 'grp-field', key: 'density', label: 'Particles', hint: 'How many lights are in the field', min: 0, max: 1000, step: 1, def: 2000,
       toPos: densityToPos, fromPos: densityFromPos, apply: (v) => { targetCount = v; }, fmt: (v) => v >= 10000 ? (v / 1000).toFixed(v >= 20000 ? 0 : 1) + 'k' : String(v) },
     { group: 'grp-field', key: 'speed', label: 'Speed', hint: 'Pace of everything', min: 10, max: 300, step: 5, def: 100, apply: (v) => { simSpeed = v / 100; }, fmt: pct },
