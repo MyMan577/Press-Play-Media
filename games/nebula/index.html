@@ -232,6 +232,7 @@
     overflow: hidden;
   }
   .swatch.active { border-color: rgba(255,255,255,0.9); }
+  .chip .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; box-shadow: 0 0 0 1px rgba(255,255,255,0.35); }
   .swatch span { position: relative; z-index: 1; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
   .swatch.add {
     background: rgba(255,255,255,0.04) !important;
@@ -729,6 +730,15 @@
       <div class="mode-row" id="liqTouchRow"></div>
       <p class="section-note"><b>Jet</b>: your finger sprays a stream that way. <b>Nozzles</b>: tap to place one, drag to place one aimed along your drag, tap one to remove it.</p>
       <div class="mode-row" id="liqDirRow"></div>
+      <div class="section-head"><div class="label">Liquid palette</div></div>
+      <div class="palette-row" id="liqPalRow"></div>
+      <div class="section-head"><div class="label">Colour changes with</div></div>
+      <div class="mode-row" id="liqColByRow"></div>
+      <p class="section-note" id="liqColByNote"></p>
+      <div class="section-head"><div class="label">At its peak</div></div>
+      <div class="mode-row" id="liqPeakRow"></div>
+      <div class="mode-row" id="liqPeakByRow"></div>
+      <p class="section-note">Where the fluid is thickest (or fastest) it turns this colour. Fire, Smoke and Lava keep their own colours.</p>
       <div class="slider-group" id="grp-liquid"></div>
     </section>
 
@@ -4261,6 +4271,20 @@ import * as THREE from 'three';
   const liqShow = liqMat(`
     uniform sampler2D uDye; uniform float uBright; uniform vec3 uBg; uniform int uLook;
     uniform sampler2D uVel; uniform vec2 uScreen; uniform float uCell; uniform vec3 uPalBase;
+    uniform vec3 uPeak; uniform float uPeakOn, uPeakAt; uniform int uPeakBy;
+    // the peak colour takes over where the fluid is thickest (or fastest); amt is how bright col is
+    vec3 peak(vec3 col, vec2 uv) {
+      if (uPeakOn < 0.5) return col;
+      float amt = max(max(col.r, col.g), col.b), p;
+      if (uPeakBy == 1) {
+        float s0 = mix(12.0, 110.0, uPeakAt);
+        p = smoothstep(s0, s0 * 1.7, length(texture2D(uVel, uv).xy)) * smoothstep(0.03, 0.2, amt);
+      } else {
+        float a0 = mix(0.3, 0.93, uPeakAt);
+        p = smoothstep(a0, min(1.0, a0 + 0.22), amt);
+      }
+      return mix(col, uPeak * amt * 1.05, p);
+    }
     // dye as Ink shows it: bright, its hue kept when colours mix, rolled off without bleaching
     vec3 tone(vec3 c) {
       c = max(c, 0.0) * uBright * 2.2;
@@ -4276,7 +4300,7 @@ import * as THREE from 'three';
         vec2 cell = floor(px / uCell);
         vec2 cuv = (cell + 0.5) * uCell / uScreen;
         vec3 dc = texture2D(uDye, cuv).rgb;
-        vec3 col = tone(dc);
+        vec3 col = peak(tone(dc), cuv);
         float amt = max(max(col.r, col.g), col.b);
         vec2 q = px - (cell + 0.5) * uCell; // from the cell's centre, in pixels
         vec3 o;
@@ -4306,7 +4330,7 @@ import * as THREE from 'three';
           vec3 hue = amt > 0.001 ? col / amt : uPalBase;
           vec3 on = hue * (0.45 + 0.75 * amt);
           o = mix(base, on, lit) * (tube * edge * (0.75 + 0.25 * tube)) + hue * halo;
-          o = mix(o, vec3(1.0), edge * tube * smoothstep(0.8, 1.0, amt) * 0.5);
+          o = mix(o, vec3(1.0), edge * tube * smoothstep(0.8, 1.0, amt) * 0.5 * (1.0 - uPeakOn));
           o += tone(texture2D(uDye, vUv).rgb) * 0.08;
         } else { // Neon: a glowing tube in every cell, turned to follow the flow
           vec2 v = texture2D(uVel, cuv).xy;
@@ -4323,7 +4347,7 @@ import * as THREE from 'three';
           float lit = smoothstep(0.28, 0.7, amt); // only where the colour is thick
           vec3 hue = col / max(amt, 0.001);
           o = hue * (wall + inside + halo) * lit * (0.5 + 0.7 * amt);
-          o = mix(o, vec3(1.0), wall * smoothstep(0.75, 1.0, amt) * 0.6); // the brightest tubes burn white
+          o = mix(o, vec3(1.0), wall * smoothstep(0.75, 1.0, amt) * 0.6 * (1.0 - uPeakOn)); // the brightest tubes burn white (unless a peak colour is set)
           o += tone(texture2D(uDye, vUv).rgb) * 0.12; // the fluid's own soft glow behind the tubes
         }
         gl_FragColor = vec4(uBg + min(o, 1.0) * (1.0 - uBg), 1.0);
@@ -4372,10 +4396,12 @@ import * as THREE from 'three';
       c = max(mix(vec3(lum), c, 1.45), 0.0);
       float m = max(max(c.r, c.g), c.b);
       c *= m > 0.0001 ? (1.0 - exp(-m * 1.5)) / m : 1.5;
+      c = peak(c, vUv);
       c += spec * 0.9;
       gl_FragColor = vec4(uBg + min(c, 1.0) * (1.0 - uBg), 1.0);
     }`, { uDye: { value: null }, uBright: { value: 1 }, uBg: { value: new THREE.Color(0, 0, 0) }, uLook: { value: 0 },
-      uVel: { value: null }, uScreen: { value: new THREE.Vector2(1, 1) }, uCell: { value: 24 }, uPalBase: { value: new THREE.Vector3(1, 1, 1) } });
+      uVel: { value: null }, uScreen: { value: new THREE.Vector2(1, 1) }, uCell: { value: 24 }, uPalBase: { value: new THREE.Vector3(1, 1, 1) },
+      uPeak: { value: new THREE.Vector3(1, 1, 1) }, uPeakOn: { value: 0 }, uPeakBy: { value: 0 }, uPeakAt: { value: 0.5 } });
   // Heat rises, water drops sink: the dye pushes the flow up or down by how much of it there is.
   const liqBuoy = liqMat(`
     uniform sampler2D uVel, uDye; uniform float uK, uDt;
@@ -4415,7 +4441,7 @@ import * as THREE from 'three';
   let liq = null;
   let liqWasActive = false;
   // Liquid's own settings (see SLIDERS, group grp-liquid)
-  let liqColourMode = 0, liqShiftRate = 0.56, liqCurlK = 6, liqTimeScale = 1, liqPush = 1, liqInk = 1;
+  let liqShiftRate = 0.56, liqShiftAmt = 0.4, liqCurlK = 6, liqTimeScale = 1, liqPush = 1, liqInk = 1;
   // Kinds of fluid. curl multiplies the Curls setting; velDiss is how quickly
   // motion dies away (thick fluids lose it fast); dyeDiss multiplies how quickly
   // the colour fades (Trail); buoy lifts (heat) or sinks (water) the flow where
@@ -4440,6 +4466,23 @@ import * as THREE from 'three';
   const LIQ_DIR_NAMES = ['Up', 'Down', 'Left', 'Right', 'Outward', 'Inward', 'Swipe', 'Spin'];
   let liqTouch = 0, liqDir = 0, liqSpread = 0.25;
   const liqTouchChips = [], liqDirChips = [];
+  // Liquid's colours. Its palette is its own pick (or follows the app's palette);
+  // liqColBy is what moves the poured colour through that palette; the peak colour
+  // takes over where the fluid is thickest or fastest.
+  const LIQ_COLBY_NAMES = ['Time', 'Speed', 'Each touch', 'Finger', 'Direction', 'Place', 'Fixed'];
+  const LIQ_COLBY_NOTES = [
+    'The colour flows through the palette over time. <b>Colour shift</b> sets how fast.',
+    'Slow strokes pour the first colour, fast ones the last. <b>Colour shift</b> sets how far a fast stroke reaches.',
+    'Every new touch takes the next colour. <b>Colour shift</b> adds a slow drift.',
+    'Each finger keeps its own colour. <b>Colour shift</b> adds a slow drift.',
+    'The way you swipe picks the colour, round the palette like a compass. <b>Colour shift</b> adds a slow drift.',
+    'Where you touch picks the colour, across the screen. <b>Colour shift</b> sets how many colours fit across it.',
+    'Always the palette\'s first colour.'];
+  const LIQ_PEAKBY_NAMES = ['When thick', 'When fast'];
+  let liqPalKey = '', liqColBy = 0, liqPeak = 0, liqPeakBy = 0, liqPeakAt = 0.5, liqStrokeN = 0;
+  const liqColByChips = [], liqPeakByChips = [];
+  const liqStrokeCol = new WeakMap(), liqSmoothSp = new WeakMap();
+  function liqPal() { return PALETTES[liqPalKey] || PALETTES[paletteKey] || PALETTES.neon; }
   let liqNozzles = []; // { fx, fy (fraction of the screen), ang (radians, screen space) or null to follow the Direction setting }
   const liqLastSwipe = new Map(); // finger id -> last direction it moved, for Swipe
   // which way a jet from (x, y) points, in screen space (y down)
@@ -4521,18 +4564,36 @@ import * as THREE from 'three';
     liqWasActive = false;
   }
   // A colour from the current palette, sliding smoothly through it over time.
+  // seed counts colours: 0 is the first, 1 the second, and it wraps round.
   function liqColor(seed) {
-    if (liqColourMode === 1) { // every colour: round the colour wheel, fully saturated
-      const h = ((seed / 6) % 1 + 1) % 1 * 6, x = 1 - Math.abs(h % 2 - 1);
-      const c = h < 1 ? [1, x, 0] : h < 2 ? [x, 1, 0] : h < 3 ? [0, 1, x] : h < 4 ? [0, x, 1] : h < 5 ? [x, 0, 1] : [1, 0, x];
-      return c;
-    }
-    const cols = PALETTES[paletteKey].colors;
-    if (liqColourMode === 2) return colorFloat(cols[0]).slice();
+    const cols = liqPal().colors;
+    if (liqColBy === 6) return colorFloat(cols[0]).slice();
     const x = ((seed % cols.length) + cols.length) % cols.length;
     const i0 = Math.floor(x), f = x - i0;
     const a = colorFloat(cols[i0]), b = colorFloat(cols[(i0 + 1) % cols.length]);
     return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
+  // The colour finger (or jet) i pours at (x, y), by the "Colour changes with" setting.
+  // p is the pointer, if it is a finger (kept per touch for Each touch and Speed).
+  function liqPourColor(i, x, y, sp, ang, p) {
+    const t = performance.now() / 1000, n = liqPal().colors.length, drift = t * liqShiftRate * 0.12;
+    switch (liqColBy) {
+      case 1: { // Speed: slow = first colour, fast = last; smoothed so it doesn't flicker
+        let s = Math.min(1, sp / 30);
+        if (p) { const o = liqSmoothSp.get(p); s = o === undefined ? s : o + (s - o) * 0.12; liqSmoothSp.set(p, s); }
+        return liqColor(Math.min(n - 1, s * (n - 1) * (0.35 + 1.3 * liqShiftAmt)));
+      }
+      case 2: { // Each touch: the next colour for every new touch
+        let k = p ? liqStrokeCol.get(p) : i;
+        if (k === undefined) { k = liqStrokeN++; liqStrokeCol.set(p, k); }
+        return liqColor(k + drift);
+      }
+      case 3: return liqColor(i + drift); // Finger
+      case 4: return liqColor((ang === undefined ? 0 : ang / (Math.PI * 2)) * n + drift); // Direction
+      case 5: return liqColor((x / W * 0.65 + y / H * 0.35) * (n - 1) * (0.3 + 2.2 * liqShiftAmt) + drift); // Place
+      case 6: return liqColor(0);
+      default: return liqColor(i * 1.7 + t * liqShiftRate); // Time
+    }
   }
   // A fingertip in the fluid: only a small core right under it is made to move at
   // the finger's speed (steered to it, not added to every frame), and that core
@@ -4611,14 +4672,15 @@ import * as THREE from 'three';
       const J = 620 * liqPush / liqTimeScale;
       const sx = x + cx * 8, sy = y + cy * 8;
       const fx = (cx * J + vx * k * 0.5) * per * 0.5, fy = (-cy * J - vy * k * 0.5) * per * 0.5;
+      const pc = liqPourColor(i, x, y, liqColBy === 1 ? 30 : Math.hypot(vx, vy), a, null);
       if (ty.pour === 'jet') {
         const h = per * 0.5 * ty.amt * liqInk * 1.2;
         liqSplatAt(sx, sy, fx, fy, [h, h, h], radius * ty.width * 0.6);
       } else if (ty.pour === 'spray') {
-        const col = liqColor(i * 1.7 + t * liqShiftRate + Math.random() * 0.3).map((v) => v * 0.32 * liqInk);
+        const col = pc.map((v) => v * 0.32 * liqInk);
         liqSplatAt(sx, sy, fx, fy, col, radius * (0.18 + Math.random() * 0.2));
       } else {
-        const col = liqColor(i * 1.7 + t * liqShiftRate).map((v) => v * 0.2 * per * liqInk * (ty.ink || 1));
+        const col = pc.map((v) => v * 0.2 * per * liqInk * (ty.ink || 1));
         liqSplatAt(sx, sy, fx, fy, col, radius * 0.5);
       }
     };
@@ -4636,6 +4698,7 @@ import * as THREE from 'three';
       const p = activePointers[i];
       const sp = Math.hypot(p.vx, p.vy);
       if (sp > 1.5) liqLastSwipe.set(i, Math.atan2(p.vy, p.vx));
+      const pc = liqPourColor(i, p.x, p.y, sp, liqLastSwipe.get(i), p);
       if (liqTouch === 1) { spray(p.x, p.y, liqJetAngle(p.x, p.y, t, i, liqLastSwipe.get(i)), p.vx, p.vy, i); continue; }
       if (liqTouch === 2) { liqStir(p.x, p.y, p.vx * kF, -p.vy * kF, [0, 0, 0], radius); continue; } // with nozzles, fingers only stir
       if (ty.pour === 'jet') { jet(p.x, p.y, p.vx, p.vy, i); continue; }
@@ -4645,14 +4708,14 @@ import * as THREE from 'three';
         const drops = Math.floor(per * 0.5 * (1 + Math.min(3, sp / 6)) + Math.random());
         for (let j = 0; j < drops; j++) {
           const a = Math.random() * Math.PI * 2, r = Math.random() * 16 * sizeScale, fl = (150 + Math.random() * 300) * liqPush;
-          const col = liqColor(i * 1.7 + t * liqShiftRate + Math.random() * 0.3).map((v) => v * 0.3 * liqInk);
+          const col = pc.map((v) => v * 0.3 * liqInk);
           liqSplatAt(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, p.vx * k * 0.5 + Math.cos(a) * fl, -p.vy * k * 0.5 - Math.sin(a) * fl, col, radius * (0.22 + Math.random() * 0.3));
         }
         continue;
       }
       // colour poured grows with how fast the finger moves: a small swipe pours a little, a fast sweep a lot
       const amt = (0.003 + Math.pow(Math.min(1, sp / 30), 1.3) * 0.14) * per;
-      const col = liqColor(i * 1.7 + t * liqShiftRate).map((v) => v * amt * 2.2 * liqInk * (ty.ink || 1));
+      const col = pc.map((v) => v * amt * 2.2 * liqInk * (ty.ink || 1));
       liqStir(p.x, p.y, p.vx * kF, -p.vy * kF, col, radius * (ty.look === 4 ? 1.5 : 1));
     }
     if (!activePointers.length) liqLastSwipe.clear();
@@ -4708,7 +4771,15 @@ import * as THREE from 'three';
     liqShow.uniforms.uVel.value = liq.vel.read.texture;
     liqShow.uniforms.uScreen.value.set(dst.width, dst.height);
     liqShow.uniforms.uCell.value = (ty.cell || 24) * DPR * Math.sqrt(sizeScale);
-    const pb = liqColor(t * 0.05);
+    const pb = liqColBy === 6 ? liqColor(0) : liqColor(t * 0.05);
+    const pu = liqShow.uniforms;
+    if (liqPeak === 0) pu.uPeakOn.value = 0;
+    else {
+      const pcs = liqPal().colors, pk = liqPeak === 1 ? [1, 1, 1] : colorFloat(pcs[Math.min(pcs.length - 1, liqPeak - 2)]);
+      const mx = Math.max(pk[0], pk[1], pk[2], 0.001);
+      pu.uPeakOn.value = 1; pu.uPeak.value.set(pk[0] / mx, pk[1] / mx, pk[2] / mx);
+    }
+    pu.uPeakBy.value = liqPeakBy; pu.uPeakAt.value = liqPeakAt;
     liqShow.uniforms.uPalBase.value.set(pb[0], pb[1], pb[2]);
     liqShow.uniforms.uBg.value.setRGB(paletteBgFloat[0], paletteBgFloat[1], paletteBgFloat[2]);
     liqPass(liqShow, dst, liq.dw, liq.dh);
@@ -5232,7 +5303,6 @@ import * as THREE from 'three';
   const densityFromPos = (p) => Math.round(DENSITY_MIN * Math.pow(DENSITY_MAX / DENSITY_MIN, p / 1000) / (p < 500 ? 10 : 50)) * (p < 500 ? 10 : 50);
   const densityToPos = (n) => Math.round(1000 * Math.log(Math.max(DENSITY_MIN, Math.min(DENSITY_MAX, n)) / DENSITY_MIN) / Math.log(DENSITY_MAX / DENSITY_MIN));
   const pct = (v) => v + '%';
-  const LIQ_COLOUR_NAMES = ['Palette', 'Rainbow', 'One colour'];
   const SLIDERS = [
     // group, key (saved name), label, hint, min, max, step, default, apply, format
     // the fluid type is picked from its own row of chips (liqTypeRow), but saved like a slider
@@ -5247,10 +5317,16 @@ import * as THREE from 'three';
       apply: (v) => { liqDir = v; liqDirChips.forEach((c, i) => c.classList.toggle('active', i === v)); liqNozzlesDirty = true; } },
     { group: 'grp-liquid', key: 'liqSpread', label: 'Spread', hint: 'How wide a jet or nozzle fans out', min: 0, max: 100, step: 1, def: 25,
       apply: (v) => { liqSpread = v / 100 * 0.9; } },
-    { group: 'grp-liquid', key: 'liqColours', label: 'Colour', hint: 'Palette, rainbow, or one colour (not Fire, Smoke or Lava)', min: 0, max: 2, step: 1, def: 0,
-      apply: (v) => { liqColourMode = v; }, fmt: (v) => LIQ_COLOUR_NAMES[v] || '' },
-    { group: 'grp-liquid', key: 'liqShift', label: 'Colour shift', hint: 'How quickly the colour you pour changes', min: 0, max: 100, step: 1, def: 40,
-      apply: (v) => { liqShiftRate = v / 100 * 1.4; } },
+    { group: 'liqHidden', key: 'liqColBy', label: 'Colour changes with', min: 0, max: LIQ_COLBY_NAMES.length - 1, step: 1, def: 0,
+      apply: (v) => { liqColBy = v; liqColByChips.forEach((c, i) => c.classList.toggle('active', i === v)); const nt = document.getElementById('liqColByNote'); if (nt) nt.innerHTML = LIQ_COLBY_NOTES[v]; } },
+    { group: 'liqHidden', key: 'liqPeak', label: 'Peak colour', min: 0, max: 9, step: 1, def: 0,
+      apply: (v) => { liqPeak = v; if (typeof liqBuildPeakRow === 'function') liqBuildPeakRow(); } },
+    { group: 'liqHidden', key: 'liqPeakBy', label: 'Peak when', min: 0, max: 1, step: 1, def: 0,
+      apply: (v) => { liqPeakBy = v; liqPeakByChips.forEach((c, i) => c.classList.toggle('active', i === v)); } },
+    { group: 'grp-liquid', key: 'liqShift', label: 'Colour shift', hint: 'How fast or how far the colour moves through the palette (see Colour changes with)', min: 0, max: 100, step: 1, def: 40,
+      apply: (v) => { liqShiftRate = v / 100 * 1.4; liqShiftAmt = v / 100; } },
+    { group: 'grp-liquid', key: 'liqPeakAt', label: 'Peak level', hint: 'How thick or fast the fluid must be before the peak colour shows', min: 0, max: 100, step: 1, def: 50,
+      apply: (v) => { liqPeakAt = v / 100; } },
     { group: 'grp-liquid', key: 'liqCurl', label: 'Curls', hint: 'How much the fluid curls into small swirls', min: 0, max: 100, step: 1, def: 15,
       apply: (v) => { liqCurlK = v * 0.4; } },
     { group: 'grp-liquid', key: 'liqSwipe', label: 'Swipe speed', hint: 'How fast the fluid travels after a swipe', min: 25, max: 250, step: 5, def: 100,
@@ -5297,7 +5373,7 @@ import * as THREE from 'three';
     if (!settingsReady) return;
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.assign({
-        mode, v2: true, paletteKey: paletteKey === '__draft' ? (editBefore || 'neon') : paletteKey
+        mode, v2: true, paletteKey: paletteKey === '__draft' ? (editBefore || 'neon') : paletteKey, liqPalKey
       }, settingValues)));
     } catch (e) {}
   }
@@ -5397,6 +5473,8 @@ import * as THREE from 'three';
   }
   liqChipRow('liqTouchRow', LIQ_TOUCH_NAMES, 'liqTouch', liqTouchChips);
   liqChipRow('liqDirRow', LIQ_DIR_NAMES, 'liqDir', liqDirChips);
+  liqChipRow('liqColByRow', LIQ_COLBY_NAMES, 'liqColBy', liqColByChips);
+  liqChipRow('liqPeakByRow', LIQ_PEAKBY_NAMES, 'liqPeakBy', liqPeakByChips);
   document.getElementById('liqClearNozzles').addEventListener('click', () => { liqNozzles = []; liqNozzlesDirty = true; liqDrawNozzles(); });
   window.addEventListener('resize', () => { liqNozzlesDirty = true; });
 
@@ -5444,6 +5522,57 @@ import * as THREE from 'three';
     clearTargetToColor(fbos[0], PALETTES[paletteKey].bg);
     clearTargetToColor(fbos[1], PALETTES[paletteKey].bg);
     if (!preview) saveSettings();
+    if (document.getElementById('liqPalRow').children.length) liqBuildPalRow(); // the App palette swatch shows it
+  }
+  // Liquid's own palette row: "App palette" follows the app's palette (Look tab), then every palette.
+  function liqSetPal(key, quiet) {
+    liqPalKey = key;
+    [...document.getElementById('liqPalRow').children].forEach((s) => s.classList.toggle('active', s.dataset.key === key));
+    liqBuildPeakRow();
+    if (!quiet) saveSettings();
+  }
+  function liqBuildPalRow() {
+    const row = document.getElementById('liqPalRow');
+    row.innerHTML = '';
+    if (liqPalKey && !PALETTES[liqPalKey]) liqPalKey = '';
+    const add = (key, pal, label) => {
+      const sw = document.createElement('button');
+      sw.className = 'swatch' + (key === liqPalKey ? ' active' : '');
+      sw.dataset.key = key;
+      sw.innerHTML = '<span></span>';
+      swatchLook(sw, pal);
+      if (label) sw.querySelector('span').textContent = label;
+      sw.addEventListener('click', () => {
+        liqSetPal(key);
+        if (mode !== 'Liquid' && modeChips.Liquid) modeChips.Liquid.click();
+      });
+      row.appendChild(sw);
+    };
+    add('', PALETTES[paletteKey] || PALETTES.neon, 'App palette');
+    Object.keys(PALETTES).filter((k) => k !== '__draft').forEach((k) => add(k, PALETTES[k]));
+    liqBuildPeakRow();
+  }
+  // "At its peak" chips: Off, White, then each colour of Liquid's palette
+  function liqBuildPeakRow() {
+    const row = document.getElementById('liqPeakRow');
+    if (!row) return;
+    const cols = liqPal().colors;
+    const names = ['Off', 'White'].concat(cols.map((c, i) => 'Colour ' + (i + 1)));
+    if (liqPeak >= names.length) { liqPeak = names.length - 1; settingValues.liqPeak = liqPeak; }
+    row.innerHTML = '';
+    names.forEach((name, i) => {
+      const chip = document.createElement('button');
+      chip.className = 'chip' + (i === liqPeak ? ' active' : '');
+      if (i >= 1) { const d = document.createElement('i'); d.className = 'dot'; d.style.background = i === 1 ? '#fff' : cols[i - 2]; chip.appendChild(d); }
+      chip.appendChild(document.createTextNode(i >= 2 ? '' : name));
+      if (i >= 2) chip.setAttribute('aria-label', name);
+      chip.addEventListener('click', () => {
+        setSlider(SLIDERS.find((d) => d.key === 'liqPeak'), i);
+        if (mode !== 'Liquid' && modeChips.Liquid) modeChips.Liquid.click();
+        saveSettings();
+      });
+      row.appendChild(chip);
+    });
   }
   function swatchLook(sw, pal) {
     const c = pal.colors;
@@ -5463,7 +5592,7 @@ import * as THREE from 'three';
         e.stopPropagation();
         if (!confirm('Delete "' + PALETTES[key].name + '"?')) return;
         delete customPalettes[key]; delete PALETTES[key]; saveCustomPalettes(customPalettes);
-        sw.remove(); delete paletteSwatches[key];
+        sw.remove(); delete paletteSwatches[key]; liqBuildPalRow();
         if (paletteKey === key) selectPalette('neon');
         if (editKey === key) closeEditor(false);
       });
@@ -5535,11 +5664,13 @@ import * as THREE from 'three';
     const pal = { name: (draft.name || 'Custom ' + n).slice(0, 14), bg: draft.bg, colors: draft.colors.slice() };
     PALETTES[key] = pal; customPalettes[key] = pal; saveCustomPalettes(customPalettes);
     if (paletteSwatches[key]) swatchLook(paletteSwatches[key], pal); else addPaletteSwatch(key, true);
+    liqBuildPalRow();
     palEditor.hidden = true; delete PALETTES.__draft; editKey = null; draft = null;
     selectPalette(key);
   });
 
   Object.keys(PALETTES).forEach((key) => addPaletteSwatch(key, false));
+  liqBuildPalRow();
   addSwatch = document.createElement('button');
   addSwatch.className = 'swatch add';
   addSwatch.innerHTML = '<span>+ Custom</span>';
@@ -5564,6 +5695,10 @@ import * as THREE from 'three';
 
     if (saved.mode && modeChips[saved.mode]) modeChips[saved.mode].click();
     if (saved.paletteKey && paletteSwatches[saved.paletteKey]) paletteSwatches[saved.paletteKey].click();
+    // older saves: Liquid's Colour was Palette / Rainbow / One colour
+    if (saved.liqColours === 1 && saved.liqPalKey === undefined) saved.liqPalKey = 'rainbow';
+    if (saved.liqColours === 2 && saved.liqColBy === undefined) saved.liqColBy = 6;
+    liqSetPal(typeof saved.liqPalKey === 'string' && PALETTES[saved.liqPalKey] ? saved.liqPalKey : '', true);
 
     applySettings(saved);
   }
