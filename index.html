@@ -4775,8 +4775,45 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
 @keyframes ppLdPulse{0%,100%{transform:scale(.55);opacity:.8}50%{transform:scale(1);opacity:1}}
 @keyframes ppLdBar{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
 @media (prefers-reduced-motion:reduce){#pp-loader .pp-ld-bars i,#pp-loader .pp-ld-spin svg,#pp-loader .pp-ld-premium i,#pp-loader .pp-ld-premium b{animation:none}#pp-loader .pp-ld-bars i{transform:scaleY(.6)}}
+/* Scenes (pp-loader-scenes.js): the whole screen moves behind the name, transform and opacity only. Sizes are in
+   container units so the same scene works full screen and in the small previews of Customize > Loading screen. */
+.pp-ldx{position:absolute;inset:0;overflow:hidden;pointer-events:none;container-type:size;--ac:var(--accent,#5eead4)}
+#pp-loader > :not(.pp-ldx){position:relative;z-index:1}
+#pp-loader[data-ldx] .pp-ld-bars,#pp-loader[data-ldx] .pp-ld-spin{display:none!important}
+#pp-loader[data-ldx] .pp-ld-title,#pp-loader[data-ldx] .pp-ld-sub{text-shadow:0 2px 14px rgba(0,0,0,.65)}
+#pp-loader[data-ldx] .pp-ld-title{font-size:24px}
+.ldx-eq{position:absolute;left:0;right:0;bottom:0;height:74%;display:flex;align-items:flex-end;gap:1.1%;padding:0 1%;opacity:.6}
+.ldx-eq i{flex:1;height:calc(var(--h)*100%);border-radius:6px 6px 0 0;background:linear-gradient(to top,var(--ac),color-mix(in srgb,var(--ac) 8%,transparent));transform-origin:bottom;animation:ldxEq var(--d) ease-in-out var(--w) infinite alternate;will-change:transform}
+@keyframes ldxEq{0%{transform:scaleY(.1)}100%{transform:scaleY(1)}}
+.ldx-w{position:absolute;left:0;bottom:0;width:200%;height:calc(62% - var(--i)*12%);fill:var(--ac);opacity:calc(.12 + var(--i)*.07);animation:ldxWave calc(9s - var(--i)*1.6s) linear infinite;will-change:transform}
+.ldx-w:nth-child(even){animation-direction:reverse}
+@keyframes ldxWave{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.ldx-aurora{position:absolute;inset:-25%;opacity:.55}
+.ldx-aurora i{position:absolute;left:var(--x);top:var(--y);width:75%;height:55%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--ac) 70%,transparent),transparent);animation:ldxAur var(--d) ease-in-out infinite alternate;will-change:transform}
+.ldx-aurora i:nth-child(2){filter:hue-rotate(70deg)}.ldx-aurora i:nth-child(3){filter:hue-rotate(-60deg)}.ldx-aurora i:nth-child(4){filter:hue-rotate(150deg)}
+@keyframes ldxAur{0%{transform:translate(0,0) scale(1)}50%{transform:translate(35%,22%) scale(1.35)}100%{transform:translate(-25%,38%) scale(.85)}}
+.ldx-rise i{position:absolute;left:var(--x);bottom:-6%;font-style:normal;font-size:calc(20px*var(--s));line-height:1;color:var(--ac);opacity:0;animation:ldxRise var(--d) linear var(--w) infinite;will-change:transform,opacity}
+@keyframes ldxRise{0%{transform:translate(0,0) rotate(0);opacity:0}12%{opacity:.85}50%{transform:translate(var(--sw),-58cqh) rotate(12deg)}85%{opacity:.5}100%{transform:translate(0,-116cqh) rotate(-8deg);opacity:0}}
+.ldx-grid{position:absolute;inset:0;background:linear-gradient(to bottom,transparent 40%,color-mix(in srgb,var(--ac) 22%,transparent) 54%,transparent 56%)}
+.ldx-sun{position:absolute;left:50%;top:16%;width:52cqw;height:52cqw;margin-left:-26cqw;border-radius:50%;background:linear-gradient(to bottom,#ffd36e,var(--ac) 55%,#ff3d9a);opacity:.85;
+  -webkit-mask:linear-gradient(#000 0 52%,transparent 52% 56%,#000 56% 64%,transparent 64% 69%,#000 69% 78%,transparent 78% 84%,#000 84%);mask:linear-gradient(#000 0 52%,transparent 52% 56%,#000 56% 64%,transparent 64% 69%,#000 69% 78%,transparent 78% 84%,#000 84%);animation:ldxSun 3s ease-in-out infinite alternate}
+@keyframes ldxSun{from{transform:translateY(0) scale(1)}to{transform:translateY(-2cqh) scale(1.04)}}
+.ldx-floor{position:absolute;left:0;right:0;bottom:0;height:45%;perspective:40cqh;perspective-origin:50% 0;overflow:hidden}
+.ldx-lines{position:absolute;left:-120%;right:-120%;top:0;height:400%;transform-origin:50% 0;transform:rotateX(75deg);
+  background-image:linear-gradient(var(--ac) 2px,transparent 2px),linear-gradient(90deg,var(--ac) 2px,transparent 2px);background-size:9cqw 9cqw;opacity:.75;animation:ldxGrid .9s linear infinite;will-change:transform}
+@keyframes ldxGrid{from{transform:rotateX(75deg) translateY(0)}to{transform:rotateX(75deg) translateY(9cqw)}}
+.ldx-liq{position:absolute;left:0;right:0;bottom:0;height:100%;background:color-mix(in srgb,var(--ac) 28%,transparent);transform:translateY(100%);animation:ldxFill 7s cubic-bezier(.45,0,.3,1) infinite;will-change:transform}
+.ldx-liq svg{position:absolute;left:0;bottom:calc(100% - 1px);width:200%;height:5cqh;fill:color-mix(in srgb,var(--ac) 28%,transparent);animation:ldxWave 2.4s linear infinite}
+@keyframes ldxFill{0%{transform:translateY(100%)}70%{transform:translateY(28%)}86%{transform:translateY(26%)}100%{transform:translateY(100%)}}
+.ldx-tiles{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(15,1fr);gap:1cqw;padding:1cqw}
+.ldx-tiles i{border-radius:calc(2cqw*var(--ui-round,1));background:var(--ac);opacity:.05;animation:ldxTile 2.6s ease-in-out calc(var(--k)*.08s) infinite;will-change:transform,opacity}
+@keyframes ldxTile{0%,100%{opacity:.05;transform:scale(.84)}18%{opacity:.5;transform:scale(1)}40%{opacity:.07;transform:scale(.88)}}
+.ldx-rings i{position:absolute;left:var(--x);top:var(--y);width:160cqmax;height:160cqmax;margin:-80cqmax 0 0 -80cqmax;border-radius:50%;border:3px solid var(--ac);opacity:0;animation:ldxRing 3.6s cubic-bezier(.2,.6,.4,1) var(--w) infinite;will-change:transform,opacity}
+@keyframes ldxRing{0%{transform:scale(.01);opacity:1}100%{transform:scale(1);opacity:0}}
+@media (prefers-reduced-motion:reduce){.pp-ldx *{animation:none!important}.ldx-liq{transform:translateY(40%)}}
 </style>
 <div id="pp-loader" role="status" aria-live="polite" aria-label="Loading">
+  <div class="pp-ldx" aria-hidden="true"></div>
   <div class="pp-ld-bars"><i></i><i></i><i></i><i></i><i></i></div>
   <div class="pp-ld-spin pp-ld-lite"><svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></div>
   <div class="pp-ld-spin pp-ld-plus"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></div>
@@ -4796,6 +4833,81 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
     }
   }catch(e){}
   setTimeout(function(){var x=document.getElementById('pp-loader');if(x)x.remove();window.__ppLoading=false},30000);   // last resort; loader-finish.js gives up at 25 s
+})();
+</script>
+<script id="pp-loader-scenes">
+// ===================== Loading screen: scenes and background (runs before anything else is drawn) =====================
+// Customize > Loading screen picks a scene: a whole-screen animation behind the app's name, not a spinner in the middle.
+// Every scene moves only transform and opacity, so it keeps running smoothly while the app is busy starting.
+// Saved in localStorage 'ppLoaderAnim' ('classic' is the old bars; 'random' picks a different scene each start).
+// The app background (Customize > App background, with "Everywhere" on) is painted here too, before the first frame.
+(function(){
+  var l = document.getElementById('pp-loader');
+  function rnd(a, b){ return a + Math.random() * (b - a); }
+  function wave(w, h, amp, n){   // a sine path w wide (n periods) for the Waves scene, closed at the bottom
+    var d = 'M0 ' + h / 2, p = w / n;
+    for (var i = 0; i < n; i++){ var x = i * p; d += ' Q' + (x + p / 4) + ' ' + (h / 2 - amp) + ' ' + (x + p / 2) + ' ' + h / 2 + ' T' + (x + p) + ' ' + h / 2; }
+    return d + ' V' + h + ' H0 Z';
+  }
+  var SCENES = {
+    // a wall of level bars across the whole width, each at its own speed
+    eq: function(){ var h = ''; for (var i = 0; i < 28; i++) h += '<i style="--d:' + rnd(.7, 1.6).toFixed(2) + 's;--w:' + rnd(-1.4, 0).toFixed(2) + 's;--h:' + rnd(.35, 1).toFixed(2) + '"></i>'; return '<div class="ldx-eq">' + h + '</div>'; },
+    // layers of sea that roll across the screen
+    waves: function(){
+      var h = '';
+      for (var i = 0; i < 4; i++) h += '<svg class="ldx-w" style="--i:' + i + '" viewBox="0 0 1200 200" preserveAspectRatio="none"><path d="' + wave(1200, 200, 34 - i * 5, 4) + '"/></svg>';
+      return '<div class="ldx-waves">' + h + '</div>';
+    },
+    // soft light that drifts all over
+    aurora: function(){ var h = ''; for (var i = 0; i < 5; i++) h += '<i style="--i:' + i + ';--x:' + rnd(-20, 70).toFixed(0) + '%;--y:' + rnd(-10, 70).toFixed(0) + '%;--d:' + rnd(9, 16).toFixed(1) + 's"></i>'; return '<div class="ldx-aurora">' + h + '</div>'; },
+    // music notes and sparks floating up from the bottom of the screen
+    rise: function(){
+      var G = ['♪', '♫', '♩', '♬', '•', '•'], h = '';
+      for (var i = 0; i < 34; i++) h += '<i style="--x:' + rnd(0, 100).toFixed(1) + '%;--d:' + rnd(4, 9).toFixed(2) + 's;--w:' + rnd(-9, 0).toFixed(2) + 's;--s:' + rnd(.6, 1.6).toFixed(2) + ';--sw:' + rnd(-40, 40).toFixed(0) + 'px">' + G[i % G.length] + '</i>';
+      return '<div class="ldx-rise">' + h + '</div>';
+    },
+    // a retro sun over a grid floor that runs toward you
+    grid: function(){ return '<div class="ldx-grid"><div class="ldx-sun"></div><div class="ldx-floor"><div class="ldx-lines"></div></div></div>'; },
+    // the screen fills like a glass, a wave riding on top
+    fill: function(){ return '<div class="ldx-fill"><div class="ldx-liq"><svg viewBox="0 0 1200 60" preserveAspectRatio="none"><path d="' + wave(1200, 60, 16, 4) + '"/></svg></div></div>'; },
+    // tiles that light up in a ripple from one corner to the other
+    tiles: function(){ var h = '', C = 8, R = 15; for (var r = 0; r < R; r++) for (var c = 0; c < C; c++) h += '<i style="--k:' + (r + c) + '"></i>'; return '<div class="ldx-tiles">' + h + '</div>'; },
+    // rings that open out from every corner of the screen, like sound
+    rings: function(){ var h = '', P = [[0,0],[100,0],[0,100],[100,100],[50,50]]; P.forEach(function(p, j){ for (var i = 0; i < 3; i++) h += '<i style="--x:' + p[0] + '%;--y:' + p[1] + '%;--w:' + (-(i * 1.2 + j * .45)).toFixed(2) + 's"></i>'; }); return '<div class="ldx-rings">' + h + '</div>'; }
+  };
+  var LIST = [['classic','Classic bars'],['eq','Level wall'],['waves','Waves'],['aurora','Aurora'],['rise','Rising notes'],['grid','Retro grid'],['fill','Filling up'],['tiles','Tile ripple'],['rings','Sound rings'],['random','Surprise me']];
+  window.__ppLdScenes = LIST;
+  window.__ppLdScene = function(name){ return SCENES[name] ? SCENES[name]() : ''; };
+  window.__ppLdPick = function(){
+    var p = 'classic'; try { p = localStorage.getItem('ppLoaderAnim') || 'classic'; } catch(e){}
+    if (p === 'random'){ var k = Object.keys(SCENES); p = k[Math.floor(Math.random() * k.length)]; }
+    return SCENES[p] || p === 'classic' ? p : 'classic';
+  };
+  // The app background, the same way Customize draws it (11-two-finger-gestures-ui-customize.js buildBackgroundCSS).
+  window.__ppBootBg = function(el, a){
+    if (!a || a.type === 'default' || a.everywhere === false) return false;
+    var s = el.style, c1 = a.color1 || '#0c0d10', c2 = a.color2 || '#3a5f57', ang = a.angle != null ? a.angle : 135;
+    if (a.type === 'color'){ s.backgroundColor = a.color || '#0c0d10'; s.backgroundImage = 'none'; }
+    else if (a.type === 'gradient') s.background = 'linear-gradient(' + ang + 'deg,' + c1 + ',' + c2 + ')';
+    else if (a.type === 'animated'){ s.background = 'linear-gradient(' + ang + 'deg,' + c1 + ',' + c2 + ',' + c1 + ')'; el.classList.add('ppxp-anim-bg'); }
+    else if (a.type === 'oled') s.background = a.look === 'glow' ? '#000 radial-gradient(140% 50% at 50% 108%, rgba(var(--accent-rgb,110,231,208),.2), rgba(var(--accent-rgb,110,231,208),0) 72%)' : a.look === 'dim' ? 'linear-gradient(180deg,#0d0d0f 0%,#000 38%)' : '#000';
+    else if (a.type === 'image' && a.dataUrl){
+      var dim = (a.dim != null ? a.dim : 30) / 100;
+      s.backgroundImage = (dim > 0 ? 'linear-gradient(rgba(0,0,0,' + dim + '),rgba(0,0,0,' + dim + ')),' : '') + 'url("' + a.dataUrl + '")';
+      s.backgroundSize = a.fit === 'contain' ? 'contain' : a.fit === 'tile' ? 'auto' : 'cover';
+      s.backgroundRepeat = a.fit === 'tile' ? 'repeat' : 'no-repeat'; s.backgroundPosition = 'center'; s.backgroundColor = '#0b0c0e';
+    } else return false;
+    return true;
+  };
+  if (!l) return;
+  try {
+    var pick = window.__ppLdPick(), box = l.querySelector('.pp-ldx');
+    if (pick !== 'classic' && box){ l.setAttribute('data-ldx', pick); box.innerHTML = SCENES[pick](); }
+  } catch(e){}
+  try {
+    var cu = JSON.parse(localStorage.getItem('playerUICustomization') || 'null');
+    if (window.__ppBootBg(l, cu && cu.app)) l.classList.add('pp-ld-bg');
+  } catch(e){}
 })();
 </script>
 <div id="toast-stack"></div>
@@ -6715,6 +6827,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
         <button class="customize-tab" data-target="immersive">Immersive mode</button>
       </div>
       <p id="customize-tab-hint" class="customize-tab-hint"></p>
+      <label class="customize-oled-check" id="customize-everywhere-row"><input type="checkbox" id="customize-everywhere" checked> Everywhere: Settings, Library, your pages and the loading screen show it too</label>
 
       <div id="customize-preview"></div>
 
@@ -16331,7 +16444,11 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
   function applyStyleTo(el, cfg){
     setOledVars(el, !!(cfg && cfg.type === 'oled' && cfg.panels !== false));
-    if (el === document.body) syncOledChrome();
+    if (el === document.body){
+      syncOledChrome();
+      // Everywhere: the panels that cover the app background (Settings, Library, pages) let it show through.
+      el.classList.toggle('pp-bg-all', !!(cfg && cfg.type !== 'default' && cfg.everywhere !== false && buildBackgroundCSS(cfg)));
+    }
     if (el === sidebarEl && window.__ppOnCustomize) window.__ppOnCustomize();
     clearCustomStyle(el);
     const css = buildBackgroundCSS(cfg);
@@ -16459,6 +16576,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     customizeImageUploadLabel.textContent = cfg.dataUrl ? 'Change image…' : 'Choose image…';
 
     customizeButtonColorRow.style.display = customizeActiveTab === 'controls' ? '' : 'none';
+    const evRow = document.getElementById('customize-everywhere-row'), ev = document.getElementById('customize-everywhere');
+    if (evRow){ evRow.style.display = customizeActiveTab === 'app' && cfg.type !== 'default' ? '' : 'none'; ev.checked = cfg.everywhere !== false; }
     customizeButtonColorInput.value = uiCustomization.controls.buttonColor || '#6ee7d0';
 
     refreshCustomizePreview();
@@ -16473,6 +16592,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     refreshCustomizePreview();
   }
 
+  { const ev = document.getElementById('customize-everywhere');
+    if (ev) ev.addEventListener('change', () => { uiCustomization.app.everywhere = ev.checked; if (customizeActiveTab === 'app') applyActiveTabLive(); else { applyStyleTo(document.body, uiCustomization.app); saveCustomization(); } }); }
   customizeBtn.addEventListener('click', () => {
     customizeModalOverlay.classList.add('open');
     refreshCustomizeControls();
@@ -16504,6 +16625,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       customizeGroupImage.classList.toggle('show', type === 'image');
       customizeGroupOled.classList.toggle('show', type === 'oled');
       if (type === 'oled') refreshCustomizeControls();
+      { const evRow = document.getElementById('customize-everywhere-row'); if (evRow) evRow.style.display = customizeActiveTab === 'app' && type !== 'default' ? '' : 'none'; }
       applyActiveTabLive();
     });
   });
@@ -32300,12 +32422,12 @@ async function ppMp4Chapters(blob){
       '<div class="bb-seekwrap"><input class="bb-seek" type="range" step="0.1" min="0" aria-label="Seek"></div>' +
       '<div class="bb-row">' + ['shuffle-btn', 'prev-btn', 'play-btn', 'next-btn', 'repeat-btn'].map(id => '<button type="button" data-for="' + id + '"></button>').join('') + '</div>' +
       '<div class="bb-ex">' + [['speed', 'Playback speed'], ['sleep', 'Sleep timer'], ['queue', 'Queue']].map(x => '<button type="button" data-ex="' + x[0] + '" aria-label="' + x[1] + '">' + EXI[x[0]] + '<span></span></button>').join('') + '</div>' +
-      '<div class="bb-next"></div><button type="button" class="bb-full">Open player</button>';
+      '<div class="bb-qa"></div><div class="bb-next"></div><div class="bb-chips"></div><button type="button" class="bb-full">Open player</button>';
     window.__ppBBInner = INNER;
     wrap.innerHTML = '<div class="bb-scrim"></div><div class="bb-card" role="dialog" aria-modal="true" aria-label="Beat Bubble">' + INNER + '</div>';
     document.body.appendChild(wrap);
     const q = s => wrap.querySelector(s), range = q('.bb-seek');
-    let tick = null, holding = false;
+    let holding = false;
     const fillPct = () => range.parentNode.style.setProperty('--seek-pct', (range.max > 0 ? range.value / range.max * 100 : 0) + '%');
     function paint(){
       const idle = !document.body.classList.contains('pl-has-track');   // opened with nothing loaded: only the info shows
@@ -32328,8 +32450,110 @@ async function ppMp4Chapters(blob){
       const ups = Q ? ((Q.state(qside ? 3 : 1) || {}).up || []) : [];
       const names = A ? ups.map(u => A.tracks()[u.i]).filter(Boolean).map(t => t.title || 'Untitled') : [];
       q('.bb-next').textContent = !names.length ? 'Nothing up next' : qside ? 'Up next:\n' + names.map((n, i) => (i + 1) + '. ' + n).join('\n') : 'Up next: ' + names[0];
+      paintChips();
+      if (BB() && BB().qaPaint) BB().qaPaint(q('.bb-qa'));
       card.classList.toggle('bb-playing', playBtn.getAttribute('aria-label') === 'Pause');
       if (BB()) BB().sync(card);
+    }
+    // Up next as chips: the next songs, each a button. Tap one to play it, flick it up to take it out of the queue,
+    // hold it and slide it sideways to move it. Rebuilt only when the queue itself changes.
+    let chipSig = '', chipDrag = null;
+    const escH = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    function paintChips(){
+      const box = q('.bb-chips'), Q = window.__ppQueue, A = window.__ppApi;
+      if (chipDrag) return;
+      const ups = Q && A && !(BB() && BB().get && BB().get('upq') === 'line') ? ((Q.state(8) || {}).up || []) : [];
+      const all = A ? A.tracks() : [];
+      const items = ups.map((u, pos) => ({ pos, t: all[u.i] })).filter(x => x.t);
+      const sig = items.map(x => (x.t.dbId != null ? x.t.dbId : x.t.title) + '').join('|');
+      if (sig === chipSig) return; chipSig = sig;
+      box.innerHTML = items.length ? '<div class="bb-chips-h">Up next</div><div class="bb-chips-row">' + items.map(x =>
+        '<button type="button" class="bb-chip-s" data-pos="' + x.pos + '"><b>' + esc(x.t.title || 'Untitled') + '</b><small>' + esc(x.t.artist || '') + '</small></button>').join('') + '</div>' : '';
+    }
+    {
+      const box = q('.bb-chips');
+      let d = null;
+      box.addEventListener('pointerdown', e => {
+        const c = e.target.closest('.bb-chip-s'); if (!c) return;
+        e.stopPropagation();   // the card's own gestures must not read a chip press
+        d = { c, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, held: false, id: e.pointerId };
+        try { c.setPointerCapture(e.pointerId); } catch(err){}
+        d.timer = setTimeout(() => {
+          if (!d || d.moved) return;
+          d.held = true; chipDrag = d; c.classList.add('drag');
+          try { c.setPointerCapture(d.id); } catch(err){}
+          try { if (navigator.vibrate) navigator.vibrate(10); } catch(err){}
+        }, PPTouch.HOLD_MS);
+      });
+      box.addEventListener('pointermove', e => {
+        if (!d) return;
+        const dx = e.clientX - d.x, dy = e.clientY - d.y;
+        if (d.held){
+          d.c.style.transform = 'translateX(' + dx + 'px) scale(1.06)';
+          // the chip it would land on
+          const row = d.c.parentNode, kids = [...row.children], mid = d.c.getBoundingClientRect();
+          const cx = mid.left + mid.width / 2;
+          let to = kids.indexOf(d.c);
+          kids.forEach((k, i) => { if (k === d.c) return; const r = k.getBoundingClientRect(); if (cx > r.left && cx < r.right) to = i; k.classList.toggle('drop', cx > r.left && cx < r.right); });
+          d.to = to;
+          // near the edges the row scrolls with the finger
+          const rr = row.getBoundingClientRect();
+          if (e.clientX < rr.left + 30) row.scrollLeft -= 8; else if (e.clientX > rr.right - 30) row.scrollLeft += 8;
+          e.preventDefault(); return;
+        }
+        if (!d.moved && PPTouch.moved(d.x, d.y, e.clientX, e.clientY)){ d.moved = true; clearTimeout(d.timer); }
+        if (d.moved && dy < 0 && Math.abs(dy) > Math.abs(dx)){ d.up = true; d.c.style.transform = 'translateY(' + Math.max(dy, -60) + 'px)'; d.c.style.opacity = String(Math.max(.2, 1 + dy / 80)); }
+        else if (d.moved && !d.up){ box.querySelector('.bb-chips-row').scrollLeft -= (e.clientX - (d.lx || d.x)); }
+        d.lx = e.clientX;
+      });
+      const end = e => {
+        if (!d) return; clearTimeout(d.timer);
+        const s = d; d = null; chipDrag = null;
+        const Q = window.__ppQueue, pos = +s.c.dataset.pos;
+        box.querySelectorAll('.drop').forEach(k => k.classList.remove('drop'));
+        if (s.held){
+          s.c.classList.remove('drag'); s.c.style.transform = '';
+          const kids = [...s.c.parentNode.children], from = kids.indexOf(s.c);
+          if (Q && s.to != null && s.to !== from){ Q.moveAt(+kids[from].dataset.pos, +kids[s.to].dataset.pos, 8); chipSig = null; paintChips(); }
+          return;
+        }
+        if (s.up && e.type === 'pointerup' && e.clientY - s.y < -40){
+          s.c.style.transition = 'transform .18s ease-in, opacity .18s'; s.c.style.transform = 'translateY(-90px)'; s.c.style.opacity = '0';
+          setTimeout(() => { if (Q) Q.removeAt(pos); chipSig = null; paintChips(); if (window.ppToast) window.ppToast('Taken out of the queue'); }, 180);
+          return;
+        }
+        s.c.style.transform = ''; s.c.style.opacity = '';
+        if (!s.moved && e.type === 'pointerup' && Q){ Q.jumpAt(pos); chipSig = null; setTimeout(paint, 60); try { if (navigator.vibrate) navigator.vibrate(8); } catch(err){} }
+      };
+      box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+      box.addEventListener('click', e => { if (e.target.closest('.bb-chip-s')){ e.stopPropagation(); e.preventDefault(); } }, true);
+    }
+    // The live part while the bubble shows: the seek bar every frame, and the beat. Everything else repaints when the
+    // player's own controls change (live() below), with a slow fallback for the queue.
+    let raf = 0, pulseV = 0, mo = null, slow = 0;
+    function frame(){
+      raf = requestAnimationFrame(frame);
+      if (!holding && range.value !== seek.value){ range.max = seek.max || 100; range.value = seek.value; fillPct(); }
+      const k = BB() && BB().pulse ? BB().pulse() : 0;
+      let p = 0;
+      if (k && playBtn.getAttribute('aria-label') === 'Pause' && window.__ppVizLevels){
+        window.__ppVizWant = performance.now();
+        try { p = (window.__ppVizLevels().pulse || 0) * k; } catch(e){}
+      }
+      pulseV = Math.max(p, pulseV * 0.86);
+      const v = pulseV < 0.01 ? '0' : pulseV.toFixed(3);
+      if (card._pv !== v){ card._pv = v; card.style.setProperty('--bb-pulse', v); }
+    }
+    function live(on){
+      cancelAnimationFrame(raf); clearInterval(slow); if (mo){ mo.disconnect(); mo = null; }
+      if (!on){ card.style.setProperty('--bb-pulse', '0'); card._pv = '0'; pulseV = 0; return; }
+      raf = requestAnimationFrame(frame);
+      let due = 0; const soon = () => { if (!due) due = requestAnimationFrame(() => { due = 0; paint(); }); };
+      mo = new MutationObserver(soon);
+      ['play-btn', 'shuffle-btn', 'repeat-btn', 'np-title', 'np-artist', 'speed-label', 'sleep-label'].forEach(id => {
+        const o = document.getElementById(id); if (o) mo.observe(o, { attributes: true, childList: true, subtree: true, characterData: true });
+      });
+      slow = setInterval(paint, 1000);
     }
     const card = q('.bb-card'), scrim = q('.bb-scrim');
     let closing = false, quick = false;
@@ -32338,7 +32562,7 @@ async function ppMp4Chapters(blob){
     const done = () => { clearTimeout(closeGuard); settle(); card.hidden = false; wrap.hidden = true; closing = false; document.body.classList.remove('bb-open'); if (!document.body.classList.contains('pl-has-track')) bbBringBack(); if (BB() && BB().closed) BB().closed(); };
     function hide(){
       if (wrap.hidden || closing) return;
-      clearInterval(tick); holding = false; clearTimeout(guard);
+      live(false); holding = false; clearTimeout(guard);
       const mb = (!BB() || BB().morph()) ? bbMiniBox() : null, cb = bbBoxOf(card);
       if (quick || bbCalm() || !mb || !cb){ quick = false; done(); return; }
       // shrink back into the mini-player, then let the mini-player show again
@@ -32358,13 +32582,13 @@ async function ppMp4Chapters(blob){
       if (!wrap.hidden && (card.hidden || !document.body.classList.contains('bb-open'))) done();   // stuck half-open: reset it, then open fresh
       if (!wrap.hidden) return;
       try { open(); }
-      catch(e){ clearInterval(tick); done(); if (typeof ppCaught === 'function') ppCaught(e); if (window.ppToast) window.ppToast('Beat Bubble: ' + (e && e.message)); }
+      catch(e){ live(false); done(); if (typeof ppCaught === 'function') ppCaught(e); if (window.ppToast) window.ppToast('Beat Bubble: ' + (e && e.message)); }
     }
     function open(){
       settle();
       card.dataset.side = (window.__ppQueueBoard && window.__ppQueueBoard.flipped()) ? 'queue' : 'play';   // its gestures are chosen by this
       if (BB() && BB().attach) BB().attach(card, ctx);
-      wrap.hidden = false; paint(); tick = setInterval(paint, 300);
+      wrap.hidden = false; paint(); live(true);
       document.body.classList.add('bb-open');
       if (!bbCalm()) try {
         // grow out of the mini-player: its box to the card's own box, the contents fading in as it opens
@@ -32394,13 +32618,73 @@ async function ppMp4Chapters(blob){
       if (b.dataset.for){ document.getElementById(b.dataset.for).click(); setTimeout(paint, 30); }
       else if (b.dataset.ex === 'queue' && window.ppOpenQueue){ quick = true; window.addEventListener('popstate', () => setTimeout(window.ppOpenQueue, 0), { once: true }); close(); }
       else if (b.dataset.ex){ if (BB()) BB().extra(b.dataset.ex); setTimeout(paint, 60); }
+      else if (b.dataset.qa){ if (BB() && BB().run) BB().run(b.dataset.qa, ctx); setTimeout(paint, 60); }
       else { quick = true; window.addEventListener('popstate', () => setTimeout(openPlayer, 0), { once: true }); close(); }
     });
     // what a gesture on the bubble can ask for besides the player's own actions
     const goPlayer = () => { quick = true; window.addEventListener('popstate', () => setTimeout(openPlayer, 0), { once: true }); close(); };
     const goQueue = () => { if (!window.ppOpenQueue) return; quick = true; window.addEventListener('popstate', () => setTimeout(window.ppOpenQueue, 0), { once: true }); close(); };
     const ctx = { close, full: goPlayer, queue: goQueue };
-    return { show, close };
+    // Drag to grow: swipe up on the mini-player and the bubble comes out of it under the finger. Let go past
+    // about 40 % (or flick) and it opens; short of that it shrinks back. Pull on past its full height and it
+    // offers the full player instead.
+    let g = null;
+    function growStart(){
+      if (!wrap.hidden || closing) return false;
+      const mb = bbMiniBox(); if (!mb) return false;
+      settle();
+      card.dataset.side = 'play';
+      if (BB() && BB().attach) BB().attach(card, ctx);
+      wrap.hidden = false; paint();
+      document.body.classList.add('bb-open', 'bb-growing');
+      const cb = bbBoxOf(card); if (!cb){ done(); document.body.classList.remove('bb-growing'); return false; }
+      g = { mb, cb, h: mb.h, over: false };
+      card.style.overflow = 'hidden';
+      growTo(0);
+      return true;
+    }
+    function growTo(px){
+      if (!g) return;
+      const span = Math.max(1, g.cb.h - g.mb.h);
+      let h = g.mb.h + Math.max(0, px);
+      const extra = h - g.cb.h;
+      if (extra > 0) h = g.cb.h + extra * 0.35;   // past full height it only gives a little
+      const p = Math.min(1, (h - g.mb.h) / span);
+      g.h = h; g.p = p; g.over = extra > 160;
+      card.style.height = h + 'px';
+      card.style.maxWidth = (g.mb.w + (g.cb.w - g.mb.w) * p) + 'px';
+      card.style.borderRadius = p < 0.5 ? g.mb.rad : g.cb.rad;
+      scrim.style.opacity = String(p);
+      Array.prototype.forEach.call(card.children, c => { c.style.opacity = String(Math.max(0, (p - 0.15) / 0.6)); });
+      if (card.classList.contains('bb-over') !== g.over){ card.classList.toggle('bb-over', g.over); if (g.over) try { if (navigator.vibrate) navigator.vibrate(10); } catch(e){} }
+    }
+    function growClean(){
+      card.style.height = ''; card.style.maxWidth = ''; card.style.borderRadius = ''; card.style.overflow = '';
+      scrim.style.opacity = ''; Array.prototype.forEach.call(card.children, c => { c.style.opacity = ''; });
+      card.classList.remove('bb-over'); document.body.classList.remove('bb-growing');
+    }
+    function growEnd(vy){
+      if (!g) return; const s = g; g = null;
+      const ms = bbMs(260);
+      if (s.over){ growClean(); done(); openPlayer(); return; }
+      const open = vy < -PPTouch.FLICK || (s.p > 0.4 && vy < PPTouch.FLICK);
+      const to = open ? s.cb : s.mb;
+      const an = card.animate([{ height: s.h + 'px' }, { height: to.h + 'px' }], { duration: ms, easing: bbEase(open) });
+      scrim.animate([{ opacity: s.p }, { opacity: open ? 1 : 0 }], { duration: ms, fill: 'forwards' });
+      Array.prototype.forEach.call(card.children, c => c.animate([{ opacity: c.style.opacity || 0 }, { opacity: open ? 1 : 0 }], { duration: ms, fill: 'forwards' }));
+      card.style.height = to.h + 'px'; card.style.maxWidth = to.w + 'px';
+      let fin = false;
+      const finish = () => {
+        if (fin) return; fin = true;
+        growClean(); wrap.getAnimations({ subtree: true }).forEach(x => x.cancel());
+        if (!open){ done(); return; }
+        live(true);
+        try { history.pushState({ ppBubble: 1 }, ''); } catch(e){}
+        try { if (navigator.vibrate && (!BB() || BB().haptics())) navigator.vibrate(12); } catch(e){}
+      };
+      an.onfinish = finish; setTimeout(finish, ms + 200);
+    }
+    return { show, close, growStart, growTo, growEnd, growing: () => !!g };
   })();
   window.__ppBubble = bubble;
   // With nothing loaded there is no mini-player to hold, so (when the studio says so) hold the tab bar instead.
@@ -32423,7 +32707,11 @@ async function ppMp4Chapters(blob){
   // Swipe the mini-player sideways to skip: left for the next song, right for the previous one. Drag it down and it
   // follows your finger, fading as it goes. Let go far enough (or flick it) and it slides off: playback pauses and the
   // bar stays hidden until something plays again. Short of that it springs back with a small overshoot. Hold it to expand. Dragged up, it flips over to Up next (pp-queue.js). A drag never counts as a tap.
-  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0, infoCell = null;
+  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0, infoCell = null, growing = false;
+    // Swipe up grows the Beat Bubble (Customize > Beat Bubble > Island), unless the swipe belongs to something else:
+    // a side of the info, the info face, or the flipped Up next side.
+    const growOk = () => !!(BB() && BB().grow && BB().grow()) && !infoCell && document.body.classList.contains('pl-has-track') &&
+      !document.body.classList.contains('pl-info-face') && !(window.__ppQueueBoard && window.__ppQueueBoard.flipped()) && PPHoldWheel.allowed('bubble');
     // Hold diagnostics: every step of a press on the mini player goes to the error log (Settings > copy), so a hold that only buzzes can be traced.
     let t0 = 0, dWhere = '';
     const HL = m => { try { if (window.ppErrorLog) window.ppErrorLog.add('hold', '+' + Math.round(performance.now() - t0) + 'ms ' + m, 'mini'); } catch(err){} };
@@ -32467,7 +32755,9 @@ async function ppMp4Chapters(blob){
         if (!PPTouch.moved(0, 0, dx, dy)) return;   // a tap that wobbles a little is still a tap
         locked = true; if (onInfo) HL('hold cancelled: drag started dx=' + Math.round(dx) + ' dy=' + Math.round(dy)); clearTimeout(holdT); try { mini.setPointerCapture(e.pointerId); } catch(err){}
         mini.style.transition = 'none';
+        growing = dy < 0 && Math.abs(dy) > Math.abs(dx) && growOk() && bubble.growStart();
       }
+      if (growing){ bubble.growTo(-dy); return; }
       const o = offset(dx, dy); show(o[0], o[1]);
     });
     const springBack = () => {
@@ -32506,6 +32796,12 @@ async function ppMp4Chapters(blob){
       if (onInfo && (performance.now() - t0 > 250 || (e && e.type === 'pointercancel'))) HL('end: ' + (e ? e.type : 'none') + ' held=' + held + ' down=' + down + ' locked=' + locked);
       if (!down) return; down = false;
       const cell = infoCell; infoCell = null;
+      if (growing){
+        growing = false; clickBlock = performance.now() + 350;
+        const a = trail[0], z = trail[trail.length - 1], dt = Math.max(16, z[0] - a[0]), fresh = performance.now() - z[0] < 80;
+        bubble.growEnd(e && e.type === 'pointerup' && fresh ? (z[2] - a[2]) / dt : (e && e.type === 'pointerup' ? 0 : 99));
+        return;
+      }
       if (held){ held = false; clickBlock = performance.now() + 350; return; }
       if (infoSwipe && !locked){ const d = infoSwipe; infoSwipe = 0; clickBlock = performance.now() + 350; if (e && e.type === 'pointerup') window.ppBB.infoPage(d, cell); return; }
       if (!locked) return;
@@ -47577,6 +47873,41 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   .bbx-row.bbx-q .bbx-b{ flex:1; }
   @media (prefers-reduced-motion:reduce){ .bbx-card{ animation:none; } .bbx-prog i{ transition:none; } }
   .bbx-al{ flex-wrap:wrap; } .bbx-al .bbx-aln{ flex:1 0 100%; order:-1; } .bbx-al input[type="time"]{ flex:1 1 90px; min-width:0; } .bbx-seg{ align-items:center; }
+
+  /* ---------------- 8. The island: quick actions, Up next chips, the beat ---------------- */
+  .bb-qa:empty, .bb-chips:empty{ display:none; }
+  .bb-qa{ display:flex; gap:8px; justify-content:center; margin:10px 0 2px; }
+  .bb-qa button{ flex:1 1 0; max-width:96px; min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px; padding:8px 4px; border:none; cursor:pointer; font:600 10.5px inherit; font-family:inherit;
+    color:var(--text); background:color-mix(in srgb, var(--text) 8%, transparent); border-radius:calc(16px*var(--ui-round,1)); }
+  .bb-qa button svg{ width:20px; height:20px; }
+  .bb-qa button span{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; opacity:.8; }
+  .bb-qa button:active{ transform:scale(.94); }
+  .bb-card:has(.bb-chips-row) .bb-next{ display:none; }
+  body[data-bb-hide~="upnext"] .bb-chips{ display:none; }
+  .bb-card.bb-idle .bb-chips, .bb-card.bb-idle .bb-qa{ display:none !important; }
+  .bb-chips{ margin:10px -16px 6px; text-align:left; }
+  .bb-chips-h{ font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text-dim); padding:0 18px 6px; }
+  .bb-chips-row{ display:flex; gap:8px; overflow-x:auto; padding:2px 16px 6px; scrollbar-width:none; touch-action:none; }
+  .bb-chips-row::-webkit-scrollbar{ display:none; }
+  .bb-chip-s{ flex:0 0 auto; max-width:150px; display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:8px 12px; border:1px solid var(--line); cursor:pointer;
+    background:color-mix(in srgb, var(--bb-tint, var(--accent)) 12%, transparent); color:var(--text); border-radius:calc(14px*var(--ui-round,1)); font-family:inherit; text-align:left;
+    transition:transform .2s cubic-bezier(.3,1.4,.5,1), box-shadow .2s; }
+  .bb-chip-s b{ font-size:12.5px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bb-chip-s small{ font-size:11px; color:var(--text-dim); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bb-chip-s.drag{ transition:none; z-index:2; box-shadow:0 8px 24px rgba(0,0,0,.5); border-color:var(--accent); }
+  .bb-chip-s.drop{ border-color:var(--accent); border-style:dashed; }
+  /* the beat: a glow in the cover's colour and a small kick on the cover and play button */
+  .bb-card::after{ content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; opacity:var(--bb-pulse, 0);
+    box-shadow:0 0 calc(10px + var(--bb-pulse, 0)*34px) calc(var(--bb-pulse, 0)*6px) color-mix(in srgb, var(--bb-tint, var(--accent)) 75%, transparent); }
+  .bb-cover img{ transform:scale(calc(1 + var(--bb-pulse, 0)*.045)); }
+  .bb-row [data-for="play-btn"]{ box-shadow:0 0 0 calc(var(--bb-pulse, 0)*7px) color-mix(in srgb, var(--bb-tint, var(--accent)) 35%, transparent); }
+  body[data-bb-pulse="off"] .bb-card::after{ display:none; }
+  /* growing under the finger: no transitions fight the drag; past the top it offers the full player */
+  body.bb-growing .bb-card{ transition:none !important; }
+  .bb-card.bb-over::before{ content:'Let go for the full player'; position:absolute; left:50%; top:10px; transform:translateX(-50%); z-index:3; padding:4px 12px; border-radius:99px;
+    font-size:12px; font-weight:700; white-space:nowrap; color:#0b0c0e; background:var(--accent); }
+  @media (prefers-reduced-motion:reduce){ .bb-cover img{ transform:none; } .bb-card::after{ display:none; } }
+  .bb-qa button.on{ color:var(--accent); background:color-mix(in srgb, var(--accent) 18%, transparent); }
 </style>
 <script id="pp-beat-bubble">
 // ===================== Beat Bubble studio (Customize > Beat Bubble) =====================
@@ -47651,6 +47982,10 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
       SEG('bleft', 'Basic info, left side', BASICSEG),
       SEG('bright', 'Basic info, right side', BASICSEG),
       SEG('ivis', 'When to show', [['active','Only when something is active'],['always','Always (clock when idle)']])] },
+    { id:'island', name:'Island', opts:[
+      SEG('grow', 'Swipe up on the mini player', [['grow','Grows the Beat Bubble'],['flip','Flips to Up next']]),
+      SEG('pulse', 'Beats with the music', [['soft','Softly'],['strong','Strongly'],['off','Off']]),
+      SEG('upq', 'Up next', [['chips','Song chips (tap, flick up, hold and slide)'],['line','One line']])] },
     { id:'gest', name:'Gestures', opts:[
       SEG('idle', 'Hold the tab bar to open the bubble when nothing is loaded', [['off','Off'],['on','On']])] }
   ];
@@ -47683,6 +48018,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     { id:'default', name:'Default', v:{} },
     { id:'minimal', name:'Minimal', v:{ round:16, pad:'compact', border:'none', shadow:'none', dim:20, ease:'smooth', thumb:'none', thick:3, hide:['artist','upnext','shuffle-btn','repeat-btn','open'] } },
     { id:'glass', name:'Glass', v:{ round:34, bg:'glass', shadow:'soft', dim:30, blur:10, thumb:'dot', thick:3 } },
+    { id:'island', name:'Island', v:{ round:34, bg:'cover', border:'none', shadow:'glow', pulse:'strong', bar:'wavy', flow:'on', thumb:'pill', fill:'cover', ex:['cover'], qa:['shuffle','repeat','sleepCycle','openQueue'] } },
     { id:'bold', name:'Bold', v:{ round:20, btn:'large', pad:'roomy', bg:'accent', border:'accent', shadow:'glow', bar:'wavy', thick:5, wh:8, flow:'on', thumb:'pill', ex:['cover'] } }
   ];
 
@@ -47770,7 +48106,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     var card = root === document ? document.querySelector('#bb-open .bb-card') : root; if (!card) return;
     var img = miniImg(), src = img && img.getAttribute('src'), ci = card.querySelector('.bb-cover img');
     if (ci && ci.getAttribute('src') !== (src || null)){ if (src) ci.setAttribute('src', src); else ci.removeAttribute('src'); }
-    if (get('bg') === 'cover' || get('fill') === 'cover'){ var t = tintOf(img); if (t) card.style.setProperty('--bb-tint', t); else card.style.removeProperty('--bb-tint'); body.style.setProperty('--bb-tint', t || 'var(--accent)'); }
+    if (get('bg') === 'cover' || get('fill') === 'cover' || get('pulse') !== 'off'){ var t = tintOf(img); if (t) card.style.setProperty('--bb-tint', t); else card.style.removeProperty('--bb-tint'); body.style.setProperty('--bb-tint', t || 'var(--accent)'); }
     var sp = document.getElementById('speed-label'), sl = document.getElementById('sleep-label');
     var a = card.querySelector('[data-ex="speed"] span'), b = card.querySelector('[data-ex="sleep"] span'), c = card.querySelector('[data-ex="queue"] span');
     if (a) a.textContent = sp ? sp.textContent : '1x';
@@ -47928,6 +48264,38 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
       var b = document.querySelector('#sleep-dropdown [data-sleep="' + SLEEPS[sleepAt % SLEEPS.length] + '"]'); sleepAt++; if (b) b.click();
     }
   }
+  // ---------- quick actions: a row of up to four buttons, each one any action from the gesture list ----------
+  var QA_N = 4;
+  var QA_IC = {
+    shuffle:'<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
+    repeat:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+    sleepCycle:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>', speedCycle:'<circle cx="12" cy="13" r="8"/><path d="M12 13l4-3"/>',
+    openQueue:'<line x1="3" y1="6" x2="15" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="10" y2="18"/>',
+    openPlayer:'<rect x="4" y="4" width="16" height="16" rx="3"/><polygon points="10 8 16 12 10 16"/>',
+    mute:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
+    volUp:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>',
+    volDown:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
+    nextEqPreset:'<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>'
+  };
+  var QA_SHORT = { shuffle:'Shuffle', repeat:'Repeat', sleepCycle:'Sleep', speedCycle:'Speed', openQueue:'Queue', openPlayer:'Player', mute:'Mute', volUp:'Vol +', volDown:'Vol \u2212',
+    nextEqPreset:'EQ', playPause:'Play', next:'Next', prev:'Previous', seekFwd10:'+10 s', seekBack10:'\u221210 s', seekFwd30:'+30 s', seekBack30:'\u221230 s', speedUp:'Faster', speedDown:'Slower',
+    infoToggle:'Info', infoNext:'Info \u203a', infoPrev:'\u2039 Info' };
+  function qaList(){ var a = Array.isArray(S.qa) ? S.qa : []; var ok = actionLabels(); return a.slice(0, QA_N).filter(function(x){ return x && x !== 'none' && x !== 'close' && ok[x]; }); }
+  function qaPaint(box){
+    if (!box) return;
+    var ids = qaList(), lb = actionLabels(), sig = ids.join(',');
+    if (box._sig === sig) return; box._sig = sig;
+    box.innerHTML = ids.map(function(id){
+      var ic = QA_IC[id] || '<circle cx="12" cy="12" r="3"/>';
+      return '<button type="button" data-qa="' + id + '" aria-label="' + esc(lb[id]) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ic + '</svg><span>' + esc(QA_SHORT[id] || lb[id]) + '</span></button>';
+    }).join('');
+  }
+  function qaState(box){   // shuffle and repeat light up like the player's own buttons
+    if (!box) return;
+    [['shuffle','shuffle-btn'],['repeat','repeat-btn']].forEach(function(p){
+      var b = box.querySelector('[data-qa="' + p[0] + '"]'), o = document.getElementById(p[1]); if (b && o) b.classList.toggle('on', o.classList.contains('active'));
+    });
+  }
   var API = {
     get: get,
     n: function(k){ return get(k); },
@@ -47937,6 +48305,10 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     fade: function(){ return get('fade') === 'on'; },
     morph: function(){ return get('morph') === 'on'; },
     haptics: function(){ return get('haptics') === 'on'; },
+    grow: function(){ return get('grow') === 'grow'; },
+    pulse: function(){ var p = get('pulse'); return p === 'off' ? 0 : p === 'strong' ? 1.6 : .8; },
+    run: function(id, ctx){ try { runAct(id, ctx); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } },
+    qaPaint: function(box){ qaPaint(box); qaState(box); },
     infoToggle: function(){ return infoToggle(); }, openPanel: function(id){ openPanel(id); }, infoPage: function(d, c){ return infoPage(d, c); }, infoFlip: function(c){ return flipSide(c ? +c.dataset.s || 0 : 0, 1); }, infoCellAt: function(x, y){ return cellAt(x, y); },
     // Hold on one side of the info opens that side's card; hold on the middle (where a swipe up goes to Up next) is left to the Beat Bubble.
     infoHold: function(x, y){
@@ -47952,7 +48324,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   window.ppBB = API;
 
   // ---------- the sheet ----------
-  var TABS = [['presets','Presets'],['shape','Shape'],['look','Look'],['motion','Motion'],['bar','Progress bar'],['contents','Contents'],['isl','Info bubbles'],['gest','Gestures']], tab = 'shape', tryBack = false, gside = 'play';
+  var TABS = [['presets','Presets'],['island','Island'],['shape','Shape'],['look','Look'],['motion','Motion'],['bar','Progress bar'],['contents','Contents'],['isl','Info bubbles'],['gest','Gestures']], tab = 'shape', tryBack = false, gside = 'play';
   var el = document.createElement('div'); el.id = 'bbs'; el.hidden = true;
   el.innerHTML = '<div class="pw-sheet-card" role="dialog" aria-label="Beat Bubble"><div class="pw-sheet-head"><b>Beat Bubble</b><button type="button" class="pw-sheet-x" data-bbs="x" aria-label="Close">' + svg('x') + '</button></div>' +
     '<div class="bbs-mockwrap"><button type="button" class="bbs-try" data-bbs="try">Try it</button><div class="bbs-stage"></div></div>' +
@@ -47969,6 +48341,9 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     var artist = A && A.textContent.trim() && A.textContent.trim() !== '-' ? A.textContent.trim() : 'The Neon Hours';
     card.querySelector('.bb-title').textContent = title; card.querySelector('.bb-artist').textContent = artist;
     card.querySelector('.bb-next').textContent = 'Up next: Afterglow';
+    card.querySelector('.bb-chips').innerHTML = get('upq') === 'line' ? '' : '<div class="bb-chips-h">Up next</div><div class="bb-chips-row">' +
+      [['Afterglow','The Neon Hours'],['Low Tide','Marlow'],['Static Bloom','Juno Vale']].map(function(x){ return '<button type="button" class="bb-chip-s"><b>' + x[0] + '</b><small>' + x[1] + '</small></button>'; }).join('') + '</div>';
+    qaPaint(card.querySelector('.bb-qa'));
     var rng = card.querySelector('.bb-seek'); rng.max = 100; rng.value = 38; card.querySelector('.bb-seekwrap').style.setProperty('--seek-pct', '38%');
     rng.addEventListener('input', function(){ card.querySelector('.bb-seekwrap').style.setProperty('--seek-pct', rng.value + '%'); });
     card.querySelectorAll('[data-for]').forEach(function(b){
@@ -48033,6 +48408,16 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     h += '<div class="ls-foot"><button type="button" data-gsreset="' + side + '"' + (S[gkey(side)] ? '' : ' disabled') + '>Reset ' + (side === 'play' ? 'player side' : 'queue side') + '</button></div>';
     return h + GROUPS.filter(function(g){ return g.id === 'gest'; })[0].opts.map(segHTML).join('');
   }
+  function islandHTML(){
+    var labels = actionLabels(), cur = Array.isArray(S.qa) ? S.qa : [], h = GROUPS.filter(function(g){ return g.id === 'island'; })[0].opts.map(segHTML).join('');
+    h += '<div class="bbs-sub">Quick actions</div><p class="ls-note">Up to four buttons in a row on the bubble, under the play controls. Pick any action for each.</p>';
+    for (var i = 0; i < QA_N; i++){
+      var v = cur[i] || 'none';
+      h += '<div class="ls-opt"><label>Button ' + (i + 1) + '</label><select class="gesture-map-select" data-qa-slot="' + i + '">' +
+        ACT_ORDER.filter(function(id){ return labels[id] && id !== 'close'; }).map(function(id){ return '<option value="' + id + '"' + (id === v ? ' selected' : '') + '>' + esc(id === 'none' ? 'Empty' : labels[id]) + '</option>'; }).join('') + '</select></div>';
+    }
+    return h + '<p class="ls-note">With "Grows the Beat Bubble", swipe up on the mini player and the bubble comes out under your finger. Let go part way and it opens; pull on past the top and the full player opens.</p>';
+  }
   function presetsHTML(){
     var cur = PRESETS.find(function(p){ var a = Object.assign({}, S); delete a._m; return same(a, p.v); });
     return '<div class="bbs-sub">Presets</div><div class="ls-seg" data-presets="1">' + PRESETS.map(function(p){
@@ -48043,7 +48428,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   function render(){
     tabsEl.innerHTML = TABS.map(function(t){ return '<button type="button" data-tab="' + t[0] + '"' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('');
     var top = bodyEl.scrollTop, g = GROUPS.find(function(x){ return x.id === tab; });
-    bodyEl.innerHTML = tab === 'presets' ? presetsHTML() : tab === 'contents' ? contentsHTML() : tab === 'isl' ? islHTML() : tab === 'gest' ? gestHTML() :
+    bodyEl.innerHTML = tab === 'presets' ? presetsHTML() : tab === 'island' ? islandHTML() : tab === 'contents' ? contentsHTML() : tab === 'isl' ? islHTML() : tab === 'gest' ? gestHTML() :
       g.opts.filter(visible).map(function(o){ return o.t === 'range' ? rangeHTML(o) : segHTML(o); }).join('');
     bodyEl.scrollTop = top;
   }
@@ -48053,7 +48438,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     el.hidden = false; buildMock(); render();
   }
   function closeSheet(){ el.hidden = true; save(); }
-  function changed(){ save(); apply(); render(); sync(stage.firstChild || document); }
+  function changed(){ save(); apply(); render(); if (!el.hidden) buildMock(); else sync(stage.firstChild || document); }
   el.addEventListener('click', function(e){
     var t = e.target, b;
     if ((b = t.closest('[data-bbs]'))){
@@ -48090,6 +48475,9 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     var rb = r.parentNode.querySelector('[data-rreset]'); if (rb) rb.disabled = get(o.k) === o.def;
   });
   el.addEventListener('change', function(e){
+    var qs = e.target.closest && e.target.closest('[data-qa-slot]');
+    if (qs){ var a = Array.isArray(S.qa) ? S.qa.slice(0, QA_N) : []; while (a.length < QA_N) a.push('none'); a[+qs.dataset.qaSlot] = qs.value;
+      while (a.length && a[a.length - 1] === 'none') a.pop(); if (a.length) S.qa = a; else delete S.qa; changed(); var st = stage.querySelector('.bb-qa'); if (st){ st._sig = null; qaPaint(st); } return; }
     var g = e.target.closest && e.target.closest('[data-gs]');
     if (g){ var p = g.dataset.gs.split('|'); gset(p[0], p[1], g.value); changed(); return; }
     if (e.target.closest && e.target.closest('[data-r]')){ save(); render(); }
@@ -48563,6 +48951,119 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
 </script>
+<style id="pp-bg-loader-css">
+  /* ===================== App background everywhere (Customize > App background > Everywhere) ===================== */
+  /* The panels that would cover it (Library and Settings in the sidebar, your own pages) let it show through, and the
+     Settings cards turn to frosted glass on it, so the words stay easy to read. A panel with its own background keeps it. */
+  body.pp-bg-all #sidebar:not(.custom-bg-active){ background:transparent; }
+  body.pp-bg-all #pw-page{ background:transparent; }
+  body.pp-bg-all #track-search{ background:color-mix(in srgb, var(--bg, #0c0d10) 55%, transparent); }
+  body.pp-bg-all:not([data-lss-style="flat"]):not([data-lss-style="float"]) .pp-sg-card.pp-sg-card{
+    background:color-mix(in srgb, var(--g-1a1b20, #1a1b20) 66%, transparent); -webkit-backdrop-filter:blur(14px) saturate(1.3); backdrop-filter:blur(14px) saturate(1.3); }
+  body.pp-bg-all:is(.perf-light, .video-ui-lite):not([data-lss-style="flat"]):not([data-lss-style="float"]) .pp-sg-card.pp-sg-card{
+    background:color-mix(in srgb, var(--g-1a1b20, #1a1b20) 84%, transparent); -webkit-backdrop-filter:none; backdrop-filter:none; }
+  #customize-everywhere-row{ display:block; margin:-4px 0 12px; font-size:12.5px; }
+
+  /* ===================== Customize > Loading screen ===================== */
+  #ldp{ position:fixed; inset:0; z-index:9000; display:flex; align-items:flex-end; justify-content:center; background:rgba(0,0,0,.35); }
+  #ldp[hidden]{ display:none; }
+  #ldp .pw-sheet-card{ max-height:88dvh; }
+  #ldp .ldp-body{ overflow-y:auto; padding:4px 16px 18px; }
+  #ldp .ldp-grid{ display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+  #ldp .ldp-t{ display:flex; flex-direction:column; gap:6px; padding:0; border:none; background:none; color:var(--text); font:600 12px inherit; font-family:inherit; cursor:pointer; text-align:center; }
+  #ldp .ldp-scr{ position:relative; aspect-ratio:9/16; border-radius:calc(14px*var(--ui-round,1)); overflow:hidden; background:var(--bg, #0b0c0e); border:2px solid var(--line); }
+  #ldp .ldp-t.on .ldp-scr{ border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+  #ldp .ldp-t.on{ color:var(--accent); }
+  #ldp .ldp-name{ position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); font:700 9px inherit; font-family:inherit; color:var(--text); text-shadow:0 1px 6px rgba(0,0,0,.7); }
+  #ldp .ldp-classic{ position:absolute; left:50%; top:38%; transform:translateX(-50%); display:flex; align-items:flex-end; gap:2px; height:14px; }
+  #ldp .ldp-classic i{ width:3px; height:100%; border-radius:2px; background:var(--accent); transform-origin:bottom; animation:ppLdBar 1s ease-in-out infinite; }
+  #ldp .ldp-classic i:nth-child(2){ animation-delay:.12s } #ldp .ldp-classic i:nth-child(3){ animation-delay:.24s } #ldp .ldp-classic i:nth-child(4){ animation-delay:.36s }
+  #ldp .ldp-rand{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:28px; color:var(--accent); }
+  #ldp .ldp-foot{ display:flex; gap:10px; margin-top:14px; }
+  #ldp .ldp-foot button{ flex:1; }
+  #ldp .ls-note{ font-size:12px; color:var(--text-dim); margin:12px 2px 0; line-height:1.45; }
+  @media (max-width:340px){ #ldp .ldp-grid{ grid-template-columns:repeat(2, 1fr); } }
+</style>
+<script id="pp-loader-studio">
+// ===================== Customize > Loading screen =====================
+// Picks the scene the loading screen plays (pp-loader-scenes.js draws it at start-up, before the app's own code runs).
+// Each choice is shown as a small live screen; "Preview" plays the real one full screen. Saved in localStorage 'ppLoaderAnim'.
+(function(){
+  'use strict';
+  if (window.__ppAlarmPage) return;
+  var KEY = 'ppLoaderAnim', LIST = window.__ppLdScenes || [['classic','Classic bars']];
+  function cur(){ try { return localStorage.getItem(KEY) || 'classic'; } catch(e){ return 'classic'; } }
+  function setCur(v){ try { if (v === 'classic') localStorage.removeItem(KEY); else localStorage.setItem(KEY, v); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } }
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  var X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+  var ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M9 15l2-3 2 2 2-4"/></svg>';
+
+  var el = document.createElement('div'); el.id = 'ldp'; el.hidden = true;
+  el.innerHTML = '<div class="pw-sheet-card" role="dialog" aria-label="Loading screen"><div class="pw-sheet-head"><b>Loading screen</b><button type="button" class="pw-sheet-x" data-ldp="x" aria-label="Close">' + X + '</button></div>' +
+    '<div class="ldp-body"><div class="ldp-grid"></div>' +
+    '<div class="ldp-foot"><button type="button" class="settings-toggle-btn" data-ldp="preview">Preview full screen</button></div>' +
+    '<p class="ls-note">The scene plays over your app background when Customize &gt; App background has Everywhere on. It shows the next time the app starts.</p></div></div>';
+  document.body.appendChild(el);
+  var grid = el.querySelector('.ldp-grid');
+
+  // The app background, as the loading screen paints it (pp-loader-scenes.js)
+  function paintBg(node){
+    try { var cu = JSON.parse(localStorage.getItem('playerUICustomization') || 'null'); if (window.__ppBootBg) window.__ppBootBg(node, cu && cu.app); } catch(e){}
+  }
+  function render(){
+    var c = cur();
+    grid.innerHTML = LIST.map(function(s){
+      var inner = s[0] === 'classic' ? '<div class="ldp-classic"><i></i><i></i><i></i><i></i></div>' :
+        s[0] === 'random' ? '<div class="ldp-rand">?</div>' : '<div class="pp-ldx">' + (window.__ppLdScene ? window.__ppLdScene(s[0]) : '') + '</div>';
+      return '<button type="button" class="ldp-t' + (s[0] === c ? ' on' : '') + '" data-v="' + s[0] + '" aria-pressed="' + (s[0] === c) + '"><div class="ldp-scr">' + inner +
+        (s[0] === 'random' ? '' : '<div class="ldp-name">Press Play</div>') + '</div><span>' + esc(s[1]) + '</span></button>';
+    }).join('');
+    grid.querySelectorAll('.ldp-scr').forEach(paintBg);
+  }
+  function open(){
+    var cs = getComputedStyle(document.body); el.style.fontFamily = cs.fontFamily; el.style.color = cs.color;
+    var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
+    el.hidden = false; render();
+  }
+  function close(){ el.hidden = true; grid.innerHTML = ''; }   // the live previews stop with the sheet
+  // The real loading screen, played full screen for a few seconds (tap to end it sooner)
+  function preview(){
+    var pick = window.__ppLdPick ? window.__ppLdPick() : 'classic';
+    var old = document.getElementById('pp-loader'); if (old) old.remove();
+    var l = document.createElement('div'); l.id = 'pp-loader';
+    l.innerHTML = '<div class="pp-ldx" aria-hidden="true">' + (pick !== 'classic' && window.__ppLdScene ? window.__ppLdScene(pick) : '') + '</div>' +
+      '<div class="pp-ld-bars"><i></i><i></i><i></i><i></i><i></i></div><div class="pp-ld-title">Press Play Media</div><div class="pp-ld-sub">Preview: tap to close</div>';
+    if (pick !== 'classic') l.setAttribute('data-ldx', pick);
+    paintBg(l);
+    document.body.appendChild(l);
+    var gone = false, end = function(){ if (gone) return; gone = true; l.classList.add('done'); setTimeout(function(){ if (l.parentNode) l.remove(); }, 450); };
+    l.addEventListener('click', end); setTimeout(end, 4500);
+  }
+  el.addEventListener('click', function(e){
+    var b;
+    if (e.target === el){ close(); return; }
+    if ((b = e.target.closest('[data-ldp]'))){ if (b.dataset.ldp === 'x') close(); else preview(); return; }
+    if ((b = e.target.closest('.ldp-t'))){ setCur(b.dataset.v); grid.querySelectorAll('.ldp-t').forEach(function(t){ var on = t === b; t.classList.toggle('on', on); t.setAttribute('aria-pressed', on); }); }
+  });
+  window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !el.hidden) close(); });
+
+  // The way in: a button in Settings > Customize, next to Theme, Layout and the rest
+  function gridButton(){
+    var g = document.querySelector('#pw-customize-section .pw-cz-grid'); if (!g || g.querySelector('[data-ldp-open]')) return;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-cz'; b.dataset.ldpOpen = '1';
+    b.innerHTML = ICON + '<span>Loading</span>'; g.appendChild(b);
+  }
+  document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('[data-ldp-open]')) open(); });
+  function watch(){
+    gridButton();
+    var pane = document.getElementById('sidebar-pane-settings');
+    if (pane && typeof MutationObserver === 'function'){ var t = 0; new MutationObserver(function(){ clearTimeout(t); t = setTimeout(gridButton, 80); }).observe(pane, { childList:true }); }
+    setTimeout(gridButton, 1800);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
+  window.PPLoaderStudio = { open: open, close: close, preview: preview };
+})();
+</script>
 <!-- The phone's Back button: closes the top-most layer, one per press (MainActivity calls window.ppBack) -->
 <script id="pp-back">
   // ---------- The phone's Back button ----------
@@ -48730,7 +49231,6 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     };
   })();
 </script>
-<!-- Web version: offline caching (sw.js) and the "check for updates" option in Settings -->
 <script src="./update-option.js" defer></script>
 <script>
   if ('serviceWorker' in navigator) {
