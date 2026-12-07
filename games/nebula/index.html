@@ -265,6 +265,11 @@
   .mini-btn { background: none; border: 1px solid rgba(255,255,255,0.22); border-radius: 999px; color: var(--ink-dim);
     font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; padding: 5px 11px; }
   .mini-btn:active { background: rgba(255,255,255,0.1); }
+  #liqNozzles { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+  #liqNozzles .nz { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.75); box-shadow: 0 0 8px rgba(255,255,255,0.35); }
+  #liqNozzles .nz::after { content: ''; position: absolute; left: 50%; top: 50%; width: 16px; height: 2px; margin-top: -1px;
+    background: rgba(255,255,255,0.85); transform-origin: 0 50%; transform: rotate(var(--a, 0deg)); border-radius: 1px; }
   .toggle-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
   .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
     padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.09); background: rgba(255,255,255,0.035);
@@ -700,6 +705,7 @@
 
 <div id="hint">drag to play</div>
 
+<div id="liqNozzles" aria-hidden="true"></div>
 <aside id="dock" aria-label="Nebula controls">
   <nav id="sidebarNav" aria-label="Control categories">
     <button class="sidebar-tab active" data-menu="modes" aria-selected="true"><span class="tab-icon">◎</span>Modes</button>
@@ -719,6 +725,10 @@
       <div class="mode-row" id="modeRow"></div>
       <div class="section-head"><div class="label">Liquid</div></div>
       <div class="mode-row" id="liqTypeRow"></div>
+      <div class="section-head"><div class="label">Liquid touch</div><button id="liqClearNozzles" class="mini-btn">Clear nozzles</button></div>
+      <div class="mode-row" id="liqTouchRow"></div>
+      <p class="section-note"><b>Jet</b>: your finger sprays a stream that way. <b>Nozzles</b>: tap to place one, drag to place one aimed along your drag, tap one to remove it.</p>
+      <div class="mode-row" id="liqDirRow"></div>
       <div class="slider-group" id="grp-liquid"></div>
     </section>
 
@@ -4417,6 +4427,73 @@ import * as THREE from 'three';
     { name: 'Dots',   look: 7, curl: 1, velDiss: 0.25, dyeDiss: 1, buoy: 0, pour: 'stroke', cell: 10 }
   ];
   let liqType = 0;
+  // Liquid touch: how fingers pour. Flow drags and pours (each fluid's own way); Jet
+  // sprays a steady stream from the finger in a set direction; Nozzles are spray
+  // points the player places, which keep spraying on their own.
+  const LIQ_TOUCH_NAMES = ['Flow', 'Jet', 'Nozzles'];
+  const LIQ_DIR_NAMES = ['Up', 'Down', 'Left', 'Right', 'Outward', 'Inward', 'Swipe', 'Spin'];
+  let liqTouch = 0, liqDir = 0, liqSpread = 0.25;
+  const liqTouchChips = [], liqDirChips = [];
+  let liqNozzles = []; // { fx, fy (fraction of the screen), ang (radians, screen space) or null to follow the Direction setting }
+  const liqLastSwipe = new Map(); // finger id -> last direction it moved, for Swipe
+  // which way a jet from (x, y) points, in screen space (y down)
+  function liqJetAngle(x, y, t, i, swipeAng) {
+    switch (liqDir) {
+      case 0: return -Math.PI / 2;
+      case 1: return Math.PI / 2;
+      case 2: return Math.PI;
+      case 3: return 0;
+      case 4: return Math.atan2(y - H / 2, x - W / 2);
+      case 5: return Math.atan2(H / 2 - y, W / 2 - x);
+      case 6: return swipeAng === undefined ? -Math.PI / 2 : swipeAng;
+      default: return t * 2.2 + i * 1.3;
+    }
+  }
+  function liqNozzleRemoveNear(x, y) {
+    const i = liqNozzles.findIndex((n) => Math.hypot(n.fx * W - x, n.fy * H - y) < 30);
+    if (i < 0) return false;
+    liqNozzles.splice(i, 1);
+    liqNozzlesDirty = true;
+    return true;
+  }
+  let liqNozzlesDirty = true;
+  function liqDrawNozzles() {
+    const host = document.getElementById('liqNozzles');
+    if (!host) return;
+    const show = mode === 'Liquid' && liqTouch === 2;
+    host.style.display = show ? '' : 'none';
+    if (!show) return;
+    const t = performance.now() / 1000;
+    while (host.children.length < liqNozzles.length) { const d = document.createElement('div'); d.className = 'nz'; host.appendChild(d); }
+    while (host.children.length > liqNozzles.length) host.lastChild.remove();
+    liqNozzles.forEach((n, i) => {
+      const el = host.children[i];
+      el.style.left = (n.fx * W) + 'px'; el.style.top = (n.fy * H) + 'px';
+      const a = n.ang !== null ? n.ang : liqJetAngle(n.fx * W, n.fy * H, t, i + 5);
+      el.style.setProperty('--a', (a * 180 / Math.PI).toFixed(1) + 'deg');
+    });
+  }
+  // a tap places or removes a nozzle; a drag places one aimed along the drag
+  const liqTapStart = new Map();
+  canvas.addEventListener('pointerdown', (e) => {
+    if (mode !== 'Liquid' || liqTouch !== 2) return;
+    liqTapStart.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
+  }, { passive: true });
+  canvas.addEventListener('pointerup', (e) => {
+    const st = liqTapStart.get(e.pointerId);
+    liqTapStart.delete(e.pointerId);
+    if (!st || mode !== 'Liquid' || liqTouch !== 2) return;
+    const a = screenToSim(st.x, st.y), b = screenToSim(e.clientX, e.clientY);
+    if (!a || !b) return;
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    if (dist < 14) {
+      if (!liqNozzleRemoveNear(a.x, a.y) && liqNozzles.length < 8) { liqNozzles.push({ fx: a.x / W, fy: a.y / H, ang: null }); liqNozzlesDirty = true; }
+    } else if (liqNozzles.length < 8) {
+      liqNozzles.push({ fx: a.x / W, fy: a.y / H, ang: Math.atan2(b.y - a.y, b.x - a.x) });
+      liqNozzlesDirty = true;
+    }
+  }, { passive: true });
+  canvas.addEventListener('pointercancel', (e) => liqTapStart.delete(e.pointerId), { passive: true });
   let liqIdleJet = null; // an untouched flame or smoke plume: { x, y, until }
   const liqTypeChips = [];
   function liqClear() {
@@ -4498,10 +4575,41 @@ import * as THREE from 'three';
       const c = [a, a, a];
       liqSplatAt(x + wob * 5, y, (vx * k * 0.6 + wob * 60) * per * 0.5, (-vy * k * 0.6 + ty.up * liqPush) * per * 0.5, c, radius * ty.width);
     };
+    // A steady stream from (x, y) at angle ang (screen space): a flamethrower for
+    // Fire, a hose of drops for Water, a jet of colour for the rest.
+    const spray = (x, y, ang, vx, vy, i) => {
+      const jit = (Math.random() - 0.5) * 2 * liqSpread + Math.sin(t * 13 + i * 2.1) * liqSpread * 0.4;
+      const a = ang + jit, cx = Math.cos(a), cy = Math.sin(a);
+      const J = 620 * liqPush / liqTimeScale;
+      const sx = x + cx * 8, sy = y + cy * 8;
+      const fx = (cx * J + vx * k * 0.5) * per * 0.5, fy = (-cy * J - vy * k * 0.5) * per * 0.5;
+      if (ty.pour === 'jet') {
+        const h = per * 0.5 * ty.amt * liqInk * 1.2;
+        liqSplatAt(sx, sy, fx, fy, [h, h, h], radius * ty.width * 0.6);
+      } else if (ty.pour === 'spray') {
+        const col = liqColor(i * 1.7 + t * liqShiftRate + Math.random() * 0.3).map((v) => v * 0.32 * liqInk);
+        liqSplatAt(sx, sy, fx, fy, col, radius * (0.18 + Math.random() * 0.2));
+      } else {
+        const col = liqColor(i * 1.7 + t * liqShiftRate).map((v) => v * 0.2 * per * liqInk * (ty.ink || 1));
+        liqSplatAt(sx, sy, fx, fy, col, radius * 0.5);
+      }
+    };
+    // nozzles the player placed
+    if (liqTouch === 2) {
+      for (let n = 0; n < liqNozzles.length; n++) {
+        const nz = liqNozzles[n], x = nz.fx * W, y = nz.fy * H;
+        spray(x, y, nz.ang !== null ? nz.ang : liqJetAngle(x, y, t, n + 5), 0, 0, n + 5);
+      }
+      if (liqNozzles.length) liqIdle = 0;
+    }
+    if (liqNozzlesDirty || (liqTouch === 2 && liqDir === 7)) { liqNozzlesDirty = false; liqDrawNozzles(); }
     // fingers: push the fluid the way they move, and pour
     for (let i = 0; i < Math.min(5, activePointers.length); i++) {
       const p = activePointers[i];
       const sp = Math.hypot(p.vx, p.vy);
+      if (sp > 1.5) liqLastSwipe.set(i, Math.atan2(p.vy, p.vx));
+      if (liqTouch === 1) { spray(p.x, p.y, liqJetAngle(p.x, p.y, t, i, liqLastSwipe.get(i)), p.vx, p.vy, i); continue; }
+      if (liqTouch === 2) { liqSplatAt(p.x, p.y, p.vx * k, -p.vy * k, [0, 0, 0], radius); continue; } // with nozzles, fingers only stir
       if (ty.pour === 'jet') { jet(p.x, p.y, p.vx, p.vy, i); continue; }
       if (ty.pour === 'spray') {
         // the finger moves the water, and flicks out drops that then fall
@@ -4518,6 +4626,7 @@ import * as THREE from 'three';
       const col = liqColor(i * 1.7 + t * liqShiftRate).map((v) => v * amt * 2.2 * liqInk * (ty.ink || 1));
       liqSplatAt(p.x, p.y, p.vx * k, -p.vy * k, col, radius * (ty.look === 4 ? 1.5 : 1));
     }
+    if (!activePointers.length) liqLastSwipe.clear();
     if (activePointers.length) { liqIdle = 0; liqIdleJet = null; }
     else if ((liqIdle += frameMs) > 3200) { liqIdle = 0; liqRandomSplats(1, 0.55); }
     if (liqIdleJet) {
@@ -4647,7 +4756,7 @@ import * as THREE from 'three';
       rafHandle = requestAnimationFrame(frame);
       return;
     }
-    liqWasActive = false;
+    if (liqWasActive) { liqWasActive = false; liqDrawNozzles(); }
     const useGpu = gpuActive();
     if (!useGpu) reconcilePopulation();
     points.visible = !useGpu;
@@ -5101,6 +5210,12 @@ import * as THREE from 'three';
         if (liqType !== v) { liqType = v; liqClear(); liqWasActive = false; liqIdleJet = null; }
         liqTypeChips.forEach((c, i) => c.classList.toggle('active', i === v));
       } },
+    { group: 'liqHidden', key: 'liqTouch', label: 'Touch', min: 0, max: 2, step: 1, def: 0,
+      apply: (v) => { liqTouch = v; liqTouchChips.forEach((c, i) => c.classList.toggle('active', i === v)); liqNozzlesDirty = true; } },
+    { group: 'liqHidden', key: 'liqDir', label: 'Direction', min: 0, max: LIQ_DIR_NAMES.length - 1, step: 1, def: 0,
+      apply: (v) => { liqDir = v; liqDirChips.forEach((c, i) => c.classList.toggle('active', i === v)); liqNozzlesDirty = true; } },
+    { group: 'grp-liquid', key: 'liqSpread', label: 'Spread', hint: 'How wide a jet or nozzle fans out', min: 0, max: 100, step: 1, def: 25,
+      apply: (v) => { liqSpread = v / 100 * 0.9; } },
     { group: 'grp-liquid', key: 'liqColours', label: 'Colour', hint: 'Palette, rainbow, or one colour (not Fire, Smoke or Lava)', min: 0, max: 2, step: 1, def: 0,
       apply: (v) => { liqColourMode = v; }, fmt: (v) => LIQ_COLOUR_NAMES[v] || '' },
     { group: 'grp-liquid', key: 'liqShift', label: 'Colour shift', hint: 'How quickly the colour you pour changes', min: 0, max: 100, step: 1, def: 40,
@@ -5232,6 +5347,27 @@ import * as THREE from 'three';
     modeChips[m] = chip;
     modeRow.appendChild(chip);
   });
+
+  // Liquid touch and jet direction chip rows (picking one also switches to Liquid)
+  function liqChipRow(rowId, names, key, chips) {
+    const row = document.getElementById(rowId), def = SLIDERS.find((d) => d.key === key);
+    names.forEach((name, i) => {
+      const chip = document.createElement('button');
+      chip.className = 'chip' + (i === settingValues[key] ? ' active' : '');
+      chip.textContent = name;
+      chip.addEventListener('click', () => {
+        setSlider(def, i);
+        if (mode !== 'Liquid' && modeChips.Liquid) modeChips.Liquid.click();
+        saveSettings();
+      });
+      chips.push(chip);
+      row.appendChild(chip);
+    });
+  }
+  liqChipRow('liqTouchRow', LIQ_TOUCH_NAMES, 'liqTouch', liqTouchChips);
+  liqChipRow('liqDirRow', LIQ_DIR_NAMES, 'liqDir', liqDirChips);
+  document.getElementById('liqClearNozzles').addEventListener('click', () => { liqNozzles = []; liqNozzlesDirty = true; liqDrawNozzles(); });
+  window.addEventListener('resize', () => { liqNozzlesDirty = true; });
 
   // Fluid types: picking one also switches to Liquid
   const liqTypeRow = document.getElementById('liqTypeRow');
