@@ -1442,21 +1442,8 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
     white-space:nowrap;
     will-change:transform;
   }
-  .marquee.marquee-active .marquee-track{
-    animation: marquee-scroll linear infinite;
-    animation-duration: var(--marquee-duration, 6s);
-    animation-delay: 0.6s;
-  }
-  @keyframes marquee-scroll{
-    0%   { transform:translateX(0); }
-    45%  { transform:translateX(var(--marquee-shift, 0px)); }
-    55%  { transform:translateX(var(--marquee-shift, 0px)); }
-    100% { transform:translateX(0); }
-  }
-  @media (prefers-reduced-motion: reduce){
-    .marquee.marquee-active .marquee-track{ animation:none; }
-  }
-
+  /* the scroll itself is a Web Animation (applyMarquee): it rests on the start, slides to the end, rests there,
+     fades back to the start and rests again, so the start of the title is always readable */
   .sort-tile-title{
     font-size:11px;
     color:var(--text-dim);
@@ -5004,6 +4991,24 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
 
         <p class="menu-section-label">Quick bar</p>
         <p class="menu-section-hint">Pick which of these show up as quick-access pills next to the transport controls. Everything is always available here too.</p>
+
+        <div class="menu-item">
+          <div class="menu-item-head">
+            <div class="menu-item-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="11"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span>Song info</span>
+            </div>
+            <label class="qb-toggle"><input type="checkbox" class="qb-checkbox" data-qb="info"> Quick bar</label>
+          </div>
+          <div class="menu-item-slot" data-slot="info">
+            <div data-item-wrapper="info">
+              <button class="pill-btn" id="song-info-btn" title="Everything about this song: tags, length, quality, file and plays. The pen edits the tags." aria-label="Song info">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="11"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span>Info</span>
+              </button>
+            </div>
+          </div>
+        </div>
 
         <div class="menu-item">
           <div class="menu-item-head">
@@ -17462,7 +17467,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // real listeners already attached above) that we relocate between the
   // quick bar row and its slot inside the settings menu, rather than
   // cloning or rebuilding anything.
-  const QUICKBAR_ORDER = ['eq', 'boost', 'fx', 'speed', 'marks', 'abloop', 'cast', 'cutter', 'stems', 'mashup', 'spatial', 'sleep', 'framestep', 'viewmode', 'vizsens', 'latency', 'memc', 'upscale', 'appearance'];
+  const QUICKBAR_ORDER = ['info', 'eq', 'boost', 'fx', 'speed', 'marks', 'abloop', 'cast', 'cutter', 'stems', 'mashup', 'spatial', 'sleep', 'framestep', 'viewmode', 'vizsens', 'latency', 'memc', 'upscale', 'appearance'];
   const QUICKBAR_DEFAULT = ['speed', 'marks', 'abloop', 'cutter', 'sleep'];
   const QUICKBAR_KEY = 'playerQuickBar';
   // Hard cap: the pill row lives in the same fixed-size column as the
@@ -21797,17 +21802,35 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (!track) return;
     applyMarquee(container, track.scrollWidth - container.clientWidth);
   }
+  // Rests on the start (2 s), slides to the end at an even ~26 px/s, rests there (1.5 s), fades out, comes back at
+  // the start and fades in. The old CSS loop rested only at the end and slid straight back past the start.
+  const marqueeCalm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   function applyMarquee(container, overflow){
-    if (overflow > 2){
-      const distance = overflow + 4; // small buffer past the edge
-      const duration = Math.max(4, distance / 22); // ~22px/sec, floor for short overflows
-      container.style.setProperty('--marquee-shift', `-${distance}px`);
-      container.style.setProperty('--marquee-duration', `${duration}s`);
+    const track = container.querySelector('.marquee-track');
+    if (overflow > 2 && track && !(marqueeCalm && marqueeCalm.matches)){
+      const distance = Math.round(overflow + 4), key = distance + '|' + track.textContent;
       container.classList.add('marquee-active');
+      if (track.__mq && track.__mqKey === key && track.__mq.playState !== 'idle') return;   // same title: keep its place
+      if (track.__mq) track.__mq.cancel();
+      const hold0 = 2000, move = Math.max(1500, distance / 26 * 1000), hold1 = 1500, fade = 320;
+      const total = hold0 + move + hold1 + fade * 2;
+      let t = 0; const at = (ms) => (t += ms) / total;
+      const end = 'translateX(-' + distance + 'px)';
+      try {
+        track.__mq = track.animate([
+          { offset: 0, transform: 'translateX(0)', opacity: 1 },
+          { offset: at(hold0), transform: 'translateX(0)', opacity: 1, easing: 'cubic-bezier(.45,0,.55,1)' },
+          { offset: at(move), transform: end, opacity: 1 },
+          { offset: at(hold1), transform: end, opacity: 1 },
+          { offset: at(fade), transform: end, opacity: 0 },
+          { offset: t / total, transform: 'translateX(0)', opacity: 0 },
+          { offset: 1, transform: 'translateX(0)', opacity: 1 }
+        ], { duration: total, iterations: Infinity });
+        track.__mqKey = key;
+      } catch(e){ track.__mq = null; }
     } else {
       container.classList.remove('marquee-active');
-      container.style.removeProperty('--marquee-shift');
-      container.style.removeProperty('--marquee-duration');
+      if (track && track.__mq){ track.__mq.cancel(); track.__mq = null; }
     }
   }
 
@@ -22963,6 +22986,10 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // Small bridge for the media-player layout (Home screen).
   window.__ppApi = {
     tracks: () => tracks,
+    // Home's Folders and New widgets: where each file sits, and what waits in New on this phone
+    trackFolder: t => ppTrackFolder(t),
+    found: () => ppFoundList(),
+    openFound: () => ppFoundShow(),
     playlists: () => playlists,
     pickPlaylistThumb: id => pickPlaylistThumb(id),
     clearPlaylistThumb: id => clearPlaylistThumb(id),
@@ -24240,6 +24267,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         width: null,
         height: null,
         fileName: file.name,
+        folder: (file.webkitRelativePath || '').split('/').slice(0, -1).join('/'),   // picked as a folder: keep where it sat
         playlistIds: targetPlaylistId ? [targetPlaylistId] : []
       };
       if (stemInfo){ track.stem = true; track.stemOf = stemInfo.srcId || null; track.stemSrc = stemInfo.srcTitle || null; }
@@ -27744,6 +27772,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (ttl) ttl.textContent = name;
     const ov = document.getElementById('found-overlay');
     if (ov && ov.classList.contains('open')) ppFoundRender();
+    if (window.__ppOnChange) window.__ppOnChange();   // Home's New widget shows the count
   }
   // Move finds into the library (not into any playlist), or dismiss them so rescans stop offering them.
   function ppFoundTake(items, add){
@@ -28027,6 +28056,151 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       }
       busy = false; btn.disabled = false;
     });
+  })();
+  // ---------- Song info (Player Menu > Song info, or its quick bar pill) ----------
+  // Everything known about the playing song in one panel: its tags, length and quality, the file, and how often it was
+  // played. The pen turns the tags into fields; Save keeps them in the library (the file itself is not rewritten).
+  (function(){
+    const btn = document.getElementById('song-info-btn');
+    if (!btn) return;
+    const ov = document.createElement('div');
+    ov.id = 'song-info-overlay';
+    ov.innerHTML = '<div id="song-info-panel" role="dialog" aria-modal="true" aria-labelledby="song-info-name">' +
+      '<div class="si-head"><div class="si-art"></div><div class="si-names"><div id="song-info-name"></div><div class="si-sub"></div></div>' +
+      '<button type="button" class="si-icon" id="song-info-edit" title="Edit the tags" aria-label="Edit the tags"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>' +
+      '<button type="button" class="si-icon" id="song-info-close" aria-label="Close">&times;</button></div>' +
+      '<div class="si-body"></div>' +
+      '<div class="si-foot" hidden><button type="button" id="song-info-cancel">Cancel</button><button type="button" id="song-info-save">Save</button></div>' +
+      '</div>';
+    document.body.appendChild(ov);
+    const panel = ov.querySelector('#song-info-panel'), bodyEl = ov.querySelector('.si-body'), foot = ov.querySelector('.si-foot');
+    const editBtn = ov.querySelector('#song-info-edit');
+    let idx = -1, editing = false, native = null;
+
+    const EDIT = [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album'], ['genre', 'Genre'], ['year', 'Year'], ['trackNo', 'Track number'], ['disc', 'Disc']];
+    const CODEC = { 'audio/flac': 'FLAC', 'audio/mpeg': 'MP3', 'audio/mp4a-latm': 'AAC', 'audio/opus': 'Opus', 'audio/vorbis': 'Vorbis', 'audio/raw': 'PCM',
+      'audio/alac': 'ALAC', 'audio/ac3': 'Dolby Digital', 'audio/eac3': 'Dolby Digital Plus', 'audio/vnd.dts': 'DTS', 'audio/true-hd': 'Dolby TrueHD' };
+    const khz = r => (r % 1000 === 0 ? r / 1000 : (r / 1000).toFixed(1)) + ' kHz';
+    const chans = c => c === 1 ? 'Mono' : c === 2 ? 'Stereo' : c === 6 ? '5.1 surround' : c === 8 ? '7.1 surround' : c + ' channels';
+    const long = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
+    const spent = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'under a minute' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
+    const when = ms => { try { return new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch(e){ return ''; } };
+    function addedAt(t){
+      const m = /^m_(\d{12,})_/.exec(t.dbId || ''), n = /^n_([0-9a-z]+)_/.exec(t.dbId || '');
+      const ms = m ? +m[1] : n ? parseInt(n[1], 36) : 0;
+      return ms > 1e12 && ms < Date.now() + 864e5 ? ms : 0;
+    }
+    function plays(t){
+      try { const p = (JSON.parse(localStorage.getItem('pppSaveV1')) || {}).trackPlays || {}; return p[t.dbId] || null; } catch(e){ return null; }
+    }
+    function lengthOf(t){
+      let d = t.duration || 0;
+      if (idx === currentIndex){ const el = t.kind === 'video' ? videoEl : audioEl; if (el && isFinite(el.duration) && el.duration > 0) d = el.duration; }
+      if (t.cueEnd != null && t.cueStart != null) d = t.cueEnd - t.cueStart;
+      return d;
+    }
+    function quality(t){
+      if (t.kind !== 'video' || !t.height) return '';
+      const h = Math.min(t.width || t.height, t.height), lbl = h >= 2100 ? ' (4K)' : h >= 1400 ? ' (1440p)' : h >= 1060 ? ' (Full HD)' : h >= 700 ? ' (HD)' : '';
+      return (t.width ? t.width + ' × ' : '') + t.height + lbl;
+    }
+    function where(t){
+      let p = t.nativeUri || t.remoteUrl || '';
+      try { p = decodeURIComponent(p); } catch(e){}
+      p = p.replace(/^file:\/\//, '');
+      const m = /\/tree\/[^/]+\/document\/[^:]+:(.*)$/.exec(p) || /\/document\/[^:]+:(.*)$/.exec(p);   // a picked file: show its path on the phone
+      return m ? m[1] : p;
+    }
+
+    function row(k, v, wide){ return v || v === 0 ? '<div class="si-row' + (wide ? ' si-wide' : '') + '"><span>' + escapeHtml(k) + '</span><b>' + escapeHtml(String(v)) + '</b></div>' : ''; }
+    function section(name, rows){ rows = rows.filter(Boolean).join(''); return rows ? '<div class="si-sec"><div class="si-sec-n">' + name + '</div>' + rows + '</div>' : ''; }
+
+    function render(){
+      const t = tracks[idx];
+      if (!t){ bodyEl.innerHTML = '<div class="si-empty">Play something to see its details.</div>'; editBtn.hidden = true; return; }
+      editBtn.hidden = false;
+      const art = ov.querySelector('.si-art');
+      art.innerHTML = t.artUrl ? '<img alt="" src="' + escapeHtml(t.artUrl) + '">' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+      ov.querySelector('#song-info-name').textContent = t.title || 'Untitled';
+      ov.querySelector('.si-sub').textContent = [t.artist, t.album].filter(x => x && x !== 'Unknown artist').join(' · ');
+      foot.hidden = !editing;
+      panel.classList.toggle('editing', editing);
+      if (editing){
+        bodyEl.innerHTML = '<div class="si-sec"><div class="si-sec-n">Edit</div>' + EDIT.map(([k, l]) =>
+          '<label class="si-field"><span>' + l + '</span><input type="' + (k === 'title' || k === 'artist' || k === 'album' || k === 'genre' ? 'text' : 'number') + '" data-k="' + k + '" maxlength="200" inputmode="' + (k === 'title' || k === 'artist' || k === 'album' || k === 'genre' ? 'text' : 'numeric') + '"></label>').join('') +
+          '<p class="si-note">Saved in your library. The file itself is not changed.</p></div>';
+        bodyEl.querySelectorAll('input').forEach(inp => { const v = t[inp.dataset.k]; inp.value = v == null || (inp.dataset.k === 'artist' && v === 'Unknown artist') ? '' : v; });
+        const first = bodyEl.querySelector('input'); if (first) first.focus();
+        return;
+      }
+      const d = lengthOf(t), ext = (t.ext || '').toUpperCase(), n = native && native.mime ? native : null;
+      const kbps = n && n.bitrate ? Math.round(n.bitrate / 1000) : (t.size && d > 0 ? Math.round(t.size * 8 / d / 1000) : 0);
+      const pl = plays(t), added = addedAt(t);
+      const lists = (t.playlistIds || []).map(id => (playlists.find(p => p.id === id) || {}).name).filter(Boolean);
+      const libN = tracks.filter(x => !x.stem).length, libPos = tracks.filter((x, i) => !x.stem && i <= idx).length;
+      bodyEl.innerHTML =
+        section('Song', [row('Title', t.title), row('Artist', t.artist && t.artist !== 'Unknown artist' && t.artist !== 'Video' ? t.artist : ''), row('Album', t.album),
+          row('Genre', t.genre), row('Year', t.year), row('Track', t.trackNo ? t.trackNo + (t.disc ? ' (disc ' + t.disc + ')' : '') : ''),
+          row('Split from', t.stem ? (t.stemSrc || 'a song') : '')]) +
+        section('Sound & picture', [row('Type', t.kind === 'video' ? 'Video' : 'Audio'), row('Length', d > 0 ? long(d) : ''),
+          row('Format', n ? (CODEC[n.mime] || String(n.mime).replace(/^audio\//, '').toUpperCase()) + (ext ? ' in .' + ext.toLowerCase() : '') : ext),
+          row('Resolution', quality(t)), row('Aspect', t.kind === 'video' && t.width && t.height ? (t.width / t.height).toFixed(2) + ' : 1' : ''),
+          row('Sample rate', n && n.rate ? khz(n.rate) : ''), row('Bit depth', n && n.bits ? n.bits + '-bit' + (n.bits >= 24 || n.rate > 48000 ? ' (hi-res)' : '') : ''),
+          row('Channels', n && n.ch ? chans(n.ch) : ''), row('Bitrate', kbps ? kbps.toLocaleString() + ' kbps' + (n && n.bitrate ? '' : ' (average)') : ''),
+          row('Decoder', n && n.decoder ? n.decoder : '')]) +
+        section('File', [row('Name', t.fileName), row('Size', t.size ? formatBytes(t.size) : ''), row('Folder', t.folder), row('Where', where(t), true),
+          row('Added', added ? when(added) : ''), row('Playlists', lists.join(', ')), row('In library', libN ? libPos + ' of ' + libN : '')]) +
+        section('Listening', [row('Plays', pl && pl.count ? pl.count.toLocaleString() : 'Not yet'), row('Time listened', pl && pl.totalMs ? spent(pl.totalMs) : ''),
+          row('Last played', pl && pl.lastPlayed ? when(pl.lastPlayed) : '')]);
+    }
+
+    function open(){
+      idx = currentIndex; editing = false; native = null;
+      if (typeof closeMenu === 'function') closeMenu();
+      ov.classList.add('open');
+      render();
+      const P = window.PPNative;
+      if (idx !== -1 && P && P.enabled && P.audioInfo && P.active && P.active()){
+        const at = idx;
+        P.audioInfo().then(i => { if (at === idx && ov.classList.contains('open')){ native = i; if (!editing) render(); } }).catch(() => {});
+      }
+    }
+    function close(){ ov.classList.remove('open'); editing = false; }
+    function save(){
+      const t = tracks[idx];
+      if (!t){ close(); return; }
+      bodyEl.querySelectorAll('input[data-k]').forEach(inp => {
+        const k = inp.dataset.k, v = inp.value.trim();
+        if (k === 'title'){ if (v) t.title = v; return; }
+        if (k === 'artist'){ t.artist = v || (t.kind === 'video' ? 'Video' : 'Unknown artist'); return; }
+        if (k === 'year' || k === 'trackNo' || k === 'disc'){ const x = parseInt(v, 10); t[k] = x > 0 ? x : null; return; }
+        t[k] = v;
+      });
+      saveLibraryMeta();
+      renderPlaylist();
+      if (idx === currentIndex){
+        npTitleTrack.textContent = t.title;
+        npArtist.textContent = t.artist;
+        document.title = `${t.title} · Player`;
+        requestAnimationFrame(() => setupMarquee(npTitle));
+        updateMediaSession();
+      }
+      editing = false; render();
+      showToast('Saved');
+    }
+    btn.addEventListener('click', open);
+    ov.querySelector('#song-info-close').addEventListener('click', close);
+    ov.querySelector('#song-info-cancel').addEventListener('click', () => { editing = false; render(); });
+    ov.querySelector('#song-info-save').addEventListener('click', save);
+    editBtn.addEventListener('click', () => { editing = !editing; render(); });
+    ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+    bodyEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && editing) save(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ov.classList.contains('open')){ if (editing){ editing = false; render(); } else close(); } });
+    // a new song while it is open: show that one (unless the tags are being edited)
+    [audioEl, videoEl].forEach(el => el.addEventListener('loadedmetadata', () => {
+      if (ov.classList.contains('open') && !editing && currentIndex !== -1){ const was = idx; idx = currentIndex; if (was !== idx) native = null; render(); }
+    }));
+    window.ppSongInfo = open;
   })();
   // =====================================================================
   // Extras: M3U export/import, bookmarks, LRC lyrics, ReplayGain, Open URL,
@@ -33520,7 +33694,7 @@ async function ppMp4Chapters(blob){
       const head = '<div class="ph-title-row"><h1 class="ph-app-title">Press Play Media<span class="ed-slot"></span></h1>' +
         '<button type="button" class="pp-games-btn" data-pp-games aria-label="Games"><span class="pp-gi"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M7.6 6.5h8.8a5.2 5.2 0 0 1 5.1 4.2l.9 4.9a2.7 2.7 0 0 1-4.7 2.3l-2.1-2.4H8.4l-2.1 2.4a2.7 2.7 0 0 1-4.7-2.3l.9-4.9a5.2 5.2 0 0 1 5.1-4.2z"/><path fill="#5a3fc4" d="M6.6 9.3h1.6v1.6h1.6v1.6H8.2v1.6H6.6v-1.6H5v-1.6h1.6z"/><circle cx="16.2" cy="10.2" r="1.15" fill="#5a3fc4"/><circle cx="18" cy="12.3" r="1.15" fill="#5a3fc4"/></svg></span><span>Games</span></button></div>' +
         (ed ? '<div class="ph-tag">' + TAGLINES[ed] + '</div>' : '');
-      if (window.PPWidgets && window.PPWidgets.has('home')){
+      if (window.PPWidgets && (window.PPWidgets.homeWidgets ? window.PPWidgets.homeWidgets() : window.PPWidgets.has('home'))){
         // Customize > Layout: the user's own arrangement. The built-in parts are handed over ready-made.
         homeEl.innerHTML = window.PPWidgets.renderHome({ ed, head, hero, tabs, vidIdx, audIdx, histAll, cur, audSub,
           chips: vidIdx.length ? '<div class="ph-chips"><button type="button" class="ph-chip" data-act="shuffle-all">' + IC_SHUF + 'Shuffle all</button>' +
@@ -36766,6 +36940,50 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     body.pp-refined *{ transition-duration:.01ms !important; }
   }
 </style>
+<!-- Song info (Player Menu > Song info) -->
+<style id="pp-song-info-css">
+  /* ---------- Song info (Player Menu > Song info) ---------- */
+  #song-info-overlay{ display:none; position:fixed; inset:0; z-index:140; background:rgba(0,0,0,.55); align-items:flex-end; justify-content:center; }
+  #song-info-overlay.open{ display:flex; }
+  #song-info-panel{ width:min(520px, 100%); max-height:min(86dvh, 760px); display:flex; flex-direction:column; background:var(--bg-elev); color:var(--text);
+    border:1px solid var(--line); border-bottom:none; border-radius:calc(18px*var(--ui-round,1)) calc(18px*var(--ui-round,1)) 0 0;
+    padding-bottom:env(safe-area-inset-bottom, 0px); box-shadow:0 -12px 40px rgba(0,0,0,.45); animation:si-up .22s ease-out; }
+  @keyframes si-up{ from{ transform:translateY(40px); opacity:.3; } to{ transform:none; opacity:1; } }
+  @media (min-width:761px){ #song-info-overlay{ align-items:center; } #song-info-panel{ border-bottom:1px solid var(--line); border-radius:calc(18px*var(--ui-round,1)); } }
+  #song-info-panel .si-head{ display:flex; align-items:center; gap:12px; padding:16px 14px 12px 16px; border-bottom:1px solid var(--line); }
+  #song-info-panel .si-art{ flex:0 0 auto; width:56px; height:56px; border-radius:calc(10px*var(--ui-round,1)); overflow:hidden; background:var(--bg, #0c0d10);
+    display:flex; align-items:center; justify-content:center; color:var(--text-dim); border:1px solid var(--line); }
+  #song-info-panel .si-art img{ width:100%; height:100%; object-fit:cover; }
+  #song-info-panel .si-art svg{ width:26px; height:26px; opacity:.6; }
+  #song-info-panel .si-names{ flex:1 1 auto; min-width:0; }
+  #song-info-name{ font-size:16px; font-weight:700; line-height:1.25; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; word-break:break-word; }
+  #song-info-panel .si-sub{ font-size:12.5px; color:var(--text-dim); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #song-info-panel .si-icon{ flex:0 0 auto; width:38px; height:38px; border-radius:50%; border:1px solid var(--line); background:none; color:var(--text);
+    display:flex; align-items:center; justify-content:center; font-size:22px; line-height:1; cursor:pointer; padding:0; }
+  #song-info-panel .si-icon svg{ width:18px; height:18px; }
+  #song-info-panel.editing #song-info-edit{ border-color:var(--accent); color:var(--accent); background:rgba(var(--accent-rgb,110,231,208),.1); }
+  #song-info-panel .si-body{ overflow-y:auto; overscroll-behavior:contain; padding:4px 16px 14px; }
+  #song-info-panel .si-sec{ padding-top:12px; }
+  #song-info-panel .si-sec-n{ font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); margin-bottom:4px; }
+  #song-info-panel .si-row{ display:flex; justify-content:space-between; gap:14px; padding:8px 0; border-bottom:1px solid var(--line); font-size:13.5px; }
+  #song-info-panel .si-row:last-child{ border-bottom:none; }
+  #song-info-panel .si-row span{ color:var(--text-dim); flex:0 0 auto; }
+  #song-info-panel .si-row b{ font-weight:600; text-align:right; min-width:0; overflow-wrap:anywhere; }
+  #song-info-panel .si-row.si-wide{ flex-direction:column; gap:3px; }
+  #song-info-panel .si-row.si-wide b{ text-align:left; font-weight:500; font-size:12.5px; }
+  #song-info-panel .si-field{ display:flex; flex-direction:column; gap:4px; padding:6px 0; }
+  #song-info-panel .si-field span{ font-size:12px; color:var(--text-dim); }
+  #song-info-panel .si-field input{ font:inherit; font-size:15px; color:var(--text); background:var(--bg, #0c0d10); border:1px solid var(--line);
+    border-radius:calc(10px*var(--ui-round,1)); padding:10px 12px; outline:none; }
+  #song-info-panel .si-field input:focus{ border-color:var(--accent); }
+  #song-info-panel .si-note, #song-info-panel .si-empty{ font-size:12px; color:var(--text-dim); margin:8px 0 0; }
+  #song-info-panel .si-empty{ padding:24px 0; text-align:center; font-size:13.5px; }
+  #song-info-panel .si-foot{ display:flex; gap:10px; padding:12px 16px 14px; border-top:1px solid var(--line); }
+  #song-info-panel .si-foot[hidden]{ display:none; }
+  #song-info-panel .si-foot button{ flex:1; font:inherit; font-weight:600; padding:11px; border-radius:calc(12px*var(--ui-round,1)); border:1px solid var(--line);
+    background:none; color:var(--text); cursor:pointer; }
+  #song-info-panel .si-foot #song-info-save{ background:var(--accent); border-color:var(--accent); color:#06120f; }
+</style>
 <!-- Sheets: player menus and AI panels in the Settings look -->
 <style id="pp-sheets-css">
 /* ===== Sheets: the player menus and the AI panels, in the Settings look =====
@@ -39984,6 +40202,117 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   .prs-left{ align-self:center; margin-top:8px; font-size:12.5px; font-weight:600; color:var(--text-dim); font-variant-numeric:tabular-nums; text-shadow:0 1px 3px rgba(0,0,0,.4); }
   .prs-left:empty{ display:none; }
   body.pp-lite .pw-t-alarm, body.pp-lite .pw-t-focus, body.pp-lite .pw-add-tile[data-type="alarm"], body.pp-lite .pw-add-tile[data-type="focus"], body.pp-lite .pw-add-tile[data-addtab="page:__clock"]{ display:none !important; }
+  /* ===================== Folders, New and At a glance (pp-widgets-folders.js) ===================== */
+  .pwf .ph-sec-head{ align-items:center; }
+  .pwf-tiles{ padding:0 var(--ph-r, 24px) 4px var(--ph-l, 24px); }
+  .pwf-tiles.pwf-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(var(--pwf-min, 104px), 1fr)); gap:14px 12px; }
+  .pwf-sz-s{ --pwf-min:80px; --pwf-row:88px; } .pwf-sz-m{ --pwf-min:104px; --pwf-row:116px; } .pwf-sz-l{ --pwf-min:146px; --pwf-row:160px; }
+  .pwf-tiles.pwf-row{ display:flex; gap:12px; overflow-x:auto; scrollbar-width:none; scroll-snap-type:x proximity; scroll-padding-inline:var(--ph-l, 24px); padding-bottom:6px; }
+  .pwf-tiles.pwf-row::-webkit-scrollbar{ display:none; }
+  .pwf-tiles.pwf-row .pwf-tile{ flex:0 0 var(--pwf-row, 116px); scroll-snap-align:start; }
+  .pwf-tiles.pwf-list{ display:flex; flex-direction:column; gap:2px; }
+  .pwf-tile{ --pwf-c:var(--accent); display:flex; flex-direction:column; align-items:stretch; gap:2px; min-width:0; padding:0; background:none; border:none; color:var(--text); text-align:left; cursor:pointer; font:inherit; }
+  .pwf-art{ position:relative; margin-bottom:7px; transition:transform .15s ease; }
+  .pwf-tile:active .pwf-art{ transform:scale(.96); }
+  .pwf-tn{ font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pwf-ts{ font-size:11.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pwf-sz-s .pwf-tn{ font-size:12px; } .pwf-sz-l .pwf-tn{ font-size:14.5px; }
+  .pwf-tile.pwf-hid{ opacity:.45; }
+  /* how many files: a small badge */
+  .pwf-cnt{ position:absolute; right:7%; bottom:8%; display:flex; align-items:center; gap:3px; font-size:11px; font-weight:700; color:#fff;
+    padding:2px 7px 2px 5px; border-radius:999px; background:rgba(0,0,0,.32); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); z-index:3; }
+  .pwf-cnt svg{ width:11px; height:11px; }
+  .pwf-sz-s .pwf-cnt{ font-size:10px; padding:1px 6px 1px 4px; }
+
+  /* --- Folder and Open folder: back panel with its tab, covers peeking out like papers, a front flap --- */
+  .pwf-fd{ aspect-ratio:1.18; }
+  .pwf-fd-back{ position:absolute; inset:13% 0 4% 0; border-radius:9% / 11%;
+    background:linear-gradient(160deg, color-mix(in srgb, var(--pwf-c) 78%, #000), color-mix(in srgb, var(--pwf-c) 55%, #000)); }
+  .pwf-fd-back::before{ content:''; position:absolute; left:0; top:-13%; width:44%; height:16%; border-radius:12px 10px 0 0;
+    background:color-mix(in srgb, var(--pwf-c) 78%, #000); clip-path:polygon(0 0, 78% 0, 100% 100%, 0 100%); }
+  .pwf-fd-pap{ position:absolute; inset:6% 9% 22% 9%; }
+  .pwf-p{ position:absolute; width:58%; aspect-ratio:1; object-fit:cover; border-radius:7%; box-shadow:0 3px 10px rgba(0,0,0,.4);
+    transition:transform .25s ease, top .25s ease; background:#f4f4f2; }
+  i.pwf-p{ display:block; background:linear-gradient(#fbfbf8, #e6e6e1); }
+  .pwf-p0{ left:2%; top:10%; transform:rotate(-8deg); } .pwf-p1{ left:21%; top:2%; transform:rotate(2deg); } .pwf-p2{ left:40%; top:9%; transform:rotate(9deg); }
+  .pwf-nopics .pwf-p0{ left:8%; width:70%; aspect-ratio:1.35; } .pwf-nopics .pwf-p1{ left:20%; width:70%; aspect-ratio:1.35; top:6%; }
+  .pwf-fd-front{ position:absolute; left:0; right:0; bottom:0; height:57%; border-radius:8% / 14%; z-index:2; transform-origin:50% 100%;
+    transform:perspective(260px) rotateX(-9deg);
+    background:linear-gradient(180deg, color-mix(in srgb, var(--pwf-c) 100%, #fff 12%), var(--pwf-c) 40%, color-mix(in srgb, var(--pwf-c) 82%, #000));
+    box-shadow:inset 0 1.5px 0 rgba(255,255,255,.38), 0 -4px 12px rgba(0,0,0,.25); display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.9); }
+  .pwf-fd-front > svg{ width:30%; height:30%; }
+  .pwf-tile:hover .pwf-folder .pwf-p1, .pwf-tile:focus-visible .pwf-folder .pwf-p1{ top:-6%; }
+  /* open: the flap leans forward and the covers fan up out of it */
+  .pwf-open .pwf-fd-front{ height:54%; transform:perspective(220px) rotateX(-30deg); }
+  .pwf-open .pwf-fd-pap{ inset:4% 6% 24% 6%; }
+  .pwf-open .pwf-p0{ left:-2%; top:12%; transform:rotate(-16deg); } .pwf-open .pwf-p1{ left:21%; top:-4%; transform:rotate(1deg); } .pwf-open .pwf-p2{ left:44%; top:12%; transform:rotate(16deg); }
+
+  /* --- Stack: covers piled up --- */
+  .pwf-stack{ aspect-ratio:1; }
+  .pwf-s{ position:absolute; width:80%; aspect-ratio:1; object-fit:cover; border-radius:10%; box-shadow:0 4px 14px rgba(0,0,0,.45); }
+  i.pwf-s{ display:flex; align-items:center; justify-content:center; color:#fff; background:linear-gradient(145deg, var(--pwf-c), color-mix(in srgb, var(--pwf-c) 55%, #000)); }
+  i.pwf-s svg{ width:36%; height:36%; }
+  .pwf-s0{ left:0; bottom:0; z-index:3; } .pwf-s1{ left:10%; bottom:10%; z-index:2; filter:brightness(.72); } .pwf-s2{ left:20%; bottom:20%; z-index:1; filter:brightness(.5); }
+  i.pwf-s1{ filter:brightness(.8); } i.pwf-s2{ filter:brightness(.62); }
+
+  /* --- Square and Circle: the covers as a grid --- */
+  .pwf-mo{ aspect-ratio:1; border-radius:calc(14px*var(--ui-round,1)); overflow:hidden; background:var(--r-card, var(--bg-elev)); border:1px solid var(--r-line-strong, var(--line)); }
+  .pwf-mo.pwf-round{ border-radius:50%; }
+  .pwf-mo img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .pwf-mo-4{ display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; }
+  .pwf-mo-4 img{ min-width:0; min-height:0; }
+  .pwf-mo-0{ display:flex; align-items:center; justify-content:center; color:#fff; border:none;
+    background:linear-gradient(145deg, var(--pwf-c), color-mix(in srgb, var(--pwf-c) 50%, #000)); }
+  .pwf-mo-0 > svg{ width:38%; height:38%; }
+  .pwf-round .pwf-cnt{ right:50%; translate:50% 0; bottom:6%; }
+
+  /* list layout: a row each, a small folder on the left */
+  .pwf-tiles.pwf-list .pwf-tile{ display:grid; grid-template-columns:58px 1fr; grid-template-rows:auto auto; column-gap:12px; align-items:center; padding:5px 0; }
+  .pwf-tiles.pwf-list .pwf-art{ grid-row:1 / 3; margin:0; }
+  .pwf-tiles.pwf-list .pwf-cnt{ display:none; }
+  .pwf-tiles.pwf-list .pwf-tn{ align-self:end; } .pwf-tiles.pwf-list .pwf-ts{ align-self:start; }
+
+  /* an opened folder: where you are, and what you can do with it */
+  .pwf-crumbs{ display:flex; align-items:center; gap:6px; padding:0 var(--ph-r, 24px) 6px var(--ph-l, 24px); font-size:13px; color:var(--text-dim); overflow-x:auto; white-space:nowrap; scrollbar-width:none; }
+  .pwf-crumbs::-webkit-scrollbar{ display:none; }
+  .pwf-crumbs b{ color:var(--text); font-size:16px; }
+  .pwf-cr{ background:none; border:none; color:var(--text-dim); font:inherit; padding:4px 0; cursor:pointer; }
+  .pwf-back{ flex:0 0 auto; width:32px; height:32px; border-radius:50%; border:1px solid var(--r-line-strong, var(--line)); background:none; color:var(--text);
+    display:flex; align-items:center; justify-content:center; padding:0; cursor:pointer; margin-right:4px; }
+  .pwf-back svg{ width:17px; height:17px; }
+  .pwf-bar{ display:flex; align-items:center; gap:8px; padding:0 var(--ph-r, 24px) 10px var(--ph-l, 24px); }
+  .pwf-n{ flex:1; font-size:12px; color:var(--text-dim); }
+  .pwf-acts{ display:flex; gap:6px; }
+  .pwf-acts button{ width:34px; height:34px; border-radius:50%; border:1px solid var(--r-line-strong, var(--line)); background:var(--r-card, var(--bg-elev)); color:var(--text);
+    display:flex; align-items:center; justify-content:center; padding:0; cursor:pointer; }
+  .pwf-acts button:first-child{ background:var(--accent); border-color:var(--accent); color:#06120f; }
+  .pwf-acts svg{ width:15px; height:15px; }
+  .pwf-songs{ margin-top:6px; }
+  .pwf-more{ display:block; margin:6px var(--ph-r, 24px) 0 var(--ph-l, 24px); width:calc(100% - var(--ph-l, 24px) - var(--ph-r, 24px)); padding:10px; font:inherit; font-size:13px;
+    font-weight:600; color:var(--accent); background:none; border:1px solid var(--r-line-strong, var(--line)); border-radius:calc(12px*var(--ui-round,1)); cursor:pointer; }
+  /* files waiting in New on this phone */
+  .pwf-wait{ display:flex; align-items:center; gap:12px; width:calc(100% - var(--ph-l, 24px) - var(--ph-r, 24px)); margin:0 var(--ph-r, 24px) 12px var(--ph-l, 24px); padding:12px 14px;
+    border-radius:calc(14px*var(--ui-round,1)); border:1px solid rgba(var(--accent-rgb,110,231,208),.45); background:rgba(var(--accent-rgb,110,231,208),.1);
+    color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+  .pwf-wait > svg{ flex:0 0 auto; width:20px; height:20px; color:var(--accent); }
+  .pwf-wait > svg:last-child{ width:16px; height:16px; color:var(--text-dim); }
+  .pwf-wait span{ flex:1; display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .pwf-wait b{ font-size:14px; } .pwf-wait small{ font-size:12px; color:var(--text-dim); }
+
+  /* At a glance */
+  .pwg{ display:flex; flex-direction:column; gap:10px; }
+  .pwg-top{ display:flex; align-items:flex-end; justify-content:space-between; gap:12px; }
+  .pwg-time{ font-size:calc(46px*var(--pw-tz,1)); font-weight:700; line-height:1; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .pwg-time i{ font-style:normal; font-size:.45em; color:var(--text-dim); letter-spacing:0; }
+  .pwg-time small{ font-size:.32em; font-weight:600; color:var(--text-dim); margin-left:4px; letter-spacing:.04em; }
+  .pwg-date{ display:flex; flex-direction:column; align-items:flex-end; text-align:right; padding-bottom:3px; }
+  .pwg-date b{ font-size:15px; } .pwg-date span{ font-size:13px; color:var(--text-dim); }
+  .pwg-facts{ display:flex; flex-wrap:wrap; gap:6px; }
+  .pwg-facts:empty{ display:none; }
+  .pwg-facts span{ font-size:12px; color:var(--text-dim); padding:5px 10px; border-radius:999px; background:rgba(255,255,255,.05); border:1px solid var(--r-line-strong, var(--line)); }
+  .pwg-facts b{ color:var(--text); font-weight:700; }
+  .pwg-facts .pwg-hot{ cursor:pointer; color:var(--accent); border-color:rgba(var(--accent-rgb,110,231,208),.5); background:rgba(var(--accent-rgb,110,231,208),.1); }
+  .pwg-facts .pwg-hot b{ color:var(--accent); }
 </style>
 <script id="pp-widgets">
 // ===================== Widgets & layout (Customize > Layout) =====================
@@ -44298,6 +44627,279 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     // open Pendulum's own tab on its alarms or its Pomodoro
     open: function(sec){ if (!PEND_OFF) pendGo(sec === 'pomo' ? 'pomo' : 'alarms'); }
   };
+  // ===================== Folders, New and At a glance =====================
+  // Folders: every song sorted into the folders it sits in on the phone (sub-folders kept), opened in place.
+  //   Folders can be hidden (kept in 'ppHiddenFoldersV1', for every Folders widget) and pinned to Home as their own widget.
+  // New: what was added lately, and what waits in New on this phone (Android). Also offered as a tile inside Folders.
+  // At a glance: the time, the date and the library in one line, for the top of Home.
+  var FOLD_HIDE_KEY = 'ppHiddenFoldersV1', NEW_KEY = '\u0001new';
+  var foldAt = {}, foldShowHidden = {}, foldAll = {};   // per widget: open folder, hidden folders shown, every song shown
+  function foldHidden(){ try { var a = JSON.parse(localStorage.getItem(FOLD_HIDE_KEY)); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
+  function foldSetHidden(path, on){
+    var a = foldHidden().filter(function(p){ return p !== path; }); if (on) a.push(path);
+    try { localStorage.setItem(FOLD_HIDE_KEY, JSON.stringify(a)); } catch(e){}
+  }
+  function isHiddenPath(path, hid){ var l = path.toLowerCase(); return hid.some(function(h){ h = h.toLowerCase(); return l === h || l.indexOf(h + '/') === 0; }); }
+  // When a file came into the library: the time in its id (m_<ms>_ from the page, n_<base36 ms>_ from the phone's scan)
+  function addedAt(t){
+    var id = t.dbId || '', m = /^m_(\d{12,})_/.exec(id), n = /^n_([0-9a-z]+)_/.exec(id);
+    var ms = m ? +m[1] : n ? parseInt(n[1], 36) : 0;
+    return ms > 1e12 && ms < Date.now() + 864e5 ? ms : 0;
+  }
+  function agoText(ms){
+    var d = Math.floor((Date.now() - ms) / 864e5);
+    return d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : d < 7 ? d + ' days ago' : d < 14 ? 'Last week' : Math.round(d / 7) + ' weeks ago';
+  }
+  function kindOk(t, kind){ return !t.stem && (kind === 'all' || (kind === 'video' ? t.kind === 'video' : t.kind !== 'video')); }
+  function newIdx(o){
+    var A = api(); if (!A) return [];
+    var t = A.tracks(), since = Date.now() - (+o.days || 30) * 864e5, kind = o.kind || 'all', hid = foldHidden(), q = [];
+    t.forEach(function(x, i){ var at = addedAt(x); if (at >= since && kindOk(x, kind) && !(hid.length && isHiddenPath(folderOf(x), hid))) q.push([at, i]); });
+    return q.sort(function(a, b){ return b[0] - a[0]; }).map(function(x){ return x[1]; });
+  }
+  function waitingN(){ var A = api(); try { return A && A.found ? A.found().length : 0; } catch(e){ return 0; } }
+  function folderOf(t){ var A = api(), f = A && A.trackFolder ? A.trackFolder(t) : (t.folder || ''); return String(f || '').replace(/^\/+|\/+$/g, ''); }
+
+  // ---------- the folder tree ----------
+  function foldTree(kind){
+    var A = api(), t = A ? A.tracks() : [], root = { name:'', path:'', kids:{}, songs:[], n:0, arts:[] };
+    t.forEach(function(x, i){
+      if (!kindOk(x, kind)) return;
+      var f = folderOf(x), parts = f ? f.split('/').filter(Boolean) : ['Other'], node = root;
+      node.n++; if (x.artUrl && node.arts.length < 4) node.arts.push(x.artUrl);
+      parts.forEach(function(p){
+        var k = p.toLowerCase();
+        if (!node.kids[k]) node.kids[k] = { name:p, path:(node.path ? node.path + '/' : '') + p, kids:{}, songs:[], n:0, arts:[] };
+        node = node.kids[k]; node.n++; if (x.artUrl && node.arts.length < 4 && node.arts.indexOf(x.artUrl) < 0) node.arts.push(x.artUrl);
+      });
+      node.songs.push(i);
+    });
+    // A wrapper every song sits in ("Music", or the folder picked in a browser) is skipped
+    var base = root;
+    while (!base.songs.length && Object.keys(base.kids).length === 1) base = base.kids[Object.keys(base.kids)[0]];
+    return { root: root, base: base };
+  }
+  function nodeAt(tree, path){
+    if (!path) return tree.base;
+    var node = tree.root, ok = true;
+    path.split('/').forEach(function(p){ if (!ok) return; node = node.kids[p.toLowerCase()]; if (!node) ok = false; });
+    return ok ? node : null;
+  }
+  function allSongs(node){ var q = node.songs.slice(); Object.keys(node.kids).forEach(function(k){ q = q.concat(allSongs(node.kids[k])); }); return q; }
+  function kidsOf(node){
+    return Object.keys(node.kids).map(function(k){ return node.kids[k]; })
+      .sort(function(a, b){ return a.name.localeCompare(b.name, undefined, { numeric:true, sensitivity:'base' }); });
+  }
+  // ---------- how a folder looks (the widget's "Folder look", "Folder colour", "Size" settings) ----------
+  // folder: a real folder, covers peeking out of it. open: the same, opened up with the covers fanned out.
+  // stack: the covers piled up like records. square / circle: the covers as a grid.
+  var SHAPES = [['folder','Folder'],['open','Open folder'],['stack','Stack'],['square','Square'],['circle','Circle']];
+  function hue(s){ var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h % 360; }
+  function tint(o, name){
+    if (o.tint === 'accent') return 'var(--accent)';
+    if (o.tint === 'custom' && okCol(o.color)) return o.color;
+    return 'hsl(' + hue(name.toLowerCase()) + ' 58% 54%)';   // each folder its own colour, the same every time
+  }
+  function artHTML(o, arts, name, icon, n){
+    var shape = SHAPES.some(function(x){ return x[0] === o.shape; }) ? o.shape : 'folder', pics = o.pics === false ? [] : arts;
+    var count = o.count === false || n == null ? '' : '<span class="pwf-cnt">' + svg(icon === 'sparkle' ? 'sparkle' : 'music') + n + '</span>';
+    if (shape === 'folder' || shape === 'open'){
+      var paper = pics.length ? pics.slice(0, 3).map(function(a, i){ return '<img class="pwf-p pwf-p' + i + '" alt="" loading="lazy" decoding="async" src="' + esc(a) + '">'; }).join('')
+        : '<i class="pwf-p pwf-p0"></i><i class="pwf-p pwf-p1"></i>';
+      return '<div class="pwf-art pwf-fd pwf-' + shape + (pics.length ? '' : ' pwf-nopics') + '"><div class="pwf-fd-back"></div><div class="pwf-fd-pap">' + paper + '</div>' +
+        '<div class="pwf-fd-front">' + (icon === 'sparkle' ? svg('sparkle') : '') + count + '</div></div>';
+    }
+    if (shape === 'stack'){
+      var st = (pics.length ? pics.slice(0, 3) : [null, null, null]).map(function(a, i){ return a ? '<img class="pwf-s pwf-s' + i + '" alt="" loading="lazy" decoding="async" src="' + esc(a) + '">' : '<i class="pwf-s pwf-s' + i + '">' + (i === 0 ? svg(icon || 'music') : '') + '</i>'; }).reverse().join('');
+      return '<div class="pwf-art pwf-stack">' + st + count + '</div>';
+    }
+    var inner = !pics.length ? svg(icon || 'folder') : pics.length < 4 ? '<img alt="" loading="lazy" decoding="async" src="' + esc(pics[0]) + '">'
+      : pics.map(function(a){ return '<img alt="" loading="lazy" decoding="async" src="' + esc(a) + '">'; }).join('');
+    return '<div class="pwf-art pwf-mo pwf-mo-' + (!pics.length ? 0 : pics.length < 4 ? 1 : 4) + (shape === 'circle' ? ' pwf-round' : '') + '">' + inner + count + '</div>';
+  }
+  function tileHTML(o, wid, node, hidden){
+    return '<button type="button" class="pwf-tile' + (hidden ? ' pwf-hid' : '') + '" style="--pwf-c:' + esc(tint(o, node.name)) + '" data-pwf-open="' + esc(node.path) + '" data-pwf-w="' + esc(wid) + '">' + artHTML(o, node.arts, node.name, 'folder', node.n) +
+      '<span class="pwf-tn">' + esc(node.name) + '</span><span class="pwf-ts">' + node.n + (node.n === 1 ? ' file' : ' files') + (hidden ? ' · hidden' : '') + '</span></button>';
+  }
+  function newTileHTML(o, wid, n, w, arts){
+    return '<button type="button" class="pwf-tile pwf-new" style="--pwf-c:var(--accent)" data-pwf-open="' + NEW_KEY + '" data-pwf-w="' + esc(wid) + '">' + artHTML(o, arts, 'New', 'sparkle', n) +
+      '<span class="pwf-tn">New</span><span class="pwf-ts">' + (n ? n + ' added lately' : 'Nothing lately') + (w ? ' · ' + w + ' waiting' : '') + '</span></button>';
+  }
+  function waitingHTML(w){
+    return w ? '<button type="button" class="pwf-wait" data-pwf-inbox="1">' + svg('sparkle') + '<span><b>' + w + ' new file' + (w === 1 ? '' : 's') + ' on this phone</b><small>Waiting to be added. Tap to look through them.</small></span>' + svg('chevr') + '</button>' : '';
+  }
+  function songsHTML(wid, idxs, sub){
+    var K = kit(), A = api(), t = A.tracks(), cur = A.currentIndex(), max = foldAll[wid] ? idxs.length : 40;
+    if (!idxs.length) return '';
+    return '<div class="ph-list pwf-songs" data-pw-q="' + idxs.join(',') + '">' + idxs.slice(0, max).map(function(i){
+        return K.listRowHTML(t[i], i, 'pw', sub ? sub(t[i]) : subOf(t[i], i), i === cur); }).join('') + '</div>' +
+      (idxs.length > max ? '<button type="button" class="pwf-more" data-pwf-all="' + esc(wid) + '">Show all ' + idxs.length + '</button>' : '');
+  }
+  // One Folders widget (or a single pinned folder: o.path) as it is now: the folder list, or one folder opened in place
+  function foldersHTML(o, it, pinned){
+    var K = kit(), A = api(); if (!K || !A) return '';
+    var wid = it ? it.id : 'x', kind = o.kind || 'audio', tree = foldTree(kind), hid = foldHidden();
+    var home = pinned ? nodeAt(tree, o.path) : tree.base;
+    if (!home) return section(o.title || (o.path || '').split('/').pop() || 'Folder', '', '<div class="ph-empty">' + (o.path ? 'This folder has no ' + (kind === 'video' ? 'videos' : kind === 'all' ? 'files' : 'songs') + ' in your library now.' : 'Open a folder in the Folders widget and tap Pin to Home.') + '</div>');
+    var at = foldAt[wid], title = o.title || (pinned ? home.name : 'Folders');
+    if (at === NEW_KEY && !pinned){
+      var q = newIdx({ days: o.days, kind: kind });
+      return '<section class="ph-sec pwf"><div class="pwf-crumbs"><button type="button" class="pwf-back" data-pwf-open="" data-pwf-w="' + esc(wid) + '" aria-label="Back">' + svg('chevl') + '</button>' +
+        '<button type="button" class="pwf-cr" data-pwf-open="" data-pwf-w="' + esc(wid) + '">' + esc(title) + '</button><span>›</span><b>New</b></div>' +
+        waitingHTML(waitingN()) + (q.length ? songsHTML(wid, q, function(t){ return agoText(addedAt(t)); }) : '<div class="ph-empty">Nothing added in the last ' + (+o.days || 30) + ' days.</div>') + '</section>';
+    }
+    var node = at ? nodeAt(tree, at) : null;
+    if (at && (!node || (home.path && at.toLowerCase().indexOf(home.path.toLowerCase()) !== 0))){ node = null; delete foldAt[wid]; }
+    if (!node) node = home;
+    var showHid = !!foldShowHidden[wid], kids = kidsOf(node), hidN = 0;
+    var tiles = kids.map(function(k){ var h = isHiddenPath(k.path, hid); if (h){ hidN++; if (!showHid) return ''; } return tileHTML(o, wid, k, h); }).join('');
+    var isHome = node === home, songs = isHome && !pinned && !home.path ? [] : node.songs, look = o.look || 'grid';
+    if (isHome && !pinned && home.songs.length) songs = home.songs;
+    var head;
+    if (isHome){
+      var newN = !pinned && o.newin ? newIdx({ days: o.days, kind: kind }).length : 0, w = !pinned && o.newin ? waitingN() : 0;
+      if (!pinned && o.newin){ var nq = newIdx({ days: o.days, kind: kind }), ta = A.tracks(), na = [];
+        nq.forEach(function(i){ if (ta[i].artUrl && na.length < 4) na.push(ta[i].artUrl); });
+        tiles = newTileHTML(o, wid, newN, w, na) + tiles; }
+      head = '<div class="ph-sec-head"><h2>' + esc(title) + '</h2><span class="ph-count">' + (kids.length - (showHid ? 0 : hidN) || '') + '</span><span class="ph-spacer"></span>' +
+        (hidN ? '<button type="button" class="ph-link dim" data-pwf-showhid="' + esc(wid) + '">' + (showHid ? 'Done' : 'Hidden (' + hidN + ')') + '</button>' : '') +
+        (pinned ? folderBtns(wid, node, isHiddenPath(node.path, hid), true) : '') + '</div>';
+    } else {
+      var crumbs = [], p = node;
+      var parts = node.path.split('/'), from = home.path ? home.path.split('/').length : 0;
+      for (var k = from; k < parts.length - 1; k++) crumbs.push('<span>›</span><button type="button" class="pwf-cr" data-pwf-open="' + esc(parts.slice(0, k + 1).join('/')) + '" data-pwf-w="' + esc(wid) + '">' + esc(parts[k]) + '</button>');
+      var up = parts.length - 1 > from ? parts.slice(0, -1).join('/') : '';
+      head = '<div class="pwf-crumbs"><button type="button" class="pwf-back" data-pwf-open="' + esc(up) + '" data-pwf-w="' + esc(wid) + '" aria-label="Back">' + svg('chevl') + '</button>' +
+        '<button type="button" class="pwf-cr" data-pwf-open="" data-pwf-w="' + esc(wid) + '">' + esc(title) + '</button>' + crumbs.join('') + '<span>›</span><b>' + esc(node.name) + '</b></div>' +
+        '<div class="pwf-bar"><span class="pwf-n">' + node.n + (node.n === 1 ? ' file' : ' files') + (kids.length ? ' · ' + kids.length + ' folder' + (kids.length === 1 ? '' : 's') : '') + '</span>' + folderBtns(wid, node, isHiddenPath(node.path, hid), false) + '</div>';
+    }
+    var body = (tiles ? '<div class="pwf-tiles pwf-' + look + ' pwf-sz-' + (o.size || 'm') + '">' + tiles + '</div>' : '') + songsHTML(wid, songs);
+    if (!tiles && !songs.length) body = '<div class="ph-empty">' + (A.tracks().length ? 'No ' + (kind === 'video' ? 'videos' : kind === 'all' ? 'files' : 'songs') + ' here.' : 'Add files from the Library tab and they are sorted into their folders here.') + '</div>';
+    return '<section class="ph-sec pwf">' + head + body + '</section>';
+  }
+  function folderBtns(wid, node, hidden, pinned){
+    var d = ' data-pwf-path="' + esc(node.path) + '" data-pwf-w="' + esc(wid) + '"';
+    return '<span class="pwf-acts"><button type="button" data-pwf-play="1"' + d + ' aria-label="Play all">' + svg('play') + '</button>' +
+      '<button type="button" data-pwf-shuffle="1"' + d + ' aria-label="Shuffle">' + svg('shuffle') + '</button>' +
+      (pinned ? '' : '<button type="button" data-pwf-pin="1"' + d + ' aria-label="Pin to Home" title="Pin to Home">' + svg('bookmark') + '</button>') +
+      '<button type="button" data-pwf-hide="' + (hidden ? 0 : 1) + '"' + d + ' aria-label="' + (hidden ? 'Show this folder again' : 'Hide this folder') + '" title="' + (hidden ? 'Show this folder again' : 'Hide this folder') + '">' + svg(hidden ? 'eye' : 'eyeoff') + '</button></span>';
+  }
+  P.eyeoff = '<path d="M17.9 17.9A10 10 0 0 1 12 20C5 20 1 12 1 12a18 18 0 0 1 5.1-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 11 8 11 8a18 18 0 0 1-2.2 3.2"/><path d="M14.1 14.1a3 3 0 1 1-4.2-4.2"/><line x1="1" y1="1" x2="23" y2="23"/>';
+
+  var KINDS = [['audio','Music'],['video','Videos'],['all','Everything']];
+  var DAYS = [['7','A week'],['30','A month'],['90','3 months']];
+  T.folders = { name:'Folders', icon:'folder', kind:'block', zones:['home','page'], desc:'All your songs in the folders they came from. Open them right here, hide the ones you don’t want',
+    fields:[['title','Heading','text',''],['kind','Show','seg',KINDS],['look','Layout','seg',[['grid','Grid'],['row','Scrolling row'],['list','List']]],
+            ['shape','Folder look','seg',SHAPES],['tint','Folder colour','seg',[['auto','Each its own'],['accent','Accent'],['custom','My colour']]],['color','My colour','color',''],
+            ['size','Size','seg',[['s','Small'],['m','Medium'],['l','Large']]],['pics','Covers on the folders','toggle',true],['count','Show how many files','toggle',true],
+            ['newin','“New” as the first folder','toggle',false],['days','New means added within','seg',DAYS]],
+    render:function(o, c, ctx, it){ return foldersHTML(o, it, false); } };
+  T.folder = { name:'A folder', icon:'folder', kind:'block', zones:['home','page'], desc:'One folder (pin it from the Folders widget)',
+    fields:[['path','Folder','text',''],['title','Heading','text',''],['kind','Show','seg',KINDS],['look','Layout','seg',[['grid','Grid'],['row','Scrolling row'],['list','List']]],
+            ['shape','Folder look','seg',SHAPES],['tint','Folder colour','seg',[['auto','Each its own'],['accent','Accent'],['custom','My colour']]],['color','My colour','color',''],
+            ['size','Size','seg',[['s','Small'],['m','Medium'],['l','Large']]],['pics','Covers on the folders','toggle',true],['count','Show how many files','toggle',true]],
+    render:function(o, c, ctx, it){ return foldersHTML(o, it, true); } };
+  T.newsongs = { name:'New', icon:'sparkle', kind:'block', zones:['home','page'], desc:'What you added lately, and new files waiting on this phone',
+    fields:[['title','Heading','text',''],['days','Added within','seg',DAYS],['kind','Show','seg',[['all','Everything'],['audio','Music'],['video','Videos']]],['style','Look','seg',ROW_STYLES],
+            ['wait','Show files waiting on this phone','toggle',true],['hide','Hide when there is nothing new','toggle',false]],
+    render:function(o, c){
+      var K = kit(), A = api(); if (!K || !A) return '';
+      var q = newIdx(o), w = o.wait === false ? 0 : waitingN(), t = A.tracks(), cur = A.currentIndex(), style = o.style || 'row';
+      if (!q.length && !w && o.hide) return '';
+      var mk = function(i){ return (style === 'list' ? K.listRowHTML : K.cardHTML)(t[i], i, 'pw', agoText(addedAt(t[i])), i === cur); };
+      var shown = q.slice(0, 30);
+      var inner = waitingHTML(w) + (!q.length ? '<div class="ph-empty">Nothing added in the last ' + (+o.days || 30) + ' days.</div>'
+        : style === 'list' ? '<div class="ph-list">' + shown.map(mk).join('') + '</div>'
+        : style === 'grid' ? '<div class="ph-row expanded ph-page-grid">' + shown.map(mk).join('') + '</div>'
+        : '<div class="ph-row">' + shown.map(mk).join('') + '</div>');
+      return section(o.title || 'New', q.length, inner, '', q.join(','));
+    } };
+  T.glance = { name:'At a glance', icon:'clock', kind:'box', zones:['home','page','player'], w:'full', desc:'The time, the date and your library in one place',
+    fields:[['h12','12-hour clock','toggle',false],['secs','Show seconds','toggle',false],['date','Show the date','toggle',true],['lib','Show your library','toggle',true],['card','On a card','toggle',true]],
+    render:function(o){
+      return card(cardOn(o), '<div class="pwg" data-pw-live="glance" data-h12="' + (o.h12 ? 1 : 0) + '" data-secs="' + (o.secs ? 1 : 0) + '" data-date="' + (o.date === false ? 0 : 1) + '" data-lib="' + (o.lib === false ? 0 : 1) + '">' +
+        '<div class="pwg-top"><div class="pwg-time"></div><div class="pwg-date"></div></div><div class="pwg-facts"></div></div>');
+    },
+    live:function(el, st){
+      var d = st.now, h = d.getHours(), m = d.getMinutes(), h12 = el.dataset.h12 === '1';
+      var tm = (h12 ? (h % 12 || 12) : pad(h)) + ':' + pad(m) + (el.dataset.secs === '1' ? '<i>:' + pad(d.getSeconds()) + '</i>' : '') + (h12 ? '<small>' + (h < 12 ? 'AM' : 'PM') + '</small>' : '');
+      var day = d.toDateString();
+      var sig = tm + '|' + day + '|' + (st.A ? st.A.tracks().length : 0) + '|' + waitingN();
+      if (el._sig === sig) return; el._sig = sig;
+      el.querySelector('.pwg-time').innerHTML = tm;
+      var de = el.querySelector('.pwg-date');
+      if (el.dataset.date === '1'){
+        var wd = d.toLocaleDateString(undefined, { weekday:'long' }), md = d.toLocaleDateString(undefined, { day:'numeric', month:'long' });
+        de.innerHTML = '<b>' + esc(wd) + '</b><span>' + esc(md) + '</span>';
+      } else de.innerHTML = '';
+      var f = el.querySelector('.pwg-facts');
+      if (el.dataset.lib !== '1' || !st.A){ f.innerHTML = ''; return; }
+      var t = st.A.tracks(), a = 0, v = 0, folders = {};
+      t.forEach(function(x){ if (x.stem) return; if (x.kind === 'video') v++; else { a++; var fo = folderOf(x); if (fo) folders[fo.toLowerCase()] = 1; } });
+      var newN = newIdx({ days: 7 }).length, w = waitingN(), fn = Object.keys(folders).length;
+      var cell = function(n, l, act){ return '<span' + (act ? ' class="pwg-hot" role="button" tabindex="0" data-pwf-inbox="1"' : '') + '><b>' + n.toLocaleString() + '</b> ' + l + '</span>'; };
+      f.innerHTML = cell(a, a === 1 ? 'song' : 'songs') + (v ? cell(v, v === 1 ? 'video' : 'videos') : '') + (fn ? cell(fn, fn === 1 ? 'folder' : 'folders') : '') +
+        (newN ? cell(newN, 'new this week') : '') + (w ? cell(w, 'waiting', true) : '');
+    } };
+
+  // ---------- taps inside Folders and New ----------
+  function foldRedraw(){ refreshAll(); }
+  function foldSongsAt(wid, path){
+    var it = findItem(wid), o = it ? it.o || {} : {}, tree = foldTree(o.kind || (it && it.type === 'newsongs' ? 'all' : 'audio'));
+    var node = nodeAt(tree, path); return node ? allSongs(node) : [];
+  }
+  function findItem(wid){
+    var hit = null;
+    Object.keys(L.zones).forEach(function(z){ (L.zones[z] || []).forEach(function(x){ if (x && x.id === wid) hit = x; (x && x.kids || []).forEach(function(y){ if (y && y.id === wid) hit = y; }); }); });
+    if (!hit && homeDef) homeDef.forEach(function(x){ if (x.id === wid) hit = x; });
+    return hit;
+  }
+  function pinFolder(path, kind){
+    var z = zoneItems('home', true); if (!z) return;
+    if (z.some(function(x){ return x.type === 'folder' && x.o && x.o.path === path; })){ toast('That folder is already on Home.'); return; }
+    var at = z.findIndex(function(x){ return x.type === 'folders'; });
+    var item = { id:uid(), type:'folder', w:'full', o:{ path:path, kind:kind || 'audio' } };
+    if (at >= 0) z.splice(at + 1, 0, item); else z.push(item);
+    remember(); save(); toast('“' + path.split('/').pop() + '” is on Home now. Remove it in Edit layout.');
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-pwf-open], [data-pwf-play], [data-pwf-shuffle], [data-pwf-pin], [data-pwf-hide], [data-pwf-showhid], [data-pwf-all], [data-pwf-inbox]');
+    if (!b || editing) return;
+    e.preventDefault(); e.stopPropagation();
+    var d = b.dataset, wid = d.pwfW, A = api();
+    if (d.pwfInbox){ if (A && A.openFound) A.openFound(); return; }
+    if (d.pwfShowhid){ foldShowHidden[d.pwfShowhid] = !foldShowHidden[d.pwfShowhid]; foldRedraw(); return; }
+    if (d.pwfAll){ foldAll[d.pwfAll] = true; foldRedraw(); return; }
+    if (d.pwfOpen != null){
+      if (d.pwfOpen) foldAt[wid] = d.pwfOpen; else delete foldAt[wid];
+      foldAll[wid] = false; foldRedraw();
+      var box = document.querySelector('.pw-box[data-wid="' + wid + '"]');
+      if (box){ var r = box.getBoundingClientRect(); if (r.top < 60) box.scrollIntoView({ block:'start', behavior:'smooth' }); }
+      return;
+    }
+    var path = d.pwfPath || '';
+    if (d.pwfPlay || d.pwfShuffle){ var q = foldSongsAt(wid, path); playQ(d.pwfShuffle ? shuffled(q) : q); return; }
+    if (d.pwfPin){ var it = findItem(wid); pinFolder(path, it && it.o ? it.o.kind : 'audio'); foldRedraw(); return; }
+    if (d.pwfHide != null){
+      var on = d.pwfHide === '1'; foldSetHidden(path, on);
+      if (on){ var fit = findItem(wid); if (!(fit && fit.type === 'folder')) delete foldAt[wid]; toast('“' + path.split('/').pop() + '” is hidden. Hidden (n) at the top of Folders shows it again.'); }
+      foldRedraw();
+    }
+  }, true);
+  document.addEventListener('keydown', function(e){ if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.pwg-hot')){ e.preventDefault(); e.target.click(); } });
+
+  // Once: a Home that was already arranged by hand gets At a glance (under the title), New and Folders (above the
+  // Videos row). They can be removed again in Edit layout like any widget.
+  (function(){
+    try { if (localStorage.getItem('ppHomeV2')) return; localStorage.setItem('ppHomeV2', '1'); } catch(e){ return; }
+    var z = L.zones.home; if (!Array.isArray(z)) return;
+    var has = function(t){ return z.some(function(x){ return x && x.type === t; }); };
+    var mk = function(t, o){ return { id:uid(), type:t, w:T[t].w, o:o || {} }; };
+    if (!has('glance')){ var g = -1; z.forEach(function(x, i){ if (x && (x.type === 'title' || x.type === 'games' || x.type === 'tagline')) g = i; }); z.splice(g + 1, 0, mk('glance')); }
+    var add = []; if (!has('newsongs')) add.push(mk('newsongs', { hide:true })); if (!has('folders')) add.push(mk('folders'));
+    if (add.length){ var v = z.findIndex(function(x){ return x && (x.type === 'videos' || x.type === 'audio'); }); if (v < 0) v = z.length; z.splice.apply(z, [v, 0].concat(add)); }
+    save(true);
+  })();
   // ---------- settings as widgets ----------
   // "Setting" shows chosen rows from Settings; "Settings section" shows a whole section. Each control in the widget is
   // a stand-in for the real one in Settings: changing it sets the real control and sends it the same input/change
@@ -44433,7 +45035,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     },
     live: stLive };
   var BUILTIN_ORDER = ['title','games','tagline','playground','tabs','hero','chips','videos','audio','history'];
-  var NEW_ORDER = ['nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
+  var NEW_ORDER = ['glance','newsongs','folders','folder','nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
                    'clock','world','greeting','countdown','calendar','dayprog','stopwatch','focus','battery','todo','tally','dice','breathe','text','rotate','drawing','image','slides','stats','storage',
                    'recent','most','random','cont','genre','playlist','playlists','pltiles','tagchips','setting','setsec','spacer','divider'];
 
@@ -44480,20 +45082,32 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var order = ['title','games'];
     if (ed) order.push('tagline');
     if (ed === 'playground') order.push('playground');
+    if (ed !== 'lite') order.push('glance');
     order.push('tabs');
     if (ed === 'lite' || ed === 'premium' || ed === 'focus') order.push('hero');
     if (ed === 'plus') order.push('chips');
+    if (ed !== 'lite') order.push('newsongs', 'folders');
     order.push('videos','audio');
     if (ed !== 'lite') order.push('history');
-    return order.map(function(type){ return { id:uid(), type:type, w:T[type].w, o:{} }; });
+    return order.map(function(type){ return { id:uid(), type:type, w:T[type].w, o: type === 'newsongs' ? { hide:true } : {} }; });
   }
+  // Home before the user changes it: the default list, kept (same ids) while the edition stays, so a folder opened in
+  // the Folders widget stays open when Home redraws. Lite keeps its own plain screen.
+  var homeDef = null, homeDefEd = null;
+  function homeDefCached(){
+    var ed = window.__ppEdition ? window.__ppEdition() : '';
+    if (!homeDef || homeDefEd !== ed){ homeDef = homeDefault(); homeDefEd = ed; }
+    return homeDef;
+  }
+  function newHome(){ var ed = window.__ppEdition ? window.__ppEdition() : ''; return ed !== 'lite'; }
   function pageDefault(name){
     return [{ id:uid(), type:'title', w:'full', o:{ text:name } }, { id:uid(), type:'greeting', w:'full', o:{} },
             { id:uid(), type:'clock', w:'half', o:{ card:true } }, { id:uid(), type:'action', w:'half', o:{ action:'shuffleall' } },
             { id:uid(), type:'nowplaying', w:'full', o:{} }, { id:uid(), type:'random', o:{} }];
   }
   function zoneItems(zone, create){
-    if (!L.zones[zone] && create) L.zones[zone] = zone === 'home' ? homeDefault() : zone.indexOf('page:') === 0 ? pageDefault('My page') : [];
+    if (zone === 'home' && !L.zones.home && !create) return newHome() ? homeDefCached() : null;
+    if (!L.zones[zone] && create){ L.zones[zone] = zone === 'home' ? homeDefCached() : zone.indexOf('page:') === 0 ? pageDefault('My page') : []; if (zone === 'home') homeDef = null; }
     // Library, Settings and Pendulum always have their own parts (checked when drawn, never halfway through a change)
     if (SCREEN_PARTS[zone] && (!create || !L.zones[zone])) partsFix(zone);
     var z = L.zones[zone];
@@ -46390,6 +47004,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   // ---------- start ----------
   window.PPWidgets = {
     has: function(z){ return !!L.zones[z]; },
+    homeWidgets: function(){ return !!L.zones.home || newHome(); },   // Home is drawn from widgets (saved or the default)
     sig: function(){ return sigN + ':' + (editing || ''); },
     renderHome: renderHome,
     renderZone: function(z){ startTick(); setTimeout(liveUpdate, 0); return renderZone(z, null); },
@@ -46451,7 +47066,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     });
   }
   function boot(){ if (window.__ppAlarmPage) return;   // the alarm page (www/alarm.html) draws only the ringing screen
-    settingsEntry(); applyTabs(); renderPlayer(); buildPanel(); renderLibrary(); renderMids(); renderSettingsZones(); setTimeout(renderSettingsZones, 1600); if (L.zones.home && kit()) kit().renderHome(true); }
+    settingsEntry(); applyTabs(); renderPlayer(); buildPanel(); renderLibrary(); renderMids(); renderSettingsZones(); setTimeout(renderSettingsZones, 1600); if (kit()) kit().renderHome(true); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   // Back button leaves a page or edit mode first.
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape'){ if (!sheet.hidden) closeSheet(); else if (editing) stopEdit(); } });
