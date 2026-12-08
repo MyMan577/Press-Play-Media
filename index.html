@@ -36840,7 +36840,10 @@ label.pp-row > .pp-row-t{ flex:1 1 auto; min-width:0; text-align:left; }
   // ---------- backdrop ----------
   var scrim = document.createElement('div'); scrim.id = 'pp-sheet-scrim'; document.body.appendChild(scrim);
   var shown = function(el){ if (!el || !el.isConnected) return false; var c = getComputedStyle(el); return c.display !== 'none' && c.visibility !== 'hidden' && el.getClientRects().length > 0; };
-  var openSheet = function(){ for (var id in SHEETS){ var el = document.getElementById(id); if (el && shown(el)) return el; } return null; };
+  // A menu that is not on the quick bar lives inside the player's Menu panel and opens in place there, not as a sheet
+  // on top of the panel (that hid its lower part and blocked the panel under it).
+  var inMenu = function(el){ return !!el.closest('#menu-panel'); };
+  var openSheet = function(){ for (var id in SHEETS){ var el = document.getElementById(id); if (el && !inMenu(el) && shown(el)) return el; } return null; };
   var closeSheet = function(el){
     if (!el) return;
     var how = SHEETS[el.id], b = how && (el.querySelector(how) || document.querySelector(how));
@@ -36938,8 +36941,10 @@ label.pp-row > .pp-row-t{ flex:1 1 auto; min-width:0; text-align:left; }
     try {
       Object.keys(SHEETS).forEach(function(id){
         var el = document.getElementById(id); if (!el) return;
+        var grip = el.querySelector(':scope > .pp-sheet-grip');
+        if (inMenu(el)) { el.classList.remove('pp-sheet'); if (grip) grip.remove(); return; }
         if (!el.classList.contains('pp-sheet')) el.classList.add('pp-sheet');
-        if (!el.querySelector(':scope > .pp-sheet-grip')) { var g = document.createElement('div'); g.className = 'pp-sheet-grip'; g.setAttribute('aria-hidden', 'true'); el.prepend(g); }
+        if (!grip) { var g = document.createElement('div'); g.className = 'pp-sheet-grip'; g.setAttribute('aria-hidden', 'true'); el.prepend(g); }
         rowify(el); if (id === 'ppv-panel' || id === 'ppv-apanel') tabify(el);
       });
       HOSTS.forEach(function(id){ var el = document.getElementById(id); if (!el) return; rowify(el); if (id === 'ppv-libhost' || id === 'ppv-whhost') tabify(el); });
