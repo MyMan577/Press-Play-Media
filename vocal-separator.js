@@ -3154,6 +3154,8 @@
     document.querySelectorAll('select[data-sync="' + sel.dataset.sync + '"]').forEach(o => { if (o !== sel) o.value = sel.value; });
   });
   // A summary that hit the token cap ends mid-sentence: cut back to the last full sentence.
+  // The first n words of a streaming reply, with its line breaks (n = 0: all of it).
+  const ppvWordCut = (x, n) => { x = String(x); if (!n) return x; let c = 0; const m = /\S+/g; let r; while ((r = m.exec(x))) { if (++c > n) return x.slice(0, r.index).replace(/\s+$/, '') + ' \u2026'; } return x; };
   const sumTrim = r => {
     r = String(r).trim(); if (!r || /[.!?…)"'”’]$/.test(r)) return r;
     let end = -1, m; const re = /[.!?…](?=["'”’)]*(?:\s|$))/g; while ((m = re.exec(r))) end = m.index + 1;
@@ -3338,7 +3340,7 @@
     say('Reading the lyrics closely…');
     const r = String(await ask([{ role: 'system', content: CLOSE_SYS + (web ? '\n' + WEB_USE : '') }, { role: 'user', content: 'Song: "' + t.title + '"' + (who ? ' by ' + who : '') + (hintLine(t.dbId) ? '\n' + hintLine(t.dbId) : '') +
       (web ? '\nBACKGROUND FROM THE WEB:\n' + web : '') + '\nLyrics (automatic transcript, may contain mistakes):\n' + lines.join('\n') + '\n\nWrite your notes, points 1 to 9.' }],
-      { max_new_tokens: 380, do_sample: true, temperature: 0.3, top_p: 0.9, repetition_penalty: 1.05 }, say) || '').trim();
+      { max_new_tokens: 380, do_sample: true, temperature: 0.3, top_p: 0.9, repetition_penalty: 1.05, ppQuiet: 'Reading the lyrics closely\u2026' }, say) || '').trim();
     if (SUM_REFUSE.test(r) || !sumOk(r)) return '';
     return sumUnpreach(r).slice(0, 1800);
   }
@@ -3364,7 +3366,11 @@
         'A FEEL line may give the mood and themes the audio analysis heard, and a note after a section name may say how the music changes there (louder, quieter, instruments in or out, another voice). Use these only as hints for the meaning, for example a stripped-back bridge as a vulnerable moment or a second voice as the other person answering, and never describe the sound itself. ' + ST.say + ' Write ' + wd + '.'
       : 'You summarize videos for a media app. Write about what the video is about: its subject, main points or story, and why it matters. Do not describe the audio. ' +
         'Use only the transcript you are given; never invent names or events. You may quote short telling lines from it in quotation marks. ' + SUM_FRANK + ' ' + ST.say + ' Write ' + wd + '.';
-    const opt = { max_new_tokens: LN.tok, do_sample: true, temperature: 0.4, top_p: 0.9, repetition_penalty: 1.08 };
+    const capW = LN.max, capB = ST.bul ? LN.nb : 0;
+    const overCap = x => (String(x).match(/\S+/g) || []).length > capW + 8 || (capB && (String(x).match(/^\s*[-*\u2022]/gm) || []).length > capB);
+    // ppStop ends generation as soon as the reply is past the length you chose (it is then cut back to whole sentences);
+    // ppMaxWords keeps the live text on screen from running past it meanwhile.
+    const opt = { max_new_tokens: LN.tok, do_sample: true, temperature: 0.4, top_p: 0.9, repetition_penalty: 1.08, ppStop: overCap, ppMaxWords: capW };
     let feel = '';
     if (kind === 'song' && c) {                                        // hints from the audio tags that help with MEANING (themes, voice), not with the sound
       const th = ((c.hm || {}).theme || []).map(x => String(x[0]).replace(/_/g, ' ')), gv = ((c.hm || {}).gender || [])[0];
@@ -3411,7 +3417,7 @@
       const parts = [];
       for (let i = 0; i < chunks.length; i++) {
         say('Reading part ' + (i + 1) + ' of ' + chunks.length + '…');
-        const r = await ask([{ role: 'system', content: sys }, { role: 'user', content: 'Part ' + (i + 1) + ' of ' + chunks.length + ' of a ' + kind + ' transcript (automatic, may contain mistakes):\n' + chunks[i] + '\n\nIn one or two sentences, what happens or is said in this part?' }], Object.assign({}, opt, { max_new_tokens: LN.part }), say);
+        const r = await ask([{ role: 'system', content: sys }, { role: 'user', content: 'Part ' + (i + 1) + ' of ' + chunks.length + ' of a ' + kind + ' transcript (automatic, may contain mistakes):\n' + chunks[i] + '\n\nIn one or two sentences, what happens or is said in this part?' }], Object.assign({}, opt, { max_new_tokens: LN.part, ppStop: null, ppMaxWords: 0, ppQuiet: 'Reading part ' + (i + 1) + ' of ' + chunks.length + '\u2026' }), say);
         if (sumOk(r)) parts.push(r.replace(/\s+/g, ' '));
       }
       if (!parts.length) return '';
@@ -3478,7 +3484,7 @@
       '<label class="ppv-c" style="display:block;margin-top:10px">Summary length: <select id="ppv-sumlen" data-sync="ppvSumLen" style="width:100%;display:block">' + Object.keys(SUM_LENS).map(k => '<option value="' + k + '">' + SUM_LENS[k].label + '</option>').join('') + '</select></label>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Summary style: <select id="ppv-sumstyle" data-sync="ppvSumStyle" style="width:100%;display:block">' + menuOpts(SUM_STYLES) + '</select></label>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Close reading: <select id="ppv-close" data-sync="ppvClose" style="width:100%;display:block">' + menuOpts(CLOSE_MODES) + '</select></label>' +
-      '<label class="ppv-c" style="display:block;margin-top:10px">What the current song is about (optional, your own note): <textarea id="ppv-hint" rows="2" maxlength="400" placeholder="e.g. about sexual assault at a party; the outburst is the songwriter condemning the crowd" style="width:100%;box-sizing:border-box;display:block;margin-top:6px;padding:7px;border-radius:8px;background:var(--bg,#2a2b31);color:inherit;border:1px solid var(--line,#444);font:inherit"></textarea></label>' +
+      '<label class="ppv-c" style="display:block;margin-top:10px">What the current song is about (optional, your own note): <textarea id="ppv-hint" rows="2" maxlength="400" placeholder="e.g. a breakup told from the ex\u2019s side; \u201cthe island\u201d means his drinking" style="width:100%;box-sizing:border-box;display:block;margin-top:6px;padding:7px;border-radius:8px;background:var(--bg,#2a2b31);color:inherit;border:1px solid var(--line,#444);font:inherit"></textarea></label>' +
       '<div id="ppv-hint-n" class="ppv-note">The AI treats this as fact for this song, in summaries and Song Talk. Use it for what it cannot know by itself.</div>' +
       '<button id="ppv-sumgo" class="ppv-sec" style="margin-top:10px">Summarize current track (AI)</button>' +
       '<div class="ppv-note">Combines the track\u2019s tags (tempo, key, genre, mood, instruments) with its lyrics or subtitles, so it knows both how it sounds and what it is about. Tags are made first if missing. The written part uses the Bloopy AI brain (one-time download). Without lyrics or subtitles you get the sound summary only.</div>' +
@@ -3913,7 +3919,8 @@
         let ai = '', note = '';
         if (tr.words >= 12 || (t.kind !== 'video' && t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist))) {
           if (!ch.ready() && !confirm('The written summary uses the AI brain: a one-time download of about ' + ch.mb() + ' MB. Continue? (Cancel keeps just the sound summary.)')) note = 'No AI brain download, so this is the sound summary only.';
-          else { try { const askLive = (msgs, opts, sy) => { let acc = ''; return ch.ask(msgs, Object.assign({}, opts, { onText: x => { acc += x; sumout.textContent = acc; } }), sy); };
+          else { try { const askLive = (msgs, opts, sy) => { let acc = ''; const q = opts && opts.ppQuiet, mw = opts && opts.ppMaxWords;   // private passes (notes, parts) show progress, not text
+              return ch.ask(msgs, Object.assign({}, opts, { onText: x => { acc += x; if (q) { (sy || say)(q + ' ' + (acc.match(/\S+/g) || []).length + ' words'); return; } sumout.textContent = ppvWordCut(acc, mw); } }), sy); };
             ai = await aiSummary(t, c, tr, askLive, say, $('#ppv-sumlen').value, ch.ctx && ch.ctx()); } catch (e) { console.warn(e); note = 'The AI brain could not run: ' + errText(e); } if (!ai && !note) note = tr.words >= 12 ? 'The AI summary came out unusable, so only the sound summary is shown.' : 'No lyrics are saved and the AI brain does not know this song, so only the sound summary is shown. Tap "Transcribe current track" above for a fuller summary.'; }
         } else note = 'No lyrics or subtitles saved for this track, so this is based on the sound only. Tap "Transcribe current track" above for a fuller summary.';
         const text = [ai, prof.line ? 'Sound: ' + prof.line : ''].filter(Boolean).join('\n\n');
@@ -5789,11 +5796,12 @@
       const g = async (msgs, opts) => {
         opts = opts || {};
         const prompt = Array.from(tok.apply_chat_template(msgs, { add_generation_prompt: true, tokenize: true, return_tensor: false }), Number);
-        const ids = [], cb = opts.streamer && opts.streamer.callback_function; let shown = 0;
+        const ids = [], cb = opts.streamer && opts.streamer.callback_function, stop = opts.ppStop; let shown = 0, stopped = false;
         const h = await NP.addListener('llmToken', e => {
-          ids.push(e.id); if (!cb) return;
+          ids.push(e.id); if (!cb && !stop) return;
           const t = tok.decode(ids, { skip_special_tokens: true });
-          if (t.length > shown && !t.endsWith('\ufffd')) { cb(t.slice(shown)); shown = t.length; }
+          if (cb && t.length > shown && !t.endsWith('\ufffd')) { cb(t.slice(shown)); shown = t.length; }
+          if (stop && !stopped && stop(t)) { stopped = true; NP.llmCancel().catch(() => {}); }   // long enough: stop now, keep what is written
         });
         let out;
         try { out = await NP.llmGenerate({ prompt, eos, maxNew: opts.max_new_tokens || 60, sample: opts.do_sample !== false, temp: opts.temperature == null ? 0.5 : opts.temperature, topP: opts.top_p == null ? 0.9 : opts.top_p, rep: opts.repetition_penalty || 1.1 }); }
@@ -5817,7 +5825,11 @@
         const rest = msgs.filter(x => x.role !== 'system'), last = rest.pop();
         const history = rest.map(x => ({ role: x.role === 'assistant' ? 'assistant' : 'user', text: String(x.content) }));
         const cb = opts.streamer && opts.streamer.callback_function, greedy = opts.do_sample === false;
-        const h = await NP.addListener('lmText', e => { if (cb && e && e.text) cb(e.text); });
+        let lmAcc = '', lmStopped = false;
+        const h = await NP.addListener('lmText', e => {
+          if (!e || !e.text) return; if (cb) cb(e.text);
+          if (opts.ppStop && !lmStopped) { lmAcc += e.text; if (opts.ppStop(lmAcc)) { lmStopped = true; NP.lmCancel().catch(() => {}); } }   // long enough: stop now
+        });
         let out;
         try { out = await NP.lmChat({ system: sys, history, user: last ? String(last.content) : '', maxNew: opts.max_new_tokens || 60, temp: greedy ? 0 : (opts.temperature == null ? 0.5 : opts.temperature), topK: greedy ? 1 : (opts.top_k || 40), topP: opts.top_p == null ? 0.9 : opts.top_p, rep: opts.repetition_penalty || 1.1 }); }
         finally { h.remove(); }
@@ -5845,6 +5857,7 @@
         const pcb = p => { if (p && p.status === 'progress' && p.file) say('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); };
         try { gen = await tfMod.pipeline('text-generation', CHAT_MODEL, { dtype: gpuOn ? 'fp16' : 'q8', device: gpuOn ? 'webgpu' : 'wasm', progress_callback: pcb }); }   // q4 is too lossy for a 135M model: it prints garbage
         catch (e) { if (!gpuOn) throw e; gen = await tfMod.pipeline('text-generation', CHAT_MODEL, { dtype: 'q8', device: 'wasm', progress_callback: pcb }); }
+        { const pipe = gen; gen = new Proxy(pipe, { apply: (f, th, a) => { const o = Object.assign({}, a[1] || {}); delete o.ppStop; delete o.ppMaxWords; delete o.ppQuiet; return f.call(th, a[0], o); } }); }   // the app's own options are for the native engines only
         lsSet('ppvChatDl', '1');
         try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // ask the browser not to evict the downloaded model files
         return gen;
@@ -6120,8 +6133,8 @@
         // The words appear as they are written (native models stream), so there is something to read straight away.
         const ask2 = async (msgs, opts, say) => {
           const g = await ensureModel(say || (x => { live.textContent = '\ud83d\udcdd ' + label + '\n\n' + x; }));
-          let acc = ''; opts = Object.assign({}, opts || {});
-          if (g.lm) opts.streamer = { callback_function: x => { acc += x; live.textContent = '\ud83d\udcdd ' + label + '\n\n' + acc; scrollDown(); } };
+          let acc = ''; opts = Object.assign({}, opts || {}); const q = opts.ppQuiet, mw = opts.ppMaxWords;
+          if (g.lm) opts.streamer = { callback_function: x => { acc += x; live.textContent = '\ud83d\udcdd ' + label + '\n\n' + (q ? q + ' ' + (acc.match(/\S+/g) || []).length + ' words' : ppvWordCut(acc, mw)); scrollDown(); } };
           const o = await g(msgs, opts); const gt = o[0].generated_text; return String(Array.isArray(gt) ? gt[gt.length - 1].content : gt).trim();
         };
         const ai = await aiSummary(t, c, tr, ask2, x => { live.textContent = '\ud83d\udcdd ' + label + '\n\n' + x; }, sumLenKey(), ctxOf());
