@@ -9672,7 +9672,7 @@
       '<div class="ppv-note">Off = they only appear in the library\u2019s playlist selector.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-sect"> Give each split song its own section</label>' +
       '<div class="ppv-note">In \u201cSplit tracks\u201d, each song gets a collapsible section with all its stems.</div></details>' +
-      '<div id="ppv-st" style="margin-top:8px;opacity:.8">Ready</div><div id="ppv-bar"><i></i></div><button id="ppv-go">Split current track</button><button id="ppv-del" class="ppv-sec">Free up space (delete this model)</button>';
+      '<div id="ppv-sst" style="margin-top:8px;opacity:.8">Ready</div><div id="ppv-bar"><i></i></div><button id="ppv-go">Split current track</button><button id="ppv-del" class="ppv-sec">Free up space (delete this model)</button>';
     document.body.appendChild(p);
     const mas = mascot(p);
     mas.ball.onclick = () => mas.tap();
@@ -9768,7 +9768,7 @@
     };
     if (!place()) { let n = 0; const iv = setInterval(() => { if (place() || ++n > 40) clearInterval(iv); }, 250); }
     setInterval(() => { if (!document.hidden) place(); }, 2000);
-    const $ = s => p.querySelector(s), st = $('#ppv-st'), bar = $('#ppv-bar i'), go = $('#ppv-go'), sel = $('#ppv-model'), sl = $('#ppv-sl'), sv = $('#ppv-sv'), gpu = $('#ppv-gpuc'), lsel = $('#ppv-lvl'), lvi = $('#ppv-lvi'), qsel = $('#ppv-q'), gsel = $('#ppv-gate'), agree = $('#ppv-agree');
+    const $ = s => p.querySelector(s), st = $('#ppv-sst'), bar = $('#ppv-bar i'), go = $('#ppv-go'), sel = $('#ppv-model'), sl = $('#ppv-sl'), sv = $('#ppv-sv'), gpu = $('#ppv-gpuc'), lsel = $('#ppv-lvl'), lvi = $('#ppv-lvi'), qsel = $('#ppv-q'), gsel = $('#ppv-gate'), agree = $('#ppv-agree');
     const LV = () => +lsel.value === 4 ? customLevel() : LEVELS[+lsel.value] || null, showLv = () => { const l = LV(); lvi.textContent = !l ? 'No limits. Fastest, but can crash weak phones.' : l.custom ? 'Custom: ' + (l.threads ? l.threads + ' thread' + (l.threads > 1 ? 's' : '') : 'auto threads') + ', ' + Math.round(l.duty * 100) + '% rest.' : l.info; };
     let holdUntil = 0;                                                // keep "Done"/"Error" visible instead of being wiped by "Ready" a split second later
     const status = t => { st.textContent = t; document.querySelectorAll('.ppv-stx').forEach(e => { e.textContent = t; }); if (/^(Done|Error)/.test(t)) holdUntil = Date.now() + 5000; mas.react(t); }, ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
@@ -9884,34 +9884,93 @@
       wl && wl.release().catch(() => {});
       splitting = false; heavyJob = false; go.disabled = false; refresh();
     }
-    // The person judges the parts the AIs disagree on. Each row plays Spleeter's vocals for that part. Resolves with the kept [a, b] spans.
+    // The person judges the parts the AIs disagree on. Each row plays the Vocals stem for that part, with Keep or Cut.
+    // A part that is partly singing and partly noise can be fine-tuned: it opens as a strip of short blocks (1 s, or 0.5 s
+    // in a short part) that you tap to keep or cut, with a playhead moving along the strip while it plays.
+    // Resolves with the kept [a, b] spans.
+    const RV_CSS = '.ppv-rv{margin:10px 0 6px;padding:12px;border:1px solid var(--line,#2b2d35);border-radius:16px;background:var(--bg,#0c0d10);font:13px/1.4 Inter,system-ui,sans-serif;color:var(--text,#e8e8ea)}' +
+      '.ppv-rv .rv-msg{font-size:12px;color:var(--text-dim,#8b8c93);margin:0 0 8px;overflow-wrap:anywhere}.ppv-rv .rv-head{font-weight:650;margin:0 0 10px}' +
+      '.ppv-rv .rv-list{max-height:52vh;overflow:auto;margin:0 -4px;padding:0 4px}' +
+      '.ppv-rv .rv-row{padding:10px 0;border-top:1px solid var(--line,#2b2d35)}.ppv-rv .rv-row:first-child{border-top:0}' +
+      '.ppv-rv .rv-top{display:flex;align-items:center;gap:10px}' +
+      '.ppv-rv button{width:auto!important;min-height:0!important;margin:0!important;font:600 13px Inter,system-ui,sans-serif!important;border-radius:10px!important;cursor:pointer}' +
+      '.ppv-rv .rv-play{flex:none;width:38px!important;height:38px;border-radius:50%!important;border:0!important;padding:0!important;background:color-mix(in srgb,var(--accent,#6ee7d0) 16%,transparent)!important;color:var(--accent,#6ee7d0)!important;font-size:14px!important}' +
+      '.ppv-rv .rv-play.on{background:var(--accent,#6ee7d0)!important;color:#06231d!important}' +
+      '.ppv-rv .rv-t{flex:1;min-width:0}.ppv-rv .rv-t b{display:block;font-size:14px;font-variant-numeric:tabular-nums}.ppv-rv .rv-t small{color:var(--text-dim,#8b8c93);font-size:11.5px}' +
+      '.ppv-rv .rv-seg{flex:none;display:flex;padding:3px;border-radius:12px;background:var(--line,#2b2d35)}' +
+      '.ppv-rv .rv-seg button{height:32px;padding:0 12px!important;border:0!important;background:transparent!important;color:var(--text-dim,#8b8c93)!important}' +
+      '.ppv-rv .rv-seg button.on[data-k]{background:var(--accent,#6ee7d0)!important;color:#06231d!important}.ppv-rv .rv-seg button.on[data-c]{background:#e5484d!important;color:#fff!important}' +
+      '.ppv-rv .rv-seg button.mix{background:var(--bg-elev,#16171b)!important;color:var(--text,#e8e8ea)!important}' +
+      '.ppv-rv .rv-fine{display:block;margin:8px 0 0 48px!important;padding:0!important;border:0!important;background:none!important;color:var(--accent,#6ee7d0)!important;font-size:12px!important}' +
+      '.ppv-rv .rv-strip{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0 0 48px}' +
+      '.ppv-rv .rv-strip button{flex:0 0 auto;width:30px!important;height:30px;padding:0!important;border:0!important;border-radius:6px!important;font-size:9.5px!important;font-weight:600!important;background:var(--accent-dim,#3a5f57)!important;color:var(--text,#e8e8ea)!important;position:relative}' +
+      '.ppv-rv .rv-strip button.cut{background:repeating-linear-gradient(-45deg,#5a2326 0 4px,#3a1a1c 4px 8px)!important;color:#f3a6a8!important}' +
+      '.ppv-rv .rv-strip button.now{outline:2px solid var(--text,#fff);outline-offset:1px}' +
+      '.ppv-rv .rv-hint{margin:6px 0 0 48px;font-size:11.5px;color:var(--text-dim,#8b8c93)}' +
+      '.ppv-rv .rv-foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.ppv-rv .rv-foot button{height:40px;padding:0 14px!important;border:1px solid var(--line,#2b2d35)!important;background:transparent!important;color:var(--text,#e8e8ea)!important}' +
+      '.ppv-rv .rv-foot .rv-done{margin-left:auto!important;border:0!important;background:var(--accent,#6ee7d0)!important;color:#06231d!important;padding:0 22px!important}';
     function reviewClips(clips, x, nJ, cutMsg) {
       return new Promise(done => {
+        if (!document.getElementById('ppv-rv-css')) { const c = document.createElement('style'); c.id = 'ppv-rv-css'; c.textContent = RV_CSS; document.head.appendChild(c); }
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
-        const keep = clips.map(c => c.v * 2 > nJ);                   // default: what most judges said
-        const box = document.createElement('div'); box.style.cssText = 'margin-top:8px;padding:8px;border:1px solid #484952;border-radius:10px;max-height:260px;overflow:auto';
-        let ctx = null, src = null, playing = -1;
-        const stop = () => { try { src && src.stop(); } catch (e) {} src = null; playing = -1; draw(); };
+        const fmt1 = s0 => { const m = Math.floor(s0 / 60), r = s0 - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(r % 1 ? 1 : 0); };
+        // each part is a row of blocks, each kept or cut; Keep / Cut set them all
+        const C = clips.map(c => { const len = c.b - c.a, B = len <= 6 ? 0.5 : 1, n = Math.max(1, Math.round(len / B)); return { c, B: len / n, n, keep: new Array(n).fill(c.v * 2 > nJ), open: false }; });
+        const state = k => k.keep.every(Boolean) ? 'keep' : k.keep.some(Boolean) ? 'mix' : 'cut';
+        const box = document.createElement('div'); box.className = 'ppv-rv';
+        let ctx = null, src = null, playing = -1, t0 = 0, off = 0, raf = 0;
+        const PAD = 0.3;
+        const stop = () => { try { src && src.stop(); } catch (e) {} src = null; playing = -1; cancelAnimationFrame(raf); draw(); };
+        const tickHead = () => {
+          if (playing < 0 || !ctx) return;
+          const k = C[playing], at = ctx.currentTime - t0 + off - PAD, i = Math.floor(at / k.B);
+          box.querySelectorAll('.rv-strip button.now').forEach(b => b.classList.remove('now'));
+          const cur = box.querySelector('.rv-row[data-i="' + playing + '"] .rv-strip button[data-b="' + i + '"]'); if (cur) cur.classList.add('now');
+          raf = requestAnimationFrame(tickHead);
+        };
         const play = i => {
           if (playing === i) return stop(); stop();
           ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-          const c = clips[i], a = Math.max(0, Math.floor((c.a - 0.3) * 16000)), b = Math.min(x.length, Math.ceil((c.b + 0.3) * 16000));
+          const c = clips[i], a = Math.max(0, Math.floor((c.a - PAD) * 16000)), b = Math.min(x.length, Math.ceil((c.b + PAD) * 16000));
           if (b <= a) return; const buf = ctx.createBuffer(1, b - a, 16000); buf.getChannelData(0).set(x.subarray(a, b));
-          src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.onended = () => { if (playing === i) { src = null; playing = -1; draw(); } };
-          ctx.resume && ctx.resume(); src.start(); playing = i; draw();
+          off = a / 16000 - (c.a - PAD);   // the lead-in is shorter at the very start of the song
+          src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.onended = () => { if (playing === i) { src = null; playing = -1; cancelAnimationFrame(raf); draw(); } };
+          ctx.resume && ctx.resume(); t0 = ctx.currentTime; src.start(); playing = i; draw(); tickHead();
         };
-        const finish = () => { stop(); try { ctx && ctx.close(); } catch (e) {} box.remove(); done(clips.filter((c, i) => keep[i]).map(c => [c.a, c.b])); };
+        const finish = () => {
+          stop(); try { ctx && ctx.close(); } catch (e) {} box.remove();
+          const out = [];
+          C.forEach(k => { for (let i = 0; i < k.n;) { if (!k.keep[i]) { i++; continue; } let j = i; while (j < k.n && k.keep[j]) j++; out.push([k.c.a + i * k.B, k.c.a + j * k.B]); i = j; } });
+          done(out);
+        };
         function draw() {
-          box.innerHTML = (cutMsg ? '<div style="font-size:12px;margin-bottom:6px;opacity:.75">' + cutMsg + '</div>' : '') + '<div style="font-size:12px;margin-bottom:6px">' + clips.length + ' part' + (clips.length > 1 ? 's' : '') + ' where the AIs are not all sure. Play any of them (vocals only) and keep what is singing. Nothing is cut until you press Done.</div>' +
-            clips.map((c, i) => '<div style="display:flex;gap:6px;align-items:center;margin:4px 0;font-size:12px"><button type="button" data-p="' + i + '">' + (playing === i ? '■' : '▶') + '</button>' +
-              '<span style="flex:1">' + fmt(c.a) + '–' + fmt(c.b) + ' · ' + c.v + ' of ' + nJ + ' taggers said voice</span>' +
-              '<button type="button" data-k="' + i + '" style="' + (keep[i] ? 'background:var(--accent,#7c5cff);color:#fff' : '') + '">Keep</button><button type="button" data-c="' + i + '" style="' + (!keep[i] ? 'background:#a33;color:#fff' : '') + '">Cut</button></div>').join('') +
-            '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" data-all="0">Set all to Cut</button><button type="button" data-all="1">Set all to Keep</button><button type="button" data-done="1" style="margin-left:auto">Done</button></div>';
+          const nMix = C.filter(k => state(k) === 'mix').length;
+          box.innerHTML = (cutMsg ? '<div class="rv-msg">' + cutMsg + '</div>' : '') +
+            '<div class="rv-head">' + clips.length + ' part' + (clips.length > 1 ? 's' : '') + ' the taggers were not sure about. Play each one and keep what is singing. Nothing is cut until you press Done.</div>' +
+            '<div class="rv-list">' + C.map((k, i) => {
+              const c = k.c, st = state(k), kept = k.keep.filter(Boolean).length * k.B;
+              return '<div class="rv-row" data-i="' + i + '"><div class="rv-top">' +
+                '<button type="button" class="rv-play' + (playing === i ? ' on' : '') + '" data-p="' + i + '" aria-label="' + (playing === i ? 'Stop' : 'Play this part') + '">' + (playing === i ? '■' : '▶') + '</button>' +
+                '<div class="rv-t"><b>' + fmt(c.a) + '–' + fmt(c.b) + '</b><small>' + (st === 'mix' ? 'Mixed: ' + kept.toFixed(kept % 1 ? 1 : 0) + ' of ' + (c.b - c.a).toFixed(0) + ' s kept' : c.v + ' of ' + nJ + ' heard a voice') + '</small></div>' +
+                '<div class="rv-seg"><button type="button" data-k="' + i + '" class="' + (st === 'keep' ? 'on' : st === 'mix' ? 'mix' : '') + '">Keep</button><button type="button" data-c="' + i + '" class="' + (st === 'cut' ? 'on' : st === 'mix' ? 'mix' : '') + '">Cut</button></div></div>' +
+                (k.n > 1 ? (k.open
+                  ? '<div class="rv-strip">' + k.keep.map((v, b) => '<button type="button" data-i="' + i + '" data-b="' + b + '" class="' + (v ? '' : 'cut') + '" aria-label="' + fmt1(c.a + b * k.B) + (v ? ' kept' : ' cut') + '">' + (b % (k.B < 1 ? 2 : 1) ? '' : Math.round(c.a + b * k.B) % 60) + '</button>').join('') + '</div>' +
+                    '<div class="rv-hint">Tap a block to keep or cut it (' + (k.B < 1 ? 'half a second' : 'about a second') + ' each). The outline follows the music while it plays.</div>' +
+                    '<button type="button" class="rv-fine" data-f="' + i + '">Done fine-tuning</button>'
+                  : '<button type="button" class="rv-fine" data-f="' + i + '">Partly singing? Fine-tune this part</button>') : '') +
+                '</div>';
+            }).join('') + '</div>' +
+            '<div class="rv-foot"><button type="button" data-all="1">Keep all</button><button type="button" data-all="0">Cut all</button><button type="button" class="rv-done" data-done="1">Done</button></div>';
+          if (playing >= 0) { const cur = box.querySelector('.rv-row[data-i="' + playing + '"]'); cur && cur.scrollIntoView({ block: 'nearest' }); }
         }
         box.addEventListener('click', e => {
-          const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-          if (d.p != null) play(+d.p); else if (d.k != null) { keep[+d.k] = true; draw(); } else if (d.c != null) { keep[+d.c] = false; draw(); }
-          else if (d.all != null) { keep.fill(d.all === '1'); draw(); }   // sets every row; you can still play and change any of them
+          const b = e.target.closest('button'); if (!b) return; const d = b.dataset; e.stopPropagation();
+          if (d.b != null) { const k = C[+d.i]; k.keep[+d.b] = !k.keep[+d.b]; const sc = box.querySelector('.rv-list').scrollTop; draw(); box.querySelector('.rv-list').scrollTop = sc; if (playing >= 0) tickHead(); return; }
+          if (d.p != null) play(+d.p);
+          else if (d.k != null) { C[+d.k].keep.fill(true); draw(); }
+          else if (d.c != null) { C[+d.c].keep.fill(false); draw(); }
+          else if (d.f != null) { const k = C[+d.f]; k.open = !k.open; const sc = box.querySelector('.rv-list').scrollTop; draw(); box.querySelector('.rv-list').scrollTop = sc; }
+          else if (d.all != null) { C.forEach(k => k.keep.fill(d.all === '1')); draw(); }   // sets every part; you can still play and change any of them
           else if (d.done) finish();
         });
         draw(); st.insertAdjacentElement('afterend', box); box.scrollIntoView({ block: 'nearest' });
