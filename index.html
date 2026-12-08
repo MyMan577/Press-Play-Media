@@ -9224,14 +9224,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 (function(){
   'use strict';
   if (window.PPImageEdit) return;
-  var MAX_SRC = 2048, PAD = 26;
+  var MAX_SRC = 3000, PAD = 26;
 
   function portraitR(){ var w = innerWidth || 360, h = innerHeight || 640; return Math.min(w, h) / Math.max(w, h); }
   function presetOf(name){
     var pr = portraitR();
-    if (name === 'track') return { aspects:[['Square', 1]], out:800, guide:'circle',
+    if (name === 'track') return { aspects:[['Square', 1]], out:2048, guide:'circle',
       previews:[['Player', 'circle', 1, 64], ['Library', 'list', 1, 44], ['Grid', 'r14', 1, 64], ['Square', 'sq', 1, 52], ['Hexagon', 'hex', 1, 58]] };
-    if (name === 'playlist') return { aspects:[['16:9', 16 / 9]], out:480,
+    if (name === 'playlist') return { aspects:[['16:9', 16 / 9]], out:960,
       previews:[['Card', 'r8', 16 / 9, 72], ['Small', 'r6', 16 / 9, 40]] };
     if (name === 'screen') return { aspects:[['Screen', (innerWidth || 360) / (innerHeight || 640)], ['Portrait', pr], ['Sideways', 1 / pr], ['Square', 1], ['Original', 0]], out:1600,
       previews:[['Phone', 'r10', pr, 96], ['Sideways', 'r10', 1 / pr, 60], ['Tablet', 'r10', 4 / 3, 60]] };
@@ -9967,7 +9967,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   }
 
   // ---------- Playlist thumbnails ----------
-  // A custom image is shrunk to a 16:9 JPEG (about 20-40 KB) so it fits comfortably in storage and backups.
+  // A custom image becomes a 960x540 JPEG (about 60-90 KB): sharp on a phone, and still small enough for the playlist list,
+  // which is kept in the browser's small key-value storage along with everything else.
   // Without one, the playlist shows its first video's thumbnail.
   let plThumbTarget = null;
   const plThumbInput = document.createElement('input');
@@ -9978,10 +9979,10 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       const url = URL.createObjectURL(file), img = new Image();
       img.onload = () => {
         try {
-          const W = 480, H = 270, c = document.createElement('canvas'); c.width = W; c.height = H;
+          const W = 960, H = 540, c = document.createElement('canvas'); c.width = W; c.height = H;
           const sc = Math.max(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * sc, h = img.naturalHeight * sc;
           c.getContext('2d').drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
-          resolve(c.toDataURL('image/jpeg', 0.82));
+          resolve(c.toDataURL('image/jpeg', 0.85));
         } catch(e){ reject(e); }
         finally { URL.revokeObjectURL(url); }
       };
@@ -11812,7 +11813,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         }
         if (m.nativeUri){   // lives on the device (SAF reference or app storage), no IndexedDB copy
           let artUrl = null, artBlobN = null;
-          if (m.nativeArt && window.PPNative && PPNative.lib) artUrl = PPNative.lib.fileSrc(m.nativeArt);
+          if (m.nativeArt && window.PPNative && PPNative.lib) artUrl = PPNative.lib.fileSrc(m.nativeArt) + '?v=2';   // v=2: the full-size covers, not a cached 512 px copy
           else if (m.artDbId) artBlobN = dbGet(m.artDbId);   // its URL is made when first shown
           const vx = videoExtOf(m);
           const lost = !m.convertedFromVideo && m.kind === 'audio' && m.ext === 'mp3' && !!vx && !m.stem;   // stuck by the old bug
@@ -22546,17 +22547,18 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   }
 
   // ---------- Batch covers (select bar > Cover) ----------
-  // One picture for every selected song, or their custom covers removed. The picture is scaled down once (longest side
-  // 640 px, JPEG) so a big photo is not stored again for every song.
+  // One picture for every selected song, or their custom covers removed. The picture is kept as it is (full resolution);
+  // only a huge photo (over 3000 px) is scaled down to 3000 px, as a JPEG.
   async function shrinkCoverImage(file){
     try {
       const bmp = await createImageBitmap(file);
-      const k = Math.min(1, 640 / Math.max(bmp.width, bmp.height));
+      if (Math.max(bmp.width, bmp.height) <= 3000 && /^image\/(jpeg|png|webp)$/.test(file.type || '')){ if (bmp.close) bmp.close(); return file; }
+      const k = Math.min(1, 3000 / Math.max(bmp.width, bmp.height));
       const c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
       if (bmp.close) bmp.close();
-      const out = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.88));
+      const out = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.92));
       return out || file;
     } catch (e){ return file; }
   }
@@ -24016,7 +24018,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       v.addEventListener('seeked', () => {
         try {
           const c = document.createElement('canvas');
-          c.width = Math.min(480, v.videoWidth || 480);   // 480 px: sharp on the big cards and the player (was 160)
+          c.width = Math.min(1920, v.videoWidth || 1280);   // the video's own size, up to 1920 px: sharp on the player at full width
           c.height = Math.round(c.width * (v.videoHeight / v.videoWidth || 1));
           const cctx = c.getContext('2d');
           cctx.drawImage(v, 0, 0, c.width, c.height);
@@ -24027,7 +24029,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
             }
             cleanup();
             resolve();
-          }, 'image/jpeg', 0.82);
+          }, 'image/jpeg', 0.9);
           return;
         } catch(e) { /* tainted canvas or decode issue, skip thumbnail */ }
         cleanup();
@@ -27236,7 +27238,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       bitcrush: bitcrushAmount, echo: echoMix, tremolo: tremoloAmount
     }));
     PPNative.hooks.mediaChanged = () => ppAutoScanSoon(6000);   // the phone's media library changed (a download, a transfer)
-    libP.then(() => { PPNative.boot(); return ppAutoScan(); }).then(ppBackfillDetails, ppBackfillDetails);
+    libP.then(() => { PPNative.boot(); return ppAutoScan(); }).then(ppBackfillDetails, ppBackfillDetails).then(ppRefreshArt, ppRefreshArt);
     { const b = document.getElementById('add-device-btn'); if (b && PPNative.enabled) b.style.display = 'block'; }
   }
   loadCustomization();
@@ -27773,6 +27775,29 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && Date.now() - ppAutoScanAt > 10 * 60 * 1000) ppAutoScanSoon(1500);
   });
+  // Covers saved by older versions were cut to 512 px. Once, in the background, the phone makes them again at full size
+  // (same files, so nothing in the library changes but the picture). Runs again on the next start if it was cut short.
+  async function ppRefreshArt(){
+    if (!(window.PPNative && PPNative.enabled && PPNative.lib && PPNative.lib.refreshArt)) return;
+    try { if (localStorage.getItem('ppArtFullV1') === '1') return; } catch(e){ return; }
+    const todo = tracks.filter(t => t.nativeUri && !/#pp-cue=/.test(t.nativeUri));
+    let changed = 0;
+    for (let i = 0; i < todo.length; i += 40){
+      const chunk = todo.slice(i, i + 40);
+      let r; try { r = await PPNative.lib.refreshArt(chunk.map(t => ({ uri: t.nativeUri, kind: t.kind === 'video' ? 'video' : 'audio' }))); } catch(e){ return; }
+      const by = new Map(((r && r.items) || []).map(o => [o.uri, o]));
+      chunk.forEach(t => {
+        const o = by.get(t.nativeUri); if (!o || !o.artPath || !o.changed) return;
+        t.nativeArt = o.artPath;
+        if (!t.artDbId || !t.artUrl || /_capacitor_file_/.test(t.artUrl)) t.artUrl = PPNative.lib.fileSrc(o.artPath) + '?v=' + Date.now().toString(36);
+        changed++;
+      });
+      if (changed && i % 200 === 0) renderPlaylist();
+      await new Promise(res => setTimeout(res, 150));   // leave the phone room to play music meanwhile
+    }
+    try { localStorage.setItem('ppArtFullV1', '1'); } catch(e){}
+    if (changed){ saveLibraryMeta(); renderPlaylist(); if (typeof updateMediaSession === 'function') try { updateMediaSession(); } catch(e){} }
+  }
   // Tracks added before folders, genres and track numbers were read: fetch those once, in the background.
   async function ppBackfillDetails(){
     if (!(window.PPNative && PPNative.enabled && PPNative.lib && PPNative.lib.mediaDetails)) return;
@@ -33116,10 +33141,10 @@ async function ppMp4Chapters(blob){
       v.onloadedmetadata = () => { try { v.currentTime = Math.min(1, (v.duration || 2) * 0.1); } catch(e){ fin(null); } };
       v.onseeked = () => {
         try {
-          const w = Math.min(480, v.videoWidth || 480), h = Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16));
+          const w = Math.min(1280, v.videoWidth || 1280), h = Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16));
           const c = document.createElement('canvas'); c.width = w; c.height = h;
           c.getContext('2d').drawImage(v, 0, 0, w, h);
-          fin(c.toDataURL('image/jpeg', 0.8));
+          fin(c.toDataURL('image/jpeg', 0.86));
         } catch(e){ fin(null); }
       };
       v.onerror = () => fin(null);
