@@ -96,6 +96,69 @@
   });
 })();
 </script>
+<script id="pp-privacy">
+// Privacy & internet: one place that decides what the app may send over the internet.
+// Every category has a switch in Settings > Privacy & internet, and "Offline mode" blocks them all at once.
+// The app's web requests (fetch) are checked here by host, so a switched-off category is blocked wherever it is used;
+// native model downloads, the song lookup and game linking ask ppNet.ok() themselves.
+// Your own Wi-Fi servers (shares, local streams) and the app's own files are never blocked.
+(function(){
+  var get = function(k){ try { return localStorage.getItem(k); } catch(e){ return null; } };
+  var set = function(k, v){ try { localStorage.setItem(k, v); } catch(e){} };
+  var CATS = {
+    songinfo: { key: 'ppNetSongInfo', def: '0', label: 'Song background lookup', hosts: [/(^|\.)wikipedia\.org$/, /^api\.genius\.com$/] },
+    lyrics:   { key: 'ppNetLyrics',   def: '1', label: 'Lyrics lookup', hosts: [/^lrclib\.net$/, /^api\.lyrics\.ovh$/, /^api\.textyl\.co$/] },
+    update:   { key: 'ppUpdateCheck', def: '1', label: 'Check for updates', hosts: [/^api\.github\.com$/] },
+    models:   { key: 'ppNetModels',   def: '1', label: 'AI model and language downloads', hosts: [/(^|\.)huggingface\.co$/, /(^|\.)hf\.co$/, /^essentia\.upf\.edu$/, /^corsproxy\.io$/, /^api\.allorigins\.win$/, /^api\.codetabs\.com$/] },
+    songauto: { key: 'ppNetSongAuto', def: '0', label: 'Background song lookup', hosts: [] },
+    lyauto:   { key: 'ppvLyAuto',     def: '0', label: 'Background lyrics fetching', hosts: [] },
+    play:     { key: 'ppNetPlay',     def: '1', label: 'Playing games together', hosts: [/(^|\.)peerjs\.com$/] }
+  };
+  var offline = function(){ return get('ppNetOffline') === '1'; };
+  var on = function(cat){ var c = CATS[cat]; if (!c) return !offline(); var v = get(c.key); return (v == null ? c.def : v) !== '0'; };
+  var ok = function(cat){ return !offline() && (cat === 'net' || on(cat)); };
+  var why = function(cat){ return offline() ? 'Offline mode is on (Settings, Privacy & internet).' : (CATS[cat] ? CATS[cat].label : 'This') + ' is switched off in Settings, Privacy & internet.'; };
+  // Hosts on your own network, and the app's own origin, are always allowed.
+  var local = function(h){ return !h || h === location.hostname || h === 'localhost' || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^169\.254\./.test(h) || /\.local$/.test(h) || /^\[?(::1|f[cd][0-9a-f]{2}:|fe80:)/i.test(h); };
+  var catOf = function(h){ for (var k in CATS) if (CATS[k].hosts.some(function(r){ return r.test(h); })) return k; return null; };
+  // Throws when the URL is not allowed right now; used by the fetch guard and by anything that bypasses fetch.
+  var check = function(url, cat){
+    var h = ''; try { var u = new URL(url, location.href); if (!/^(https?|wss?):$/.test(u.protocol)) return; h = u.hostname; } catch(e){ return; }
+    if (local(h)) return;
+    var c = cat || catOf(h);
+    if (offline() || (c && !on(c))) { var e = new Error('Blocked: ' + why(c || 'net')); e.ppBlocked = true; throw e; }
+  };
+  window.ppNet = { ok: ok, on: on, offline: offline, why: why, check: check, cats: CATS,
+    setOn: function(cat, v){ if (cat === 'offline') set('ppNetOffline', v ? '1' : '0'); else if (CATS[cat]) set(CATS[cat].key, v ? '1' : '0');
+      try { window.dispatchEvent(new CustomEvent('pp-net-changed', { detail: { cat: cat, on: !!v } })); } catch(e){} } };
+  if (window.fetch && !window.fetch.ppGuard) {
+    var f0 = window.fetch;
+    var g = function(input, init){
+      try { check(typeof input === 'string' ? input : (input && input.url) || String(input)); }
+      catch(e){ return Promise.reject(Object.assign(new TypeError(e.message), { ppBlocked: true })); }
+      return f0.apply(this, arguments);
+    };
+    g.ppGuard = true; window.fetch = g;
+  }
+  // ---- Settings > Privacy & internet ----
+  var wire = function(){
+    var box = document.getElementById('privacy-section'); if (!box) return;
+    var rows = box.querySelectorAll('input[data-net]');
+    var paint = function(){
+      var off = offline();
+      rows.forEach(function(x){ var k = x.getAttribute('data-net'); if (k === 'offline') x.checked = off; else { x.checked = on(k); x.disabled = off; } });
+      var sub = document.getElementById('privacy-offline-sub'); if (sub) sub.style.opacity = off ? '1' : '';
+      var up = document.getElementById('update-check-toggle'); if (up) up.checked = on('update');
+    };
+    rows.forEach(function(x){ x.addEventListener('change', function(){ window.ppNet.setOn(x.getAttribute('data-net'), x.checked); paint(); }); });
+    var up = document.getElementById('update-check-toggle'); if (up) up.addEventListener('change', function(){ setTimeout(paint, 0); });
+    var tk = document.getElementById('privacy-genius-token');
+    if (tk) { tk.value = get('ppGeniusToken') || ''; tk.addEventListener('change', function(){ set('ppGeniusToken', tk.value.trim()); }); }
+    paint(); window.ppNet.paint = paint;
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
+})();
+</script>
 <script id="pp-touch">
 /* Touch feel: the numbers every touch handler in the app uses, so a tap, a hold, a flick and a swipe feel the same on
    every screen. Loaded early so any script can read window.PPTouch. Distances are CSS px, speeds px per ms. */
@@ -5810,6 +5873,98 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
           </div>
           <select id="open-keep-select" aria-label="Files opened from other apps"><option value="ask">Ask</option><option value="keep">Keep</option><option value="remove">Remove</option></select>
         </div>
+      </div>
+      <div class="settings-section" id="privacy-section">
+        <div class="settings-section-label">Privacy &amp; internet</div>
+        <div class="settings-row-sub" style="padding:4px 0 8px">Your music, videos, chats and AI all stay on this phone. These are the only things Press Play ever sends over the internet, and each one can be switched off.</div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Offline mode</div>
+            <div class="settings-row-sub" id="privacy-offline-sub">Blocks everything below, and any other internet request the app makes. Music, downloaded AI models and servers on your own Wi-Fi keep working.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-offline" data-net="offline">
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Song background lookup (AI)</div>
+            <div class="settings-row-sub">Before an AI summary or Song Talk, looks the song up on Wikipedia (and Genius, with a token below) so the AI knows what it is about. Sends the song title and artist. Off by default.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-songinfo" data-net="songinfo">
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Genius token (optional)</div>
+            <div class="settings-row-sub">Adds Genius song explanations and line-by-line annotations to the lookup. Get a free Client Access Token at genius.com/api-clients. Kept on this phone and only sent to api.genius.com.</div>
+            <input type="password" id="privacy-genius-token" autocomplete="off" spellcheck="false" placeholder="Paste your Genius token" style="width:100%;box-sizing:border-box;margin-top:6px;padding:7px;border-radius:8px;background:var(--bg,#2a2b31);color:inherit;border:1px solid var(--line,#444);font:inherit">
+          </div>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Look up my library in the background</div>
+            <div class="settings-row-sub">While the phone is online, slowly looks up the songs in your library and saves what it finds on this phone, so AI summaries and Song Talk have it offline later. Needs Song background lookup. Off by default.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-songauto" data-net="songauto">
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Lyrics lookup</div>
+            <div class="settings-row-sub">Searching LRCLIB, Lyrics.ovh and Textyl for lyrics. Sends the song title and artist.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-lyrics" data-net="lyrics" checked>
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Fetch lyrics in the background</div>
+            <div class="settings-row-sub">Looks up lyrics and subtitles for your songs and music videos on its own and saves them for offline use. Needs Lyrics lookup. Off by default.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-lyauto" data-net="lyauto">
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Check for updates</div>
+            <div class="settings-row-sub">Asks GitHub once a day whether a newer build is out. Nothing about you or your library is sent. Same switch as under App updates.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-update" data-net="update" checked>
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">AI model and language downloads</div>
+            <div class="settings-row-sub">Downloads AI models and translation language packs from Hugging Face and Essentia when you first use a feature (sometimes through a public download relay). Only the file name is sent. Models you already have keep working when this is off.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-models" data-net="models" checked>
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Playing games together</div>
+            <div class="settings-row-sub">Linking two phones in a game. The phones find each other through the PeerJS broker and public STUN servers, then talk directly. Only game data is sent.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-play" data-net="play" checked>
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row-sub" style="padding:6px 0 2px">The app has no accounts, analytics or tracking. Streams, links and network shares you open yourself go only to the addresses you choose.</div>
       </div>
       <div class="settings-section" id="update-section">
         <div class="settings-section-label">App updates</div>
@@ -33828,6 +33983,7 @@ async function ppMp4Chapters(blob){
   }
   function check(manual){
     if (busy) return;
+    if (window.ppNet && !window.ppNet.ok('update')) { if (manual) status(window.ppNet.offline() ? 'Offline mode is on (Settings, Privacy & internet).' : 'Update checks are off.'); return; }
     if (!build && !manual) return;                       // a local build has nothing to compare against
     busy = true;
     if (manual) status('Checking…');

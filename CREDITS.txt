@@ -349,8 +349,24 @@ Online services (only when you use the feature)
 
 * corsproxy.io, AllOrigins and codetabs
     By: Their maintainers
-    Why: Let the app read lyrics sites that do not allow apps to ask directly.
+    Why: Relay model downloads (the Essentia genre and mood models) when the
+         model host does not allow apps to download directly. Only the public
+         model file passes through them.
     Licence: Free services.
+
+* Wikipedia (en.wikipedia.org)
+    By: The Wikimedia Foundation and Wikipedia's editors
+    Why: Song background lookup (off by default): what a song is about, so AI
+         summaries and Song Talk understand it. Only the title and artist are sent.
+    Licence: Text under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+         It is read by the on-device AI, not shown or copied into the app.
+
+* Genius API (api.genius.com)
+    By: Genius Media Group
+    Why: Song background lookup with your own Genius token: song descriptions and
+         line-by-line annotations written by Genius contributors.
+    Licence: Genius API Terms of Service; content belongs to Genius and its
+         contributors. Used only with a token you create yourself.
 
 * Hugging Face
     By: Hugging Face
@@ -372,10 +388,11 @@ Online services (only when you use the feature)
     Why: Hosts Press Play's source and releases, and the daily update check.
     Licence: A service.
 
-* Google public STUN server
-    By: Google
-    Why: Lets two phones find each other for games played together.
-    Licence: A free service.
+* Google and Cloudflare public STUN servers, PeerJS cloud broker (0.peerjs.com)
+    By: Google, Cloudflare, the PeerJS project
+    Why: Let two phones find each other for games played together. After that the
+         phones talk directly.
+    Licence: Free services. (The PeerJS library itself is MIT, see the games.)
 
 ===========================================================================
 Games
