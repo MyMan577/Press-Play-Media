@@ -885,6 +885,7 @@
     scanDevice: function (known, video) { return Lib.scanDevice({ known: known || [], video: video !== false }); },
     missing: function (uris) { return Lib.missing({ uris: uris || [] }); },
     mediaDetails: function (uris) { return Lib.mediaDetails({ uris: uris || [] }); },
+    refreshArt: function (items) { return Lib.refreshArt({ items: items || [] }); },
     readText: function (uri) { return Lib.readText({ uri: uri }); },
     hashFiles: function (uris) { return Lib.hashFiles({ uris: uris || [] }); },
     getPendingOpen: function () { return Lib.getPendingOpen(); },
