@@ -1789,6 +1789,95 @@
     return L.join('\n') || 'Nothing found.';
   }
 
+  // ---------- Vocal check after a split: do the taggers hear a voice in the Vocals stem? ----------
+  // "Keep only real vocals" in Stems. The finished Vocals stem (32 kHz mono) is cut into the tagger's own ~2 s patches (one a second).
+  // Three taggers vote on every patch that has sound in it: the vocal head (voice or instrumental), the instrument head's "voice"
+  // score, and the AudioSet tagger's singing/speech classes (5 s around the patch). A tagger that cannot load sits the vote out.
+  // Quiet patches are left alone. Returns { keep: [[a,b]...], unsure: [{a,b,v}], cut: [{a,b,what}], nJ, x16, note } in seconds.
+  async function judgeStem(x32, status, lv) {
+    await loadOrt();
+    const low = !!(lv && lv.blob);
+    for (const k of ['tg_effnet', 'tg_hinst', 'tg_hvoice', 'tg_mel']) await ensureTagFile(k, status, low);
+    let asOk = true; try { await ensureTagFile('tg_mn10', status, low); } catch (e) { asOk = false; }
+    const x16 = down2(x32, 0, x32.length >> 1), HOP = 62 * 256 / 16000;            // patch i starts at i*HOP s and lasts 128 frames (~2 s)
+    status('Checking the Vocals stem: reading the sound…'); await tick();
+    const mel = await effnetMel(x16, parseNpy(await getPart('tg_mel'))), nF = mel.length / 96;
+    const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1;
+    // which patches have sound in them (the same rule as the word vote: 12% of a loud patch)
+    const rms = new Float32Array(nP);
+    for (let i = 0; i < nP; i++) { const a = Math.floor(i * HOP * 16000), b = Math.min(x16.length, a + 32768); let s = 0; for (let j = a; j < b; j++) s += x16[j] * x16[j]; rms[i] = Math.sqrt(s / Math.max(1, b - a)); }
+    const ref = Array.from(rms).sort((p, q) => p - q)[Math.floor(nP * 0.95)] || 0, thr = Math.max(1e-3, ref * 0.12);
+    const loud = Array.from(rms, v => v >= thr), idx = []; loud.forEach((l, i) => { if (l) idx.push(i); });
+    const yes = new Uint8Array(nP), what = new Array(nP).fill('');
+    let nJ = 0, note = '';
+    const own = [];
+    try {
+      // judges 1 and 2: the vocal head and the instrument head, on the Discogs-EffNet embedding
+      let eff = null, hI = null, hV = null;
+      try { eff = await makeSession('tg_effnet', false, lv); own.push(eff); } catch (e) { note += ' The sound model would not load (' + errText(e) + ').'; }
+      if (eff) {
+        try { hV = await makeSession('tg_hvoice', false, lv); own.push(hV); nJ++; } catch (e) { note += ' The vocal tagger sat out.'; }
+        try { hI = await makeSession('tg_hinst', false, lv); own.push(hI); nJ++; } catch (e) { note += ' The instrument tagger sat out.'; }
+        const one = async (s, E, i, n) => { const row = E.subarray(i * 1280, i * 1280 + 1280); const o = (await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', row, [1, 1280]) }))[s.outputNames[0]]; return o.data.length >= n ? o.data : null; };
+        for (let b = 0; b < idx.length && (hV || hI); b += 64) {
+          const cnt = Math.min(64, idx.length - b), X = new Float32Array(64 * 128 * 96);
+          for (let i = 0; i < cnt; i++) { const s0 = idx[b + i] * 62 * 96; X.set(mel.subarray(s0, Math.min(mel.length, s0 + 128 * 96)), i * 128 * 96); }
+          status('Checking the Vocals stem… ' + Math.min(b + 64, idx.length) + ' of ' + idx.length); await tick();
+          const res = await eff.run({ [eff.inputNames[0]]: new ort.Tensor('float32', X, [64, 128, 96]) });
+          let emb = null; for (const n of eff.outputNames) { const o = res[n]; if (o.dims[o.dims.length - 1] === 1280) emb = o.data; }
+          if (!emb) throw new Error('embedding output not found');
+          const E = new ort.Tensor('float32', emb, [64, 1280]);
+          // heads answer per patch, or (some exports) one row for the whole batch: then ask them one patch at a time
+          const batch = async (s, n) => { const o = (await s.run({ [s.inputNames[0]]: E }))[s.outputNames[0]]; return o.data.length >= 64 * n ? o.data : null; };
+          const pv = hV ? await batch(hV, 2) : null, pi = hI ? await batch(hI, 40) : null;
+          for (let i = 0; i < cnt; i++) {
+            const p = idx[b + i];
+            if (hV) { const d = pv ? pv.subarray(i * 2, i * 2 + 2) : await one(hV, emb, i, 2); if (d && d[1] >= 0.5) yes[p]++; }
+            if (hI) {
+              const d = pi ? pi.subarray(i * 40, i * 40 + 40) : await one(hI, emb, i, 40);
+              if (d) { if (d[39] >= 0.2) yes[p]++; let t = -1, tv = 0; for (let c = 0; c < 39; c++) if (d[c] > tv) { tv = d[c]; t = c; } if (t >= 0 && tv >= 0.2) what[p] = INST40[t]; }
+            }
+          }
+        }
+      }
+      // judge 3: the AudioSet tagger, 5 s around each patch
+      if (asOk) {
+        let as = null; try { as = await makeSession('tg_mn10', false, lv); own.push(as); } catch (e) { note += ' The AudioSet tagger sat out.'; }
+        if (as) {
+          nJ++;
+          const VOX = [0, 1, 2, 3, 5, 27, 28, 29, 30, 32, 33, 34, 35, 36, 37, 254], W = 160000;
+          for (let k = 0; k < idx.length; k++) {
+            const p = idx[k], mid = Math.round((p * HOP + 1.024) * 32000), st = Math.max(0, Math.min(x32.length - W, mid - W / 2));
+            const wav = new Float32Array(W); wav.set(x32.subarray(Math.max(0, st), Math.max(0, st) + W));
+            const res = await as.run({ [as.inputNames[0]]: new ort.Tensor('float32', wav, [1, W]) });
+            let y = null; for (const n of as.outputNames) { const o = res[n]; if (o && o.data && o.data.length === 527) { y = Float32Array.from(o.data); break; } }
+            if (!y) { nJ--; note += ' The AudioSet tagger gave no answer.'; break; }
+            let lo = Infinity, hi = -Infinity; for (let c = 0; c < 527; c++) { lo = Math.min(lo, y[c]); hi = Math.max(hi, y[c]); }
+            if (lo < 0 || hi > 1) for (let c = 0; c < 527; c++) y[c] = 1 / (1 + Math.exp(-y[c]));
+            let v = 0; for (const c of VOX) v = Math.max(v, y[c]); if (v >= 0.15) yes[p]++;
+            let t = -1, tv = 0; for (let c = 0; c < 527; c++) if (asInst(c) && y[c] > tv) { tv = y[c]; t = c; } if (t >= 0 && tv >= 0.2) what[p] = AUDIOSET[t];
+            if (k % 8 === 7) { status('Checking the Vocals stem (AudioSet)… ' + (k + 1) + ' of ' + idx.length); await tick(); }
+          }
+        }
+      }
+    } finally { own.forEach(s => { try { s.release && s.release(); } catch (e) {} }); }
+    if (!nJ) throw new Error('none of the taggers could run.' + note);
+    // a vote per second: a second is covered by up to two patches; quiet seconds count as voice (they are left as they are)
+    const nS = Math.max(1, Math.ceil(x16.length / 16000 / HOP)), votes = new Uint8Array(nS), label = new Array(nS).fill('');
+    for (let s = 0; s < nS; s++) {
+      let best = -1, at = -1; for (const p of [s, s - 1]) if (p >= 0 && p < nP && loud[p] && yes[p] > best) { best = yes[p]; at = p; }
+      votes[s] = best < 0 ? nJ : Math.min(nJ, best);
+      if (best === 0) label[s] = what[at] || '';
+    }
+    const vc = voteClips(votes, nJ, HOP), cut = [];
+    for (let s = 0; s < nS;) {
+      if (votes[s] !== 0) { s++; continue; }
+      let e = s; const names = {}; while (e < nS && votes[e] === 0) { if (label[e]) names[label[e]] = (names[label[e]] || 0) + 1; e++; }
+      const top = Object.keys(names).sort((a, b) => names[b] - names[a])[0];
+      cut.push({ a: s * HOP, b: e * HOP, what: top ? String(top).replace(/,.*$/, '').toLowerCase() : 'no voice' }); s = e;
+    }
+    return { keep: vc.keep, unsure: vc.unsure, cut, nJ, x16, note: note.trim() };
+  }
   // ---------- Saved tags (small, in localStorage) ----------
   const TAGS_KEY = 'ppTagsV2';
   let tagStore = null, tagVer = 0;
@@ -9745,11 +9834,11 @@
         const judge = async url => {
           status('Checking the Vocals stem…');
           const j = await judgeStem(await decodeMono(url, 32000), status, LV());
-          const ref = { cut: [], left: j.unsure, note: '' }; let kept = [];   // unsure parts go straight to you (transcriber referees were too slow)
+          const ref = { cut: [], left: j.unsure, note: j.note ? ' ' + j.note : '' }; let kept = [];   // unsure parts go straight to you (transcriber referees were too slow)
           const msgs = [];
           if (j.cut.length) msgs.push('The taggers heard no voice in ' + j.cut.length + ' part' + (j.cut.length > 1 ? 's' : '') + ' of the Vocals stem, so ' + (j.cut.length > 1 ? 'they were' : 'it was') + ' moved out: ' + j.cut.map(c => fmt(c.a) + '–' + fmt(c.b) + ' (' + c.what + ')').join(', ') + '.');
           const cutMsg = msgs.join(' ');
-          if (ref.left.length) { status((cutMsg ? cutMsg + ' ' : '') + ref.left.length + ' part' + (ref.left.length > 1 ? 's' : '') + ' still unclear: listen and choose below.'); kept = await reviewClips(ref.left, j.x16, 3, cutMsg); }
+          if (ref.left.length) { status((cutMsg ? cutMsg + ' ' : '') + ref.left.length + ' part' + (ref.left.length > 1 ? 's' : '') + ' still unclear: listen and choose below.'); kept = await reviewClips(ref.left, j.x16, j.nJ, cutMsg); }
           else if (cutMsg) status(cutMsg);
           const sp = mergeSpans(j.keep.concat(kept));
           maskNote = ' Vocal check: ' + (j.cut.length + ref.cut.length ? cutMsg : 'every noisy part of the Vocals stem sounded like a voice.') + (ref.left.length ? ' You judged ' + ref.left.length + ' unclear part' + (ref.left.length > 1 ? 's' : '') + '.' : '') + ref.note;
@@ -9763,7 +9852,9 @@
         pcm = null;
         if (agree.checked && !judgedNative && res.Vocals) {               // in-page engines: judge the finished Vocals, then move the cut parts
           const toUrl = e => URL.createObjectURL(e.blob || encode(e).blob);
-          const vu = toUrl(res.Vocals), spans = await judge(vu), m = makeMask(spans, 3);
+          const vu = toUrl(res.Vocals); let spans = null;
+          try { spans = await judge(vu); } catch (e) { console.warn('vocal check failed', e); maskNote = ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
+          const m = spans ? makeMask(spans, 3) : null;
           const V = await decode(vu); URL.revokeObjectURL(vu);
           const ex = []; for (const n of ['Instrumental', 'Other']) if (res[n]) { const u = toUrl(res[n]); ex.push([n, await decode(u)]); URL.revokeObjectURL(u); }
           if (m) { status('Moving the cut parts out of Vocals…'); m.process(V[0], V[1], ex.map(q => q[1])); }
