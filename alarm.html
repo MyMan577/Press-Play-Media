@@ -8219,7 +8219,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     },
     live: stLive };
   var BUILTIN_ORDER = ['title','games','tagline','playground','tabs','hero','chips','videos','audio','history'];
-  var NEW_ORDER = ['nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
+  var NEW_ORDER = ['glance','newsongs','folders','folder','nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
                    'clock','world','greeting','countdown','calendar','dayprog','stopwatch','focus','battery','todo','tally','dice','breathe','text','rotate','drawing','image','slides','stats','storage',
                    'recent','most','random','cont','genre','playlist','playlists','pltiles','tagchips','setting','setsec','spacer','divider'];
 
@@ -8266,20 +8266,32 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var order = ['title','games'];
     if (ed) order.push('tagline');
     if (ed === 'playground') order.push('playground');
+    if (ed !== 'lite') order.push('glance');
     order.push('tabs');
     if (ed === 'lite' || ed === 'premium' || ed === 'focus') order.push('hero');
     if (ed === 'plus') order.push('chips');
+    if (ed !== 'lite') order.push('newsongs', 'folders');
     order.push('videos','audio');
     if (ed !== 'lite') order.push('history');
-    return order.map(function(type){ return { id:uid(), type:type, w:T[type].w, o:{} }; });
+    return order.map(function(type){ return { id:uid(), type:type, w:T[type].w, o: type === 'newsongs' ? { hide:true } : {} }; });
   }
+  // Home before the user changes it: the default list, kept (same ids) while the edition stays, so a folder opened in
+  // the Folders widget stays open when Home redraws. Lite keeps its own plain screen.
+  var homeDef = null, homeDefEd = null;
+  function homeDefCached(){
+    var ed = window.__ppEdition ? window.__ppEdition() : '';
+    if (!homeDef || homeDefEd !== ed){ homeDef = homeDefault(); homeDefEd = ed; }
+    return homeDef;
+  }
+  function newHome(){ var ed = window.__ppEdition ? window.__ppEdition() : ''; return ed !== 'lite'; }
   function pageDefault(name){
     return [{ id:uid(), type:'title', w:'full', o:{ text:name } }, { id:uid(), type:'greeting', w:'full', o:{} },
             { id:uid(), type:'clock', w:'half', o:{ card:true } }, { id:uid(), type:'action', w:'half', o:{ action:'shuffleall' } },
             { id:uid(), type:'nowplaying', w:'full', o:{} }, { id:uid(), type:'random', o:{} }];
   }
   function zoneItems(zone, create){
-    if (!L.zones[zone] && create) L.zones[zone] = zone === 'home' ? homeDefault() : zone.indexOf('page:') === 0 ? pageDefault('My page') : [];
+    if (zone === 'home' && !L.zones.home && !create) return newHome() ? homeDefCached() : null;
+    if (!L.zones[zone] && create){ L.zones[zone] = zone === 'home' ? homeDefCached() : zone.indexOf('page:') === 0 ? pageDefault('My page') : []; if (zone === 'home') homeDef = null; }
     // Library, Settings and Pendulum always have their own parts (checked when drawn, never halfway through a change)
     if (SCREEN_PARTS[zone] && (!create || !L.zones[zone])) partsFix(zone);
     var z = L.zones[zone];
@@ -10176,6 +10188,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // ---------- start ----------
   window.PPWidgets = {
     has: function(z){ return !!L.zones[z]; },
+    homeWidgets: function(){ return !!L.zones.home || newHome(); },   // Home is drawn from widgets (saved or the default)
     sig: function(){ return sigN + ':' + (editing || ''); },
     renderHome: renderHome,
     renderZone: function(z){ startTick(); setTimeout(liveUpdate, 0); return renderZone(z, null); },
@@ -10237,7 +10250,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     });
   }
   function boot(){ if (window.__ppAlarmPage) return;   // the alarm page (www/alarm.html) draws only the ringing screen
-    settingsEntry(); applyTabs(); renderPlayer(); buildPanel(); renderLibrary(); renderMids(); renderSettingsZones(); setTimeout(renderSettingsZones, 1600); if (L.zones.home && kit()) kit().renderHome(true); }
+    settingsEntry(); applyTabs(); renderPlayer(); buildPanel(); renderLibrary(); renderMids(); renderSettingsZones(); setTimeout(renderSettingsZones, 1600); if (kit()) kit().renderHome(true); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   // Back button leaves a page or edit mode first.
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape'){ if (!sheet.hidden) closeSheet(); else if (editing) stopEdit(); } });
