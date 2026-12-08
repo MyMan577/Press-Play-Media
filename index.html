@@ -5831,6 +5831,60 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
           </label>
         </div>
       </div>
+      <div class="settings-section" id="ppb-section">
+        <div class="settings-section-label">Progress bars</div>
+        <div class="settings-row-sub">For splitting, tagging, Whisper, exports and storage. The bar below shows how they will look.</div>
+        <div class="ppb-demo" aria-hidden="true"><i></i></div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Size</div>
+            <div class="settings-row-sub">How thick the bars are.</div>
+          </div>
+          <select data-ppb="size" aria-label="Progress bar size"><option value="s">Thin</option><option value="m">Medium</option><option value="l">Large</option><option value="xl">Extra large</option></select>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Look</div>
+            <div class="settings-row-sub">Gradient, solid, moving stripes or a glow.</div>
+          </div>
+          <select data-ppb="look" aria-label="Progress bar look"><option value="gradient">Gradient</option><option value="solid">Solid</option><option value="striped">Stripes</option><option value="glow">Glow</option></select>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Colour</div>
+            <div class="settings-row-sub">Theme follows your accent colour.</div>
+          </div>
+          <select data-ppb="color" aria-label="Progress bar colour"><option value="accent">Theme</option><option value="teal">Teal</option><option value="blue">Blue</option><option value="violet">Violet</option><option value="pink">Pink</option><option value="amber">Amber</option><option value="green">Green</option><option value="rainbow">Rainbow</option><option value="custom">Pick a colour…</option></select>
+        </div>
+        <div class="settings-row" id="ppb-custom-row" hidden>
+          <div class="settings-row-text">
+            <div class="settings-row-title">Your colour</div>
+            <div class="settings-row-sub">Tap to choose.</div>
+          </div>
+          <input type="color" id="ppb-custom" data-ppb="custom" aria-label="Progress bar colour">
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Corners</div>
+            <div class="settings-row-sub">Rounded or square ends.</div>
+          </div>
+          <select data-ppb="shape" aria-label="Progress bar corners"><option value="round">Rounded</option><option value="square">Square</option></select>
+        </div>
+        <div class="settings-row" id="ppb-pct-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Show the percentage</div>
+            <div class="settings-row-sub">Written inside the bar. Large and Extra large only.</div>
+          </div>
+          <label class="settings-switch" aria-label="Show the percentage"><input type="checkbox" data-ppb="pct"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Smooth sliding</div>
+            <div class="settings-row-sub">The bar glides forward between updates instead of jumping. Off shows each step as it comes.</div>
+          </div>
+          <label class="settings-switch" aria-label="Smooth sliding"><input type="checkbox" data-ppb="smooth"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label>
+        </div>
+      </div>
       <div class="settings-section">
         <div class="settings-row">
           <div class="settings-row-text">
@@ -36215,7 +36269,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
 <script src="./pp-playground-album.js?v=20261108a"></script>
 <script src="./pp-playground-lab.js?v=20261108a"></script>   <!-- Press Play Playground (the fourth app mode): hub, orders, charms, wheel. Bump v= when it changes -->
 <script src="./pp-playground-stars.js?v=20261108a"></script>   <!-- Playground Star Shop: Stars for Points, boosts, shields, the vault -->
-<script src="./vocal-separator.js?v=20261118b" defer></script>
+<script src="./vocal-separator.js?v=20261208a" defer></script>
 <script src="./pp-mashup.js?v=20261114a" defer></script>   <!-- mashup mode -->   <!-- bump v= each time vocal-separator.js changes so phones fetch the new copy -->
 <script src="./pp-spatial.js?v=20261114b" defer></script>   <!-- headphone space: split ears, 360 orbit -->
 
@@ -36406,6 +36460,504 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     body.pp-refined *{ transition-duration:.01ms !important; }
   }
 </style>
+<!-- Sheets: player menus and AI panels in the Settings look -->
+<style id="pp-sheets-css">
+/* ===== Sheets: the player menus and the AI panels, in the Settings look =====
+   On a phone the small floating boxes (speed, sleep, A-B loop, EQ, bookmarks & lyrics, captions, Stems, the CC panel)
+   become full-width sheets that slide up from the bottom, with a handle, a dimmed backdrop and room to breathe.
+   Inside them, and in the AI sections of the Library tab and Smart features in Settings, the controls take the Settings look:
+   switches for checkboxes, rows with the label on the left, full-width menus, rounded buttons, and tabs instead of
+   stacked fold-outs (pp-sheets.js adds the tabs and the backdrop). Ids and handlers are untouched. */
+
+@keyframes ppSheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes ppScrimIn { from { opacity: 0; } to { opacity: 1; } }
+
+#pp-sheet-scrim{ display:none; position:fixed; inset:0; z-index:99990; background:rgba(0,0,0,.55); animation:ppScrimIn .2s ease; }
+#pp-sheet-scrim.on{ display:block; }
+
+@media (max-width: 760px){
+  .pp-sheet{
+    position:fixed !important; left:0 !important; right:0 !important; top:auto !important; bottom:0 !important;
+    transform:none !important; translate:none !important; margin:0 !important;
+    width:auto !important; min-width:0 !important; max-width:none !important;
+    max-height:min(86vh, 86dvh) !important; overflow-y:auto !important; overscroll-behavior:contain;
+    border-radius:22px 22px 0 0 !important; border:1px solid var(--r-line-strong, rgba(255,255,255,.14)) !important; border-bottom:0 !important;
+    background:var(--bg-elev, #16171b) !important; color:var(--text, #e8e8ea) !important;
+    box-shadow:0 -18px 48px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.05) !important;
+    padding:8px 18px calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+    z-index:99995 !important; font:14px/1.45 'Inter', system-ui, sans-serif !important;
+    animation:ppSheetUp .28s cubic-bezier(.2,.8,.2,1);
+    box-sizing:border-box !important;
+  }
+  /* the grab handle */
+  .pp-sheet > .pp-sheet-grip{ display:block; width:40px; height:4px; border-radius:2px; background:var(--r-line-strong, rgba(255,255,255,.18)); margin:2px auto 12px; flex:none; }
+  /* bookmarks / chapters / lyrics keeps its own column layout */
+  #extras-panel.pp-sheet{ height:auto !important; }
+}
+.pp-sheet-grip{ display:none; }
+
+/* ---------- Controls, in every sheet and AI section ---------- */
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset){
+  --pp-row-line: var(--r-line, rgba(255,255,255,.09));
+}
+/* checkboxes become the app's switches */
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) input[type=checkbox]{
+  -webkit-appearance:none; appearance:none; position:relative; flex:none; margin:0 !important;
+  width:38px; height:22px; border-radius:999px; background:var(--line, #2b2d35); cursor:pointer;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.4); transition:background .25s; vertical-align:middle;
+}
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) input[type=checkbox]::after{
+  content:''; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%;
+  background:var(--text-dim, #8b8c93); box-shadow:0 2px 6px rgba(0,0,0,.5); transition:transform .3s cubic-bezier(.3,1.4,.5,1), background .25s;
+}
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) input[type=checkbox]:checked{ background:var(--accent-dim, #3a5f57); }
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) input[type=checkbox]:checked::after{ transform:translateX(16px); background:var(--accent, #6ee7d0); }
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) input[type=checkbox]:disabled{ opacity:.4; cursor:default; }
+
+/* a label holding a switch is a settings row: text on the left, switch on the right */
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) label.pp-row{
+  display:flex !important; flex-direction:row-reverse !important; flex-wrap:nowrap !important; align-items:center; justify-content:space-between; gap:14px;
+  margin:0 !important; padding:11px 0 !important; border-top:1px solid var(--pp-row-line);
+  font-size:13.5px !important; font-weight:600; color:var(--text, #e8e8ea); cursor:pointer; line-height:1.35;
+}
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) label.pp-row[style*="display:none"],
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) label.pp-row[style*="display: none"]{ display:none !important; }
+label.pp-row > .pp-row-t{ flex:1 1 auto; min-width:0; text-align:left; }
+/* a label holding a menu or text box: the label on its own line, the control full width under it */
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) label:has(> select, > textarea, > input[type=text]){
+  display:block !important; width:100%; margin:12px 0 0 !important; font-size:13px; font-weight:600; color:var(--text, #e8e8ea);
+}
+/* the explanation under a row */
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) label.pp-row + :is(.ppv-note, div[style*="opacity:.6"], div[style*="opacity: .6"]){ margin-top:-6px !important; padding-bottom:6px; }
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) :is(.ppv-note, small){
+  color:var(--text-dim, #8b8c93) !important; opacity:1 !important; font-size:12px !important; line-height:1.5;
+}
+/* small chips: several short switches in one line (Vocals, Drums...) */
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost) :is(#ppv-stems, .ppv-grid){ display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 4px; }
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost) :is(#ppv-stems, .ppv-grid) label{
+  display:inline-flex !important; flex-direction:row !important; align-items:center; gap:8px; margin:0 !important;
+  padding:8px 12px !important; border:1px solid var(--line, #2b2d35) !important; border-radius:999px; font-size:13px !important; font-weight:600; border-top-width:1px !important;
+}
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost) :is(#ppv-stems, .ppv-grid) label:has(input:checked){ border-color:var(--accent-dim, #3a5f57) !important; background:color-mix(in srgb, var(--accent, #6ee7d0) 10%, transparent); }
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost) :is(#ppv-stems, .ppv-grid) input[type=checkbox]{ width:18px; height:18px; border-radius:6px; }
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost) :is(#ppv-stems, .ppv-grid) input[type=checkbox]::after{ width:10px; height:10px; top:4px; left:4px; border-radius:3px; background:transparent; box-shadow:none; }
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost) :is(#ppv-stems, .ppv-grid) input[type=checkbox]:checked::after{ transform:none; background:var(--accent, #6ee7d0); }
+
+/* menus, text boxes, sliders */
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) select{
+  -webkit-appearance:none; appearance:none; display:block !important; width:100% !important; min-height:44px; margin:6px 0 2px !important;
+  padding:0 38px 0 14px !important; border-radius:12px !important; border:1px solid var(--line, #2b2d35) !important;
+  background:var(--bg, #0c0d10) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238b8c93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center !important;
+  color:var(--text, #e8e8ea) !important; font:500 14px 'Inter', system-ui, sans-serif !important; text-overflow:ellipsis;
+}
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) select:focus-visible{ outline:2px solid var(--accent-dim, #3a5f57); outline-offset:1px; }
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) :is(input[type=text], input[type=number], input[type=search], input[type=password], input:not([type]), textarea){
+  min-height:42px; padding:9px 12px !important; border-radius:12px !important; border:1px solid var(--line, #2b2d35) !important;
+  background:var(--bg, #0c0d10) !important; color:var(--text, #e8e8ea) !important; font:500 14px 'Inter', system-ui, sans-serif !important; box-sizing:border-box;
+}
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) input[type=range]{ accent-color:var(--accent, #6ee7d0); width:100%; min-height:28px; }
+
+/* buttons: the main action filled, the rest outlined */
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) button:not(.pp-tab):not([class*="seg"]):not(.ppv-x):not(#pp-close):not([id$="-close"]){
+  min-height:42px; border-radius:12px !important; font:600 13.5px 'Inter', system-ui, sans-serif !important;
+}
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost, #ppv-smartset) button.ppv-sec{
+  background:transparent !important; border:1px solid var(--line, #2b2d35) !important; color:var(--text, #e8e8ea) !important;
+}
+:is(#ppv-go, #ppv-tag, #ppv-sumgo, #ppv-wgo, #ppv-mk){
+  background:var(--accent, #6ee7d0) !important; color:#06231d !important; border:0 !important; font-weight:700 !important;
+}
+:is(#ppv-go, #ppv-tag, #ppv-sumgo, #ppv-wgo, #ppv-mk):disabled{ opacity:.45; }
+/* the sheet's main action stays in reach at the bottom */
+@media (max-width: 760px){
+  .pp-sheet :is(#ppv-go){ position:sticky; bottom:0; z-index:2; box-shadow:0 -10px 18px 6px var(--bg-elev, #16171b); }
+}
+
+/* sheet title rows: big and clear, close button round */
+.pp-sheet button:is(.ppv-x, #pp-close, [id$="-close"]){
+  width:34px !important; height:34px !important; min-height:0 !important; border-radius:50% !important; padding:0 !important;
+  display:inline-flex !important; align-items:center; justify-content:center; font-size:18px !important;
+  background:var(--line, #2b2d35) !important; color:var(--text, #e8e8ea) !important; border:0 !important;
+}
+#ppv-panel.pp-sheet > div:first-of-type b, #ppv-apanel.pp-sheet .ppv-title{ font-size:17px; font-weight:700; letter-spacing:-.01em; }
+
+/* ---------- Tabs (instead of stacked fold-outs) ---------- */
+.pp-tabs{
+  display:flex !important; gap:6px; overflow-x:auto; scrollbar-width:none; margin:4px 0 12px; padding:4px;
+  background:var(--bg, #0c0d10); border:1px solid var(--line, #2b2d35); border-radius:14px;
+}
+.pp-tabs::-webkit-scrollbar{ display:none; }
+.pp-tabs > button.pp-tab{
+  flex:1 0 auto; width:auto !important; min-height:36px !important; margin:0 !important; padding:0 14px !important; border:0 !important; border-radius:10px !important; background:transparent !important;
+  color:var(--text-dim, #8b8c93) !important; font:600 13px 'Inter', system-ui, sans-serif !important; white-space:nowrap; cursor:pointer; transition:background .2s, color .2s;
+}
+.pp-tabs > button.pp-tab.on{ background:var(--bg-elev, #16171b) !important; color:var(--text, #e8e8ea) !important; box-shadow:0 1px 0 rgba(255,255,255,.06) inset, 0 4px 12px rgba(0,0,0,.35); }
+/* :is(#pp-none, *) only raises the weight, so a hidden tab beats the control styles above (which carry an id) */
+[data-pp-tabbed]:is(#pp-none, *) > [data-pp-pane]:not(.pp-pane-on){ display:none !important; }
+[data-pp-tabbed] > details[data-pp-pane]{ border:0 !important; margin:0 !important; padding:0 !important; }
+[data-pp-tabbed] > details[data-pp-pane] > summary{ display:none !important; }
+
+/* ---------- AI sections in Library and Smart features in Settings: cards like Settings ---------- */
+:is(#ppv-libhost, #ppv-whhost, #ppv-smartset){ padding:6px 16px 12px !important; margin:0 !important; }
+:is(#ppv-libhost, #ppv-whhost, #ppv-smartset) > details{
+  border:1px solid var(--r-line-strong, rgba(255,255,255,.14)) !important; border-radius:18px !important; padding:0 16px !important; margin:10px 0 0 !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 12px 32px -12px rgba(0,0,0,.65); background:transparent;
+}
+:is(#ppv-libhost, #ppv-whhost, #ppv-smartset) > details > summary{
+  list-style:none; display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:52px; padding:0 !important; margin:0 !important;
+  font:700 14.5px 'Inter', system-ui, sans-serif !important; color:var(--text, #e8e8ea); cursor:pointer;
+}
+:is(#ppv-libhost, #ppv-whhost, #ppv-smartset) > details > summary::-webkit-details-marker{ display:none; }
+:is(#ppv-libhost, #ppv-whhost, #ppv-smartset) > details > summary::after{
+  content:''; width:9px; height:9px; flex:none; border-right:2px solid var(--text-dim, #8b8c93); border-bottom:2px solid var(--text-dim, #8b8c93);
+  transform:rotate(45deg) translate(-2px,-2px); transition:transform .25s;
+}
+:is(#ppv-libhost, #ppv-whhost, #ppv-smartset) > details[open] > summary::after{ transform:rotate(-135deg) translate(-2px,-2px); }
+:is(#ppv-libhost, #ppv-whhost, #ppv-smartset) > details[open]{ padding-bottom:14px !important; }
+/* nested fold-outs that stay fold-outs: quiet rows */
+:is(.pp-sheet, #ppv-libhost, #ppv-whhost, #ppv-savedhost) details details:not([data-pp-pane]) > summary{
+  font:600 13.5px 'Inter', system-ui, sans-serif !important; padding:10px 0 !important; color:var(--text, #e8e8ea);
+}
+/* group headings inside Smart features */
+#ppv-smartset .pp-grp, #ppv-smartset details > div > b{ display:block; margin:14px 0 2px; font-size:11px; font-weight:700; letter-spacing:1.1px; text-transform:uppercase; color:var(--text-dim, #8b8c93); }
+</style>
+<script id="pp-sheets">
+// Sheets: the player menus and the AI panels, in the Settings look (styles: pp-sheets.css).
+// - Marks the floating menus and panels as sheets (on a phone they slide up full width), adds a grab handle and a
+//   dimmed backdrop; tapping the backdrop, swiping the handle down or pressing Back/Escape closes the open sheet.
+// - Turns labels that hold a checkbox into settings rows (text left, switch right).
+// - Replaces stacked fold-outs (<details>) inside the Stems and captions panels and the Library AI sections with tabs,
+//   so each part gets the whole sheet instead of a cramped fold-out. The original elements, ids and handlers stay.
+(function(){
+  'use strict';
+  var SHEETS = {   // sheet id -> how to close it (a button inside, or the button that opened it)
+    'speed-dropdown': '#speed-btn', 'sleep-dropdown': '#sleep-btn', 'ab-dropdown': '#ab-loop-btn', 'eq-dropdown': '#eq-btn',
+    'subtitle-dropdown': '#subtitle-btn', 'extras-panel': '#pp-close', 'ppv-panel': '#ppv-x', 'ppv-apanel': '#ppv-apx'
+  };
+  var HOSTS = ['ppv-libhost', 'ppv-whhost', 'ppv-savedhost', 'ppv-smartset'];   // AI sections in place (not sheets)
+  var TAB_MAIN = { 'ppv-panel': 'Split', 'ppv-apanel': 'Captions', 'ppv-libhost': 'Tagging', 'ppv-whhost': 'Lyrics' };
+  var phone = function(){ return window.innerWidth <= 760; };
+  var ls = function(k, v){ try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ return null; } };
+
+  // ---------- backdrop ----------
+  var scrim = document.createElement('div'); scrim.id = 'pp-sheet-scrim'; document.body.appendChild(scrim);
+  var shown = function(el){ if (!el || !el.isConnected) return false; var c = getComputedStyle(el); return c.display !== 'none' && c.visibility !== 'hidden' && el.getClientRects().length > 0; };
+  var openSheet = function(){ for (var id in SHEETS){ var el = document.getElementById(id); if (el && shown(el)) return el; } return null; };
+  var closeSheet = function(el){
+    if (!el) return;
+    var how = SHEETS[el.id], b = how && (el.querySelector(how) || document.querySelector(how));
+    if (b && b.offsetParent !== null) b.click();
+    if (shown(el)) {                                                     // still open: close it directly
+      el.classList.remove('open'); if (el.style.display && el.style.display !== 'none') el.style.display = 'none';
+      if (shown(el)) document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));   // menus that close on an outside tap
+    }
+  };
+  // The backdrop sits right under the open sheet, in the same parent, so it is never drawn over a sheet that lives in a
+  // layer of its own (the player's menus are inside the player's layer).
+  var syncScrim = function(){ var el = phone() && openSheet(), on = !!el;
+    if (el && el.parentNode && scrim.nextSibling !== el) el.parentNode.insertBefore(scrim, el);
+    scrim.classList.toggle('on', on); document.documentElement.classList.toggle('pp-sheet-open', on); };
+  scrim.addEventListener('click', function(e){ e.stopPropagation(); closeSheet(openSheet()); setTimeout(syncScrim, 50); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && scrim.classList.contains('on')) { closeSheet(openSheet()); setTimeout(syncScrim, 50); } });
+
+  // swipe the handle (or the top of the sheet) down to close
+  var drag = null;
+  document.addEventListener('touchstart', function(e){
+    var t = e.target && (e.target.nodeType === 1 ? e.target : e.target.parentElement);
+    var g = t && t.closest('.pp-sheet'); if (!g || !phone()) return;
+    var r = g.getBoundingClientRect(), y = e.touches[0].clientY;
+    if (y - r.top > 44 && !t.closest('.pp-sheet-grip')) return;   // only from the top strip, so lists still scroll
+    drag = { el: g, y0: y, dy: 0 };
+  }, { passive: true });
+  document.addEventListener('touchmove', function(e){
+    if (!drag) return; drag.dy = Math.max(0, e.touches[0].clientY - drag.y0);
+    drag.el.style.setProperty('transform', 'translateY(' + drag.dy + 'px)', 'important'); drag.el.style.transition = 'none';
+  }, { passive: true });
+  document.addEventListener('touchend', function(){
+    if (!drag) return; var d = drag; drag = null;
+    d.el.style.transition = 'transform .2s ease'; d.el.style.removeProperty('transform');
+    if (d.dy > 90) { closeSheet(d.el); setTimeout(syncScrim, 60); }
+    setTimeout(function(){ d.el.style.transition = ''; }, 220);
+  });
+
+  // ---------- rows: a label holding a checkbox ----------
+  var rowify = function(root){
+    root.querySelectorAll('label').forEach(function(l){
+      if (l.classList.contains('pp-row') || l.closest('#ppv-stems, .ppv-grid, .settings-switch')) return;
+      var cb = l.querySelector('input[type=checkbox]'); if (!cb) return;
+      if (l.querySelector('select, input[type=range], input[type=text], input[type=number], textarea')) return;
+      l.classList.add('pp-row');
+      // the words go in one block on the left, so they wrap beside the switch instead of under it
+      var bits = Array.prototype.filter.call(l.childNodes, function(n){ return n !== cb && !(n.nodeType === 3 && !n.textContent.trim()); });
+      if (bits.length && !l.querySelector(':scope > .pp-row-t')) { var t = document.createElement('span'); t.className = 'pp-row-t'; bits.forEach(function(n){ t.appendChild(n); }); l.appendChild(t); }
+    });
+  };
+
+  // ---------- tabs instead of stacked fold-outs ----------
+  var tabLabel = function(s){
+    var t = String(s || '').replace(/\s*\(.*$/, '').replace(/\s+/g, ' ').trim();
+    if (t.length > 22) t = t.split(/ & | and |, /)[0];                         // "Background tagging & surprises" -> "Background tagging"
+    if (t.length > 22) t = t.slice(0, 22).replace(/\s+\S*$/, '') + '…';
+    return t || 'More';
+  };
+  var tabify = function(host){
+    var root = host;
+    if (HOSTS.indexOf(host.id) >= 0) { root = host.querySelector(':scope > details'); if (!root) return; }
+    var kids = Array.prototype.slice.call(root.children);
+    var panes = kids.filter(function(k){ return k.tagName === 'DETAILS'; });
+    if (!panes.length) return;
+    root.setAttribute('data-pp-tabbed', '1');
+    var bar = root.querySelector(':scope > .pp-tabs');
+    if (!bar) { bar = document.createElement('div'); bar.className = 'pp-tabs'; bar.setAttribute('role', 'tablist'); }
+    // where the bar goes: after the title row (sheet) or the card's summary (section)
+    var head = root.tagName === 'DETAILS' ? root.querySelector(':scope > summary') : kids.filter(function(k){ return k.querySelector && k.querySelector('.ppv-x, #ppv-apx'); })[0];
+    if (bar.parentNode !== root) { if (head) head.after(bar); else root.prepend(bar); }
+    var always = function(k){ return k === bar || k === head || k.tagName === 'SUMMARY' || k.classList.contains('pp-sheet-grip') || k.tagName === 'STYLE'; };
+    kids.forEach(function(k){ if (always(k)) { k.removeAttribute('data-pp-pane'); return; } if (k.tagName !== 'DETAILS') k.setAttribute('data-pp-pane', '0'); });
+    var names = [TAB_MAIN[host.id] || 'Main'];
+    panes.forEach(function(d, i){
+      d.setAttribute('data-pp-pane', String(i + 1)); d.open = true;
+      var s = d.querySelector(':scope > summary'); names.push(tabLabel(s && s.textContent));
+      if (!d.ppTabHooked) { d.ppTabHooked = true; d.addEventListener('toggle', function(){ if (!d.open && d.hasAttribute('data-pp-pane')) d.open = true; }); }
+    });
+    var key = 'ppTab:' + host.id, cur = Math.min(+(ls(key) || 0), names.length - 1);
+    var show = function(n){
+      cur = n; ls(key, String(n));
+      Array.prototype.forEach.call(root.children, function(k){ if (k.hasAttribute('data-pp-pane')) k.classList.toggle('pp-pane-on', +k.getAttribute('data-pp-pane') === n); });
+      Array.prototype.forEach.call(bar.children, function(b, i){ b.classList.toggle('on', i === n); b.setAttribute('aria-selected', i === n ? 'true' : 'false'); });
+    };
+    if (bar.ppNames !== names.join('|')) {
+      bar.ppNames = names.join('|'); bar.innerHTML = '';
+      names.forEach(function(n, i){ var b = document.createElement('button'); b.type = 'button'; b.className = 'pp-tab'; b.setAttribute('role', 'tab'); b.textContent = n; b.addEventListener('click', function(e){ e.stopPropagation(); show(i); }); bar.appendChild(b); });
+    }
+    show(cur);
+  };
+
+  // ---------- apply, and keep applying as the panels are built and refilled ----------
+  var busy = false;
+  var apply = function(){
+    if (busy) return; busy = true;
+    try {
+      Object.keys(SHEETS).forEach(function(id){
+        var el = document.getElementById(id); if (!el) return;
+        if (!el.classList.contains('pp-sheet')) el.classList.add('pp-sheet');
+        if (!el.querySelector(':scope > .pp-sheet-grip')) { var g = document.createElement('div'); g.className = 'pp-sheet-grip'; g.setAttribute('aria-hidden', 'true'); el.prepend(g); }
+        rowify(el); if (id === 'ppv-panel' || id === 'ppv-apanel') tabify(el);
+      });
+      HOSTS.forEach(function(id){ var el = document.getElementById(id); if (!el) return; rowify(el); if (id === 'ppv-libhost' || id === 'ppv-whhost') tabify(el); });
+    } catch (e) { console.warn('sheets', e); }
+    busy = false;
+    syncScrim();
+  };
+  var queued = 0;
+  var later = function(){ if (queued) return; queued = requestAnimationFrame(function(){ queued = 0; apply(); }); };
+  // Only changes in or to the panels matter (the player's clock and the like are ignored), plus panels being added.
+  var SEL = Object.keys(SHEETS).concat(HOSTS).map(function(id){ return '#' + id; }).join(',');
+  new MutationObserver(function(ms){
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i], t = m.target.nodeType === 1 ? m.target : m.target.parentElement; if (!t || t === scrim || t.closest('.pp-tabs')) continue;
+      if (t.closest(SEL)) { later(); return; }
+      if (m.type === 'childList') for (var j = 0; j < m.addedNodes.length; j++) { var n = m.addedNodes[j]; if (n.nodeType === 1 && (n.matches(SEL) || n.querySelector(SEL))) { later(); return; } }
+    }
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'open'] });
+  window.addEventListener('resize', syncScrim);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply); else apply();
+  window.ppSheets = { apply: apply, close: function(){ closeSheet(openSheet()); syncScrim(); } };
+})();
+</script>
+<!-- Progress bars: bigger, styled from Settings, sliding instead of jumping -->
+<style id="pp-bars-css">
+/* ===== Progress bars (Settings > Progress bars) =====
+   One look for every bar that shows work being done: Stems, tagging, Whisper, the cutter's export, storage, and the
+   jobs in the beat bubble. The app still sets each bar's inner element width as before; that element is hidden, and
+   the bar draws its own fill from --ppb-p (0..1), which pp-bars.js moves smoothly toward the real value, so the bar
+   slides instead of jumping from step to step. Size, look, colour and the percentage come from Settings. */
+:root{
+  --ppb-h: 10px; --ppb-r: 999px;
+  --ppb-c1: var(--accent, #6ee7d0);
+  --ppb-c2: color-mix(in srgb, var(--ppb-c1) 45%, #ffffff);
+}
+html[data-ppb-size="s"]{ --ppb-h: 6px; }
+html[data-ppb-size="l"]{ --ppb-h: 16px; }
+html[data-ppb-size="xl"]{ --ppb-h: 22px; }
+html[data-ppb-shape="square"]{ --ppb-r: 3px; }
+
+:is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo){
+  height: var(--ppb-h) !important; border-radius: var(--ppb-r) !important; position: relative !important; overflow: hidden !important;
+  background: color-mix(in srgb, var(--text, #e8e8ea) 9%, transparent) !important;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.35) !important; counter-reset: ppb var(--ppb-n, 0);
+  transition: height .25s ease;
+}
+/* the app's own fill keeps its width (other code reads it) but is not drawn */
+:is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo) > *{ opacity: 0 !important; }
+/* the drawn fill */
+:is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--ppb-p, 0) * 100%);
+  border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, var(--ppb-c1), var(--ppb-c2));
+  /* the colours span the whole bar, so the fill uncovers them instead of squeezing them */
+  background-size: calc(100% / max(var(--ppb-p, 0), .001)) 100%;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.15);
+}
+html[data-ppb-look="solid"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{ background: var(--ppb-c1); }
+html[data-ppb-look="glow"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo){ overflow: visible !important; }
+html[data-ppb-look="glow"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{
+  background: var(--ppb-c1); box-shadow: 0 0 10px 1px color-mix(in srgb, var(--ppb-c1) 70%, transparent), 0 0 22px color-mix(in srgb, var(--ppb-c1) 35%, transparent);
+}
+@keyframes ppbStripes{ from{ background-position: 0 0, 0 0; } to{ background-position: 32px 0, 0 0; } }
+html[data-ppb-look="striped"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{
+  background: repeating-linear-gradient(-45deg, rgba(255,255,255,.22) 0 8px, transparent 8px 16px), linear-gradient(90deg, var(--ppb-c1), var(--ppb-c2));
+  background-size: 32px 100%, calc(100% / max(var(--ppb-p, 0), .001)) 100%;
+  animation: ppbStripes .9s linear infinite;
+}
+html[data-ppb-color="rainbow"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{
+  background-image: linear-gradient(90deg, #f87171, #fbbf24, #34d399, #60a5fa, #a78bfa);
+}
+html[data-ppb-color="rainbow"][data-ppb-look="striped"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{
+  background-image: repeating-linear-gradient(-45deg, rgba(255,255,255,.22) 0 8px, transparent 8px 16px), linear-gradient(90deg, #f87171, #fbbf24, #34d399, #60a5fa, #a78bfa);
+}
+/* storage keeps its warning colours */
+#storage-usage-bar:has(.storage-warn){ --ppb-c1: #e0b95f; --ppb-c2: #f3d58f; }
+#storage-usage-bar:has(.storage-danger){ --ppb-c1: var(--danger, #ef5b5b); --ppb-c2: #ff9b9b; }
+
+/* the percentage, inside the bar (Large and Extra large only: there is no room in a thin bar) */
+html[data-ppb-pct="1"]:is([data-ppb-size="l"], [data-ppb-size="xl"]) :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, .bbx-prog, .ppb-demo)::before{
+  content: counter(ppb) '%'; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 1;
+  font: 700 10.5px/1 'Inter', system-ui, sans-serif; letter-spacing: .02em; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.85);
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}
+html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, .bbx-prog, .ppb-demo)::before{ font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce){
+  :is(#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo)::after{ animation: none !important; }
+}
+
+/* Settings: the live preview and the colour picker */
+#ppb-section .ppb-demo{ margin: 10px 0 4px; }
+#ppb-section select{
+  -webkit-appearance: none; appearance: none; flex: none; max-width: 52%; min-height: 36px; padding: 0 32px 0 12px;
+  border-radius: 10px; border: 1px solid var(--line, #2b2d35); color: var(--text, #e8e8ea); font: 600 13px 'Inter', system-ui, sans-serif;
+  background: var(--bg, #0c0d10) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238b8c93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center;
+}
+#ppb-custom{ width: 44px; height: 32px; padding: 0; border: 1px solid var(--line, #2b2d35); border-radius: 8px; background: none; cursor: pointer; }
+#ppb-custom-row[hidden]{ display: none !important; }
+#ppb-pct-row.ppb-off{ opacity:.45; }
+</style>
+<script id="pp-bars">
+// Progress bars that slide (styles: pp-bars.css, options: Settings > Progress bars).
+// The app sets each bar's inner element width when work moves on, often in big steps (a chunk, a segment, a file).
+// Here each bar's drawn fill (--ppb-p) chases that value smoothly, and between steps keeps creeping forward at the
+// speed the work has been going, never past where the next step is likely to land. When a bar goes back (a new job)
+// it starts again at once. Nothing the app reads or sets is changed.
+(function(){
+  'use strict';
+  var TRACKS = '#ppv-bar, .ppv-pbar, #cutter-progress-track, #storage-usage-bar, .bbx-prog, .ppb-demo';
+  var ls = function(k, d){ try { var v = localStorage.getItem(k); return v == null ? d : v; } catch(e){ return d; } };
+  var save = function(k, v){ try { localStorage.setItem(k, v); } catch(e){} };
+  var OPT = { size: ['ppBarSize', 'm'], look: ['ppBarLook', 'gradient'], color: ['ppBarColor', 'accent'], shape: ['ppBarShape', 'round'],
+              pct: ['ppBarPct', '1'], smooth: ['ppBarSmooth', '1'], custom: ['ppBarCustom', '#6ee7d0'] };
+  var COLORS = { teal: '#2dd4bf', blue: '#60a5fa', violet: '#a78bfa', pink: '#f472b6', amber: '#fbbf24', green: '#4ade80' };
+  var get = function(n){ return ls(OPT[n][0], OPT[n][1]); };
+  var root = document.documentElement;
+  var applyOpts = function(){
+    root.setAttribute('data-ppb-size', get('size')); root.setAttribute('data-ppb-look', get('look'));
+    root.setAttribute('data-ppb-shape', get('shape')); root.setAttribute('data-ppb-pct', get('pct'));
+    var c = get('color'); root.setAttribute('data-ppb-color', c);
+    var hex = c === 'custom' ? get('custom') : COLORS[c];
+    if (hex) root.style.setProperty('--ppb-c1', hex); else root.style.removeProperty('--ppb-c1');
+  };
+  applyOpts();
+
+  // ---------- the sliding ----------
+  var st = new WeakMap(), live = new Set(), raf = 0, last = 0;
+  var fillOf = function(t){ return t.firstElementChild; };
+  var read = function(t){ var f = fillOf(t); if (!f) return 0; var w = parseFloat(f.style.width); return isFinite(w) ? Math.max(0, Math.min(100, w)) : 0; };
+  var paint = function(t, s){ t.style.setProperty('--ppb-p', (s / 100).toFixed(4)); t.style.setProperty('--ppb-n', String(Math.round(s))); };
+  var watch = function(t){
+    if (st.has(t)) return;
+    var v = read(t), s = { target: v, shown: v, rate: 0, step: 0, at: performance.now() };
+    st.set(t, s); paint(t, v); live.add(t);
+    var f = fillOf(t); if (f) new MutationObserver(function(){ moved(t); }).observe(f, { attributes: true, attributeFilter: ['style'] });
+  };
+  var moved = function(t){
+    var s = st.get(t); if (!s) return;
+    var v = read(t), now = performance.now(); if (v === s.target) return;
+    if (v < s.target) { s.rate = 0; s.step = 0; if (v < s.shown) s.shown = v; }   // went back: a new job, start from there
+    else {
+      var dt = Math.max(50, now - s.at), r = (v - s.target) / dt * 1000;
+      s.rate = s.rate ? s.rate * .5 + r * .5 : r; s.step = v - s.target;
+    }
+    s.target = v; s.at = now; live.add(t); wake();
+  };
+  var tick = function(now){
+    raf = 0; var dt = Math.min(100, now - (last || now)); last = now;
+    var smooth = get('smooth') === '1', busy = false;
+    live.forEach(function(t){
+      var s = st.get(t);
+      if (!t.isConnected || !s) { live.delete(t); return; }
+      var aim = s.target;
+      if (smooth && s.target > 0 && s.target < 100 && s.rate > 0) {
+        // keep moving at the recent speed, but stop short of where the next step should land
+        var ahead = s.rate * (now - s.at) / 1000;
+        aim = Math.min(s.target + ahead, s.target + s.step * .9, 99.5);
+      }
+      if (!smooth) s.shown = aim;
+      else s.shown += (aim - s.shown) * (1 - Math.exp(-dt / (aim >= 100 ? 90 : 160)));
+      if (Math.abs(aim - s.shown) < .02) s.shown = aim;
+      paint(t, s.shown);
+      var creeping = smooth && s.rate > 0 && s.target < 100 && aim < Math.min(s.target + s.step * .9, 99.5) - .02;
+      if (s.shown !== aim || creeping) busy = true; else if (!creeping) live.delete(t);
+    });
+    last = busy ? now : 0;
+    if (busy) raf = requestAnimationFrame(tick);
+  };
+  var wake = function(){ if (!raf) raf = requestAnimationFrame(tick); };
+
+  // find bars as they appear (the Stems panel, the Library sections, the beat bubble's job cards)
+  var scan = function(n){ if (n.nodeType !== 1) return; if (n.matches(TRACKS)) watch(n); n.querySelectorAll && n.querySelectorAll(TRACKS).forEach(watch); };
+  new MutationObserver(function(ms){
+    for (var i = 0; i < ms.length; i++) { var a = ms[i].addedNodes; for (var j = 0; j < a.length; j++) scan(a[j]); }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  scan(document.documentElement);
+
+  // ---------- Settings > Progress bars ----------
+  var demoT = 0;
+  var demo = function(){
+    var host = document.getElementById('ppb-section'); if (!host) return;
+    var d = host.querySelector('.ppb-demo i'); if (!d) return;
+    clearTimeout(demoT);
+    var p = 0;
+    var step = function(){
+      if (!host.isConnected) return;
+      if (host.getClientRects().length) {       // only while Settings is open
+        p = p >= 100 ? 0 : Math.min(100, p + 6 + Math.random() * 16);
+        d.style.width = p.toFixed(1) + '%';
+      }
+      demoT = setTimeout(step, p >= 100 ? 1600 : 900 + Math.random() * 900);
+    };
+    step();
+  };
+  var wire = function(){
+    var host = document.getElementById('ppb-section'); if (!host) return;
+    host.querySelectorAll('[data-ppb]').forEach(function(el){
+      var n = el.getAttribute('data-ppb');
+      if (el.type === 'checkbox') el.checked = get(n) === '1'; else el.value = get(n);
+      el.addEventListener(el.type === 'color' ? 'input' : 'change', function(){
+        save(OPT[n][0], el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value);
+        if (n === 'color' && el.value === 'custom') save(OPT.custom[0], get('custom'));
+        applyOpts(); sync();
+      });
+    });
+    var sync = function(){
+      var row = document.getElementById('ppb-custom-row'); if (row) row.hidden = get('color') !== 'custom';
+      var pr = document.getElementById('ppb-pct-row'); if (pr) pr.classList.toggle('ppb-off', !/^(l|xl)$/.test(get('size')));
+    };
+    sync(); demo();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
+  window.ppBars = { refresh: applyOpts };
+})();
+</script>
 <style id="pp-fonts-css">
   /* Fonts for Customize > Theme and widget text, shipped in www/fonts (the phone's WebView can't be relied on to have them).
      Latin only; a face is only read from disk when something on screen uses it. Licences: www/fonts/*-LICENSE.txt */
