@@ -35,6 +35,17 @@ What this repository adds on top: `manifest.json`, the icons, `sw.js` (offline c
 
 To update to a newer app version: build `www/` in Terrifying-Press, copy its contents over this folder, put the manifest/icon links and the service worker script back into `index.html`, and bump `CACHE_NAME` in `sw.js`.
 
+## Privacy
+
+Your media files stay in your browser's storage and are never uploaded. There are no accounts, analytics or tracking. The app only goes online for the things below, and each one has a switch under **Settings, Privacy & internet**. **Offline mode** there blocks them all at once.
+
+- **AI model and language downloads**: one-time downloads from Hugging Face or Essentia, sometimes through a public download relay. Only the file name is sent.
+- **Lyrics lookup**: the song title and artist go to LRCLIB, Lyrics.ovh or Textyl. *Fetch lyrics in the background* (off by default) does this on its own and keeps the lyrics for offline use.
+- **Song background lookup** (off by default): the song title and artist are looked up on Wikipedia so AI summaries and Song Talk know what a song is about. *Look up my library in the background* (off by default) saves the results for offline use. The Genius part, with your own token, is meant for the Android app: Genius may not answer requests from a browser.
+- **Check for updates**: reads the public release list from GitHub; nothing about you is sent.
+- **Playing games together**: the PeerJS broker and public STUN servers help two devices find each other, then they talk directly.
+- **Code libraries**: a few libraries and the game music come from jsDelivr or cdnjs the first time they are needed.
+
 ## Notes
 
 Everything runs client-side. Your media files stay in your browser's local storage and are never uploaded anywhere.

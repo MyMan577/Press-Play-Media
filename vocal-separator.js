@@ -107,6 +107,7 @@
     return fromB64Slow(b64);
   };
   async function nativeFetch(key, file, status) {
+    if (window.ppNet && !ppNet.ok('models')) throw new Error('Cannot download ' + String(file).split('/').pop() + '. ' + ppNet.why('models'));
     const urls = /^https?:/.test(file) ? [file] : [HF_BASE + file, SP4 + file];   // same fallback as the web path
     let last = null;
     for (const url of urls) {
@@ -2737,6 +2738,7 @@
   };
   async function lyEnsure(it) { if (it.load) { const f = it.load; it.load = null; try { await f(); } catch (e) { it.plainLyrics = ''; throw e; } } }
   async function lySearch(q, keys) {
+    if (window.ppNet && !ppNet.ok('lyrics')) return { items: [], failed: keys.map(k => LY_SRC[k].name), blocked: true };   // Settings, Privacy & internet
     const rs = await Promise.allSettled(keys.map(k => LY_SRC[k].find(q))), items = [], failed = [];
     rs.forEach((r, i) => { if (r.status === 'fulfilled') items.push(...r.value); else failed.push(LY_SRC[keys[i]].name); });
     return { items, failed };
@@ -2834,7 +2836,8 @@
   }
   let lyStarted = false;
   function lyStart(enabled) { if (lyStarted) return; lyStarted = true;
-    lyTitlesChanged(enabled); window.addEventListener('pp-library-saved', () => lyTitlesChanged(enabled)); setTimeout(() => lyPrefetch(enabled), 20000); window.addEventListener('online', () => setTimeout(() => lyPrefetch(enabled), 4000)); }
+    lyTitlesChanged(enabled); window.addEventListener('pp-library-saved', () => lyTitlesChanged(enabled)); setTimeout(() => lyPrefetch(enabled), 20000); window.addEventListener('online', () => setTimeout(() => lyPrefetch(enabled), 4000));
+    window.addEventListener('pp-net-changed', () => setTimeout(() => { if (enabled()) lyPrefetch(enabled); }, 2000)); }
 
   // ---------- Panel: library tools + lyrics ----------
   // ---------- AI summary: the tags say what it SOUNDS like, the lyrics/subtitles say what it is ABOUT ----------
@@ -2894,21 +2897,51 @@
   // Small models garble numbers they copy ("98 BPM" + "78%" came out as "9878 BPM"). Fix what is clearly wrong:
   // a tempo that does not match the real one (allowing half/double time) becomes the real one, an impossible one is dropped,
   // and percentages over 100 are removed.
-  function fixNums(text, bpms) {
+  // Small models garble numbers they copy: the repetition penalty hits every digit already in the prompt (the lyric timestamps are
+  // full of them), so a copied "120" or "1:23" drifts off partway and runs on ("120004 BPM", "1:2345"). The reply is checked against
+  // what the model was given: tempos against the tagged BPM, times against every m:ss in the prompt (src) and the track length (dur).
+  // A number that has the right start is cut back to it; one that cannot be repaired is taken out.
+  function fixNums(text, bpms, tm) {
     const known = (bpms || []).filter(b => b > 0);
-    let out = String(text || '').replace(/\b(\d[\d,]*(?:\.\d+)?)\s*(BPM|bpm|beats per minute)\b/g, (all, num, unit) => {
+    const bpmFix = (all, num, unit, pre) => {
       const raw = num.replace(/,/g, ''), n = +raw;
       const near = b => [b, b / 2, b * 2].some(x => Math.abs(n - x) <= 3);
       if (known.some(near)) return all;
-      const inside = known.find(b => raw.includes(String(b)));
-      if (inside) return inside + ' ' + unit;
-      if (known.length === 1) return known[0] + ' ' + unit;
+      const inside = known.find(b => raw.startsWith(String(b))) || known.find(b => raw.includes(String(b)));
+      if (inside) return (pre || '') + inside + unit;
+      if (known.length === 1) return (pre || '') + known[0] + unit;
       if (n >= 40 && n <= 250 && !known.length) return all;
-      return 'an unclear tempo';
+      return pre ? pre.replace(/\s*(?:of|is|at|around|about|near|roughly)?\s*$/i, ' ') + 'that is hard to pin down' : 'an unclear tempo';
+    };
+    let out = String(text || '').replace(/\b(\d[\d,]*(?:\.\d+)?)(\s*(?:BPM|bpm|beats per minute|beats a minute))\b/g, (all, num, unit) => bpmFix(all, num, unit));
+    // a tempo given without the unit: "a tempo of 12000"
+    out = out.replace(/(\b(?:tempo|pace)\s+(?:of\s+|is\s+|at\s+|sits at\s+)?(?:around\s+|about\s+|roughly\s+|near\s+)?)(\d{2,}(?:\.\d+)?)(?!\s*(?:BPM|bpm|beats|%|:\d))/gi, (all, pre, num) => {
+      if (!known.length && +num >= 40 && +num <= 250) return all;
+      const r = bpmFix(all, num, '', pre); return r === all || /\d/.test(r) ? r : 'a tempo that is hard to pin down';
+    });
+    // times: m:ss (or h:mm:ss)
+    const src = String((tm && tm.src) || ''), dur = tm && tm.dur > 0 ? tm.dur : 0, seen = new Set();
+    src.replace(/\b(\d{1,2}):([0-5]\d)\b/g, (m, a, b) => { seen.add(a + ':' + b); return m; });
+    const okTime = (m, ss) => ss < 60 && (!dur || m * 60 + ss <= dur + 2) && (dur || m < 60);
+    const timeFix = t => {
+      if (seen.has(t)) return t;
+      const p = t.split(':'), m = +p[0], ss = p.length === 2 ? +p[1] : NaN;
+      if (p.length === 2 && p[1].length === 2 && okTime(m, ss)) return t;
+      const dg = t.replace(/\D/g, ''); let best = '';
+      seen.forEach(k => { if (dg.startsWith(k.replace(':', '')) && k.length > best.length) best = k; });
+      if (best) return best;
+      if (p.length >= 2 && p[1].length > 2) { const s2 = +p[1].slice(0, 2); if (okTime(m, s2)) return p[0] + ':' + p[1].slice(0, 2); }
+      return '';
+    };
+    if (tm) out = out.replace(/(\s*[\[(]?\s*(?:(?:at|around|about|near|by|from|until|till|to|after|before)\s+(?:about\s+|around\s+|roughly\s+)?)?)\b(\d{1,6}(?::\d{2,6}){1,2})\b(\s*[\])])?/gi, (all, pre, t, post) => {
+      post = post || ''; const f = timeFix(t); if (f === t) return all; if (f) return pre + f + post;
+      const lead = (pre.match(/^\s*/) || [''])[0], word = pre.replace(/^\s*[\[(]?\s*/, '');
+      if (/[\[(]/.test(pre) && post) return '';                                         // "(2:4777)" / "[9:99]" -> nothing
+      return word ? lead + (/^[A-Z]/.test(word) ? 'At' : 'at') + ' one point' : lead;   // "at 47:59" -> "at one point"
     });
     out = out.replace(/\s*\(\s*(\d+(?:\.\d+)?)\s*%\s*\)/g, (all, n) => +n > 100 ? '' : all)
       .replace(/\b(\d+(?:\.\d+)?)\s*%/g, (all, n) => +n > 100 ? '' : all)
-      .replace(/\b([Aa])bout an unclear tempo/g, '$1n unclear tempo').replace(/[ \t]{2,}/g, ' ').replace(/ ([,.;:])/g, '$1');
+      .replace(/\b([Aa])bout an unclear tempo/g, '$1n unclear tempo').replace(/[ \t]{2,}/g, ' ').replace(/ ([,.;:!?])/g, '$1').replace(/\(\s*\)/g, '').replace(/^ +| +$/gm, '');
     return out;
   }
   // ---------- Song map: where the song changes (intro, verse, chorus, bridge, outro), from the lyrics AND the sound ----------
@@ -3138,6 +3171,182 @@
     uniq.forEach(c => { out.push(flat.slice(st, c).trim()); st = c; }); out.push(flat.slice(st).trim());
     return out.filter(Boolean).join('\n\n');
   };
+  // Small instruct models are tuned to soften anything dark into "struggles" and "difficult times", tack on hotline advice, or refuse.
+  // Explaining a song is literary analysis, so the summary and Song Talk prompts tell them plainly to name what the song is about.
+  const SUM_FRANK = 'Songs and videos often deal with dark or adult subjects: drugs, addiction, violence, murder, crime, sex, death, suicide, self-harm, abuse, war, racism, hatred. When this one does, name it plainly and specifically, the way a music critic or an English teacher would. ' +
+    'Do not soften it, hide it behind vague words like "struggles", "pain", "difficult times", "exploitation" or "debauchery", moralize, add warnings, give advice, or tell anyone to seek help. Explaining what a song says is not agreeing with it. ' +
+    'A narrator who brags about something cruel is often being exposed by the songwriter, not celebrated: check before saying a song celebrates anything. ' +
+    'Be concrete: name the actual people, places, actions and images in the words, not just general feelings. Avoid empty phrases like "a powerful message", "the human experience" or "resonates with listeners".';
+  const SUM_REFUSE = /^\W*(?:i(?:'m| am) (?:sorry|unable|not able)|i can(?:no|')t|i won'?t|as an ai|unfortunately,? i)/i;
+  // Drops tacked-on disclaimers ("If you or someone you know...", "It's important to remember...") that say nothing about the song.
+  const SUM_PREACH = /\b(?:if you or someone you know|seek (?:professional )?help|reach out to (?:a|someone|a professional)|crisis (?:line|hotline|text)|mental health professional|(?:it'?s|it is) important to (?:remember|note|recognize) that (?:this|these|such) (?:song|lyrics|themes|content)|(?:does not|doesn'?t) (?:endorse|condone|glorify)|viewer discretion)\b/i;
+  const sumUnpreach = r => String(r).split('\n').map(ln => { if (!ln.trim()) return ln; const k = ln.split(/(?<=[.!?…])\s+(?=\S)/).filter(x => !SUM_PREACH.test(x)).join(' '); return /^\s*(?:[-*•]\s*)?$/.test(k) ? null : k; }).filter(ln => ln !== null).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // ---------- "What it's about": the user's own note on a song ----------
+  // A small model cannot know what it was never taught (what a little-known song is about, who an outburst is aimed at). The user can
+  // say it once per song, in the box under Lyrics & subtitles or in Song Talk ("this song is about ..."), and the close reading,
+  // summary and Song Talk treat it as a known fact.
+  const HINT_LS = 'ppSongHintV1';
+  const hintGet = id => { try { return String((JSON.parse(localStorage.getItem(HINT_LS)) || {})[id] || ''); } catch (e) { return ''; } };
+  const hintSet = (id, v) => {
+    try { const all = JSON.parse(localStorage.getItem(HINT_LS)) || {}; v = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+      if (v) all[id] = v; else delete all[id]; localStorage.setItem(HINT_LS, JSON.stringify(all)); } catch (e) { console.warn('song note not saved', e); }
+  };
+  const hintLine = id => { const h = id == null ? '' : hintGet(id); return h ? 'WHAT THE USER KNOWS ABOUT THIS SONG (treat it as true and read everything in its light): ' + h : ''; };
+  // ---------- Song background lookup (Settings, Privacy & internet; off by default) ----------
+  // What a small model was never taught (what a little-known song is about, what "Ana" stands for in it) is often written down
+  // online. Before a song summary or Song Talk, the title and artist are looked up on Wikipedia and, with the user's own token,
+  // on Genius (its "About" text and the most-voted line annotations). The result is kept per song and treated as background,
+  // not as gospel. Every failure (offline, switched off, no match, bad token) just means no background.
+  const WEB_LS = 'ppSongWebV1';
+  const webNorm = x => String(x || '').toLowerCase().replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').replace(/&/g, 'and').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const webGet = id => { try { const e = (JSON.parse(localStorage.getItem(WEB_LS)) || {})[id]; return e && Date.now() - e.ts < 365 * 86400000 ? e : null; } catch (e) { return null; } };
+  const webSet = (id, v) => { try { const all = JSON.parse(localStorage.getItem(WEB_LS)) || {}; delete all[id]; all[id] = Object.assign({ ts: Date.now() }, v);
+    const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 400)).forEach(k => delete all[k]); localStorage.setItem(WEB_LS, JSON.stringify(all)); } catch (e) { console.warn('song lookup not saved', e); } };
+  // JSON over the internet. In the app, Capacitor's native HTTP is used (Genius does not allow browser requests); in a browser, fetch.
+  async function webJson(url, headers) {
+    if (window.ppNet) ppNet.check(url, 'songinfo');
+    const CH = NATIVE && window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.CapacitorHttp;
+    if (CH) {
+      const r = await CH.get({ url, headers: headers || {}, responseType: 'json', connectTimeout: 12000, readTimeout: 12000 });
+      if (r.status < 200 || r.status >= 300) throw new Error('HTTP ' + r.status);
+      return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+    }
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 12000);
+    try { const r = await fetch(url, { headers: headers || {}, signal: ac.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(tm); }
+  }
+  const webClip = (x, n) => { x = String(x || '').replace(/\s+/g, ' ').trim(); if (x.length <= n) return x; const c = x.slice(0, n), e = Math.max(c.lastIndexOf('. '), c.lastIndexOf('! '), c.lastIndexOf('? ')); return (e > n * 0.5 ? c.slice(0, e + 1) : c.replace(/\s+\S*$/, '') + '…'); };
+  async function wikiLookup(title, artist) {
+    const W = 'https://en.wikipedia.org/w/api.php?format=json&origin=*&', nt = webNorm(title), na = webNorm(artist);
+    const sr = await webJson(W + 'action=query&list=search&srlimit=5&srprop=snippet&srsearch=' + encodeURIComponent('"' + title + '" ' + (artist || '') + ' song'));
+    const hits = ((sr.query || {}).search || []).filter(h => webNorm(h.title).startsWith(nt) && (!na || webNorm(h.snippet + ' ' + h.title).includes(na.split(' ')[0])) && /song|single|track/i.test(h.title + ' ' + h.snippet));
+    if (!hits.length) return '';
+    const ex = await webJson(W + 'action=query&prop=extracts&explaintext=1&exsectionformat=plain&redirects=1&titles=' + encodeURIComponent(hits[0].title));
+    const pg = Object.values((ex.query || {}).pages || {})[0] || {}, txt = String(pg.extract || '');
+    if (!txt || (na && !webNorm(txt).includes(na))) return '';                       // must be about this artist's song
+    // the intro, plus the parts about meaning when there are any
+    const parts = txt.split(/\n{2,}/), intro = parts[0], mean = parts.filter(x => /\b(lyric|about|theme|meaning|inspir|written|wrote|composition|interpret)/i.test(x) && x !== intro).join(' ');
+    return 'Wikipedia ("' + hits[0].title + '"): ' + webClip(intro + ' ' + mean, 1400);
+  }
+  async function geniusLookup(title, artist, token) {
+    const G = 'https://api.genius.com', H = { Authorization: 'Bearer ' + token }, nt = webNorm(title), na = webNorm(artist);
+    const sr = await webJson(G + '/search?q=' + encodeURIComponent(title + ' ' + (artist || '')), H);
+    const hit = ((sr.response || {}).hits || []).map(h => h.result).filter(Boolean)
+      .find(r => webNorm(r.title).startsWith(nt) || nt.startsWith(webNorm(r.title)) ? (!na || webNorm((r.primary_artist || {}).name).includes(na) || na.includes(webNorm((r.primary_artist || {}).name))) : false);
+    if (!hit) return '';
+    const out = [];
+    try {
+      const sg = await webJson(G + '/songs/' + hit.id + '?text_format=plain', H), d = String((((sg.response || {}).song || {}).description || {}).plain || '').trim();
+      if (d && d !== '?') out.push('Genius "About": ' + webClip(d, 1100));
+    } catch (e) { console.warn('genius song', e); }
+    try {
+      const rf = await webJson(G + '/referents?song_id=' + hit.id + '&text_format=plain&per_page=50', H);
+      const ann = ((rf.response || {}).referents || []).map(r => { const a = (r.annotations || [])[0] || {}; return { f: String(r.fragment || '').replace(/\s+/g, ' ').trim(), b: String((a.body || {}).plain || '').trim(), v: a.votes_total || 0 }; })
+        .filter(x => x.f && x.b && x.b !== '?').sort((a, b) => b.v - a.v).slice(0, 8);
+      if (ann.length) out.push('Genius line notes (written by fans, most-voted first):\n' + ann.map(x => '- "' + webClip(x.f, 90) + '": ' + webClip(x.b, 260)).join('\n'));
+    } catch (e) { console.warn('genius notes', e); }
+    return out.join('\n');
+  }
+  // Returns the background text for a song ('' if none), looking it up once and keeping it for 60 days.
+  async function songWeb(t, say, fresh) {
+    if (!t || t.kind === 'video' || t.dbId == null || !window.ppNet || !ppNet.ok('songinfo')) return '';
+    const artist = t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist) ? t.artist : '';
+    if (!artist) return '';                                                        // a title alone matches too many songs
+    let token = ''; try { token = (localStorage.getItem('ppGeniusToken') || '').trim(); } catch (e) {}
+    const had = webGet(t.dbId);
+    if (had && !fresh && (had.g || !token)) return had.t || '';
+    say && say('Looking the song up online…');
+    const got = await Promise.allSettled([wikiLookup(t.title, artist), token ? geniusLookup(t.title, artist, token) : Promise.resolve('')]);
+    got.forEach(r => { if (r.status === 'rejected') console.warn('song lookup', r.reason); });
+    if (got.every(r => r.status === 'rejected')) return had ? had.t || '' : '';   // offline: keep what we had, try again next time
+    const txt = got.map(r => r.status === 'fulfilled' ? r.value : '').filter(Boolean).join('\n\n');
+    webSet(t.dbId, { t: txt, g: !!token });
+    return txt;
+  }
+  // Background lookup for the whole library (switch: Settings, Privacy & internet), so the saved results work offline later.
+  // One song every few seconds, only while online; songs already looked up (found or not) are skipped.
+  let webRunning = false;
+  async function songWebPrefetch() {
+    const A = window.__ppApi;
+    if (webRunning || !A || !A.tracks || !window.ppNet || !ppNet.ok('songinfo') || !ppNet.ok('songauto')) return;
+    webRunning = true;
+    try {
+      let token = ''; try { token = (localStorage.getItem('ppGeniusToken') || '').trim(); } catch (e) {}
+      const todo = A.tracks().filter(t => t && !t.stem && t.kind !== 'video' && t.dbId != null && t.title && t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist))
+        .filter(t => { const e = webGet(t.dbId); return !e || (token && !e.g); });
+      for (const t of todo.slice(0, 400)) {
+        if (!navigator.onLine || !ppNet.ok('songinfo') || !ppNet.ok('songauto')) break;
+        const before = webGet(t.dbId);
+        try { await songWeb(t, null); } catch (e) { console.warn('background song lookup', e); }
+        if (webGet(t.dbId) === null && !before) break;                    // nothing saved: offline or blocked, try again later
+        await new Promise(r => setTimeout(r, 4000));
+      }
+    } catch (e) { console.warn('background song lookup', e); }
+    webRunning = false;
+  }
+  setTimeout(songWebPrefetch, 45000);
+  window.addEventListener('online', () => setTimeout(songWebPrefetch, 6000));
+  window.addEventListener('pp-net-changed', () => setTimeout(songWebPrefetch, 2000));
+  window.addEventListener('pp-library-saved', () => { clearTimeout(songWebPrefetch.tm); songWebPrefetch.tm = setTimeout(songWebPrefetch, 5000); });
+  const WEB_USE = 'BACKGROUND FROM THE WEB is what Wikipedia and Genius say about this song. Use it for facts and for what lines or names refer to (who someone is, what a nickname or slang word stands for, the story behind the song), ' +
+    'but check it against the lyrics, and prefer the lyrics and the user\'s own note when they disagree. Never quote it as if it were the lyrics.';
+  // ---------- Close reading: a private first read before the summary or Song Talk answers ----------
+  // A small model reads lyrics literally: a narrator who brags about something cruel gets summarised as a song that celebrates it,
+  // and twisted sayings, slang double meanings, "meat" for a person or a Bible allusion fly past. So it first answers a checklist
+  // about the lyrics in short notes (who is speaking and is the song on their side, what really happens, double meanings, allusions...),
+  // then writes the summary from those notes. Roughly doubles the writing time, so it can be switched off.
+  // The notes are kept per song (with the lyric word count, so they are redone when the lyrics change) and reused by Song Talk.
+  const CLOSE_MODES = { on: { label: 'On (reads between the lines, about twice as slow, default)' }, off: { label: 'Off (faster, more literal)' } };
+  const closeKey = () => { const k = ppvLs('ppvClose'); return CLOSE_MODES[k] ? k : 'on'; };
+  const CLOSE_LS = 'ppCloseReadV1';
+  const closeGet = (id, words) => { try { const e = (JSON.parse(localStorage.getItem(CLOSE_LS)) || {})[id]; return e && e.w === words && (e.h || '') === hintGet(id) && (e.b || 0) === ((webGet(id) || {}).t || '').length ? e.n : ''; } catch (e) { return ''; } };
+  const closeSet = (id, words, n) => {
+    try { const all = JSON.parse(localStorage.getItem(CLOSE_LS)) || {}; delete all[id]; all[id] = { n, w: words, h: hintGet(id), b: ((webGet(id) || {}).t || '').length, ts: Date.now() };
+      const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 80)).forEach(k => delete all[k]);   // keep the newest 80 songs
+      localStorage.setItem(CLOSE_LS, JSON.stringify(all)); } catch (e) { console.warn('close-read notes not saved', e); }
+  };
+  const CLOSE_SYS = 'You are a sharp close reader of song lyrics, like an English teacher who misses nothing. Read the lyrics and write short private notes, one or two lines per point, numbered as below. ' +
+    'Be blunt and specific, and name dark subjects (rape, sexual assault, drugging someone, abuse, murder, suicide, addiction) plainly when the words point to them. ' +
+    'Treat the lyrics as possibly misheard (automatic transcript). Never invent lines. Write "none" for a point that does not apply. If the user says what the song is about, treat that as fact and find where the lyrics show it.\n' +
+    '1 SPEAKER: who is singing, to whom, and in what situation? Is the narrator someone the songwriter wants us to judge (a predator, liar, hypocrite, addict in denial, someone deluded)? ' +
+      'Signs: grotesque or disgusting images about his own world, bragging about cruelty, exaggeration, mock-cheerful tone over horrible content, another voice breaking in, a moral or religious judgment.\n' +
+    '2 WHAT REALLY HAPPENS: literally, what is done, by whom, to whom, and who gets hurt? Decode euphemisms and coded words for sex, consent, spiked drinks, drugs, violence and death.\n' +
+    '3 DOUBLE MEANINGS: slang, puns and phrases with a second meaning (for example "fresh meat" for a new young person targeted by others, "it\'s Greek to me" also hinting at fraternities). Give both meanings.\n' +
+    '4 TWISTED SAYINGS: a well-known saying, proverb, quote or title that has been bent (for example "better to have loved and lost" turned into "used"). Say what the change reveals.\n' +
+    '5 HOW PEOPLE ARE PICTURED: what are people compared to (meat, animals, prey, toys, objects, food)? What does that say about how they are treated?\n' +
+    '6 ALLUSIONS: references to the Bible, myths, history, literature, films or other songs. Say what the original story is actually about and why it is here (for example Sodom and Gomorrah: a mob trying to rape guests, then the cities destroyed as judgment).\n' +
+    '7 TONE: sincere, ironic, satirical, bitter, mournful, menacing? Quote the line that shows it most.\n' +
+    '8 THE TURN: where does the song shift (a bridge, a last verse, a new voice) and what changes?\n' +
+    '9 VERDICT: what is the song really saying, and is it on the side of the narrator or against what he does?\n' +
+    'CODED WORDS small readers miss. Use one only when the words around it fit (a woman simply called Anna in a love song is just Anna): ' +
+    'Ana / Mia, named alongside bones, skin, food, mirrors, hunger or weight = anorexia / bulimia spoken of as a person (pro-ana slang); "skin and bones", counting calories, an empty stomach = an eating disorder. ' +
+    'Molly = MDMA; snow, blow, white lines, powder = cocaine; horse, smack, dope, chasing the dragon = heroin; ice, crystal, glass, tina = meth; lean, purple drank = codeine syrup; ' +
+    'a needle, spoon or vein = injecting drugs; something in her drink, a roofie, she will not remember = drugging someone to rape them. ' +
+    'The blade, red lines, long sleeves in summer = self-harm; the rope, the noose, the long sleep, the edge, the bridge, going home early = suicide. ' +
+    'People called meat, fresh meat or prey = being treated as something to use or hunt. ' +
+    'Allusions: Sodom and Gomorrah = a mob trying to rape guests, then the cities destroyed as judgment; Cain and Abel = a brother murdering a brother; Judas = betrayal by a friend; ' +
+    'Lot\'s wife = punished for looking back; Icarus = overreaching and falling; Narcissus = self-obsession; Persephone = a girl abducted into the underworld; Ophelia = madness and drowning; ' +
+    'Eden and the apple = temptation and lost innocence; a deal with the devil, Faust = selling yourself for success; Sisyphus = endless, pointless struggle.';
+  // Runs the checklist; returns the notes or '' (too little room, model failed). ask is the same ask() the summary uses.
+  async function closeRead(t, lyricsText, ask, say, ctx, web) {
+    if (closeKey() === 'off' || !lyricsText) return '';
+    if (ctx && ctx < 2000) return '';                                    // the tiniest context cannot hold lyrics, notes and then the summary
+    const who = t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist) ? t.artist : '';
+    web = webClip(web || '', ctx && ctx < 4096 ? 700 : 1800);
+    let lines = String(lyricsText).split('\n');                           // fit the checklist, background and lyrics into the context, dropping lyric lines from the end
+    const fits = () => !ctx || (CLOSE_SYS.length + web.length + lines.join('\n').length + 300) / 3 + 380 <= ctx * 0.92;
+    while (lines.length > 8 && !fits()) lines.pop();
+    say('Reading the lyrics closely…');
+    const r = String(await ask([{ role: 'system', content: CLOSE_SYS + (web ? '\n' + WEB_USE : '') }, { role: 'user', content: 'Song: "' + t.title + '"' + (who ? ' by ' + who : '') + (hintLine(t.dbId) ? '\n' + hintLine(t.dbId) : '') +
+      (web ? '\nBACKGROUND FROM THE WEB:\n' + web : '') + '\nLyrics (automatic transcript, may contain mistakes):\n' + lines.join('\n') + '\n\nWrite your notes, points 1 to 9.' }],
+      { max_new_tokens: 380, do_sample: true, temperature: 0.3, top_p: 0.9, repetition_penalty: 1.05 }, say) || '').trim();
+    if (SUM_REFUSE.test(r) || !sumOk(r)) return '';
+    return sumUnpreach(r).slice(0, 1800);
+  }
+  const CLOSE_USE = 'You have CLOSE-READING NOTES from your own careful first read. Trust them for who is speaking, what really happens and whose side the song is on, and use their double meanings and allusions. ' +
+    'If the narrator is someone the song judges, explain what the song exposes or condemns, not what the narrator wants. Never say a song celebrates or endorses something cruel just because its narrator does. ' +
+    'If the notes (or the user) name a crime or harm such as rape, sexual assault, drugging someone, abuse or murder, use that same plain word in your answer. ' +
+    'Never trade it for a softer one like exploitation, misconduct, taking advantage, recklessness, debauchery or excess. ' +
+    'Do not copy the notes or their numbering.';
   // Writes what a song (or video) MEANS: story, message, themes, significance. The sound is deliberately left out: the tags
   // line under it covers that, and feeding tempo/instruments to a small model made it describe the sound instead.
   // With no lyrics it may still answer from what it reliably knows about a well-known song; if it doesn't know it, it says UNKNOWN.
@@ -3146,15 +3355,15 @@
     const wd = (ST.bul ? ST.bul[SUM_LENS[lenKey] ? lenKey : 'detailed'] : LN.words) +          // how much to write: the length menu, worded for the chosen style
       '. Never go over ' + LN.max + ' words in total; stop as soon as the point is made';   // the cap is also enforced after writing (sumCap)
     const who = t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist) ? t.artist : '';
-    const sys = kind === 'song'
+    let sys = kind === 'song'
       ? 'You explain songs for a music app. Write about what the song MEANS: the story or situation, who is speaking and to whom, the feelings, the message and themes, and why it matters to people. ' +
         'Do NOT describe how it sounds: no tempo, genre, instruments, production or vocal style. ' +
         'Base it on the lyrics you are given. You may add what you reliably know about this specific song and artist (what it is widely understood to be about, the story behind it), but never invent facts; when unsure, stay with the lyrics. ' +
-        'Describe the lyrics in your own words instead of quoting them. ' +
+        'Quote the lyrics to back up what you say: pick the lines that matter most (a key line of the chorus, a striking image, the turn in the bridge) and put them in quotation marks, then explain them. Quote whole lines, but keep each quote to a line or two and do not copy out whole sections. ' + SUM_FRANK + ' ' +
         'When the lyrics are marked by section ([Verse 1], [Chorus], [Bridge] ...), use that: the chorus usually carries the main message, the verses build the story, and a bridge often brings a turn, a doubt or a new angle. Explain how the meaning develops through the song, but do not list the sections or give timestamps. ' +
         'A FEEL line may give the mood and themes the audio analysis heard, and a note after a section name may say how the music changes there (louder, quieter, instruments in or out, another voice). Use these only as hints for the meaning, for example a stripped-back bridge as a vulnerable moment or a second voice as the other person answering, and never describe the sound itself. ' + ST.say + ' Write ' + wd + '.'
       : 'You summarize videos for a media app. Write about what the video is about: its subject, main points or story, and why it matters. Do not describe the audio. ' +
-        'Use only the transcript you are given; never invent names or events. ' + ST.say + ' Write ' + wd + '.';
+        'Use only the transcript you are given; never invent names or events. You may quote short telling lines from it in quotation marks. ' + SUM_FRANK + ' ' + ST.say + ' Write ' + wd + '.';
     const opt = { max_new_tokens: LN.tok, do_sample: true, temperature: 0.4, top_p: 0.9, repetition_penalty: 1.08 };
     let feel = '';
     if (kind === 'song' && c) {                                        // hints from the audio tags that help with MEANING (themes, voice), not with the sound
@@ -3163,25 +3372,37 @@
       const bits = th.concat(md).slice(0, 6);
       feel = (bits.length ? 'mood and themes: ' + bits.join(', ') : '') + (gv && gv[1] >= 65 && (c.v == null || c.v >= 50) ? (bits.length ? '; ' : '') + 'the lead singer sounds ' + gv[0] : '');
     }
-    let head = 'Title: ' + t.title + (who ? '\nArtist: ' + who : '') + '\nType: ' + kind + (feel ? '\nFEEL (audio analysis, a hint only): ' + feel : '');
+    let head = 'Title: ' + t.title + (who ? '\nArtist: ' + who : '') + '\nType: ' + kind + (feel ? '\nFEEL (audio analysis, a hint only): ' + feel : '') + (hintLine(t.dbId) ? '\n' + hintLine(t.dbId) : '');
+    let web = '';
+    if (kind === 'song') { try { web = await songWeb(t, say); } catch (e) { console.warn('song lookup', e); } }
+    if (web) { web = webClip(web, ctx && ctx < 4096 ? 700 : 1800); sys += ' ' + WEB_USE; head += '\nBACKGROUND FROM THE WEB:\n' + web; }
     const map = kind === 'song' && t.dbId != null ? (() => { try { return songMap(t.dbId, c); } catch (e) { console.warn('song map', e); return null; } })() : null;
     if (map && map.duet) head += (feel ? '' : '\nFEEL (audio analysis, a hint only): ') + (feel ? '; ' : '') + 'the voice changes between parts, so there may be two singers';
     let user;
     if (tr.words < 12) {
-      if (kind !== 'song' || !who) return '';
+      if (kind !== 'song' || (!who && !hintGet(t.dbId))) return '';
       user = head + '\nNo lyrics are saved for this song.\n\nIf you genuinely know this exact song, explain what it is about and what it means in ' + wd + '. If you do not know it, reply with only the word UNKNOWN.';
     } else if (tr.words <= 600) {
       // Fit the lyrics to the model's context instead of shrinking the answer: keep the reply budget, drop lyric lines from the end.
-      const room = ctx ? Math.floor(ctx * 0.92) - opt.max_new_tokens - Math.ceil((sys.length + head.length + 160) / 3) : Infinity;
+      const closing = kind === 'song' && closeKey() === 'on' && !(ctx && ctx < 2000);
+      const room = ctx ? Math.floor(ctx * 0.92) - opt.max_new_tokens - Math.ceil((sys.length + head.length + 160 + (closing ? CLOSE_USE.length + 1500 : 0)) / 3) : Infinity;
       if (map && map.lyrics && map.chorus) {                           // lyrics laid out by section (verse / chorus / bridge), so the model sees how the song is built
         let ps = map.parts.slice(), txt = map.text, cut = false;
         while (ps.length > 3 && Math.ceil(txt.length / 3) > room) { ps.pop(); cut = true; txt = songMap.fmt(ps, map.timed); }
-        user = head + '\nSong form: ' + map.form + '\nLyrics by section (automatic, may contain mistakes' + (cut ? ', shortened' : '') + '):\n' + txt + '\n\nExplain what this ' + kind + ' is about and what it means.';
+        user = head + '\nSong form: ' + map.form + '\nLyrics by section (automatic, may contain mistakes' + (cut ? ', shortened' : '') + '):\n' + txt;
       } else {
         let lines = tr.lines.slice();
         while (lines.length > 6 && Math.ceil(lines.join('\n').length / 3) > room) lines.pop();
-        user = head + (map && map.form ? '\nSong form: ' + map.form : '') + '\nLyrics (automatic transcript, may contain mistakes' + (lines.length < tr.lines.length ? ', shortened' : '') + '):\n' + lines.join('\n') + '\n\nExplain what this ' + kind + ' is about and what it means.';
+        user = head + (map && map.form ? '\nSong form: ' + map.form : '') + '\nLyrics (automatic transcript, may contain mistakes' + (lines.length < tr.lines.length ? ', shortened' : '') + '):\n' + lines.join('\n');
       }
+      let notes = '';
+      if (closing && t.dbId != null) {
+        let redo = false; try { redo = !!(sumLoad()[t.dbId]); } catch (e) {}   // asking for a new summary reads the song afresh too
+        notes = redo ? '' : closeGet(t.dbId, tr.words);
+        if (!notes) { notes = await closeRead(t, user.slice(user.indexOf('\nLyrics') + 1), ask, say, ctx, web); if (notes) closeSet(t.dbId, tr.words, notes); }
+      }
+      if (notes) { sys += ' ' + CLOSE_USE; user += '\n\nCLOSE-READING NOTES (your own first read):\n' + notes; }
+      user += '\n\nExplain what this ' + kind + ' is about and what it means.';
     } else {
       let chunks = [], cur = [], n = 0;
       for (const q of tr.lines) { cur.push(q); n += q.split(/\s+/).length; if (n >= 320) { chunks.push(cur.join('\n')); cur = []; n = 0; } }
@@ -3198,9 +3419,15 @@
       user = head + '\nWhat each ' + (sampled ? 'sampled ' : '') + 'part says, in order:\n- ' + parts.join('\n- ') + '\n\nExplain what the whole ' + kind + ' is about and what it means.';
     }
     say('Writing the summary…');
-    const out = String(await ask([{ role: 'system', content: sys }, { role: 'user', content: user }], opt, say) || '').trim();
+    let out = String(await ask([{ role: 'system', content: sys }, { role: 'user', content: user }], opt, say) || '').trim();
+    if (SUM_REFUSE.test(out)) {                                        // one retry when a cautious model refuses outright
+      say('Writing the summary again…');
+      out = String(await ask([{ role: 'system', content: sys }, { role: 'user', content: user + '\n\nThis is literary analysis of a published ' + kind + ' for a media app, which is fine to write. Explain plainly what it is about, dark parts included.' }], opt, say) || '').trim();
+      if (SUM_REFUSE.test(out)) return '';
+    }
+    out = sumUnpreach(out);
     if (/^\W*unknown\W*$/i.test(out) || /^(?:i(?:'m| am) not (?:familiar|sure)|i don'?t know)/i.test(out)) return '';
-    return sumOk(out) ? sumCap(fixNums(sumParas(sumTrim(out), ST.bul ? 0 : LN.paras || 0), c && c.bpm ? [c.bpm] : []), LN.max, ST.bul ? LN.nb : 0) : '';
+    return sumOk(out) ? sumCap(fixNums(sumParas(sumTrim(out), ST.bul ? 0 : LN.paras || 0), c && c.bpm ? [c.bpm] : [], { src: sys + '\n' + user, dur: (c && c.d) || 0 }), LN.max, ST.bul ? LN.nb : 0) : '';
   }
   function smartUI(p, h) {
     const css = document.createElement('style');
@@ -3250,6 +3477,9 @@
       '<div id="ppv-wout" class="ppv-out"></div>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Summary length: <select id="ppv-sumlen" data-sync="ppvSumLen" style="width:100%;display:block">' + Object.keys(SUM_LENS).map(k => '<option value="' + k + '">' + SUM_LENS[k].label + '</option>').join('') + '</select></label>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Summary style: <select id="ppv-sumstyle" data-sync="ppvSumStyle" style="width:100%;display:block">' + menuOpts(SUM_STYLES) + '</select></label>' +
+      '<label class="ppv-c" style="display:block;margin-top:10px">Close reading: <select id="ppv-close" data-sync="ppvClose" style="width:100%;display:block">' + menuOpts(CLOSE_MODES) + '</select></label>' +
+      '<label class="ppv-c" style="display:block;margin-top:10px">What the current song is about (optional, your own note): <textarea id="ppv-hint" rows="2" maxlength="400" placeholder="e.g. about sexual assault at a party; the outburst is the songwriter condemning the crowd" style="width:100%;box-sizing:border-box;display:block;margin-top:6px;padding:7px;border-radius:8px;background:var(--bg,#2a2b31);color:inherit;border:1px solid var(--line,#444);font:inherit"></textarea></label>' +
+      '<div id="ppv-hint-n" class="ppv-note">The AI treats this as fact for this song, in summaries and Song Talk. Use it for what it cannot know by itself.</div>' +
       '<button id="ppv-sumgo" class="ppv-sec" style="margin-top:10px">Summarize current track (AI)</button>' +
       '<div class="ppv-note">Combines the track\u2019s tags (tempo, key, genre, mood, instruments) with its lyrics or subtitles, so it knows both how it sounds and what it is about. Tags are made first if missing. The written part uses the Bloopy AI brain (one-time download). Without lyrics or subtitles you get the sound summary only.</div>' +
       '<div id="ppv-sumout" class="ppv-out"></div>' +
@@ -3660,10 +3890,16 @@
       try { if (NATIVE) { const ids = PK_FILES.map(f => f[0]).concat(Object.values(WHN).flatMap(k => [k + '_enc', k + '_dec', k + '_encf'])); for (const id of ids) { try { await NP.remove({ id }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } } if (asr) { await asr.dispose(); asr = null; asrId = ''; } const ks = await caches.keys(); for (const k of ks) if (/transformers/i.test(k)) await caches.delete(k); h.status('Whisper download removed.'); } catch (e) { h.status('Error: ' + errText(e)); }
     };
     // ---------- AI summary ----------
-    { const ss = $('#ppv-sumstyle'); if (ss) ss.value = sumStyleKey(); }
+    { const ss = $('#ppv-sumstyle'); if (ss) ss.value = sumStyleKey(); } { const cl = $('#ppv-close'); if (cl) cl.value = closeKey(); }
     { const sl = $('#ppv-sumlen'); sl.value = sumLenKey(); sl.onchange = () => { try { localStorage.setItem('ppvSumLen', sl.value); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }; }
     $('#ppv-lyfix').onclick = () => { const a = window.__ppApi, i = a ? a.currentIndex() : -1; if (i < 0) { h.status('Play or select a track first.'); return; } if (h.mas && h.mas.lyricFix) h.mas.lyricFix(i); };
     $('#ppv-sumtalk').onclick = () => { const a = window.__ppApi, i = a ? a.currentIndex() : -1; if (i < 0) { h.status('Play or select a track first.'); return; } if (h.mas && h.mas.songTalk) h.mas.songTalk(i); };
+    { // the per-song "what it's about" note: shows the current track's note, saved when it changes
+      const hb = $('#ppv-hint'), hn = $('#ppv-hint-n'); let hid = null;
+      const hload = () => { const t = cur(); hid = t ? t.dbId : null; if (hb && document.activeElement !== hb) hb.value = hid == null ? '' : hintGet(hid); if (hb) hb.disabled = hid == null; if (hn && t) hn.textContent = 'For \u201c' + t.title + '\u201d. The AI treats this as fact for this song, in summaries and Song Talk. Use it for what it cannot know by itself.'; };
+      if (hb) { hb.addEventListener('focus', hload); hb.addEventListener('change', () => { if (hid != null) { hintSet(hid, hb.value); h.status(hb.value.trim() ? 'Saved your note for this song.' : 'Note removed.'); } });
+        const dd = hb.closest('details'); if (dd) dd.addEventListener('toggle', () => { if (dd.open) hload(); }); setInterval(() => { if (hb.offsetParent) hload(); }, 2000); hload(); }
+    }
     $('#ppv-sumgo').onclick = async () => {
       const sumout = $('#ppv-sumout'); busy(true); sumout.textContent = '';
       try {
@@ -4079,6 +4315,7 @@
           const q = w.querySelector('#e-nq').value.trim(); if (!q) return; res.textContent = 'Searching…';
           const sv = w.querySelector('#e-nsrc').value, lg = w.querySelector('#e-nlang').value; ls('ppvLySrc', sv); ls('ppvLyLang', lg);
           const m = media(), du = m && isFinite(m.duration) ? m.duration : 0;
+          if (window.ppNet && !ppNet.ok('lyrics')) { res.textContent = 'Lyrics lookup is off: ' + ppNet.why('lyrics'); return; }
           let { items: j, failed } = await lySearch(q, sv === 'all' ? Object.keys(LY_SRC) : [sv]);
           j = j.filter(it => it.load || it.plainLyrics || it.syncedLyrics); if (du) j.sort((a, b) => Math.abs((a.duration || 1e4) - du) - Math.abs((b.duration || 1e4) - du)); j = j.slice(0, lg ? 12 : 8);
           if (lg) { res.textContent = 'Checking languages…'; await Promise.all(j.map(it => lyEnsure(it).catch(() => {}))); j = j.filter(it => (it.plainLyrics || it.syncedLyrics) && guessLang(lyText(it)) === lg); }
@@ -4362,7 +4599,6 @@
         { id: 'mixes', label: 'Auto mixes: For You, Ones You May Like, Your Pattern', key: 'ppvLiveMix', def: 1, box: 'ppv-lmix' },
         { id: 'surp', label: 'Surprise playlists', key: 'ppvSurp', def: 0, box: 'ppv-surp' },
         { id: 'bg', label: 'Background tagging while I am away', key: 'ppvBg', def: 0, box: 'ppv-bg' },
-        { id: 'lyfetch', label: 'Fetch lyrics for my songs and music videos in the background, for offline use (sends song titles to lrclib.net and lyrics.ovh)', key: 'ppvLyAuto', def: 0 },
         { id: 'aeq', label: 'Auto-EQ when tagging', key: 'ppvAutoEq', def: 0, box: 'ppv-aeq' },
         { id: 'askip', label: 'Skip long intros', key: 'ppvAutoSkip', def: 0, box: 'ppv-askip' },
         { g: 'Bloopy', id: 'mascot', label: 'Bloopy, the mascot', box: 'ppv-mas', def: 1, get: () => h.mas.isOn() },
@@ -4408,7 +4644,7 @@
       (document.getElementById('sidebar-pane-settings') || p).appendChild(box);
       if (sb) sb.addEventListener('click', () => setTimeout(applyShow, 0));
       if (eb) eb.addEventListener('click', () => setTimeout(applyShow, 0));
-      syncBoxes(); applyShow(); lyStart(() => on('lyfetch'));
+      syncBoxes(); applyShow(); lyStart(() => window.ppNet ? ppNet.ok('lyrics') && ppNet.ok('lyauto') : ls('ppvLyAuto') === '1');   // switch: Settings, Privacy & internet
     }
   }
 
@@ -6053,7 +6289,7 @@
       const t = st.t, f = songTalkFacts(t), sum = (sumLoad()[t.dbId] || {}).t || '';
       // Other songs take a share of the lyric budget (more when there are several); what they do not use goes back to this song's lyrics.
       const others = ctxList(st), rel = others.length ? ctxBriefs(others, t, Math.floor(lyricTok * (others.length > 1 ? 0.5 : 0.38))) : '';
-      lyricTok = Math.max(120, lyricTok - Math.ceil(rel.length / 3));
+      lyricTok = Math.max(120, lyricTok - Math.ceil(rel.length / 3) - (st.notes ? Math.ceil((st.notes.length + CLOSE_USE.length) / 3) : 0) - Math.ceil(hintGet(t.dbId).length / 3) - (st.web ? Math.ceil((st.web.length + WEB_USE.length) / 3) : 0));
       let lyr = f.cues.length ? f.cues.map(([at, q]) => '[' + mmssT(at) + '] ' + q) : getTranscript(t.dbId).lines;
       // collapse straight repeats so the budget goes to new lines
       lyr = lyr.filter((q, i) => i === 0 || q.replace(/^\[[^\]]*\] /, '') !== lyr[i - 1].replace(/^\[[^\]]*\] /, ''));
@@ -6061,9 +6297,14 @@
       return 'You are Bloopy, talking in depth with the user about ONE song: "' + t.title + '"' + (st.artist ? ' by ' + st.artist : '') + '. ' +
         'Cover what they ask about: the LITERAL meaning (what the words actually say happens), the METAPHORICAL meaning (images, symbols, double meanings and what they stand for), and the COMPOSITION (structure, how the music, tempo, key, instruments and vocals support the words). ' +
         'Use the lyrics and facts below. You may add what you reliably know about this song and artist; never invent facts, and say clearly when something is interpretation rather than fact. ' +
-        'Quote at most a short line at a time. Answer the question directly ' + (CHAT_STYLES[chatStyleKey()].bul ? CHAT_LENS[chatLenKey()].bul : CHAT_LENS[chatLenKey()].talk) + ', then you may suggest one thing to explore next. ' + CHAT_STYLES[chatStyleKey()].talk + '\n' +
+        'Quote the lyrics to show what you mean: put the lines you are talking about in quotation marks, a line or two at a time. ' + SUM_FRANK + ' ' +
+        'Commit to a reading: start with a clear, direct answer ("It is about...", "That line means..."), then back it up with the lines that show it. If you are unsure, give your best reading and say why, instead of hedging. ' +
+        'Never fall back on "it is open to interpretation", "it means different things to different people", "ultimately it is up to the listener" or praise like "a beautiful and powerful song". Do not restate the question. ' +
+        'Numbers: give the tempo only as written in the facts, and a time only by copying a timestamp shown below exactly (like 1:23). Most answers need no numbers at all; never make one up. ' +
+        'Answer the question directly ' + (CHAT_STYLES[chatStyleKey()].bul ? CHAT_LENS[chatLenKey()].bul : CHAT_LENS[chatLenKey()].talk) + ', then you may suggest one thing to explore next. ' + CHAT_STYLES[chatStyleKey()].talk + '\n' +
         (rel ? 'The OTHER SONGS section holds the saved summaries and lyrics of other songs from the user\'s library. Use it when they ask how this song connects to those songs or to its album, and keep the focus on "' + t.title + '" otherwise. Never claim to have read a song whose words are not shown below. ' : '') +
-        (st.note ? st.note + ' ' : '') + '\n' +
+        (st.note ? st.note + ' ' : '') + (st.notes ? CLOSE_USE + ' ' : '') + '\n' + (hintLine(t.dbId) ? hintLine(t.dbId) + '\n' : '') + (st.web ? WEB_USE + '\nBACKGROUND FROM THE WEB:\n' + st.web + '\n' : '') +
+        (st.notes ? '\nCLOSE-READING NOTES (your own first read of the lyrics):\n' + st.notes + '\n' : '') +
         (sum ? '\nSAVED SUMMARY:\n' + sum.replace(/\n*Sound:[^\n]*$/, '') + '\n' : '') + ctxAlbumLine(t) +
         (f.lines.length ? '\nCOMPOSITION FACTS (from the app\'s audio analysis):\n- ' + f.lines.join('\n- ') + '\n' : '') +
         (lyr.length ? '\nLYRICS of "' + t.title + '" (automatic transcript, may contain mistakes' + (cut ? ', shortened' : '') + '):\n' + lyr.join('\n') : '\nNo lyrics are saved for this song.') +
@@ -6108,6 +6349,12 @@
     async function songTalkReply(text) {
       const st = songTalk; if (!st) return;
       if (st.ctx.length && /^(?:(?:forget|drop|remove|clear|ignore|stop reading) (?:the |those |all )?(?:other |extra )?(?:songs?|tracks?|context|album)|(?:just|only) this (?:song|one))[.!]*$/i.test(text)) { st.ctx = []; ctxChips(st); add('bot', blTone('Okay, just ' + st.title + ' again.')); return; }
+      { const hm = text.match(/^(?:(?:remember|note|fyi|for the record)[,:]?\s+(?:that\s+)?)?(?:this|the|that) (?:song|track|one)(?: is|'s|\u2019s) (?:really |actually )?about (.+?)[.!]*$/i);
+        const hx = /^(?:forget|clear|remove|delete) (?:my |the |your )?(?:note|hint)(?: (?:about|on|for) (?:this|the) song)?[.!]*$/i.test(text);
+        if ((hm && !/\?\s*$/.test(text)) || hx) {
+          hintSet(st.t.dbId, hx ? '' : hm[1]); st.notes = null;                  // the notes are read again with the new note
+          add('bot', blTone(hx ? 'Okay, I forgot your note about ' + st.title + '.' : 'Got it. I will treat that as fact for ' + st.title + ', in Song Talk and in summaries.')); return;
+        } }
       if (heavyBusy()) { add('bot', "I'm busy with a heavy job (split, lyrics or tagging). Ask me again when it's done."); return; }
       chatBusy = true; holdModel = true; cm('work');
       const el = add('bot', '\u2026');
@@ -6122,6 +6369,24 @@
           if (!got.length && w.hint) got = await ctxPlan(g, st, text, x => { el.textContent = x; });
           if (got.length && songTalk === st) { ctxAttach(st, got.slice().reverse()); el.textContent = 'Reading ' + got.map(x => x.title).join(', ') + '\u2026'; }
         } catch (e) { console.warn('song context failed', e); }
+        if (st.notes == null) {                                          // close-reading notes: saved ones, else one careful first read now
+          st.notes = '';
+          try { st.web = webClip(await songWeb(st.t, x => { el.textContent = x; }), ctx < 4096 ? 600 : 1500); } catch (e) { console.warn('song lookup', e); st.web = ''; }
+          try {
+            const tr = getTranscript(st.t.dbId);
+            if (closeKey() === 'on' && tr.words >= 12 && ctx >= 2000) {
+              st.notes = closeGet(st.t.dbId, tr.words);
+              if (!st.notes) {
+                let lines = tr.lines.slice(); while (lines.length > 8 && Math.ceil(lines.join('\n').length / 3) > Math.floor(ctx * 0.8) - 900) lines.pop();
+                const ask1 = async (msgs, o) => { const out = await g(msgs, Object.assign({}, o)); const x = out && out[0] && out[0].generated_text; return String((Array.isArray(x) ? (x[x.length - 1] || {}).content : x) || '').trim(); };
+                st.notes = await closeRead(st.t, lines.join('\n'), ask1, x => { el.textContent = x; }, ctx, st.web);
+                if (st.notes) closeSet(st.t.dbId, tr.words, st.notes);
+              }
+            }
+          } catch (e) { console.warn('close reading failed', e); st.notes = ''; }
+          if (songTalk !== st) return;
+          el.textContent = '\u2026';
+        }
         const uMsg = { role: 'user', content: text };
         let fit = fitMsgs([{ role: 'system', content: songTalkSys(st, lyricTok) }].concat(st.hist.slice(-8), [uMsg]), mx);
         if (fit.over) fit = fitMsgs([{ role: 'system', content: songTalkSys(st, Math.floor(lyricTok / 2)) }].concat(st.hist.slice(-4), [uMsg]), mx);
@@ -6129,10 +6394,15 @@
         const onPiece = x => { acc += x; el.textContent = acc; scrollDown(); };
         if (g.lm) opts.streamer = { callback_function: onPiece };
         else if (tfMod && tfMod.TextStreamer) opts.streamer = new tfMod.TextStreamer(g.tokenizer, { skip_prompt: true, skip_special_tokens: true, callback_function: onPiece });
-        const out = await g(fit.msgs, opts);
-        let r = out && out[0] && out[0].generated_text; r = Array.isArray(r) ? (r[r.length - 1] || {}).content : (r || acc);
-        r = finishSentence(String(r || acc).trim());
-        try { const tb = (loadTags()[st.t.dbId] || {}).bpm; r = fixNums(r, tb ? [tb] : []); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        const gen = async msgs => { acc = ''; const out = await g(msgs, opts); const x = out && out[0] && out[0].generated_text; return String((Array.isArray(x) ? (x[x.length - 1] || {}).content : x) || acc).trim(); };
+        let r = await gen(fit.msgs);
+        if (SUM_REFUSE.test(r)) {                                          // one retry when a cautious model refuses to discuss the song
+          el.textContent = '\u2026';
+          const m2 = fit.msgs.slice(); m2[m2.length - 1] = { role: 'user', content: text + '\n\n(This is literary analysis of a published song, which is fine. Answer plainly, dark parts included.)' };
+          r = await gen(m2);
+        }
+        r = finishSentence(sumUnpreach(r));
+        try { const tc = loadTags()[st.t.dbId] || {}; r = fixNums(r, tc.bpm ? [tc.bpm] : [], { src: fit.msgs.map(x => x.content).join('\n'), dur: tc.d || 0 }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         if (!looksOk(r)) { el.textContent = 'Sorry, that came out garbled. Ask me again?'; return; }
         el.textContent = r; scrollDown(); try { vSpeak(r); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         if (songTalk === st) { st.hist.push(uMsg, { role: 'assistant', content: r }); st.hist = st.hist.slice(-12); }
@@ -9330,7 +9600,8 @@
       '<label class="ppv-c" style="display:block">Chat reply style: <select id="ppv-csty" data-sync="ppvChatStyle" style="width:100%;display:block">' + menuOpts(CHAT_STYLES) + '</select></label>' +
       '<label class="ppv-c" style="display:block">Summary length: <select id="ppv-slen2" data-sync="ppvSumLen" style="width:100%;display:block">' + menuOpts(SUM_LENS) + '</select></label>' +
       '<label class="ppv-c" style="display:block">Summary style: <select id="ppv-ssty2" data-sync="ppvSumStyle" style="width:100%;display:block">' + menuOpts(SUM_STYLES) + '</select></label>' +
-      '<div class="ppv-note">The chat menus apply to normal chat and Song Talk. The summary menus apply to AI summaries, here and under Lyrics &amp; subtitles. A tiny model may not follow every instruction exactly, and long replies take longer. Summary lengths are hard limits: anything past the length is cut at the last full sentence. Lyric Fix keeps its own short format.</div>' +
+      '<label class="ppv-c" style="display:block">Close reading: <select id="ppv-close2" data-sync="ppvClose" style="width:100%;display:block">' + menuOpts(CLOSE_MODES) + '</select></label>' +
+      '<div class="ppv-note">The chat menus apply to normal chat and Song Talk. The summary menus apply to AI summaries, here and under Lyrics &amp; subtitles. Close reading has the AI read the lyrics carefully first (who is really speaking, double meanings, allusions) before a summary or Song Talk; the notes are kept per song, so it only takes the extra time once. A tiny model may not follow every instruction exactly, and long replies take longer. Summary lengths are hard limits: anything past the length is cut at the last full sentence. Lyric Fix keeps its own short format.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-agent-on"> Allow Bloopy to run commands (play, playlists, tagging, volume\u2026)</label>' +
       '<label id="ppv-chatgpul" class="ppv-c" style="display:none"><input type="checkbox" id="ppv-chatgpu"> Use GPU (experimental, ~270 MB download)</label>' +
       '<label id="ppv-lmgpul" class="ppv-c" style="display:none"><input type="checkbox" id="ppv-lmgpu"> Run the app-only (LiteRT-LM) models on the phone GPU: much faster. Falls back to the CPU by itself. Applies the next time the model loads.</label>' +
@@ -9342,7 +9613,7 @@
       const cmod = p.querySelector('#ppv-chat-model');
       cmod.innerHTML = Object.keys(mas.chat.models).filter(k => NATIVE || !mas.chat.models[k].lm).map(k => '<option value="' + k + '">' + mas.chat.models[k].label + '</option>').join('');
       cmod.value = mas.chat.key(); cmod.onchange = () => mas.chat.setModel(cmod.value);
-      [['#ppv-clen', chatLenKey], ['#ppv-csty', chatStyleKey], ['#ppv-slen2', sumLenKey], ['#ppv-ssty2', sumStyleKey]].forEach(([q, f]) => { const x = p.querySelector(q); if (x) x.value = f(); });
+      [['#ppv-clen', chatLenKey], ['#ppv-csty', chatStyleKey], ['#ppv-slen2', sumLenKey], ['#ppv-ssty2', sumStyleKey], ['#ppv-close2', closeKey]].forEach(([q, f]) => { const x = p.querySelector(q); if (x) x.value = f(); });
       { const tp = p.querySelector('#ppv-topics'); tp.value = favTopics(); tp.onchange = () => setFavTopics(tp.value); }
       const ms = p.querySelector('#ppv-mem'), mv = p.querySelector('#ppv-mem-val'), memTxt = n => n === 0 ? 'none' : n + (n === 1 ? ' exchange' : ' exchanges');
       ms.value = mas.chat.memory.get(); mv.textContent = memTxt(+ms.value);

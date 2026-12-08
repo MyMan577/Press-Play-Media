@@ -557,6 +557,14 @@
 
     function start(){
       resetPeer();
+      { // Settings, Privacy & internet in Press Play: linking uses the PeerJS broker and public STUN servers
+        var ls = function(k){ try { return localStorage.getItem(k); } catch(e){ return null; } };
+        if (ls('ppNetOffline') === '1' || ls('ppNetPlay') === '0') {
+          screen([el('h2',{text:'Linking is off'}), el('p',{text: ls('ppNetOffline') === '1' ? 'Offline mode is on in Press Play. Turn it off under Settings, Privacy & internet to play together.' : 'Playing games together is switched off in Press Play. Turn it on under Settings, Privacy & internet.'}),
+            el('div',{cls:'row'},[ el('button',{text:'Check again', onclick:start}), el('button',{cls:'ghost', text:'Close', onclick:cancel}) ])]);
+          return;
+        }
+      }
       try { if (peer) peer.destroy(); } catch(e){} peer = null;
       screen([
         el('h2',{text: opts.title || 'Play together'}),
