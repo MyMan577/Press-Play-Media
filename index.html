@@ -35196,6 +35196,75 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   .pp-adv-inline > #backup-speed-row{padding:0 16px 14px}
   .pp-clamp:not(.pp-open){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .pp-more{background:none;border:0;color:var(--accent);font:inherit;font-size:11px;padding:3px 0 0;cursor:pointer}
+
+  /* ===== The Settings menu: search, one row per group, one group at a time ===== */
+  #pp-sg-home{margin:4px 0 6px}
+  .pp-sg-search{display:flex;align-items:center;gap:10px;height:46px;padding:0 6px 0 14px;margin:6px 0 14px;border-radius:14px;
+    background:var(--bg,#0c0d10);border:1px solid var(--line,#2b2d35);color:var(--text-dim,#8b8c93);cursor:text}
+  .pp-sg-search:focus-within{border-color:var(--accent-dim,#3a5f57);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ee7d0) 14%,transparent)}
+  .pp-sg-search input{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;color:var(--text,#e8e8ea);font:500 15px 'Inter',system-ui,sans-serif;-webkit-appearance:none;appearance:none}
+  .pp-sg-search input::-webkit-search-cancel-button{display:none}
+  .pp-sg-search input::placeholder{color:var(--text-dim,#8b8c93)}
+  .pp-sg-clear{width:34px;height:34px;border:0;border-radius:50%;background:none;color:var(--text-dim,#8b8c93);font-size:14px;cursor:pointer;visibility:hidden}
+  .pp-sg-search:has(input:not(:placeholder-shown)) .pp-sg-clear{visibility:visible}
+  .pp-sg-list{background:var(--g-1a1b20,#1a1b20);border:1px solid var(--r-line-strong,var(--line));border-radius:calc(18px*var(--ui-round,1));overflow:hidden;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 12px 32px -12px rgba(0,0,0,.65)}
+  .pp-sg-row{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:10px 14px;border:0;border-top:1px solid var(--line,#2b2d35);
+    background:none;color:var(--text,#e8e8ea);text-align:left;cursor:pointer;font:inherit;-webkit-tap-highlight-color:transparent;transition:background .15s}
+  .pp-sg-row:first-child{border-top:0}
+  .pp-sg-row[hidden]{display:none}
+  .pp-sg-row:active{background:color-mix(in srgb,var(--text,#fff) 6%,transparent)}
+  .pp-sg-ic{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;color:var(--accent,#6ee7d0);
+    background:color-mix(in srgb,var(--accent,#6ee7d0) 13%,transparent)}
+  .pp-sg-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .pp-sg-txt b{font-size:15px;font-weight:650;letter-spacing:-.005em}
+  .pp-sg-txt small{font-size:12px;line-height:1.35;color:var(--text-dim,#8b8c93);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pp-sg-chev{flex:none;width:8px;height:8px;border-right:2px solid var(--text-dim,#8b8c93);border-bottom:2px solid var(--text-dim,#8b8c93);transform:rotate(-45deg);margin-right:4px}
+  .pp-sg-empty{padding:28px 10px;text-align:center;color:var(--text-dim,#8b8c93);font-size:13.5px}
+  .pp-sg-back{display:none}
+
+  /* the long list (Layout studio > Settings > Layout): no group rows, everything shown */
+  body[data-lss-nav="list"] .pp-sg-list{display:none}
+
+  /* the menu (default) */
+  body:not([data-lss-nav="list"]) #ls-jump{display:none!important}
+  body:not([data-lss-nav="list"]) #pp-sg-root > .pp-sg.ls-folded > .pp-sg-card{display:block!important}
+  body:not([data-lss-nav="list"]) #sidebar-pane-settings:not([data-sg-open]):not([data-sg-search]) #pp-sg-root > .pp-sg{display:none}
+  body:not([data-lss-nav="list"]) #sidebar-pane-settings[data-sg-open] > :not(#pp-sg-root){display:none!important}
+  body:not([data-lss-nav="list"]) #sidebar-pane-settings[data-sg-open] #pp-sg-home,
+  body:not([data-lss-nav="list"]) #sidebar-pane-settings[data-sg-open] #pp-sg-root > .pp-sg:not(.pp-sg-on){display:none!important}
+  body:not([data-lss-nav="list"]) #sidebar-pane-settings[data-sg-open] #pp-sg-root > .pp-sg.pp-sg-on{display:block;margin-top:0;animation:ppSgIn .22s cubic-bezier(.2,.8,.2,1)}
+  @keyframes ppSgIn{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+  /* the open group's heading: a back arrow and a big title, staying at the top while you scroll */
+  body:not([data-lss-nav="list"]) #sidebar-pane-settings[data-sg-open] .pp-sg-on > .pp-sg-title{
+    position:sticky;top:0;z-index:3;display:flex!important;align-items:center;gap:6px;margin:0 -14px 12px!important;padding:10px 14px 10px 6px;
+    background:var(--bg,#0c0d10);font-size:20px!important;font-weight:750!important;letter-spacing:-.01em!important;text-transform:none!important;color:var(--text,#e8e8ea)!important}
+  body:not([data-lss-nav="list"]) #sidebar-pane-settings[data-sg-open] .pp-sg-on > .pp-sg-title::after{display:none!important}
+  body:not([data-lss-nav="list"]) #sidebar-pane-settings[data-sg-open] .pp-sg-back{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--text,#e8e8ea);cursor:pointer}
+  body:not([data-lss-nav="list"]) #sidebar-pane-settings[data-sg-open] .pp-sg-back:active{background:color-mix(in srgb,var(--text,#fff) 8%,transparent)}
+  @media (prefers-reduced-motion:reduce){ #pp-sg-root > .pp-sg.pp-sg-on{animation:none!important} }
+
+  /* search: matching settings from every group, the rest hidden */
+  #sidebar-pane-settings[data-sg-search] .pp-sg-list,
+  #sidebar-pane-settings[data-sg-search] #pp-sg-root > .pp-sg.pp-sg-miss,
+  #sidebar-pane-settings[data-sg-search] #pp-sg-root .pp-sg-card > .pp-sg-miss,
+  #sidebar-pane-settings[data-sg-search] #pp-sg-root .pp-sg-card .pp-sg-miss:is(.settings-row, label){display:none!important}
+  #sidebar-pane-settings[data-sg-search] #pp-sg-root > .pp-sg:not(.pp-sg-miss):not([hidden]){display:block}
+
+  /* Smart features as its own group: no card inside the card, no fold-out heading */
+  #pp-sg-root .pp-sg-card > #ppv-smartset{padding:4px 16px 12px!important;margin:0!important}
+  #pp-sg-root .pp-sg-card > #ppv-smartset > details{border:0!important;box-shadow:none!important;margin:0!important;padding:0!important}
+  #pp-sg-root .pp-sg-card > #ppv-smartset > details > summary{display:none!important}
+
+  #pp-sg-home{margin:4px 14px 6px}
+  #sidebar-pane-settings[data-sg-search] > :not(#pp-sg-root),
+  #sidebar-pane-settings[data-sg-search] .ls-slot{display:none!important}
+  /* menus in settings rows: the app's dark field with a chevron, not the plain white box */
+  #sidebar-pane-settings .settings-row select{
+    -webkit-appearance:none;appearance:none;flex:none;max-width:52%;min-height:36px;padding:0 30px 0 12px;
+    border-radius:10px;border:1px solid var(--line,#2b2d35);color:var(--text,#e8e8ea);font:600 13px 'Inter',system-ui,sans-serif;text-overflow:ellipsis;
+    background:var(--bg,#0c0d10) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238b8c93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center}
+  #sidebar-pane-settings .settings-row select:focus-visible{outline:2px solid var(--accent-dim,#3a5f57);outline-offset:1px}
 </style>
 <script id="pp-notify">
 // ===================== Notifications: reminders, rewards and the odd fun one =====================
@@ -35336,26 +35405,68 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
 })();
 </script>
 <script id="pp-settings-groups">
+// Settings, sorted into groups (styles: pp-settings-groups.css).
+// Every .settings-section is moved into the card of its group. Then, by default, Settings opens on a short menu: a search
+// box and one row per group. Tapping a group shows just that group, with a back arrow (Back on the phone works too).
+// Searching shows the matching settings from every group at once. Layout studio > Settings > Layout can switch back to
+// the old single long list. Sections keep their ids and handlers; nothing is rebuilt.
 (function(){
   var pane=document.getElementById('sidebar-pane-settings'); if(!pane)return;
-  var GROUPS=[['play','Playback'],['lib','Library & playlists'],['look','Appearance & layout'],['data','Backup & storage'],['dl','Downloads'],['fun','Rewards & games'],['credits','Credits']];
-  var root=null,cards={},wraps={},advD=null,advBody=null;
+  // [key, title, icon, what it holds]
+  var GROUPS=[
+    ['play','Playback & audio','play','Crossfade, sound quality, decoders, where you left off'],
+    ['video','Video & subtitles','film','Video player, frame drops, subtitle styling'],
+    ['gest','Gestures & controls','hand','Taps, holds and swipes on the player'],
+    ['lib','Library & playlists','list','New files, playlists, loudness'],
+    ['look','Appearance & layout','brush','Theme, layout, tab bar, progress bars'],
+    ['ai','Smart features','spark','AI tagging, lyrics, summaries, Bloopy'],
+    ['priv','Privacy & internet','shield','Offline mode and everything that goes online'],
+    ['notif','Notifications','bell','Reminders, rewards and streaks'],
+    ['data','Backup & storage','box','Storage, backups, your progress'],
+    ['dl','Downloads','down','AI models and add-ons'],
+    ['fun','Rewards & games','star','Level, shop, quizzes and games'],
+    ['about','Updates & about','info','App updates, error log, credits']];
+  var ICON={
+    play:'<path d="M7 5l12 7-12 7z"/>',
+    film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M3 15h18M8 5v4M16 5v4M8 15v4M16 15v4"/>',
+    hand:'<path d="M8 13V5.5a1.5 1.5 0 013 0V12m0-1.5v-6a1.5 1.5 0 013 0V12m0-5.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1a6 6 0 01-5-2.7l-2.6-4a1.5 1.5 0 012.4-1.8L8 15"/>',
+    list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+    brush:'<path d="M12 3a9 9 0 100 18c1 0 1.5-.7 1.5-1.5 0-.9-.8-1.2-.8-2 0-.8.6-1.5 1.5-1.5H17a4 4 0 004-4c0-5-4-9-9-9z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15.5" cy="8" r="1"/>',
+    spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    shield:'<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/>',
+    bell:'<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/>',
+    box:'<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
+    down:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'};
+  var svg=function(n){ return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||'')+'</svg>'; };
+  var root=null,home=null,list=null,search=null,empty=null,cards={},wraps={};
 
   function build(){
     if(root&&root.parentNode===pane)return;
     root=document.createElement('div'); root.id='pp-sg-root';
+    // the menu
+    home=document.createElement('div'); home.id='pp-sg-home';
+    home.innerHTML='<label class="pp-sg-search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>'+
+      '<input type="search" id="pp-sg-q" placeholder="Search settings" autocomplete="off" aria-label="Search settings"><button type="button" class="pp-sg-clear" aria-label="Clear search">✕</button></label>'+
+      '<div class="pp-sg-list" role="list"></div><div class="pp-sg-empty" hidden>No settings match that.</div>';
+    list=home.querySelector('.pp-sg-list'); search=home.querySelector('#pp-sg-q'); empty=home.querySelector('.pp-sg-empty');
+    root.appendChild(home);
     GROUPS.forEach(function(g){
       var w=document.createElement('div'); w.className='pp-sg'; w.hidden=true; w.dataset.sg=g[0];
-      var t=document.createElement('div'); t.className='pp-sg-title'; t.textContent=g[1];
+      var t=document.createElement('div'); t.className='pp-sg-title';
+      t.innerHTML='<button type="button" class="pp-sg-back" aria-label="Back to all settings"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><span></span>';
+      t.querySelector('span').textContent=g[1];
       var c=document.createElement('div'); c.className='pp-sg-card';
       w.appendChild(t); w.appendChild(c); root.appendChild(w);
       cards[g[0]]=c; wraps[g[0]]=w;
+      var r=document.createElement('button'); r.type='button'; r.className='pp-sg-row'; r.dataset.go=g[0]; r.setAttribute('role','listitem');
+      r.innerHTML='<span class="pp-sg-ic">'+svg(g[2])+'</span><span class="pp-sg-txt"><b></b><small></small></span><span class="pp-sg-chev" aria-hidden="true"></span>';
+      r.querySelector('b').textContent=g[1]; r.querySelector('small').textContent=g[3];
+      list.appendChild(r);
     });
-    advD=document.createElement('details'); advD.className='pp-adv';
-    var sm=document.createElement('summary'); sm.textContent='Advanced';
-    advBody=document.createElement('div'); advBody.className='pp-adv-body';
-    advD.appendChild(sm); advD.appendChild(advBody);
     pane.appendChild(root);
+    wire();
   }
 
   // A section's name that lasts between versions: its id, or else its first setting's title.
@@ -35366,45 +35477,47 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   }
   // The user's own arrangement (Layout studio > Settings > Sections): { place:{key:group}, order:{group:[keys]}, hide:[keys] }
   function arr(){ try{ var a=JSON.parse(localStorage.getItem('ppSettingsArrV1')||'null'); return a&&typeof a==='object'?a:{}; }catch(e){ return {}; } }
+  var OLD={credits:'about',adv:'video'};   // groups that were renamed or folded into others
   var A0={};
   function pick(sec){
     var id=sec.id||'';
     if(id==='ppxp-badge-slot')return null;
-    var k=key(sec),pl=A0.place&&A0.place[k];
-    if(pl&&(cards[pl]||pl==='adv'))return pl;
-    if(id==='credits-section')return 'credits';   // always last, on its own
+    var k=key(sec),pl=A0.place&&A0.place[k]; pl=OLD[pl]||pl;
+    if(pl&&cards[pl])return pl;
     var ft=((sec.querySelector('.settings-row-title')||{}).textContent||'').trim();
-    if(id==='decoding-section'||id==='gestures-section'||sec.querySelector('#pp-ass-toggle'))return 'adv';
-    if(id==='playback-position-section'||id==='audio-quality-section'||sec.querySelector('#xf-mode'))return 'play';
-    if(id==='extras-settings-section'||id==='playlists-manager-section'||sec.querySelector('#detailed-mode-toggle')||/^Keep MP3 conversions/.test(ft))return 'lib';
-    if(id==='auto-scan-section')return 'lib';
-    if(id==='leave-section')return 'play';
+    var lab=((sec.querySelector('.settings-section-label')||{}).textContent||'').trim();
+    if(id==='credits-section'||id==='update-section'||id==='errlog-section')return 'about';
+    if(id==='privacy-section')return 'priv';
+    if(id==='notify-section')return 'notif';
+    if(id==='decoding-section'||sec.querySelector('#pp-ass-toggle'))return 'video';
+    if(id==='gestures-section'||id==='hold-zones-section')return 'gest';
+    if(id==='playback-position-section'||id==='audio-quality-section'||id==='leave-section'||sec.querySelector('#xf-mode'))return 'play';
+    if(id==='extras-settings-section'||id==='playlists-manager-section'||id==='auto-scan-section'||sec.querySelector('#detailed-mode-toggle')||/^Keep MP3 conversions/.test(ft))return 'lib';
     if(id==='downloads-section')return 'dl';
-    if(id==='tab-headers-section'||id==='hold-zones-section')return 'look';
-    if(id==='storage-section'||id==='progress-section'||id==='update-section'||id==='errlog-section')return 'data';
-    if(id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section')return 'look';
+    if(id==='storage-section'||id==='progress-section')return 'data';
+    if(id==='tab-headers-section'||id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
     return 'fun';
   }
 
   function organize(){
     build(); A0=arr();
-    var list=pane.querySelectorAll('.settings-section');
-    for(var i=0;i<list.length;i++){
-      var s=list[i];
+    var all=pane.querySelectorAll('.settings-section');
+    for(var i=0;i<all.length;i++){
+      var s=all[i];
       if(s.parentNode&&s.parentNode.closest&&s.parentNode.closest('.settings-section'))continue;
       var g=pick(s); if(!g)continue;
-      var dest=g==='adv'?advBody:cards[g];
-      if(s.parentNode!==dest)dest.appendChild(s);
+      if(s.parentNode!==cards[g])cards[g].appendChild(s);
     }
-    // Advanced fold sits at the end of Playback, only if it has content
-    if(advBody.firstElementChild){ if(advD.parentNode!==cards.play||cards.play.lastElementChild!==advD)cards.play.appendChild(advD); }
-    else if(advD.parentNode)advD.parentNode.removeChild(advD);
+    // Smart features (built by the AI script) is its own group: always open inside it
+    var sm=document.getElementById('ppv-smartset');
+    if(sm&&sm.parentNode!==cards.ai){ cards.ai.appendChild(sm); }
+    if(sm){ var d=sm.querySelector(':scope > details'); if(d&&!d.open)d.open=true; }
     // Backup speed tucked into its own fold
     var bs=document.getElementById('backup-speed-row');
     if(bs&&!bs.closest('.pp-adv-inline')){
-      var d=document.createElement('details'); d.className='pp-adv pp-adv-inline';
-      var sm=document.createElement('summary'); sm.textContent='Backup speed'; d.appendChild(sm);
-      bs.parentNode.insertBefore(d,bs); d.appendChild(bs);
+      var d2=document.createElement('details'); d2.className='pp-adv pp-adv-inline';
+      var sm2=document.createElement('summary'); sm2.textContent='Backup speed'; d2.appendChild(sm2);
+      bs.parentNode.insertBefore(d2,bs); d2.appendChild(bs);
     }
     var cz=document.getElementById('pw-customize-section');   // Customize leads the Appearance card
     if(cz&&cz.parentNode===cards.look&&cards.look.firstElementChild!==cz&&!((A0.order||{}).look||[]).length)cards.look.insertBefore(cz,cards.look.firstElementChild);
@@ -35412,15 +35525,21 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     GROUPS.forEach(function(g){
       var want=(A0.order||{})[g[0]]; if(!Array.isArray(want)||!want.length)return;
       var card=cards[g[0]], secs=[].filter.call(card.children,function(x){return x.classList.contains('settings-section');});
+      if(!secs.length)return;
       var rank=function(x){ var i=want.indexOf(key(x)); return i<0?1e6+secs.indexOf(x):i; };
       var sorted=secs.slice().sort(function(a,b){return rank(a)-rank(b);});
       if(sorted.every(function(x,i){return x===secs[i];}))return;
       var anchor=secs[secs.length-1].nextSibling;
       sorted.forEach(function(x){ card.insertBefore(x,anchor); });
     });
-    var hid=A0.hide||[], all=pane.querySelectorAll('.settings-section');
-    for(var j=0;j<all.length;j++){ var on=hid.indexOf(key(all[j]))>=0; if(all[j].classList.contains('ls-sec-hidden')!==on)all[j].classList.toggle('ls-sec-hidden',on); }
-    GROUPS.forEach(function(g){ wraps[g[0]].hidden=!cards[g[0]].querySelector('.settings-section'); });
+    var hid=A0.hide||[], every=pane.querySelectorAll('.settings-section');
+    for(var j=0;j<every.length;j++){ var on=hid.indexOf(key(every[j]))>=0; if(every[j].classList.contains('ls-sec-hidden')!==on)every[j].classList.toggle('ls-sec-hidden',on); }
+    GROUPS.forEach(function(g){
+      var has=!!cards[g[0]].querySelector('.settings-section, #ppv-smartset');
+      wraps[g[0]].hidden=!has;
+      var r=list.querySelector('[data-go="'+g[0]+'"]'); if(r&&r.hidden===has)r.hidden=!has;
+    });
+    if(q)filter();
   }
 
   function clamp(){
@@ -35439,6 +35558,59 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     }
   }
 
+  // ---------- the menu: one group at a time ----------
+  var menuOn=function(){ return document.body.getAttribute('data-lss-nav')!=='list'; };
+  var cur='', q='';
+  function show(g, push){
+    cur=g||'';
+    if(cur)pane.setAttribute('data-sg-open',cur); else pane.removeAttribute('data-sg-open');
+    GROUPS.forEach(function(x){ wraps[x[0]].classList.toggle('pp-sg-on',x[0]===cur); });
+    if(push&&cur){ try{ history.pushState({ppSet:cur},''); }catch(e){} }
+    var sc=document.getElementById('sidebar'); if(sc)sc.scrollTop=0; pane.scrollTop=0;
+  }
+  function back(){ if(history.state&&history.state.ppSet){ history.back(); } else show(''); }
+  // which group holds an element (for links that jump to a setting, and for search hits)
+  function groupOf(el){ var w=el&&el.closest&&el.closest('#pp-sg-root > .pp-sg'); return w?w.dataset.sg:''; }
+
+  // search: every row whose words match stays; sections and groups with none are hidden
+  function norm(s){ return String(s||'').toLowerCase().replace(/\s+/g,' '); }
+  function filter(){
+    var words=norm(q).trim().split(' ').filter(Boolean), any=false;
+    pane.toggleAttribute('data-sg-search',!!words.length);
+    var hits=pane.querySelectorAll('.pp-sg-hit, .pp-sg-miss'); for(var i=0;i<hits.length;i++)hits[i].classList.remove('pp-sg-hit','pp-sg-miss');
+    if(!words.length){ empty.hidden=true; return; }
+    var match=function(t){ t=norm(t); return words.every(function(w){ return t.indexOf(w)>=0; }); };
+    GROUPS.forEach(function(g){
+      var card=cards[g[0]], gAny=false, gName=match(g[1]);
+      [].forEach.call(card.children,function(sec){
+        var lab=sec.querySelector('.settings-section-label'), whole=gName||(lab&&match(lab.textContent));
+        var rows=sec.querySelectorAll('.settings-row, label.pp-row, .ppv-scope details details');
+        var sAny=false;
+        if(whole||!rows.length){ sAny=whole||match(sec.textContent); }
+        else [].forEach.call(rows,function(r){ var m=match(r.textContent); r.classList.add(m?'pp-sg-hit':'pp-sg-miss'); if(m)sAny=true; });
+        sec.classList.add(sAny?'pp-sg-hit':'pp-sg-miss'); if(sAny)gAny=true;
+      });
+      wraps[g[0]].classList.toggle('pp-sg-miss',!gAny); if(gAny)any=true;
+    });
+    empty.hidden=any;
+  }
+
+  function wire(){
+    list.addEventListener('click',function(e){ var r=e.target.closest('[data-go]'); if(r)show(r.dataset.go,true); });
+    root.addEventListener('click',function(e){ if(e.target.closest('.pp-sg-back')){ e.stopPropagation(); back(); } });
+    var qt=0;
+    search.addEventListener('input',function(){ clearTimeout(qt); qt=setTimeout(function(){ q=search.value; filter(); },120); });
+    home.querySelector('.pp-sg-clear').addEventListener('click',function(){ search.value=''; q=''; filter(); search.focus(); });
+    window.addEventListener('popstate',function(){ if(!(history.state&&history.state.ppSet)&&cur)show(''); });
+    // tapping the Settings tab again goes back to the menu
+    document.addEventListener('click',function(e){
+      var t=e.target.closest&&e.target.closest('[data-sidebar-tab="settings"]'); if(!t||!cur||!pane.getClientRects().length)return;
+      setTimeout(back,0);
+    },true);
+    // anything that moves the focus into a group (a link to a setting, the keyboard) opens that group
+    pane.addEventListener('focusin',function(e){ if(!menuOn()||pane.hasAttribute('data-sg-search'))return; var g=groupOf(e.target); if(g&&g!==cur)show(g,true); });
+  }
+
   var busy=false,queued=false;
   function run(){ if(busy)return; busy=true; try{organize();clamp();}catch(e){ if (typeof ppCaught === "function") ppCaught(e); } busy=false; }
   function sched(){ if(queued)return; queued=true; setTimeout(function(){queued=false;run();},30); }
@@ -35446,9 +35618,10 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   // Widgets placed in Settings update themselves often; their changes are not new settings, so they don't set off a pass.
   if(window.MutationObserver)new MutationObserver(function(ms){
     if(busy)return;
-    for(var i=0;i<ms.length;i++){ var t=ms[i].target; t=t&&t.nodeType===1?t:t&&t.parentElement; if(!t||!t.closest||!t.closest('.ls-slot')){ sched(); return; } }
+    for(var i=0;i<ms.length;i++){ var t=ms[i].target; t=t&&t.nodeType===1?t:t&&t.parentElement; if(!t||!t.closest||(!t.closest('.ls-slot')&&!t.closest('#pp-sg-home'))){ sched(); return; } }
   }).observe(pane,{childList:true,subtree:true});
-  window.__ppSettings={ key:key, groups:GROUPS, card:function(g){ build(); return cards[g]; }, wrap:function(g){ build(); return wraps[g]; }, adv:function(){ return advBody; }, run:function(){ run(); } };
+  window.__ppSettings={ key:key, groups:GROUPS, card:function(g){ build(); return cards[OLD[g]||g]; }, wrap:function(g){ build(); return wraps[OLD[g]||g]; }, adv:function(){ return null; }, run:function(){ run(); },
+    open:function(target){ build(); var g=typeof target==='string'&&cards[target]?target:groupOf(typeof target==='string'?document.getElementById(target):target); if(g)show(g,true); return !!g; }, home:function(){ show(''); } };
 })();
 </script>
 <style id="pp-tab-headers-css">
@@ -46818,15 +46991,16 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
           sk:[[2,3,12,2,1,'a'],[2,8,16,2,1,'t'],[2,12,24,1.5,1],[2,16,32,.6],[2,19,16,2,1,'t'],[2,23,24,1.5,1],[2,30,12,2,1,'a'],[2,35,16,2,1,'t']] },
         { id:'tiles', name:'Tiles', v:{ style:'float', heads:'big' },
           sk:[[2,2,16,3,1,'t'],[1,7,34,10,3,'c'],[1,19,34,10,3,'c'],[1,31,34,10,3,'c'],[1,43,34,10,3,'c']] },
-        { id:'tidy', name:'Folded', v:{ fold:'on', jump:'on', heads:'big', desc:'off' },
+        { id:'tidy', name:'Folded', v:{ nav:'list', fold:'on', jump:'on', heads:'big', desc:'off' },
           sk:[[2,3,8,3,1.5,'a'],[11,3,8,3,1.5],[20,3,8,3,1.5],[2,10,20,3,1,'t'],[2,17,20,3,1,'t'],[2,24,20,3,1,'t'],[2,31,20,3,1,'t']] }
       ],
       parts:[
         { name:'Groups', opts:[
+          { k:'nav', label:'Layout', c:[['menu','A menu, one group at a time'],['list','One long list']] },
           { k:'style', label:'Look', c:[['cards','One card per group'],['float','A card per section'],['flat','Flat, no cards']] },
           { k:'heads', label:'Group headings', c:[['normal','Normal'],['big','Big'],['accent','Small accent caps']] },
-          { k:'fold', label:'Fold groups', c:[['off','Always open'],['on','Tap a heading to fold']] },
-          { k:'jump', label:'Jump bar', c:[['off','None'],['on','Group buttons on top']] }] },
+          { k:'fold', label:'Fold groups (long list)', c:[['off','Always open'],['on','Tap a heading to fold']] },
+          { k:'jump', label:'Jump bar (long list)', c:[['off','None'],['on','Group buttons on top']] }] },
         { name:'Rows', opts:[
           { k:'dens', label:'Room', c:[['normal','Normal'],['compact','Tight'],['roomy','Roomy']] },
           { k:'desc', label:'Descriptions', c:[['short','Two lines, More for the rest'],['full','In full'],['off','Hidden']] }] }
