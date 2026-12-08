@@ -2144,6 +2144,15 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
   #viz-gl, #viz-front{ position:absolute; inset:-10%; width:120%; height:120%; pointer-events:none; display:none; z-index:1; }
   #viz-wrap.viz-3d #viz-gl, #viz-wrap.viz-scope #viz-front{ display:block; }
   #viz-wrap.viz-3d #art-ring{ opacity:0; }
+  /* Visualizer > Cover: Square and Bars below show the whole cover, uncropped (two ids: beats the Layout Studio
+     cover shapes, which then only apply to Ring). Off: no visualizer, the cover takes the whole box. */
+  #viz-wrap.pres-square, #viz-wrap.pres-below{ border-radius:0; }
+  #viz-wrap:is(.pres-square, .pres-below) .gesture-layer{ border-radius:0; }
+  #viz-wrap.pres-square #art-ring{ inset:14%; border-radius:6%; clip-path:none; }
+  #viz-wrap.pres-below #art-ring{ inset:0 13% 26% 13%; border-radius:6%; clip-path:none; }
+  #viz-wrap.viz-off #art-ring{ inset:0; }
+  #viz-wrap.viz-off :is(#viz, #viz-gl, #viz-front){ display:none; }
+  #viz-wrap:is(.pres-square, .pres-below) #art-img{ object-fit:contain; }
   /* "Back to video" on a video that was switched to audio: top-left, mirroring the CC button */
   #to-video-btn{ position:absolute; top:-6px; left:-6px; z-index:6; width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:var(--bg-elev); color:var(--text); padding:0; cursor:pointer; display:flex; align-items:center; justify-content:center; }
   #to-video-btn svg{ width:17px; height:17px; }
@@ -5362,8 +5371,13 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
                 </div>
                 <p class="tool-dropdown-label viz-gap"><span>Style</span></p>
                 <div id="viz-style-seg" class="viz-grid">
-                  <button type="button" data-v="bars">Bars</button><button type="button" data-v="blocks">Blocks</button><button type="button" data-v="pulse">Pulse</button><button type="button" data-v="wave">Wave</button><button type="button" data-v="scope">Scope</button><button type="button" data-v="disc3d">3D disc</button>
+                  <button type="button" data-v="bars">Bars</button><button type="button" data-v="blocks">Blocks</button><button type="button" data-v="pulse">Pulse</button><button type="button" data-v="wave">Wave</button><button type="button" data-v="scope">Scope</button><button type="button" data-v="disc3d">3D disc</button><button type="button" data-v="off">Off</button>
                 </div>
+                <p class="tool-dropdown-label viz-gap"><span>Cover</span></p>
+                <div id="viz-pres-seg" class="viz-grid">
+                  <button type="button" data-v="ring" title="Round cover with the visualizer around it">Ring</button><button type="button" data-v="square" title="The whole cover, with the bars around its edges">Square</button><button type="button" data-v="below" title="The whole cover, with the bars underneath">Bars below</button>
+                </div>
+                <p class="viz-status" id="viz-pres-note" style="display:none">Square and Bars below draw Bars or Blocks; the other styles are for Ring.</p>
                 <label class="override-toggle viz-gap" id="viz-tilt-row" style="display:none"><input type="checkbox" id="viz-tilt-toggle"><span>Tilt the 3D view with the phone</span></label>
                 <label class="override-toggle viz-gap"><input type="checkbox" id="viz-stem-toggle"><span>Stem visuals (split songs)</span></label>
                 <p class="viz-status" id="viz-status">Beat: listening</p>
@@ -20415,15 +20429,28 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   let vizBassAvg = 0, vizPulse = 0, vizBeatAt = 0, vizWave = 0, vizScaleSet = '';
   const vizWaves = [];                            // 'pulse' style: several rings can be travelling at once
   const vizBandV = new Float32Array(VIZ_BANDS);  // each band's raw level this frame (for the beat tracker)
-  // style: bars | blocks | pulse | wave | scope | disc3d (see 17b).  haptics: 0 off, 1 light, 2 strong
-  const VIZ_STYLES = ['bars', 'blocks', 'pulse', 'wave', 'scope', 'disc3d'];
-  let vizStyle = 'bars', hapticBass = 0;
+  // style: bars | blocks | pulse | wave | scope | disc3d (see 17b) | off.  haptics: 0 off, 1 light, 2 strong
+  // Off draws nothing (the kick still vibrates and the Visualiser widget still gets its levels).
+  const VIZ_STYLES = ['bars', 'blocks', 'pulse', 'wave', 'scope', 'disc3d', 'off'];
+  // cover: ring (round cover, visualizer around it) | square (whole cover, bars round its edges) | below (whole cover, bars under it)
+  const VIZ_PRES = ['ring', 'square', 'below'];
+  let vizStyle = 'bars', hapticBass = 0, vizPres = 'ring';
   try { const v = localStorage.getItem('ppVizStyle'); if (VIZ_STYLES.includes(v)) vizStyle = v; } catch(e){}
+  try { const v = localStorage.getItem('ppVizPres'); if (VIZ_PRES.includes(v)) vizPres = v; } catch(e){}
+  function vizApplyPres(){
+    vizWrap.classList.toggle('pres-square', vizPres === 'square');
+    vizWrap.classList.toggle('pres-below', vizPres === 'below');
+    vizWrap.classList.toggle('viz-off', vizStyle === 'off');
+    const note = document.getElementById('viz-pres-note');
+    if (note) note.style.display = vizPres !== 'ring' && !['bars', 'blocks', 'off'].includes(vizStyle) ? '' : 'none';
+  }
   try { hapticBass = Math.max(0, Math.min(2, parseInt(localStorage.getItem('ppHapticBass'), 10) || 0)); } catch(e){}
   (function(){
-    const styleSeg = document.getElementById('viz-style-seg'), hapSeg = document.getElementById('viz-haptic-seg');
+    const styleSeg = document.getElementById('viz-style-seg'), hapSeg = document.getElementById('viz-haptic-seg'), presSeg = document.getElementById('viz-pres-seg');
     const paint = () => {
       styleSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === vizStyle));
+      if (presSeg) presSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === vizPres));
+      vizApplyPres();
       hapSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.v === hapticBass));
     };
     styleSeg.addEventListener('click', (e) => {
@@ -20432,6 +20459,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       if (vizStyle === 'disc3d' && !v3Init()) vizStyle = 'bars';     // no WebGL: stay on the plain bars
       try { localStorage.setItem('ppVizStyle', vizStyle); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
       vizIdle = false;                                                // draw the new style even while paused
+      if (vizStyle === 'off'){ vizSetMode('off'); v3Tilt(false); vizSetDiscScale(1); ctx.clearRect(0, 0, canvas.width, canvas.height); }
+      paint();
+    });
+    if (presSeg) presSeg.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      vizPres = VIZ_PRES.includes(b.dataset.v) ? b.dataset.v : 'ring';
+      try { localStorage.setItem('ppVizPres', vizPres); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
+      vizIdle = false;
       paint();
     });
     hapSeg.addEventListener('click', (e) => {
@@ -20489,6 +20524,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // alone said "visible" and the ring was drawn every frame behind Home and the Library, slowing their animations.
   function vizIsVisible(){
     if (window.ppLite) return false;   // Lite has no visualizer: nothing is drawn
+    if (vizStyle === 'off') return false;
     const b = document.body;
     if (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) return false;
     return !document.hidden && vizWrap.offsetParent !== null && vizWrap.style.display !== 'none';
@@ -20582,17 +20618,19 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (vizWave > 0){ vizWave += dt / 0.45; if (vizWave >= 1) vizWave = 0; }
     for (let i = vizWaves.length - 1; i >= 0; i--){ vizWaves[i] += dt / 0.7; if (vizWaves[i] >= 1) vizWaves.splice(i, 1); }
     const pulse = Math.min(1, vizPulse * vizSensitivity);
-    vizSetDiscScale(1 + pulse * 0.05);   // the disc thumps with the kick
+    vizSetDiscScale(vizStyle === 'off' ? 1 : 1 + pulse * 0.05);   // the disc thumps with the kick
 
     let maxLv = 0;
     for (let k = 0; k < VIZ_BANDS; k++) if (vizLevel[k] > maxLv) maxLv = vizLevel[k];
     vizIdle = !raw && maxLv < 0.004 && vizPulse < 0.01;
     if (!vizShown){ v3Tilt(false); return; }
-    const wantsWave = vizStyle === 'wave' || vizStyle === 'scope';
-    if (wantsWave) vizReadWave(raw ? currentGraph() : null, !!raw, dt);
     if (vizStyle === 'disc3d' && v3.failed) vizStyle = 'bars';
-    vizSetMode(vizStyle);
-    if (vizStyle !== 'disc3d') v3Tilt(false);
+    // Square and Bars below draw bars or blocks; the round styles need the round cover
+    const st = vizPres === 'ring' ? vizStyle : (vizStyle === 'blocks' ? 'blocks' : 'bars');
+    const wantsWave = st === 'wave' || st === 'scope';
+    if (wantsWave) vizReadWave(raw ? currentGraph() : null, !!raw, dt);
+    vizSetMode(st);
+    if (st !== 'disc3d') v3Tilt(false);
 
     // --- draw ---
     // The canvas is 20% larger than the ring box (see #viz), so the disc radius (0.36 of the box) is 0.30 here.
@@ -20602,6 +20640,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     const barW = Math.max(2, (Math.PI * 2 * baseR / (VIZ_BANDS * 2)) * 0.42);
     ctx.lineCap = 'butt';   // square ends
     const pal = vizPalette([cr, cg, cb]);
+    if (vizPres !== 'ring'){ vizDrawFlat(w, h, S, [cr, cg, cb], pulse, st === 'blocks'); return; }
     if (vizStyle === 'disc3d' && vizDraw3D(ts, dt, pal, pulse, stems, !!raw)) return;
     if (vizStyle === 'wave' || vizStyle === 'scope'){
       let avg = 0; for (let k = 0; k < VIZ_BANDS; k++) avg += vizLevel[k] / VIZ_BANDS;
@@ -20700,6 +20739,75 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.1 + pulse * 0.5).toFixed(3)})`;
     ctx.lineWidth = 1 + pulse * S * 0.004;
     ctx.beginPath(); ctx.arc(cx, cy, baseR - S * 0.004, 0, Math.PI * 2); ctx.stroke();
+  }
+  // Square and Bars below (Visualizer > Cover): the same 32 levels, as straight bars around the square cover
+  // (bass at the top centre, mirrored down both sides) or as a mirrored row under it (bass in the middle).
+  // The cover box is the canvas shrunk by 1.2 (see #viz); the cover's place in it matches the CSS for .pres-*.
+  function vizDrawFlat(w, h, S, rgb, pulse, blocks){
+    const [cr, cg, cb] = rgb, B = S / 1.2, cx = w / 2, cy = h / 2;
+    const col = (lv, a) => { const wh = lv * lv * 0.55; return `rgba(${Math.round(cr + (255 - cr) * wh)},${Math.round(cg + (255 - cg) * wh)},${Math.round(cb + (255 - cb) * wh)},${a.toFixed(3)})`; };
+    const rr = (x, y, ww, hh, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, ww, hh, r); else ctx.rect(x, y, ww, hh); };
+    const SEGS = 10;
+    if (vizPres === 'square'){
+      const a = B * 0.36 * (1 + pulse * 0.05);                 // half the cover's side (inset 14%), thumping with it
+      const maxLen = S * 0.48 - a, spacing = 4 * a / VIZ_BANDS, barW = Math.max(2, spacing * 0.42), segStep = maxLen / SEGS;
+      if (vizWave > 0){                                         // a square thrown off by a kick
+        const d = maxLen * (0.15 + 0.85 * vizWave);
+        ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.34 * (1 - vizWave)).toFixed(3)})`; ctx.lineWidth = S * 0.006 * (1 - vizWave) + 1;
+        rr(cx - a - d, cy - a - d, 2 * (a + d), 2 * (a + d), a * 0.12 + d); ctx.stroke();
+      }
+      for (let pass = 0; pass < 2; pass++){                     // 0: soft glow behind, 1: the sharp bars
+        ctx.setLineDash(pass && blocks ? [segStep * 0.68, segStep * 0.32] : []);
+        for (let k = 0; k < VIZ_BANDS; k++){
+          const lv = vizLevel[k];
+          if (!pass && lv < 0.3) continue;
+          const len = blocks ? Math.max(1, Math.round(lv * SEGS)) * segStep - segStep * 0.32 : S * 0.006 + lv * maxLen;
+          const s = (k + 0.5) * spacing; let x, y, nx = 0, ny = 0;
+          if (s < a){ x = s; y = -a; ny = -1; } else if (s < 3 * a){ x = a; y = s - 2 * a; nx = 1; } else { x = 4 * a - s; y = a; ny = 1; }
+          ctx.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : `rgba(${cr},${cg},${cb},${((lv - 0.3) * 0.3).toFixed(3)})`;
+          ctx.lineWidth = pass ? (k < VIZ_BASS ? barW * (1.35 - 0.35 * k / VIZ_BASS) : barW) : spacing * 0.95;
+          const L = pass ? len : len * 1.15, g = S * 0.008;           // g: a little gap from the cover
+          ctx.beginPath();
+          for (let side = -1; side <= 1; side += 2){
+            const px = cx + x * side, py = cy + y, dx = nx * side, dy = ny;
+            ctx.moveTo(px + dx * g, py + dy * g); ctx.lineTo(px + dx * (g + L), py + dy * (g + L));
+          }
+          ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.1 + pulse * 0.5).toFixed(3)})`; ctx.lineWidth = 1 + pulse * S * 0.004;
+      rr(cx - a - S * 0.003, cy - a - S * 0.003, 2 * a + S * 0.006, 2 * a + S * 0.006, a * 0.12); ctx.stroke();
+      return;
+    }
+    // below: the cover sits in the top 74% of the box; the bars stand on a line near the box's bottom edge,
+    // with a faint reflection under it (the canvas runs 10% past the box)
+    const top = cy - B / 2, base = top + B * 0.975, maxUp = B * 0.19, span = B * 0.96, n = VIZ_BANDS * 2;
+    const spacing = span / n, barW = Math.max(2, spacing * 0.5), segStep = maxUp / SEGS;
+    ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.12 + pulse * 0.5).toFixed(3)})`; ctx.lineWidth = 1 + pulse * S * 0.003;
+    ctx.beginPath(); ctx.moveTo(cx - span / 2, base + 0.5); ctx.lineTo(cx + span / 2, base + 0.5); ctx.stroke();
+    if (vizWave > 0){                                           // a line rising off a kick
+      const y = base - maxUp * (0.1 + 0.9 * vizWave);
+      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.3 * (1 - vizWave)).toFixed(3)})`; ctx.lineWidth = S * 0.004 * (1 - vizWave) + 1;
+      ctx.beginPath(); ctx.moveTo(cx - span / 2, y); ctx.lineTo(cx + span / 2, y); ctx.stroke();
+    }
+    for (let pass = 0; pass < 2; pass++){                       // 0: reflection, 1: the bars
+      ctx.setLineDash(pass && blocks ? [segStep * 0.68, segStep * 0.32] : []);
+      for (let k = 0; k < VIZ_BANDS; k++){
+        const lv = vizLevel[k];
+        const len = blocks ? Math.max(1, Math.round(lv * SEGS)) * segStep - segStep * 0.32 : S * 0.005 + lv * maxUp;
+        ctx.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : col(lv, 0.08 + lv * 0.14);
+        ctx.lineWidth = k < VIZ_BASS ? barW * (1.3 - 0.3 * k / VIZ_BASS) : barW;
+        ctx.beginPath();
+        for (let side = -1; side <= 1; side += 2){
+          const x = cx + side * (k + 0.5) * spacing;
+          if (pass){ ctx.moveTo(x, base - 1); ctx.lineTo(x, base - 1 - len); }
+          else { ctx.moveTo(x, base + 2); ctx.lineTo(x, base + 2 + len * 0.3); }
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
   }
   requestAnimationFrame(drawViz);
 
