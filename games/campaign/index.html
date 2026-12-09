@@ -6,7 +6,7 @@
 <title>Campaign Table</title>
 <meta name="claude:search" content="A tabletop roleplaying companion app laid out like a game table: green felt, card-stock panels and round tokens. A master switch flips between a DM side and a player side; every section can live on either side, and you can add your own pages and custom trackers. Tracks combat, party, punishment points, tarot cards, prize wheels, monsters, items, character sheets, dice and rules lookups. Docs, slides and fillable PDFs share one Documents section, and a player kit covers turns, health, rests, coin and a party journal.">
 <link href="fonts/fonts.css" rel="stylesheet">
-<script src="lib/cloud.js"></script>
+<script src="lib/cloud.js"></script><script src="lib/tokens.js"></script>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#5b3a21">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
@@ -450,7 +450,7 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 
 /* ---------- sections and icons ---------- */
 const IC={
- feed:'<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.9 15.8 7.1M8.2 13.1l7.6 3.8"/>',kit:'<path d="M8 7V5a4 4 0 0 1 8 0v2"/><rect x="4" y="7" width="16" height="14" rx="3"/><path d="M4 13h16M10 13v3h4v-3"/>',combat:'<path d="M5 19 19 5M14 5h5v5M5 14l5 5M3 21l3-3"/>',party:'<circle cx="8" cy="8" r="3"/><circle cx="16" cy="9" r="2.5"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M14 15c3 0 6 1.5 6 5"/>',
+ feed:'<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',map:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>',share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.9 15.8 7.1M8.2 13.1l7.6 3.8"/>',kit:'<path d="M8 7V5a4 4 0 0 1 8 0v2"/><rect x="4" y="7" width="16" height="14" rx="3"/><path d="M4 13h16M10 13v3h4v-3"/>',combat:'<path d="M5 19 19 5M14 5h5v5M5 14l5 5M3 21l3-3"/>',party:'<circle cx="8" cy="8" r="3"/><circle cx="16" cy="9" r="2.5"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M14 15c3 0 6 1.5 6 5"/>',
  chars:'<circle cx="12" cy="7" r="4"/><path d="M4 21c0-5 4-7 8-7s8 2 8 7"/>',tarot:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 8l2 4-2 4-2-4z"/>',
  wheels:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/>',library:'<path d="M4 4h5v16H4zM10 4h4v16h-4zM15 5l4-1 2 15-4 1z"/>',
  lookup:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',notes:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/>',
@@ -458,7 +458,7 @@ const IC={
  settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
  pdf:'<path d="M6 2h9l5 5v15H6z"/><path d="M8 17l3-6 2 3 1.5-2 2 5z"/>',slides:'<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M12 17v4M8 21h8M10 8v6l5-3z"/>',docs:'<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h8"/>',page:'<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',more:'<circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>'};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]||IC.page}</svg>`;
-const SECT={feed:'Table',share:'Share',kit:'Player kit',pdf:'PDF editor',docs:'Documents',slides:'Slides',combat:'Combat',party:'Party',chars:'Characters',tarot:'Tarot',wheels:'Wheels',library:'Library',lookup:'Lookup',notes:'Notes',treasury:'Treasury',settings:'Settings'};
+const SECT={feed:'Table',map:'Battle map',share:'Share',kit:'Player kit',pdf:'PDF editor',docs:'Documents',slides:'Slides',combat:'Combat',party:'Party',chars:'Characters',tarot:'Tarot',wheels:'Wheels',library:'Library',lookup:'Lookup',notes:'Notes',treasury:'Treasury',settings:'Settings'};
 const DEF_LAYOUT={dm:['combat','party','docs','chars','kit','wheels','library','notes','lookup','treasury','settings'],pl:['chars','kit','docs','library','lookup','treasury','notes','settings']};
 const secName=id=>SECT[id]||C.pages.find(p=>p.id===id)?.name||'Page';
 
@@ -541,7 +541,7 @@ async function accountAct(a){const A=UI.acc||(UI.acc={}),email=($('#acEmail')?.v
 if(window.CTCloud)CTCloud.onUser(()=>{if(UI.sec[UI.mode]==='settings'&&!cloudTyping())try{render()}catch(e){}});
 function fix(){const d=(k,v)=>{if(C[k]==null)C[k]=v};if(C.id==='mirrored'&&!C.hpFix1){(C.players||[]).forEach(p=>{p.hp=null;p.tempHp=0;if(p.id==='p6')p.maxHp=94});C.hpFix1=1}if(C.id==='mirrored'&&!C.hpFix2){const m=(C.players||[]).find(p=>p.id==='p6');if(m){m.maxHp=15;m.hp=null}C.hpFix2=1}if(!C.tarotOff&&C.layout){['dm','pl'].forEach(m=>{if(C.layout[m])C.layout[m]=C.layout[m].filter(x=>x!=='tarot')});C.tarotOff=1}['players','monsters','items','cards','effects','house','wheels','artifacts','log','npcs','pages'].forEach(k=>d(k,[]));
  d('party',{gp:0,pp:0,chips:0});d('docs',[]);d('layout',clone(DEF_LAYOUT));if(!C.docsV){['dm','pl'].forEach(s=>{if(!C.layout[s].includes('docs'))C.layout[s].splice(Math.min(2,C.layout[s].length),0,'docs')});C.docsV=1}if(!C.pdfV){['dm','pl'].forEach(s=>{if(!C.layout[s].includes('pdf'))C.layout[s].splice(Math.max(0,C.layout[s].length-1),0,'pdf')});C.pdfV=1}d('decks',[]);d('files',[]);if(!C.libV){['dm','pl'].forEach(s=>{if(!C.layout[s].includes('library')){const i=C.layout[s].indexOf('slides');C.layout[s].splice(i<0?C.layout[s].length-1:i+1,0,'library')}});C.libV=1}if(!C.slidesV){['dm','pl'].forEach(s=>{if(!C.layout[s].includes('slides')){const i=C.layout[s].indexOf('docs');C.layout[s].splice(i<0?Math.min(2,C.layout[s].length):i+1,0,'slides')}});C.slidesV=1}d('combat',{round:1,turn:0,title:'',list:[]});d('nextId',1000);d('layout',clone(DEF_LAYOUT));
- if(!C.shareV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('share')){const i=L.indexOf('settings');L.splice(i<0?L.length:i,0,'share')}});C.shareV=1}if(!C.kitV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('kit')){const i=L.indexOf('chars');L.splice(i<0?Math.min(1,L.length):i+1,0,'kit')}});C.kitV=1}if(!C.kit)C.kit={};if(!C.feedV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('feed'))L.splice(Math.min(1,L.length),0,'feed')});C.feedV=1}
+ if(!C.shareV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('share')){const i=L.indexOf('settings');L.splice(i<0?L.length:i,0,'share')}});C.shareV=1}if(!C.kitV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('kit')){const i=L.indexOf('chars');L.splice(i<0?Math.min(1,L.length):i+1,0,'kit')}});C.kitV=1}if(!C.kit)C.kit={};if(!C.feedV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('feed'))L.splice(Math.min(1,L.length),0,'feed')});C.feedV=1}if(!C.mapV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('map')){const i=L.indexOf(s==='dm'?'combat':'feed');L.splice(i<0?Math.min(1,L.length):i+1,0,'map')}});C.mapV=1}if(C.id==='mirrored'&&!C.tokV){const K={"p1":{"key":"pc:Human:Fighter","skin":"#3f7fd0","hair":null,"cloth":"#8a9aa8","trim":"#5a6a78","plasma":"#5ac85a","plasmaHead":"#5ac85a","prop":"staff","shield":"#5a6a78"},"p2":{"key":"pc:Human:Monk","skin":"#f0dccb","hair":"#6b4424","bald":0,"cloth":"#5a2a2a","trim":"#d4a73a","prop":"qstaff","prop2":"cannon","scale":1.12},"p4":{"key":"pc:Human:Paladin","skin":"#c9a27a","hair":"#4a2e1a","bigEars":"#8a5a3a","wings":"#bfe8ff","cloth":"#3a2a2a","trim":"#8a1a1a","shield":null,"sym":null,"prop":"saber","prop2":"gun","scale":0.82},"p5":{"key":"pc:Human:Sorcerer","skin":"#a8acb0","hair":"#8a8e92","crown":"pineapple","cloth":"#7a8088","trim":"#e8e04a","prop":"wand"},"p6":{"key":"pc:Elf:Ranger","skin":"#f4f0ea","hair":"#111","hood":null,"stars":1,"cloak":"#1a1a22","cloth":"#2a2a30","trim":"#8a1a1a","prop":"flintlock","quiver":0}};(C.players||[]).forEach(p=>{if(K[p.id]&&!p.token)p.token=K[p.id]});C.tokV=1}
  if(C.table&&C.table.code){const want=C.table.role==='dm'?'dm':'pl';if(UI.mode!==want)UI.mode=want}
  C.players.forEach(p=>{p.custom=p.custom||[];p.scores=p.scores||{str:10,dex:10,con:10,int:10,wis:10,cha:10};p.classes=p.classes||[];p.items=p.items||[];p.conds=p.conds||[];p.skills=p.skills||[];p.coins=p.coins||{gp:0,pp:0}});
  C.monsters.forEach(m=>{m.custom=m.custom||[]});C.combat.list.forEach(e=>{e.custom=e.custom||[];e.conds=e.conds||[]});
@@ -569,8 +569,8 @@ function render(){if(!R||!C)return;try{hubFix()}catch(e){}try{slFlush()}catch(e)
  $('#tabs').innerHTML=L.map(id=>`<button type="button" data-a="sec" data-v="${id}" ${id===cur?'aria-current="page"':''}>${icon(SECT[id]?id:'page')}${esc(secName(id))}</button>`).join('');
  const vis=L.length<=5?L:[...L.slice(0,4)];const inMore=!vis.includes(cur)&&L.length>5;
  $('#bnav').innerHTML=vis.map(id=>`<button type="button" data-a="sec" data-v="${id}" ${id===cur?'aria-current="page"':''}>${icon(SECT[id]?id:'page')}<span>${esc(secName(id))}</span></button>`).join('')+(L.length>5?`<button type="button" data-a="more" ${inMore?'aria-current="page"':''}>${icon('more')}<span>${inMore?esc(secName(cur)):'More'}</span></button>`:'');
- const V0={feed:vFeed,share:vShare,kit:vKit,slides:vDocHub,docs:vDocHub,combat:vCombat,party:vParty,chars:vChars,tarot:vTarot,wheels:vWheels,library:vLibrary,lookup:vLookup,notes:vNotes,treasury:vTreasury,settings:vSettings}[cur];
- const st=needStory(),sp2=UI.split2&&UI.split2!==cur&&(dm||L.includes(UI.split2))&&(SECT[UI.split2]||C.pages.some(p=>p.id===UI.split2))?UI.split2:null;const _vs=viewSnap(cur);$('#view').innerHTML=st?vStart():sp2?splitView(cur,sp2):viewOf(cur,false);try{viewRestore(_vs,cur)}catch(e){}document.body.classList.toggle('splitmode',!st&&(!!sp2||cur==='combat'));if((cur==='pdf'||sp2==='pdf'||((cur==='docs'||sp2==='docs')&&UI.dkind==='pdf'))&&PDF){pdfDraw().then(pdfDrawn,pdfDrawn)}$('#splitBtn').setAttribute('aria-pressed',!!sp2);if(cur==='wheels'||UI.split2==='wheels')drawWheel();autoGrow($('#view'));markSel();keepUI();playFx();document.body.dataset.mode=UI.mode;try{if((TB()?TB().code:null)!==TCODE)tbConnect();tbBadge()}catch(e){}if(!dm)document.querySelectorAll('#view .dmo,#view [data-dm]').forEach(n=>n.remove());try{smartDocs()}catch(e){}try{slAfter()}catch(e){}try{if($('#lbDrop'))libFill()}catch(e){}tableRefresh();document.querySelectorAll('.gtabs [aria-selected=true]').forEach(n=>{const g=n.parentNode;g.scrollLeft=n.offsetLeft-g.offsetLeft-(g.clientWidth-n.offsetWidth)/2})}
+ const V0={feed:vFeed,map:vMap,share:vShare,kit:vKit,slides:vDocHub,docs:vDocHub,combat:vCombat,party:vParty,chars:vChars,tarot:vTarot,wheels:vWheels,library:vLibrary,lookup:vLookup,notes:vNotes,treasury:vTreasury,settings:vSettings}[cur];
+ const st=needStory(),sp2=UI.split2&&UI.split2!==cur&&(dm||L.includes(UI.split2))&&(SECT[UI.split2]||C.pages.some(p=>p.id===UI.split2))?UI.split2:null;const _vs=viewSnap(cur);$('#view').innerHTML=st?vStart():sp2?splitView(cur,sp2):viewOf(cur,false);try{viewRestore(_vs,cur)}catch(e){}document.body.classList.toggle('splitmode',!st&&(!!sp2||cur==='combat'));if((cur==='pdf'||sp2==='pdf'||((cur==='docs'||sp2==='docs')&&UI.dkind==='pdf'))&&PDF){pdfDraw().then(pdfDrawn,pdfDrawn)}$('#splitBtn').setAttribute('aria-pressed',!!sp2);if(cur==='wheels'||UI.split2==='wheels')drawWheel();autoGrow($('#view'));markSel();keepUI();playFx();document.body.dataset.mode=UI.mode;try{if((TB()?TB().code:null)!==TCODE)tbConnect();tbBadge()}catch(e){}if(!dm)document.querySelectorAll('#view .dmo,#view [data-dm]').forEach(n=>n.remove());try{smartDocs()}catch(e){}try{if(UI.mode==='dm'&&C.map)mpTurn(C.map);mpAfter()}catch(e){}try{slAfter()}catch(e){}try{if($('#lbDrop'))libFill()}catch(e){}tableRefresh();document.querySelectorAll('.gtabs [aria-selected=true]').forEach(n=>{const g=n.parentNode;g.scrollLeft=n.offsetLeft-g.offsetLeft-(g.clientWidth-n.offsetWidth)/2})}
 function sheet(html){$('#toast').hidden=true;$('#bsBody').innerHTML=html;$('#scrim').hidden=false;const f=$('#bsBody').querySelector('button,input,select');f&&f.focus()}
 function closeSheet(){$('#scrim').hidden=true;$('#bsBody').innerHTML=''}
 let toastT;function toast(html){const t=$('#toast');t.innerHTML=html;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,4500)}
@@ -1167,7 +1167,7 @@ document.addEventListener('keydown',e=>{if(!e.target.classList?.contains('sp-h')
 
 /* ---------- split screen: any two sections ---------- */
 const SECTS_ALL=()=>UI.mode==='dm'?[...Object.keys(SECT).filter(k=>k!=='settings'&&k!=='slides'&&k!=='pdf'),...C.pages.map(p=>p.id)]:C.layout.pl.filter(k=>k!=='settings');
-function viewOf(id,inSplit){if(id==='combat')return UI.mode!=='dm'?vFightPl():inSplit?vCombatInner():vCombat();const V={feed:vFeed,share:vShare,kit:vKit,slides:vDocHub,docs:vDocHub,party:vParty,chars:vChars,tarot:vTarot,wheels:vWheels,library:vLibrary,lookup:vLookup,notes:vNotes,treasury:vTreasury,settings:vSettings,pdf:vDocHub}[id];return V?V():vPage(id)}
+function viewOf(id,inSplit){if(id==='combat')return UI.mode!=='dm'?vFightPl():inSplit?vCombatInner():vCombat();const V={feed:vFeed,map:vMap,share:vShare,kit:vKit,slides:vDocHub,docs:vDocHub,party:vParty,chars:vChars,tarot:vTarot,wheels:vWheels,library:vLibrary,lookup:vLookup,notes:vNotes,treasury:vTreasury,settings:vSettings,pdf:vDocHub}[id];return V?V():vPage(id)}
 function vCombatInner(){const tab=UI.pane||'fight';return `<div class="seg" role="group" aria-label="Show"><button type="button" data-a="pane" data-v="fight" aria-pressed="${tab==='fight'}">Fight</button><button type="button" data-a="pane" data-v="spells" aria-pressed="${tab==='spells'}">Spells</button><button type="button" data-a="pane" data-v="setup" aria-pressed="${tab==='setup'}">Set up</button></div>${tab==='spells'?spellsPane():tab==='setup'?setupPane():fightPane()}`}
 function splitView(a,b){const full=UI.full||'';
  return `<div class="split ${full?'full-'+full:''}" id="split" style="--top:${UI.splitTop||50}%"><section class="sp-a" aria-label="${esc(secName(a))}">${viewOf(a,true)}</section>
@@ -1656,6 +1656,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
  if(/^sl[A-Z]/.test(a)){if(await slAct(a,v,b))render();return}
  if(/^kt[A-Z]/.test(a)){if(await ktAct(a,v,b))render();return}
  if(/^tb[A-Z]/.test(a)){if(await tbAct(a,v,b))render();return}
+ if(/^mp[A-Z]/.test(a)){if(await mpAct(a,v,b))render();return}
  if(/^ac[A-Z]/.test(a)){if(await accountAct(a))render();return}
  switch(a){
  case'mode':if(v===UI.mode)return;{const T=TB();if(T&&(v==='dm')!==(T.role==='dm')){toast(T.role==='dm'?'You are the DM at this table. Leave the table in Share to switch sides.':'You are a player at this table. Leave the table in Share to switch sides.');return}}if(v==='dm'&&plLocked()){ktPinAsk();return}tagHist();UI.ms=null;UI.mode=v;window.scrollTo(0,0);break;
@@ -2743,7 +2744,8 @@ async function tbConnect(){const T=TB();if(!T){if(TUN){TUN();TUN=null}tbP2PStop(
   const u1=db.collection('tables/'+code+'/msgs').orderBy('at','desc').limit(200).onSnapshot(s=>{TPUB=s.docs.map(d=>Object.assign({id:d.id},d.data()));got()},e=>{TSTATE='bad';tbRefresh()});
   const u3=!window.claude&&TUID?db.collection('tables/'+code+'/inbox/'+TUID+'/msgs').orderBy('at','desc').limit(80).onSnapshot(s=>{TPRIV=s.docs.map(d=>Object.assign({id:d.id},d.data()));got()},()=>{}):null;
   const u2=db.collection('tables/'+code+'/people').onSnapshot(s=>{if(TCODE!==code)return;TPEOPLE=s.docs.map(d=>Object.assign({id:d.id},d.data()));tbRefresh()},()=>{});
-  TUN=()=>{try{typeof u1==='function'&&u1()}catch(e){}try{typeof u2==='function'&&u2()}catch(e){}try{typeof u3==='function'&&u3()}catch(e){}};
+  mpWatch(code);
+  TUN=()=>{mpWatch(null);try{typeof u1==='function'&&u1()}catch(e){}try{typeof u2==='function'&&u2()}catch(e){}try{typeof u3==='function'&&u3()}catch(e){}};
   await db.doc('tables/'+code+'/people/'+(TUID||'me')).set({name:String(T.name||'Someone').slice(0,40),role:T.role,at:Date.now()})}catch(e){TSTATE='bad';tbRefresh()}}
 let tbRT=null;
 function tbRefresh(){clearTimeout(tbRT);tbRT=setTimeout(()=>{const cur=UI.sec[UI.mode];if(cur==='share'||cur==='feed'||UI.split2==='share'||UI.split2==='feed'){const a=document.activeElement;if(a&&a.matches&&a.matches('#view textarea,#view input:not([type=checkbox])')&&a.value)return tbBadge();render()}else tbBadge()},120)}
@@ -2819,6 +2821,115 @@ async function tbFeedSend(){const T=TB(),F=UI.fd||(UI.fd={k:'chat',to:'all'});if
  catch(e){toast('Could not send just now. Check your connection.')}}
 async function tbVote(v){const T=TB(),[poll,i]=String(v).split('|');if(!T||!poll)return;const id='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
  try{await tbPut({id,from:String(T.name||'Someone').slice(0,40),fromId:TUID||'',role:T.role,to:'all',kind:'vote',title:'vote',note:'',data:JSON.stringify({poll,opt:+i}),at:Date.now()});if(TP)tbRefresh()}catch(e){toast('Could not vote just now.')}}
+/* ---------- battle map: a grid of squares, bird's-eye tokens, movement by the 5e rules, shared with the table ---------- */
+const MP_CELL={wall:{n:'Wall',c:'#3a3530',block:1},diff:{n:'Difficult',c:'#9a7a3a',cost:2},water:{n:'Water',c:'#2f6a9a',cost:2},door:{n:'Door',c:'#8a5a2a'},hazard:{n:'Hazard',c:'#a8302a'}};
+const MP_STOP=/grappled|restrained|paralyzed|petrified|stunned|unconscious/i;
+let MPR=null,MPW=null,MPWT=0,MP_IMG=new Map();
+function mpNew(){return{cols:20,rows:14,ft:5,cells:{},tokens:[],tk:''}}
+function mpMap(){const T=TB();if(T&&UI.mode!=='dm')return MPR||{cols:20,rows:14,ft:5,cells:{},tokens:[],tk:'',none:1};if(!C.map)C.map=mpNew();return C.map}
+function mpUI(){return UI.mp||(UI.mp={tool:'move',z:44,sel:null,undo:[]})}
+function mpImg(icon,px){const k=typeof icon==='string'?icon:JSON.stringify(icon||'');if(!MP_IMG.has(k)){let b='';try{b=window.CTTokens?CTTokens.body(icon||'m:blob'):''}catch(e){}MP_IMG.set(k,b)}return MP_IMG.get(k)}
+function mpEntry(t){return t.ref?C.combat.list.find(e=>e.id===t.ref):null}
+function mpSpeed(t){if(+t.spd>0)return +t.spd;const en=mpEntry(t);let s='';if(en){const I=info(en);s=I.p?I.p.speed:I.m?I.m.speed:''}
+ const m=String(s||'').match(/^\s*(\d+)\s*(?:ft\.?)?\s*\+\s*(\d+)/);if(m)return +m[1]+ +m[2];const n=parseInt(String(s||'').replace(/^\D*/,''),10);return n>0?n:30}
+function mpConds(t){const en=mpEntry(t);if(!en)return[];const I=info(en);return(I.conds||[]).map(c=>typeof c==='string'?c:c.name||'')}
+function mpBudget(t,M){if(t.stop||mpConds(t).some(c=>MP_STOP.test(c)))return 0;return mpSpeed(t)*(t.dash?2:1)-(t.used||0)}
+function mpFoe(a,b){return(a.side==='foe')!==(b.side==='foe')}
+function mpAt(M,x,y,sz,skip){return M.tokens.filter(o=>o.id!==skip&&x<o.x+(o.sz||1)&&o.x<x+(sz||1)&&y<o.y+(o.sz||1)&&o.y<y+(sz||1))}
+function mpFits(M,x,y,sz){if(x<0||y<0||x+sz>M.cols||y+sz>M.rows)return false;for(let i=0;i<sz;i++)for(let j=0;j<sz;j++){const c=MP_CELL[M.cells[(x+i)+','+(y+j)]];if(c&&c.block)return false}return true}
+// cheapest way to every square: each step is one square (diagonals too, as in the 5e rules); difficult ground or water costs double, and so does crawling while prone; walls stop you; you can pass allies but not enemies, and cannot stop on anyone
+function mpReach(M,t){const sz=t.sz||1,ft=M.ft||5,bud=mpBudget(t,M),prone=mpConds(t).some(c=>/prone/i.test(c)),D={},Q=[[0,t.x,t.y]],out={};D[t.x+','+t.y]=0;
+ while(Q.length){Q.sort((a,b)=>a[0]-b[0]);const[d,x,y]=Q.shift();if(d>D[x+','+y])continue;
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){if(!dx&&!dy)continue;const nx=x+dx,ny=y+dy;if(!mpFits(M,nx,ny,sz))continue;
+   let mul=1;for(let i=0;i<sz;i++)for(let j=0;j<sz;j++){const c=MP_CELL[M.cells[(nx+i)+','+(ny+j)]];if(c&&c.cost)mul=2}if(prone)mul*=2;
+   const nd=d+ft*mul;if(nd>bud)continue;if(mpAt(M,nx,ny,sz,t.id).some(o=>mpFoe(o,t)&&!o.hidden))continue;
+   const k=nx+','+ny;if(D[k]==null||nd<D[k]){D[k]=nd;Q.push([nd,nx,ny])}}}
+ for(const k in D){const[x,y]=k.split(',').map(Number);if(D[k]>0&&!mpAt(M,x,y,sz,t.id).length)out[k]=D[k]}return out}
+function mpMine(t){if(UI.mode==='dm')return true;const T=TB(),me=String(T&&T.name||'').toLowerCase();if(t.side==='foe')return false;
+ return!!me&&(String(t.own||'').toLowerCase()===me||C.players.some(p=>String(p.name||'').toLowerCase()===String(t.name||'').toLowerCase()))}
+function mpNow(){if(UI.mode!=='dm'){const M=MPR;return M&&M.now?{id:M.now,name:M.nowName||''}:null}if(!C.combat||!C.combat.list.length)return null;const L=order();return L[C.combat.turn]||null}
+// a new turn or round gives everyone their movement back
+function mpTurn(M){if(UI.mode!=='dm'||!C.combat)return;const k=(C.combat.round||1)+':'+(C.combat.turn||0);if(M.tk===k)return;M.tk=k;M.tokens.forEach(t=>{t.used=0;t.dash=0});mpChanged(M);const u=mpUI();u.undo=[];if(UI.mode==='dm'){const en=mpNow(),t=en&&M.tokens.find(x=>x.ref===en.id);if(t)u.sel=t.id}}
+function vMap(){const dm=UI.mode==='dm',T=TB(),M=mpMap(),u=mpUI(),z=u.z;if(!M.none)mpTurn(M);
+ if(M.none)return `<h2 class="sect">Battle map</h2><div class="pane" style="padding:14px"><p style="margin:0">${T?'Waiting for your DM to share the map…':'Join a table in Share to see your DM\'s map.'}</p></div>`;
+ const sel=M.tokens.find(t=>t.id===u.sel),now=mpNow(),R=sel&&mpMine(sel)&&u.tool==='move'?(u.free&&dm?null:mpReach(M,sel)):null,ft=M.ft||5;
+ let g=`<defs>${window.CTTokens?CTTokens.defs:''}<pattern id="mpG" width="${z}" height="${z}" patternUnits="userSpaceOnUse"><path d="M${z} 0H0V${z}" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="1"/></pattern></defs><rect width="100%" height="100%" fill="#c9b994"/>`;
+ for(const k in M.cells){const c=MP_CELL[M.cells[k]];if(!c)continue;const[x,y]=k.split(',').map(Number);
+  g+=`<rect x="${x*z}" y="${y*z}" width="${z}" height="${z}" fill="${c.c}" opacity="${c.block?1:.55}"/>`+(M.cells[k]==='diff'?`<path d="M${x*z+6} ${y*z+z-8}l${z/4} -${z/3}l${z/4} ${z/3}M${x*z+z/2} ${y*z+z-8}l${z/4} -${z/3}" stroke="#5a4214" fill="none" stroke-width="1.5" opacity=".7"/>`:M.cells[k]==='water'?`<path d="M${x*z+5} ${y*z+z/2}q${z/6} -5 ${z/3} 0t${z/3} 0" stroke="#bfe0ff" fill="none" stroke-width="1.5" opacity=".8"/>`:M.cells[k]==='door'?`<rect x="${x*z+z*.15}" y="${y*z+z*.4}" width="${z*.7}" height="${z*.2}" fill="#5a3a1a"/>`:'')}
+ g+=`<rect width="100%" height="100%" fill="url(#mpG)"/>`;
+ if(R){const sz=sel.sz||1;for(const k in R){const[x,y]=k.split(',').map(Number);g+=`<rect x="${x*z+2}" y="${y*z+2}" width="${sz*z-4}" height="${sz*z-4}" rx="5" fill="rgba(80,190,255,.28)" stroke="rgba(40,140,220,.7)" stroke-width="1.2"/>`}}
+ M.tokens.forEach(t=>{if(t.hidden&&!dm)return;const s=(t.sz||1)*z,x=t.x*z,y=t.y*z,ring=t.side==='foe'?'#b8302a':t.side==='ally'?'#3a9a5a':'#2f6ec0',act=now&&t.ref===now.id;
+  g+=`<g opacity="${t.hidden?.45:1}">${act?`<circle cx="${x+s/2}" cy="${y+s/2}" r="${s/2-1}" fill="none" stroke="#f6d34a" stroke-width="4"/>`:''}<circle cx="${x+s/2}" cy="${y+s/2}" r="${s/2-3}" fill="rgba(255,255,255,.35)" stroke="${ring}" stroke-width="${t.id===u.sel?4:2.5}"/><svg x="${x+2}" y="${y+2}" width="${s-4}" height="${s-4}" viewBox="0 0 100 100" style="overflow:visible"><g filter="url(#ctTokSh)">${mpImg(t.icon)}</g></svg>${z>=36?`<text x="${x+s/2}" y="${y+s-1}" text-anchor="middle" font-size="${Math.max(9,z/4.4)}" font-weight="700" fill="#fff" stroke="#000" stroke-width="2.5" paint-order="stroke">${esc(String(t.name||'').slice(0,12))}</text>`:''}</g>`});
+ const tools=dm?[['move','Move'],['wall','Wall'],['diff','Difficult'],['water','Water'],['door','Door'],['hazard','Hazard'],['erase','Clear']]:[];
+ const info2=sel?(()=>{const b=mpBudget(sel,M),sp=mpSpeed(sel),stop=mpConds(sel).some(c=>MP_STOP.test(c));return `<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px"><b>${esc(sel.name||'Token')}</b><span class="mute">${stop?'Cannot move (condition)':`${Math.max(0,b)} of ${sp*(sel.dash?2:1)} ft left · ${sp} ft speed`}</span>${mpMine(sel)?`<button type="button" class="sm${sel.dash?' pri':''}" data-a="mpDash" aria-pressed="${!!sel.dash}">Dash</button><button type="button" class="sm" data-a="mpUndo" ${u.undo.length?'':'disabled'}>Undo</button>`:''}${dm?`<button type="button" class="sm" data-a="mpEdit" data-v="${esc(sel.id)}">Edit</button><button type="button" class="sm${sel.hidden?' pri':''}" data-a="mpHide" aria-pressed="${!!sel.hidden}">Hidden</button><button type="button" class="sm${u.free?' pri':''}" data-a="mpFree" aria-pressed="${!!u.free}">Free move</button><button type="button" class="sm ghost" data-a="mpDel">Remove</button>`:''}</div>`})():`<p class="mute" style="margin:8px 0 0">${dm?'Tap a token to move it, or pick a brush and paint squares.':'Tap your token, then a blue square to move there.'}</p>`;
+ return `<h2 class="sect">Battle map</h2><div class="pane" style="padding:10px">
+ ${dm?`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${tools.map(([k,n])=>`<button type="button" class="sm${u.tool===k?' pri':''}" data-a="mpTool" data-v="${k}" aria-pressed="${u.tool===k}">${n}</button>`).join('')}</div>
+ <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center"><label class="mute">Each square <select id="mpFt" data-a="mpNop"><option value="5" ${ft===5?'selected':''}>5 ft</option><option value="10" ${ft===10?'selected':''}>10 ft</option></select></label>
+ <label class="mute">Size <input id="mpCols" type="number" min="4" max="60" value="${M.cols}" style="width:58px"> × <input id="mpRows" type="number" min="4" max="60" value="${M.rows}" style="width:58px"></label>
+ <button type="button" class="sm" data-a="mpFight">Add the fight</button><button type="button" class="sm" data-a="mpAdd">Add token</button><button type="button" class="sm" data-a="mpReset">Give back moves</button><button type="button" class="sm ghost" data-a="mpClear">Clear map</button></div>`:''}
+ <div class="row" style="gap:6px;margin-bottom:6px;align-items:center"><button type="button" class="sm" data-a="mpZoom" data-v="-1" aria-label="Zoom out">−</button><button type="button" class="sm" data-a="mpZoom" data-v="1" aria-label="Zoom in">+</button><span class="mute">${ft} ft squares${now?` · Turn: <b>${esc(now.name)}</b>, round ${dm?(C.combat.round||1):(M.round||1)}`:''}</span></div>
+ <div id="mpWrap" style="overflow:auto;max-height:70vh;border-radius:8px;touch-action:pan-x pan-y"><svg id="mpSvg" xmlns="http://www.w3.org/2000/svg" width="${M.cols*z}" height="${M.rows*z}" style="display:block">${g}</svg></div>${info2}</div>`}
+function mpPublic(M){const o=clone(M),n=mpNow();o.tokens=o.tokens.filter(t=>!t.hidden).map(t=>{const r=M.tokens.find(x=>x.id===t.id);t.spd=t.spd||mpSpeed(r);t.stop=mpConds(r).some(c=>MP_STOP.test(c))?1:0;return t});o.now=n?n.id:'';o.nowName=n?n.name:'';o.round=C.combat&&C.combat.round||1;return o}
+// share the map: the DM's whole map (without hidden tokens); a player sends the map with their move in it
+function mpSend(M){const T=TB();if(!T||tbP2P())return;clearTimeout(MPWT);MPWT=setTimeout(async()=>{try{const db=await tbDb();if(!db)return;const body=UI.mode==='dm'?mpPublic(M):M;
+ await db.doc('tables/'+T.code+'/state/map').set({json:JSON.stringify(body),at:Date.now(),by:TUID||''})}catch(e){}},350)}
+function mpGot(d){if(!d||!d.json||d.by===TUID)return;let r;try{r=JSON.parse(d.json)}catch(e){return}
+ if(UI.mode==='dm'){if(!C.map)return;let ch=0;(r.tokens||[]).forEach(t=>{const m=C.map.tokens.find(x=>x.id===t.id);if(m&&(m.x!==t.x||m.y!==t.y||m.used!==t.used)){m.x=t.x;m.y=t.y;m.used=t.used;m.dash=t.dash;ch=1}});if(ch){save();if(UI.sec[UI.mode]==='map')render()}}
+ else{MPR=r;if(UI.sec[UI.mode]==='map'||UI.split2==='map')render()}}
+function mpWatch(code){if(MPW){try{MPW()}catch(e){}MPW=null}MPR=null;if(!code||tbP2P())return;tbDb().then(db=>{if(!db||TCODE!==code)return;const ref=db.doc('tables/'+code+'/state/map');
+ if(typeof ref.watch==='function')MPW=ref.watch(s=>{try{mpGot(s&&s.data?s.data():s)}catch(e){}});else if(typeof ref.onSnapshot==='function')MPW=ref.onSnapshot(s=>{try{mpGot(s.data())}catch(e){}})}).catch(()=>{})}
+function mpChanged(M){if(UI.mode==='dm')save();mpSend(M)}
+function mpTap(x,y){const M=mpMap(),u=mpUI(),dm=UI.mode==='dm';
+ if(dm&&u.tool!=='move'){const k=x+','+y;if(u.tool==='erase')delete M.cells[k];else M.cells[k]=u.tool;return 'paint'}
+ const hit=mpAt(M,x,y,1).filter(t=>dm||!t.hidden).pop(),sel=M.tokens.find(t=>t.id===u.sel);
+ if(sel&&mpMine(sel)&&(!hit||hit.id===sel.id||!mpMine(hit))){if(hit&&hit.id===sel.id){u.sel=null;return 1}
+  if(u.free&&dm){if(mpFits(M,x,y,sel.sz||1)){u.undo.push({id:sel.id,x:sel.x,y:sel.y,used:sel.used||0});sel.x=x;sel.y=y;mpChanged(M)}return 1}
+  const R=mpReach(M,sel),k=x+','+y;if(R[k]!=null){u.undo.push({id:sel.id,x:sel.x,y:sel.y,used:sel.used||0});sel.used=(sel.used||0)+R[k];sel.x=x;sel.y=y;mpChanged(M);return 1}
+  if(!hit){toast(mpBudget(sel,M)<=0?'No movement left this turn.':'Too far, or the way is blocked.');return 0}}
+ if(hit){u.sel=hit.id;return 1}u.sel=null;return 1}
+function mpAfter(){const s=$('#mpSvg');if(!s)return;const u=mpUI(),M=mpMap();let down=0,last='';
+ const cell=e=>{const r=s.getBoundingClientRect();return[Math.floor((e.clientX-r.left)/u.z),Math.floor((e.clientY-r.top)/u.z)]};
+ s.addEventListener('pointerdown',e=>{const[x,y]=cell(e);if(x<0||y<0||x>=M.cols||y>=M.rows)return;const r=mpTap(x,y);if(r==='paint'){down=1;last=x+','+y;try{s.setPointerCapture(e.pointerId)}catch(_){}const c=MP_CELL[M.cells[last]];s.insertAdjacentHTML('beforeend',`<rect x="${x*u.z}" y="${y*u.z}" width="${u.z}" height="${u.z}" fill="${c?c.c:'#c9b994'}" opacity="${c&&!c.block?.55:1}"/>`)}else if(r)render()});
+ s.addEventListener('pointermove',e=>{if(!down)return;const[x,y]=cell(e);if(x<0||y<0||x>=M.cols||y>=M.rows||last===x+','+y)return;last=x+','+y;mpTap(x,y);const c=MP_CELL[M.cells[last]];
+  s.insertAdjacentHTML('beforeend',`<rect x="${x*u.z}" y="${y*u.z}" width="${u.z}" height="${u.z}" fill="${c?c.c:'#c9b994'}" opacity="${c&&!c.block?.55:1}"/>`)});
+ const up=()=>{if(down){down=0;mpChanged(M);render()}};s.addEventListener('pointerup',up);s.addEventListener('pointercancel',up);
+ const f=$('#mpFt'),c=$('#mpCols'),r=$('#mpRows');if(f)f.onchange=()=>{M.ft=+f.value;mpChanged(M);render()};
+ const sz=()=>{M.cols=Math.max(4,Math.min(60,+c.value||20));M.rows=Math.max(4,Math.min(60,+r.value||14));M.tokens.forEach(t=>{t.x=Math.min(t.x,M.cols-(t.sz||1));t.y=Math.min(t.y,M.rows-(t.sz||1))});mpChanged(M);render()};if(c)c.onchange=sz;if(r)r.onchange=sz}
+function mpIconFor(en){const I=info(en);if(I.p){if(I.p.token)return I.p.token;return CTTokens.pick({name:I.p.name,species:I.p.species,cls:(I.p.classes&&I.p.classes[0]||{}).name,type:'pc'})}
+ if(I.m&&I.m.token)return I.m.token;return CTTokens.pick({name:en.name,type:I.m?I.m.type:''})}
+function mpSizeOf(en){const I=info(en),t=String(I.m&&I.m.type||'');return/gargantuan/i.test(t)?4:/huge/i.test(t)?3:/large/i.test(t)?2:1}
+function mpFree(M,sz,left){for(let i=0;i<M.cols;i++){const x=left?i:M.cols-sz-i;for(let y=0;y+sz<=M.rows;y++)if(mpFits(M,x,y,sz)&&!mpAt(M,x,y,sz).length)return[x,y]}return[0,0]}
+function mpLookSheet(t){const G=(window.CTTokens?CTTokens.gallery:[]),k=typeof t.icon==='string'?t.icon:JSON.stringify(t.icon||'');
+ sheet(`<h2 id="bsT">${t._new?'Add token':'Edit token'}</h2><div class="row" style="flex-wrap:wrap;gap:8px"><label>Name <input id="mpN" value="${esc(t.name||'')}" maxlength="40"></label>
+ <label>Side <select id="mpS"><option value="pc" ${t.side==='pc'?'selected':''}>Hero</option><option value="ally" ${t.side==='ally'?'selected':''}>Ally</option><option value="foe" ${t.side==='foe'?'selected':''}>Enemy</option></select></label>
+ <label>Size <select id="mpZ">${[[1,'Medium or smaller'],[2,'Large'],[3,'Huge'],[4,'Gargantuan']].map(([v,n])=>`<option value="${v}" ${(t.sz||1)==v?'selected':''}>${n}</option>`).join('')}</select></label>
+ <label>Speed (ft) <input id="mpSp" type="number" min="0" max="300" value="${t.spd||''}" placeholder="from the sheet" style="width:110px"></label>
+ <label>Player who moves it <input id="mpO" value="${esc(t.own||'')}" placeholder="their table name"></label></div>
+ <p class="mute" style="margin:10px 0 4px">Look</p><div id="mpGal" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;max-height:40vh;overflow:auto">${G.map(([key,n])=>`<button type="button" class="ghost" data-k="${esc(key)}" aria-pressed="${key===k}" title="${esc(n)}" style="padding:2px;display:flex;flex-direction:column;align-items:center;font-size:10px"><svg viewBox="0 0 100 100" width="48" height="48">${CTTokens.defs}${mpImg(key)}</svg>${esc(n)}</button>`).join('')}</div>
+ <div class="row" style="margin-top:10px"><button type="button" class="pri grow" id="mpOk">Save</button><button type="button" class="grow" id="mpNo">Cancel</button></div>`);
+ let pick=t.icon;$('#mpGal').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;pick=b.dataset.k;$('#mpGal').querySelectorAll('[data-k]').forEach(x=>x.setAttribute('aria-pressed',x===b))};
+ $('#mpNo').onclick=closeSheet;$('#mpOk').onclick=()=>{const M=mpMap();t.name=$('#mpN').value.trim()||'Token';t.side=$('#mpS').value;t.sz=+$('#mpZ').value||1;t.spd=+$('#mpSp').value||0;t.own=$('#mpO').value.trim();t.icon=pick;
+  if(t._new){delete t._new;const[x,y]=mpFree(M,t.sz,t.side!=='foe');t.x=x;t.y=y;M.tokens.push(t)}else{t.x=Math.min(t.x,M.cols-t.sz);t.y=Math.min(t.y,M.rows-t.sz)}
+  const en=mpEntry(t),I=en&&info(en);if(I&&I.p&&t.icon!==I.p.token)I.p.token=t.icon;closeSheet();mpChanged(M);render()}}
+async function mpAct(a,v,b){const M=mpMap(),u=mpUI(),sel=M.tokens.find(t=>t.id===u.sel),dm=UI.mode==='dm';
+ switch(a){
+ case'mpTool':u.tool=v;if(v!=='move')u.sel=null;return 1;
+ case'mpZoom':u.z=Math.max(20,Math.min(96,u.z+(+v)*8));return 1;
+ case'mpDash':if(sel&&mpMine(sel)){sel.dash=sel.dash?0:1;mpChanged(M)}return 1;
+ case'mpUndo':{const s=u.undo.pop(),t=s&&M.tokens.find(x=>x.id===s.id);if(t){t.x=s.x;t.y=s.y;t.used=s.used;mpChanged(M)}return 1}
+ case'mpFree':u.free=!u.free;return 1;
+ case'mpHide':if(sel&&dm){sel.hidden=sel.hidden?0:1;mpChanged(M)}return 1;
+ case'mpDel':if(sel&&dm){M.tokens=M.tokens.filter(t=>t!==sel);u.sel=null;mpChanged(M)}return 1;
+ case'mpEdit':if(sel&&dm)mpLookSheet(sel);return 0;
+ case'mpAdd':if(dm)mpLookSheet({id:'t'+Date.now().toString(36),name:'',side:'foe',icon:'m:goblin',sz:1,_new:1});return 0;
+ case'mpReset':M.tokens.forEach(t=>{t.used=0;t.dash=0});u.undo=[];mpChanged(M);return 1;
+ case'mpClear':if(!await ask('Clear the map?','Every token and painted square is removed. The grid size stays.'))return 0;M.cells={};M.tokens=[];u.sel=null;mpChanged(M);return 1;
+ case'mpFight':{if(!C.combat||!C.combat.list.length){toast('Add people to the fight in Combat first.');return 0}let n=0;
+  C.combat.list.forEach(en=>{if(M.tokens.some(t=>t.ref===en.id))return;const sz=mpSizeOf(en),side=en.kind==='pc'?'pc':'foe',[x,y]=mpFree(M,sz,side==='pc');
+   const I=info(en);M.tokens.push({id:'t'+Date.now().toString(36)+n,ref:en.id,name:en.name||(I.p&&I.p.name)||'?',side,icon:mpIconFor(en),sz,x,y,used:0,own:I.p?(I.p.player||''):''});n++});
+  if(n)mpChanged(M);toast(n?`Added ${n} to the map.`:'Everyone in the fight is already on the map.');return 1}
+ }return 0}
+
 function vShare(){const T=TB(),dm=UI.mode==='dm',S=UI.tbs||(UI.tbs={k:'note'});
  if(tbP2P()&&!window.RTCPeerConnection)return `<h2 class="sect">Share</h2><div class="pane" style="padding:14px"><p style="margin-top:0">This browser cannot connect to other devices. Open the app in Claude, or in a current browser.</p></div>`;
  if(!T)return `<h2 class="sect">Share</h2><div class="cols"><div>${dm?pane('tbstart','Start a table',`<p style="margin-top:0">Make a table code and give it to your players. They join with it from their own device, and you can send each other notes, docs, character sheets and PDFs.</p><label class="f">Your name at the table<input id="tbName" value="DM" aria-label="Your name at the table"></label><button type="button" class="pri" style="width:100%;margin-top:10px" data-a="tbStart">Start a table</button>`):''}
