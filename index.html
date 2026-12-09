@@ -112,7 +112,9 @@
     models:   { key: 'ppNetModels',   def: '1', label: 'AI model and language downloads', hosts: [/(^|\.)huggingface\.co$/, /(^|\.)hf\.co$/, /^essentia\.upf\.edu$/, /^corsproxy\.io$/, /^api\.allorigins\.win$/, /^api\.codetabs\.com$/] },
     songauto: { key: 'ppNetSongAuto', def: '0', label: 'Background song lookup', hosts: [] },
     lyauto:   { key: 'ppvLyAuto',     def: '0', label: 'Background lyrics fetching', hosts: [] },
-    play:     { key: 'ppNetPlay',     def: '1', label: 'Playing games together', hosts: [/(^|\.)peerjs\.com$/] }
+    play:     { key: 'ppNetPlay',     def: '1', label: 'Playing games together', hosts: [/(^|\.)peerjs\.com$/] },
+    // Campaign Table (a game) checks this itself, in its own frame: accounts and shared tables through Firebase
+    campaign: { key: 'ppNetCampaign', def: '1', label: 'Campaign Table online', hosts: [] }
   };
   var offline = function(){ return get('ppNetOffline') === '1'; };
   var on = function(cat){ var c = CATS[cat]; if (!c) return !offline(); var v = get(c.key); return (v == null ? c.def : v) !== '0'; };
@@ -6037,7 +6039,17 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
             <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
           </label>
         </div>
-        <div class="settings-row-sub" style="padding:6px 0 2px">The app has no accounts, analytics or tracking. Streams, links and network shares you open yourself go only to the addresses you choose.</div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Campaign Table online</div>
+            <div class="settings-row-sub">Shared tables and the optional account in the Campaign Table game, through Google Firebase. Players are signed in anonymously; what is sent at a table, and your campaigns if you make an account, are stored there. Off: Campaign Table keeps everything on this phone.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="privacy-campaign" data-net="campaign" checked>
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row-sub" style="padding:6px 0 2px">The app has no accounts (apart from the optional one in Campaign Table), analytics or tracking. Streams, links and network shares you open yourself go only to the addresses you choose.</div>
       </div>
       <div class="settings-section" id="update-section">
         <div class="settings-section-label">App updates</div>

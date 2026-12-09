@@ -68,7 +68,10 @@
     });
   }
 
+  // Inside Press Play, its Settings > Privacy & internet switch "Campaign Table online" (and Offline mode) turn this off.
+  function allowed(){ try { var P = window.parent !== window && window.parent.ppNet; return !P || P.ok('campaign'); } catch(e){ return true; } }
   function ready(){
+    if (!allowed()) return Promise.resolve(null);
     if (!readyP) readyP = init().catch(function(){ readyP = null; return null; });
     return readyP;
   }
@@ -150,6 +153,7 @@
   function friendly(e){
     var c = (e && e.code) || '';
     var M = {
+      'pp/off': 'Campaign Table online is switched off in Press Play (Settings, Privacy & internet).',
       'auth/invalid-email': 'That email address does not look right.',
       'auth/missing-password': 'Type a password.',
       'auth/weak-password': 'Use a password of at least 6 characters.',
@@ -165,25 +169,27 @@
     var err = new Error(M[c] || 'That did not work. Try again.'); err.code = c; return err;
   }
   function signIn(email, pw){
-    return ready().then(function(){ return F.signInWithEmailAndPassword(auth, String(email).trim(), pw); })
+    return ready().then(function(u){ if (!u) throw { code: allowed() ? 'auth/network-request-failed' : 'pp/off' }; return F.signInWithEmailAndPassword(auth, String(email).trim(), pw); })
       .then(function(r){ setUser(r.user); return U; }, function(e){ throw friendly(e); });
   }
   // Making an account from an anonymous sign-in keeps the same user, so tables already joined stay joined.
   function signUp(email, pw){
-    return ready().then(function(){
+    return ready().then(function(u){
+      if (!u) throw { code: allowed() ? 'auth/network-request-failed' : 'pp/off' };
       var cur = auth.currentUser;
       if (cur && cur.isAnonymous) return F.linkWithCredential(cur, F.EmailAuthProvider.credential(String(email).trim(), pw));
       return F.createUserWithEmailAndPassword(auth, String(email).trim(), pw);
     }).then(function(r){ setUser(r.user); return U; }, function(e){ throw friendly(e); });
   }
-  function signOut(){ return ready().then(function(){ return F.signOut(auth); }); }
+  function signOut(){ return ready().then(function(u){ if (u) return F.signOut(auth); }); }
   function reset(email){
-    return ready().then(function(){ return F.sendPasswordResetEmail(auth, String(email).trim()); }).catch(function(e){ throw friendly(e); });
+    return ready().then(function(u){ if (!u) throw { code: allowed() ? 'auth/network-request-failed' : 'pp/off' }; return F.sendPasswordResetEmail(auth, String(email).trim()); }).catch(function(e){ throw friendly(e); });
   }
 
   window.CTCloud = {
     ready: ready,
     user: function(){ return U; },
+    off: function(){ return !allowed(); },
     db: db,
     signIn: signIn, signUp: signUp, signOut: signOut, reset: reset,
     onUser: function(fn){ subs.push(fn); }
