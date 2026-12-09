@@ -467,6 +467,7 @@ const BLANK=()=>({name:'My campaign',tagline:'',players:[],monsters:[],items:[],
 const ZOOMS=[.7,.8,.9,1,1.1,1.25];let ZOOM=1;try{ZOOM=+localStorage.getItem('ct_zoom')||1}catch(e){}
 function applyZoom(){const h=document.documentElement;h.style.zoom=ZOOM===1?'':ZOOM;h.style.setProperty('--z',ZOOM)}applyZoom();
 function setZoom(z){ZOOM=Math.round(Math.min(1.25,Math.max(.7,z))*100)/100;try{localStorage.setItem('ct_zoom',ZOOM)}catch(e){}applyZoom();render();toast('Size '+Math.round(ZOOM*100)+'%')}
+let BOOTING=true,LOCK_SKIP=false;const LACT=()=>{try{return localStorage.getItem('ct_active')}catch(e){return null}},pickId=M=>{const l=LACT();return l&&M.list.some(x=>x.id===l)?l:M.active};
 let UNLOCKED=false;try{UNLOCKED=localStorage.getItem('ct_unlocked')==='1'}catch(e){}
 const LOCK_I=o=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="${o?'M8 11V7a4 4 0 0 1 7.5-2':'M8 11V7a4 4 0 0 1 8 0v4'}"/><circle cx="12" cy="16" r="1.3" fill="currentColor"/></svg>`;
 const isSecretId=id=>id==='mirrored'||META.list.some(x=>x.id===id&&x.secret),isSecret=c=>!!c&&(c.secret||c.id==='mirrored');
@@ -474,6 +475,7 @@ async function unseal(code){const v=await fetch('data/vault.json').then(x=>x.jso
  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:d(v.salt),iterations:v.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:d(v.iv)},key,d(v.data))))}
+async function openStart(){const id=pickId(META);let c=id&&await loadCampaign(id);if(!c&&id&&META.active&&META.active!==id)c=await loadCampaign(META.active);if(isSecret(c)&&!UNLOCKED){c=await firstOpen();LOCK_SKIP=true}return c}
 async function firstOpen(){const nx=META.list.find(x=>!isSecretId(x.id));return (nx&&await loadCampaign(nx.id))||Object.assign(BLANK(),{id:'c'+Date.now().toString(36)})}
 const UI={mode:'dm',sec:{dm:'combat',pl:'chars'},char:null,ctab:'sheet',doc:null,wz:null,pane:'fight',full:'',splitTop:44,spq:'',lib:'all',libq:'',open:{},closed:{},wheel:'w1',spin:0,wres:'',card:null,
  dice:{pool:{},mod:0,adv:0,who:'',hist:[],last:null},q:'',qtype:'all',exp:{}};
@@ -484,8 +486,8 @@ const keepUI=()=>{try{localStorage.setItem('ct_ui2',JSON.stringify({mode:UI.mode
 let COL=null,store='none',saveT=null,writing=false,again=false;
 const dot=(c,t)=>{const d=$('#dot');d.className='dot '+c;d.title=t;STATUS=t};let STATUS='';
 function save(){if(C)C.upd=Date.now();clearTimeout(saveT);dot('busy','Saving…');saveT=setTimeout(persist,700)}
-async function persist(){if(!C||TABLE)return;
- const i=META.list.findIndex(x=>x.id===C.id);if(i<0)META.list.push({id:C.id,name:C.name,secret:isSecret(C)});else{META.list[i].name=C.name;META.list[i].secret=isSecret(C)}META.active=C.id;
+async function persist(){if(!C||TABLE||BOOTING||C.id==='blank')return;
+ const i=META.list.findIndex(x=>x.id===C.id);if(i<0)META.list.push({id:C.id,name:C.name,secret:isSecret(C)});else{META.list[i].name=C.name;META.list[i].secret=isSecret(C)}if(UNLOCKED||!isSecretId(META.active||''))META.active=C.id;try{localStorage.setItem('ct_active',C.id)}catch(e){}
  if(store==='db'){if(writing){again=true;return}writing=true;
   try{const r1=await COL.doc('c_'+C.id).set({json:JSON.stringify(C)}),r2=await COL.doc('meta').set(clone(META));cloudWatch();if(r1==='queued'||r2==='queued')dot('busy','Saved on this device. It goes to your account when you are back online.');else dot('ok','All changes saved to your account')}
   catch(e){dot('bad','Could not save just now. Your changes are still here; they will save on the next change.')}
@@ -493,26 +495,28 @@ async function persist(){if(!C||TABLE)return;
  else{try{localStorage.setItem('ct_meta',JSON.stringify(META));localStorage.setItem('ct_c_'+C.id,JSON.stringify(C));dot('busy','Saved in this browser only')}catch(e){dot('bad','This browser would not save. Copy a backup in Settings.')}}}
 async function loadCampaign(id){if(store==='db'){const s=await COL.doc('c_'+id).get();if(s.exists){try{return JSON.parse(s.data().json)}catch(e){}}return null}
  try{return JSON.parse(localStorage.getItem('ct_c_'+id))}catch(e){return null}}
-async function bootStore(){let db=null,user=null;const t=new Promise(r=>setTimeout(()=>r('t'),10000));
+async function bootStore(){try{await bootStore0()}catch(e){}BOOTING=false;if(C&&C.id==='blank')C.id='c'+Date.now().toString(36);render();if(LOCK_SKIP)setTimeout(()=>toast('Your secret campaign is locked on this device. Tap the padlock and enter the code to open it.'),400)}
+async function bootStore0(){let db=null,user=null;const t=new Promise(r=>setTimeout(()=>r('t'),10000));
  try{const got=await Promise.race([Promise.all([window.claude?.use?.('db'),window.claude?.use?.('user')]),t]);if(got!=='t'){db=got[0];user=got[1]}}catch(e){}
  if(db&&user){try{const id=await user.id();COL=db.collection('data/users/'+id);let m=await COL.doc('meta').get();
    for(let i=0;i<3&&!m.exists&&m.metadata?.fromCache;i++){await new Promise(r=>setTimeout(r,1500));m=await COL.doc('meta').get()}
-   store='db';if(m.exists){META=clone(m.data());let c=META.active&&await loadCampaign(META.active);if(isSecret(c)&&!UNLOCKED)c=await firstOpen();if(c){C=c;fix();render()}}
+   store='db';if(m.exists){META=clone(m.data());let c=await openStart();if(c){C=c;fix();render()}}
    dot('ok',m.exists?'All changes saved to your account':'Saves to your account once you change something');return}catch(e){}}
- if(!window.claude&&window.CTCloud){CTCloud.ready().then(u=>{if(u){CLOUD_OK=true;const T=TB();if(T&&TP){TCODE=null;tbConnect()}}});
+ if(!window.claude&&window.CTCloud){CTCloud.ready().then(u=>{if(u&&!u.anon&&store==='local'&&!TABLE){useCloud(u).then(()=>{render();toast('Connected: your campaigns are loaded from your account.')}).catch(()=>{})}if(u){CLOUD_OK=true;const T=TB();if(T&&TP){TCODE=null;tbConnect()}}});
   const u=await Promise.race([CTCloud.ready(),new Promise(r=>setTimeout(()=>r(null),8000))]);if(u&&!u.anon){try{await useCloud(u);return}catch(e){COL=null}}}
- store='local';try{const m=JSON.parse(localStorage.getItem('ct_meta'));if(m&&m.list){META=m;let c=await loadCampaign(m.active);if(isSecret(c)&&!UNLOCKED)c=await firstOpen();if(c){C=c;fix();render()}}}catch(e){}
+ store='local';try{const m=JSON.parse(localStorage.getItem('ct_meta'));if(m&&m.list){META=m;let c=await openStart();if(c){C=c;fix();render()}}}catch(e){}
  dot('busy','Saving in this browser only. Copy a backup in Settings now and then.')}
 /* ---------- your account (Firebase), when not in Claude ---------- */
 // Signed in, campaigns live in Firestore under users/<uid>/store, which also keeps a copy on the device for offline use.
 // The first time this device signs in, its own campaigns are added to the account. Changes made on another device show up here live.
+const campEmpty=c=>!(c.players||[]).length&&!(c.monsters||[]).length&&!(c.npcs||[]).length&&!(c.decks||[]).length&&!(c.pages||[]).length&&!(c.docs||[]).some(d=>(d.text||'').trim())&&!(c.maps||[]).some(m=>(m.tokens||[]).length||(m.marks||[]).length||(m.paint||[]).length)&&!c.secret;
 let CLOUD_OK=false,CW={id:null,un:null,mun:null};
 async function useCloud(u){COL=CTCloud.db.collection('users/'+u.uid+'/store');const m=await COL.doc('meta').get();store='db';
  const M=m.exists?clone(m.data()):{list:[],active:null};M.list=M.list||[];let added=0;
- try{const lm=JSON.parse(localStorage.getItem('ct_meta')||'null');if(lm&&lm.list)for(const x of lm.list){if(M.list.some(y=>y.id===x.id))continue;const c=JSON.parse(localStorage.getItem('ct_c_'+x.id)||'null');if(!c)continue;await COL.doc('c_'+x.id).set({json:JSON.stringify(c)});M.list.push(x);added++;if(!M.active)M.active=lm.active||x.id}
+ try{const lm=JSON.parse(localStorage.getItem('ct_meta')||'null');if(lm&&lm.list)for(const x of lm.list){if(M.list.some(y=>y.id===x.id))continue;const c=JSON.parse(localStorage.getItem('ct_c_'+x.id)||'null');if(!c||campEmpty(c))continue;await COL.doc('c_'+x.id).set({json:JSON.stringify(c)});M.list.push(x);added++;if(!M.active)M.active=lm.active||x.id}
   if(lm&&lm.list){lm.list.forEach(x=>{try{localStorage.removeItem('ct_c_'+x.id)}catch(e){}});localStorage.removeItem('ct_meta')}}catch(e){}
  META=M;if(added||!m.exists)await COL.doc('meta').set(clone(META));
- let c=META.active&&await loadCampaign(META.active);if(isSecret(c)&&!UNLOCKED)c=await firstOpen();if(c){C=c;fix();render()}
+ let c=await openStart();if(c){C=c;fix();render()}
  dot('ok',META.list.length?'All changes saved to your account':'Saves to your account once you change something');cloudWatch();
  if(added)toast(added===1?'The campaign on this device is now in your account too.':`The ${added} campaigns on this device are now in your account too.`)}
 function cloudWatch(){if(store!=='db'||!COL||!COL.doc('meta').watch||!C)return;
@@ -570,7 +574,7 @@ function render(){if(!R||!C)return;try{hubFix()}catch(e){}try{slFlush()}catch(e)
  const vis=L.length<=5?L:[...L.slice(0,4)];const inMore=!vis.includes(cur)&&L.length>5;
  $('#bnav').innerHTML=vis.map(id=>`<button type="button" data-a="sec" data-v="${id}" ${id===cur?'aria-current="page"':''}>${icon(SECT[id]?id:'page')}<span>${esc(secName(id))}</span></button>`).join('')+(L.length>5?`<button type="button" data-a="more" ${inMore?'aria-current="page"':''}>${icon('more')}<span>${inMore?esc(secName(cur)):'More'}</span></button>`:'');
  const V0={feed:vFeed,map:vMap,share:vShare,kit:vKit,slides:vDocHub,docs:vDocHub,combat:vCombat,party:vParty,chars:vChars,tarot:vTarot,wheels:vWheels,library:vLibrary,lookup:vLookup,notes:vNotes,treasury:vTreasury,settings:vSettings}[cur];
- const st=needStory(),sp2=UI.split2&&UI.split2!==cur&&(dm||L.includes(UI.split2))&&(SECT[UI.split2]||C.pages.some(p=>p.id===UI.split2))?UI.split2:null;const _vs=viewSnap(cur);$('#view').innerHTML=st?vStart():sp2?splitView(cur,sp2):viewOf(cur,false);try{viewRestore(_vs,cur)}catch(e){}document.body.classList.toggle('splitmode',!st&&(!!sp2||cur==='combat'));if((cur==='pdf'||sp2==='pdf'||((cur==='docs'||sp2==='docs')&&UI.dkind==='pdf'))&&PDF){pdfDraw().then(pdfDrawn,pdfDrawn)}$('#splitBtn').setAttribute('aria-pressed',!!sp2);if(cur==='wheels'||UI.split2==='wheels')drawWheel();autoGrow($('#view'));markSel();keepUI();playFx();document.body.dataset.mode=UI.mode;try{if((TB()?TB().code:null)!==TCODE)tbConnect();tbBadge()}catch(e){}if(!dm)document.querySelectorAll('#view .dmo,#view [data-dm]').forEach(n=>n.remove());try{smartDocs()}catch(e){}try{mpHook()}catch(e){}try{slAfter()}catch(e){}try{if($('#lbDrop'))libFill()}catch(e){}tableRefresh();document.querySelectorAll('.gtabs [aria-selected=true]').forEach(n=>{const g=n.parentNode;g.scrollLeft=n.offsetLeft-g.offsetLeft-(g.clientWidth-n.offsetWidth)/2})}
+ const st=needStory(),sp2=UI.split2&&UI.split2!==cur&&(dm||L.includes(UI.split2))&&(SECT[UI.split2]||C.pages.some(p=>p.id===UI.split2))?UI.split2:null;const _vs=viewSnap(cur);$('#view').innerHTML=BOOTING?`<div class="pane" style="padding:28px 16px;text-align:center;margin-top:20px"><p style="margin:0;font-size:1.1em">Opening your campaign…</p><p class="mute" style="margin:6px 0 0">Connecting to your account.</p></div>`:st?vStart():sp2?splitView(cur,sp2):viewOf(cur,false);try{viewRestore(_vs,cur)}catch(e){}document.body.classList.toggle('splitmode',!st&&(!!sp2||cur==='combat'));if((cur==='pdf'||sp2==='pdf'||((cur==='docs'||sp2==='docs')&&UI.dkind==='pdf'))&&PDF){pdfDraw().then(pdfDrawn,pdfDrawn)}$('#splitBtn').setAttribute('aria-pressed',!!sp2);if(cur==='wheels'||UI.split2==='wheels')drawWheel();autoGrow($('#view'));markSel();keepUI();playFx();document.body.dataset.mode=UI.mode;try{if((TB()?TB().code:null)!==TCODE)tbConnect();tbBadge()}catch(e){}if(!dm)document.querySelectorAll('#view .dmo,#view [data-dm]').forEach(n=>n.remove());try{smartDocs()}catch(e){}try{mpHook()}catch(e){}try{slAfter()}catch(e){}try{if($('#lbDrop'))libFill()}catch(e){}tableRefresh();document.querySelectorAll('.gtabs [aria-selected=true]').forEach(n=>{const g=n.parentNode;g.scrollLeft=n.offsetLeft-g.offsetLeft-(g.clientWidth-n.offsetWidth)/2})}
 function sheet(html){$('#toast').hidden=true;$('#bsBody').innerHTML=html;$('#scrim').hidden=false;const f=$('#bsBody').querySelector('button,input,select');f&&f.focus()}
 function closeSheet(){$('#scrim').hidden=true;$('#bsBody').innerHTML=''}
 let toastT;function toast(html){const t=$('#toast');t.innerHTML=html;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,4500)}
@@ -2943,7 +2947,7 @@ function vMap(){const dm=UI.mode==='dm',T=TB(),M=mpMap(),u=mpUI();if(!SRD)loadSR
  <div id="mpWrap" style="touch-action:none;overscroll-behavior:contain;overflow:auto;max-height:72vh;width:fit-content;max-width:100%;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3);background:#111">${mpBoard(M)}</div>${tinfo}</div>`}
 function mpPublic(M){const o=clone(M),n=mpNow();o.tokens=o.tokens.filter(t=>!t.hidden&&!mpFoggedFor(M,t)).map(t=>{const r=M.tokens.find(x=>x.id===t.id);t.spd=t.spd||mpSpeed(r);t.stop=mpConds(r).some(c=>MP_STOP.test(c))?1:0;return t});
  o.tokens.forEach(t=>{delete t.hp;delete t.mhp});o.casts=(o.casts||[]).slice(-12).map(c=>Object.assign({},c,{res:(c.res||[]).filter(r=>!r.hid),targets:c.targets.filter(id=>o.tokens.some(t=>t.id===id))}));
- o.props=o.props.filter(p=>!p.hidden&&!M.fog[p.x+','+p.y]);o.now=n?n.id:'';o.nowName=n?n.name:'';if(o.kind==='world'){o.marks=(o.marks||[]).filter(m=>!m.hidden).map(m=>{delete m.dm;return m});o.labels=(o.labels||[]).filter(l=>!l.hidden)}return o}
+ o.props=o.props.filter(p=>!p.hidden&&!M.fog[p.x+','+p.y]);o.now=n?n.id:'';o.nowName=n?n.name:'';if(o.kind==='world'){o.marks=(o.marks||[]).filter(m=>!m.hidden).map(m=>{delete m.dm;return m});o.labels=(o.labels||[]).filter(l=>!l.hidden);o.areas=(o.areas||[]).filter(a=>!a.hidden).map(a=>{delete a.dm;return a})}return o}
 function mpFoggedFor(M,t){const sz=t.sz||1;for(let i=0;i<sz;i++)for(let j=0;j<sz;j++)if(!M.fog[(t.x+i)+','+(t.y+j)])return false;return true}
 // sharing: the DM sends the open map (without hidden things); a player sends it back with their suggested move in it
 function mpSend(M){const T=TB();if(!T||tbP2P()||!M||M.none)return;if(UI.mode==='dm'&&M.id!==C.mapAt)return;clearTimeout(MPWT);MPWT=setTimeout(async()=>{try{const db=await tbDb();if(!db)return;const body=UI.mode==='dm'?mpPublic(M):M;
@@ -3268,14 +3272,17 @@ function mpCastsCheck(M){if(!M||!M.casts)return;UI.mpSeen=UI.mpSeen||{};const me
 
 // ---------- overworld map: painted regions, roads and rivers, places, labels, the party and a travel planner ----------
 const WD_LINE={road:'Road',trail:'Trail',river:'River',border:'Border'};
-const WD_BR=[['S',24],['M',60],['L',130],['XL',260]];
+const WD_BR=[['S',24],['M',60],['L',130],['XL',260],['XXL',560]];
+const WD_SIZE=[[2000,'Normal'],[4000,'Large (a country)'],[6000,'Huge (a continent)']];
 const WD_PACE={fast:['Fast',4],normal:['Normal',3],slow:['Slow',2]};
 let WD_DEFS='';
 function wdNew(o){return mpFixMap(Object.assign({id:'m'+Date.now().toString(36),name:'Overworld',kind:'world',w:2000,h:1300,mi:200,base:'grass',bg:'',bgO:1,paint:[],lines:[],marks:[],labels:[],party:null,trail:[],days:0,cols:1,rows:1,ft:1,unit:'mi'},o||{}))}
-function wdFix(W){['paint','lines','marks','labels','trail'].forEach(k=>{if(!Array.isArray(W[k]))W[k]=[]});if(!W.w)W.w=2000;if(!W.h)W.h=1300;if(!W.mi)W.mi=200;if(!W.base)W.base='grass';if(W.bgO==null)W.bgO=1;return W}
+function wdFix(W){['paint','lines','marks','labels','trail','areas','fog'].forEach(k=>{if(!Array.isArray(W[k]))W[k]=[]});if(!W.grid)W.grid='none';if(!W.gmi)W.gmi=Math.max(1,Math.round(W.mi/20));if(!W.w)W.w=2000;if(!W.h)W.h=1300;if(!W.mi)W.mi=200;if(!W.base)W.base='grass';if(W.bgO==null)W.bgO=1;return W}
 function wdU(){const u=mpUI();if(!u.wt)Object.assign(u,{wt:'move',wb:'forest',wbr:1,wl:'road',ws:9,wcat:'Places',wz:0,wsel:null,wroute:[],wpace:'normal',wundo:[]});return u}
-function wdZ(W){const u=wdU();if(!u.wz)u.wz=Math.max(.15,Math.min(1,(Math.min(window.innerWidth||800,1000)-56)/W.w));return u.wz}
-function wdBr(u){return WD_BR[u.wbr][1]}
+function wdFit(W){return (Math.min(window.innerWidth||800,1000)-56)/W.w}
+function wdCZ(W,z){return Math.max(Math.min(.12,wdFit(W)*.8),Math.min(Math.min(2.5,9000/W.w),z))}
+function wdZ(W){const u=wdU();if(!u.wz||u.wzw!==W.id){u.wz=wdCZ(W,Math.min(1,wdFit(W)));u.wzw=W.id}return u.wz}
+function wdBr(u){const M=mpMap();return Math.round(WD_BR[u.wbr][1]*((M&&M.w)||2000)/2000)}
 function wdR(W,p){return[Math.round(Math.max(0,Math.min(W.w,p[0]))),Math.round(Math.max(0,Math.min(W.h,p[1])))]}
 function wdPath(p){if(!p||!p.length)return'';if(p.length===1)return`M${p[0][0]} ${p[0][1]}l.5 0`;let d=`M${p[0][0]} ${p[0][1]}`;for(let i=1;i<p.length-1;i++)d+=`Q${p[i][0]} ${p[i][1]} ${(p[i][0]+p[i+1][0])/2} ${(p[i][1]+p[i+1][1])/2}`;const l=p[p.length-1];return d+`L${l[0]} ${l[1]}`}
 function wdLen(p){let d=0;for(let i=1;i<p.length;i++)d+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return d}
@@ -3295,82 +3302,112 @@ function wdLineSvg(l,i,dm,on){const d=wdPath(l.p),P=(c,w,ex)=>`<path d="${d}" fi
  return s+(dm?`<path d="${d}" data-wl="${i}" fill="none" stroke="transparent" stroke-width="26" style="pointer-events:stroke"/>`:'')}
 function wdMarkSvg(m,on){const s=(m.s||1)*1.15,name=m.nl===0?'':(m.n||'');
  return `<g data-wm="${esc(m.id)}"${m.hidden?' opacity=".55"':''}><g transform="translate(${m.x-50*s} ${m.y-88*s}) scale(${s})" filter="url(#wdInk)">${CTWorld.svg(m.k)}<rect width="100" height="100" fill="transparent"/>${on?'<rect x="2" y="2" width="96" height="96" rx="8" fill="none" stroke="#f6d34a" stroke-width="4" stroke-dasharray="8 5"/>':''}</g>${name?`<text x="${m.x}" y="${m.y+16+12*s}" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="${Math.round(14+9*s)}" fill="#2a1d10" stroke="#f4ead0" stroke-width="4" paint-order="stroke">${esc(name)}</text>`:''}${m.link?`<circle cx="${m.x+40*s}" cy="${m.y-80*s}" r="9" fill="#2f6a90" stroke="#f4ead0" stroke-width="2"/><path d="M${m.x+36*s} ${m.y-80*s}h8m-3 -3l3 3l-3 3" stroke="#fff" stroke-width="2" fill="none"/>`:''}</g>`}
-function wdLabelSvg(l,on){const fs=[0,22,32,48,72][l.sz||2],reg=l.st!=='place',sea=l.st==='sea';
+function wdLabelSvg(l,on){const fs=[0,22,32,48,72,110,170][l.sz||2],reg=l.st!=='place',sea=l.st==='sea';
  return `<g data-wlab="${esc(l.id)}"${l.hidden?' opacity=".55"':''}><text transform="translate(${l.x} ${l.y}) rotate(${l.r||0})" text-anchor="middle" dominant-baseline="middle" font-family="Georgia,serif" font-style="${reg?'italic':'normal'}" font-weight="${reg?400:700}" font-size="${fs}" letter-spacing="${reg?fs*.25:0}" fill="${sea?'#1f4f70':'#2a1d10'}" fill-opacity="${reg?.8:1}" stroke="#f4ead0" stroke-opacity=".85" stroke-width="${Math.max(3,fs/8)}" paint-order="stroke"${on?' text-decoration="underline"':''}>${esc(reg?String(l.t||'').toUpperCase():l.t||'')}</text></g>`}
 function wdParty(W){const p=W.party;if(!p)return'';return `<g data-wp="1"><g transform="translate(${p.x} ${p.y})"><ellipse rx="18" ry="6" fill="#000" opacity=".3"/><path d="M0 0V-64" stroke="#3b2a1c" stroke-width="4" stroke-linecap="round"/><path d="M2 -64h36l-9 11l9 11h-36z" fill="#c23a2a" stroke="#3b2a1c" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 -58l6 4l6 -4v8l-6 4l-6 -4z" fill="#f2c45a" stroke="#3b2a1c" stroke-width="1.2"/><circle cy="0" r="6" fill="#c23a2a" stroke="#3b2a1c" stroke-width="2"/><rect x="-22" y="-70" width="66" height="80" fill="transparent"/></g></g>`}
-function wdScale(W){const upm=W.w/W.mi,c=[1,2,5,10,20,25,50,100,200,250,500,1000];let L=c[0];for(const v of c)if(v*upm<=360)L=v;const px=L*upm,x=40,y=W.h-46;let s='';
+function wdScale(W){const k=W.w/2000,upm=W.w/W.mi,c=[1,2,5,10,20,25,50,100,200,250,500,1000,2000];let L=c[0];for(const v of c)if(v*upm<=360*k)L=v;const px=L*upm/k,x=40*k,y=W.h-46*k;let s=`<g transform="translate(${x} ${y}) scale(${k}) translate(${-x} ${-y})">`;
  for(let i=0;i<4;i++)s+=`<rect x="${x+i*px/4}" y="${y}" width="${px/4}" height="9" fill="${i%2?'#f4ead0':'#2a1d10'}" stroke="#2a1d10" stroke-width="1.5"/>`;
- return s+`<text x="${x}" y="${y-8}" font-family="Georgia,serif" font-size="20" fill="#2a1d10" stroke="#f4ead0" stroke-width="3" paint-order="stroke">0</text><text x="${x+px}" y="${y-8}" text-anchor="middle" font-family="Georgia,serif" font-size="20" fill="#2a1d10" stroke="#f4ead0" stroke-width="3" paint-order="stroke">${L} ${L===1?'mile':'miles'}</text>`}
-function wdCompass(W){const x=W.w-90,y=96,r=54,pt=(a,l,w,f)=>{const c=Math.cos,s=Math.sin;return`<path d="M${x} ${y}L${x+w*c(a-Math.PI/2)} ${y+w*s(a-Math.PI/2)}L${x+l*c(a)} ${y+l*s(a)}Z" fill="${f}" stroke="#2a1d10" stroke-width="1.4"/><path d="M${x} ${y}L${x+w*c(a+Math.PI/2)} ${y+w*s(a+Math.PI/2)}L${x+l*c(a)} ${y+l*s(a)}Z" fill="${f==='#2a1d10'?'#6a5440':'#f4ead0'}" stroke="#2a1d10" stroke-width="1.4"/>`};
+ return s+`<text x="${x}" y="${y-8}" font-family="Georgia,serif" font-size="20" fill="#2a1d10" stroke="#f4ead0" stroke-width="3" paint-order="stroke">0</text><text x="${x+px}" y="${y-8}" text-anchor="middle" font-family="Georgia,serif" font-size="20" fill="#2a1d10" stroke="#f4ead0" stroke-width="3" paint-order="stroke">${L} ${L===1?'mile':'miles'}</text></g>`}
+function wdCompass(W){const K=W.w/2000,x=W.w-90*K,y=96*K,r=54*K,pt=(a,l,w,f)=>{const c=Math.cos,s=Math.sin;return`<path d="M${x} ${y}L${x+w*c(a-Math.PI/2)} ${y+w*s(a-Math.PI/2)}L${x+l*c(a)} ${y+l*s(a)}Z" fill="${f}" stroke="#2a1d10" stroke-width="1.4"/><path d="M${x} ${y}L${x+w*c(a+Math.PI/2)} ${y+w*s(a+Math.PI/2)}L${x+l*c(a)} ${y+l*s(a)}Z" fill="${f==='#2a1d10'?'#6a5440':'#f4ead0'}" stroke="#2a1d10" stroke-width="1.4"/>`};
  let s=`<circle cx="${x}" cy="${y}" r="${r*.72}" fill="none" stroke="#2a1d10" stroke-width="1.5" opacity=".7"/><circle cx="${x}" cy="${y}" r="${r*.62}" fill="#f4ead0" fill-opacity=".4" stroke="#2a1d10" stroke-width=".8" opacity=".7"/>`;
  [1,3,5,7].forEach(i=>s+=pt(i*Math.PI/4,r*.6,7,'#c9b78a'));[0,2,4,6].forEach(i=>s+=pt(i*Math.PI/4-Math.PI/2,r,10,'#2a1d10'));
- return s+`<text x="${x}" y="${y-r-8}" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="22" fill="#2a1d10" stroke="#f4ead0" stroke-width="3" paint-order="stroke">N</text>`}
+ return s+`<text x="${x}" y="${y-r-8}" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="22" fill="#2a1d10" stroke="#f4ead0" stroke-width="3" paint-order="stroke" transform="translate(${x} ${y-r-8}) scale(${K}) translate(${-x} ${-(y-r-8)})">N</text>`}
 function wdRouteSvg(W,r){if(!r.length)return'';const d=wdPath(r.length>1?r:[r[0]]).replace(/Q([\d.]+) ([\d.]+) [\d.]+ [\d.]+/g,'L$1 $2');let s=`<path d="${d}" fill="none" stroke="#2a1d10" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/><path d="${d}" fill="none" stroke="#fff6d8" stroke-width="3.5" stroke-dasharray="12 8" stroke-linecap="round" stroke-linejoin="round"/>`;
  let acc=0;r.forEach((p,i)=>{if(i)acc+=Math.hypot(p[0]-r[i-1][0],p[1]-r[i-1][1]);s+=`<circle cx="${p[0]}" cy="${p[1]}" r="8" fill="${i?'#fff6d8':'#2f6a90'}" stroke="#2a1d10" stroke-width="2.5"/>`;if(i)s+=`<text x="${p[0]+12}" y="${p[1]-12}" font-family="Georgia,serif" font-weight="700" font-size="20" fill="#2a1d10" stroke="#fff6d8" stroke-width="4" paint-order="stroke">${Math.round(wdMi(W,acc)*10)/10} mi</text>`});return s}
+function wdGridSvg(W){if(W.grid==='none'||!W.gmi)return'';const c=W.gmi*W.w/W.mi;if(c<6)return'';const sw=Math.max(1.2,W.w/1400);let pat;
+ if(W.grid==='hex'){const r=c/Math.sqrt(3),w=c;pat=`<pattern id="wdGrid" width="${w}" height="${3*r}" patternUnits="userSpaceOnUse"><path d="M0 ${r/2}L${w/2} 0L${w} ${r/2}V${1.5*r}L${w/2} ${2*r}L0 ${1.5*r}ZM${w/2} ${2*r}V${3*r}" fill="none" stroke="#2a1d10" stroke-width="${sw}" stroke-opacity=".35"/></pattern>`}
+ else pat=`<pattern id="wdGrid" width="${c}" height="${c}" patternUnits="userSpaceOnUse"><path d="M${c} 0H0V${c}" fill="none" stroke="#2a1d10" stroke-width="${sw}" stroke-opacity=".35"/></pattern>`;
+ return `<defs>${pat}</defs><rect width="${W.w}" height="${W.h}" fill="url(#wdGrid)" style="pointer-events:none"/>`}
+function wdAreaPath(a){return wdPath(a.p.concat([a.p[0]]))+'Z'}
+function wdCentre(p){let x=0,y=0;p.forEach(q=>{x+=q[0];y+=q[1]});return[x/p.length,y/p.length]}
+function wdAreaSvg(a,on,dm){const c=a.c||'#9b2a22',d=wdAreaPath(a),m=wdCentre(a.p),k=Math.max(1,wdLen(a.p)/1200);
+ return `<g data-wa="${esc(a.id)}"${a.hidden?' opacity=".55"':''}><path d="${d}" fill="${c}" fill-opacity="${on?.28:.14}" stroke="${on?'#f6d34a':c}" stroke-width="${on?8:5}" stroke-dasharray="18 8" stroke-linejoin="round" stroke-opacity=".85"/>${a.n?`<text x="${m[0]}" y="${m[1]}" text-anchor="middle" dominant-baseline="middle" font-family="Georgia,serif" font-style="italic" font-size="${Math.round(30*k)}" letter-spacing="${Math.round(7*k)}" fill="${c}" stroke="#f4ead0" stroke-width="${Math.round(5*k)}" paint-order="stroke" style="pointer-events:none">${esc(String(a.n).toUpperCase())}</text>`:''}${a.link?`<circle cx="${m[0]}" cy="${m[1]+34*k}" r="${11*k}" fill="#2f6a90" stroke="#f4ead0" stroke-width="2"/><path d="M${m[0]-5*k} ${m[1]+34*k}h${10*k}m${-4*k} ${-4*k}l${4*k} ${4*k}l${-4*k} ${4*k}" stroke="#fff" stroke-width="2.4" fill="none"/>`:''}</g>`}
+function wdFogSvg(W,dm){if(!W.fogAll&&!W.fog.length)return'';let m=W.fogAll?`<rect width="${W.w}" height="${W.h}" fill="#fff"/>`:'';
+ W.fog.forEach(f=>m+=`<path d="${wdPath(f.p)}" fill="none" stroke="${f.h?'#fff':'#000'}" stroke-width="${f.w}" stroke-linecap="round" stroke-linejoin="round"/>`);
+ return `<defs><filter id="wdFogB" filterUnits="userSpaceOnUse" x="-60" y="-60" width="${W.w+120}" height="${W.h+120}"><feGaussianBlur stdDeviation="${Math.round(W.w/220)}"/></filter><mask id="wdFogM" maskUnits="userSpaceOnUse" x="0" y="0" width="${W.w}" height="${W.h}"><g filter="url(#wdFogB)">${m}</g></mask></defs><g mask="url(#wdFogM)" style="pointer-events:${dm?'none':'all'}" opacity="${dm?.35:1}"><rect width="${W.w}" height="${W.h}" fill="#dccfa8"/><rect width="${W.w}" height="${W.h}" fill="url(#wdt-parch)"/><rect width="${W.w}" height="${W.h}" filter="url(#wdPaper)" opacity=".7"/></g>`}
+function wdReachSvg(W,u){if(!u.wreach||!W.party)return'';const f=u.wrough?.5:1,mi=WD_PACE[u.wpace][1]*f*8*u.wreach,r=mi*W.w/W.mi,p=W.party,k=Math.max(1,W.w/2000);
+ return `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#f6d34a" fill-opacity=".1" stroke="#7a5a10" stroke-width="${3*k}" stroke-dasharray="${14*k} ${9*k}"/><text x="${p.x}" y="${p.y-r-8*k}" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="${22*k}" fill="#2a1d10" stroke="#fff6d8" stroke-width="${4*k}" paint-order="stroke">${u.wreach} ${u.wreach===1?'day':'days'} · ${Math.round(mi)} miles</text>`}
 function wdBoard(W){const u=wdU(),z=wdZ(W),dm=UI.mode==='dm',P=wdPaint(W),sel=u.wsel||{};if(!WD_DEFS)WD_DEFS=CTWorld.defs();const b=wdBiome(W.base);
  let g=`<svg viewBox="0 0 ${W.w} ${W.h}" width="${Math.round(W.w*z)}" height="${Math.round(W.h*z)}" style="display:block;touch-action:none;background:#e9dcb8" xmlns="http://www.w3.org/2000/svg"><defs>${WD_DEFS}${P.defs}<filter id="wdRough" filterUnits="userSpaceOnUse" x="-60" y="-60" width="${W.w+120}" height="${W.h+120}"><feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="22" xChannelSelector="R" yChannelSelector="G"/><feGaussianBlur stdDeviation="1.3"/></filter></defs>`;
  g+=W.bg?`<image href="${W.bg}" width="${W.w}" height="${W.h}" preserveAspectRatio="none" opacity="${W.bgO}"/>`:`<rect width="${W.w}" height="${W.h}" fill="${b.c}"/><rect width="${W.w}" height="${W.h}" fill="url(#wdt-${b.k})"/>`;
  g+=`<g filter="url(#wdRough)">${P.out}</g>`;
+ g+=W.areas.map(a=>wdAreaSvg(a,sel.t==='a'&&sel.id===a.id,dm)).join('');
  g+=W.lines.map((l,i)=>wdLineSvg(l,i,dm,sel.t==='ln'&&sel.id===i)).join('');
  g+=(W.trail||[]).map(t=>`<path d="${wdPath(t)}" fill="none" stroke="#b8241a" stroke-width="5" stroke-dasharray="1 11" stroke-linecap="round" opacity=".9"/>`).join('');
+ g+=wdGridSvg(W);
  g+=W.labels.map(l=>wdLabelSvg(l,sel.t==='l'&&sel.id===l.id)).join('');
  g+=W.marks.slice().sort((a,b)=>a.y-b.y).map(m=>wdMarkSvg(m,sel.t==='m'&&sel.id===m.id)).join('');
- g+=wdParty(W)+wdRouteSvg(W,u.wroute||[])+wdCompass(W)+wdScale(W);
+ g+=wdFogSvg(W,dm)+wdParty(W)+wdReachSvg(W,u)+wdRouteSvg(W,u.wroute||[])+wdCompass(W)+wdScale(W);
  g+=`<rect width="${W.w}" height="${W.h}" filter="url(#wdPaper)" style="pointer-events:none" opacity=".55"/><rect width="${W.w}" height="${W.h}" fill="url(#wdVig)" style="pointer-events:none"/><rect width="${W.w}" height="${W.h}" fill="none" stroke="#3b2a1c" stroke-width="8"/><g id="wdLive" style="pointer-events:none"></g></svg>`;
  return g}
 function wdRouteInfo(W,u){const r=u.wroute||[];if(r.length<2)return `<span class="mute">Tap the map to plan a route, point by point.</span>`;const mi=wdMi(W,wdLen(r)),f=u.wrough?.5:1;
  const t=k=>{const h=mi/(WD_PACE[k][1]*f);return h<8?`${Math.round(h*10)/10} hours`:`${Math.round(h/8*10)/10} days`};
- return `<b>${Math.round(mi*10)/10} miles</b> · ${WD_PACE[u.wpace][0]} pace: about <b>${t(u.wpace)}</b> <span class="mute">(${Object.keys(WD_PACE).filter(k=>k!==u.wpace).map(k=>WD_PACE[k][0].toLowerCase()+' '+t(k)).join(', ')}; 8 hours of travel a day)</span>`}
+ return `<b>${Math.round(mi*10)/10} miles</b>${W.grid!=='none'&&W.gmi?` (${Math.round(mi/W.gmi*10)/10} ${W.grid==='hex'?'hexes':'squares'})`:''} · ${WD_PACE[u.wpace][0]} pace: about <b>${t(u.wpace)}</b> <span class="mute">(${Object.keys(WD_PACE).filter(k=>k!==u.wpace).map(k=>WD_PACE[k][0].toLowerCase()+' '+t(k)).join(', ')}; 8 hours of travel a day)</span>`}
 function wdView(W){wdFix(W);const dm=UI.mode==='dm',u=wdU(),sel=u.wsel||{};
  const B=(a,v,n,on,ex)=>`<button type="button" class="sm${on?' pri':''}" data-a="${a}"${v!=null?` data-v="${esc(String(v))}"`:''} aria-pressed="${!!on}"${ex||''}>${n}</button>`;
  if(!dm&&!['move','route'].includes(u.wt))u.wt='move';
  let top='';const row=s=>`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px;align-items:center">${s}</div>`;
  if(dm){top+=row(`<select id="mpPick" aria-label="Map">${C.maps.map(m=>`<option value="${esc(m.id)}" ${m.id===W.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select>${B('mpSet',null,'Map settings')}${B('mpNew',null,'New map')}<span class="mute" style="font-size:.85em">Players see the map that is open here.</span>`);
-  top+=row([['move','Move'],['paint','Paint land'],['erase','Erase paint'],['line','Roads & rivers'],['stamp','Places'],['label','Labels'],['route','Travel']].map(([k,n])=>B('wdTool',k,n,u.wt===k)).join('')+(u.wundo.length?B('wdUndo',null,'Undo'):''));
+  top+=row([['move','Move'],['paint','Paint land'],['erase','Erase paint'],['line','Roads & rivers'],['stamp','Places'],['area','Areas'],['label','Labels'],['fog','Unexplored'],['route','Travel']].map(([k,n])=>B('wdTool',k,n,u.wt===k)).join('')+(u.wundo.length?B('wdUndo',null,'Undo'):''));
   const br=()=>`<span class="mute">Brush</span>${WD_BR.map(([n],i)=>B('wdBr',i,n,u.wbr===i)).join('')}`;
   if(u.wt==='paint')top+=row(CTWorld.biomes.map(b=>`<button type="button" class="sm${u.wb===b.k?' pri':''}" data-a="wdBiome" data-v="${b.k}" style="display:flex;align-items:center;gap:5px"><span style="width:16px;height:16px;border-radius:4px;background:${b.c};box-shadow:inset 0 0 0 1px rgba(0,0,0,.3)"></span>${b.n}</button>`).join(''))+row(br()+B('wdBase',null,'Fill the whole map'));
   if(u.wt==='erase')top+=row(br()+'<span class="mute">Drag over painted land to rub it out.</span>'+B('wdClearPaint',null,'Clear all paint'));
   if(u.wt==='line')top+=row(Object.keys(WD_LINE).map(k=>B('wdLine',k,WD_LINE[k],u.wl===k)).join('')+'<span class="mute">Drag to draw it.</span>');
   if(u.wt==='stamp'){const cats=[...new Set(CTWorld.stamps.map(s=>s.cat))];top+=row(cats.map(c=>B('wdCat',c,c,u.wcat===c)).join(''))+`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;max-height:190px;overflow:auto;margin-bottom:6px">${CTWorld.stamps.map((s,i)=>s.cat!==u.wcat?'':`<button type="button" class="${u.ws===i?'pri':'ghost'}" data-a="wdStamp" data-v="${i}" style="padding:4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;line-height:1.1"><svg viewBox="0 0 100 100" width="48" height="48" style="background:#e9dcb8;border-radius:6px">${CTWorld.svg(s.k)}</svg>${esc(s.n)}</button>`).join('')}</div><p class="mute" style="margin:0 0 6px">Tap the map to put it there. Pick Move to drag, resize, name or link it.</p>`}
   if(u.wt==='label')top+=row('<span class="mute">Tap the map where the words should go.</span>');
+  if(u.wt==='area')top+=row('<span class="mute">Draw a loop around an area (a kingdom, a region, a town and its lands). Then name it and link it to its own map.</span>');
+  if(u.wt==='fog')top+=row(B('wdFogMode',1,'Hide land',u.wfog)+B('wdFogMode',0,'Reveal land',!u.wfog)+B('wdFogAll',1,'Cover everything')+B('wdFogAll',0,'Clear it all'))+row(br()+'<span class="mute">Players only see what you reveal. You see it faintly.</span>');
   if(u.wt==='move')top+=row(`${B('wdParty',null,W.party?'Move the party marker':'Place the party',u.wplace==='party')}<span class="mute">${u.wplace==='party'?'Tap the map where the party is.':'Drag a place, label or the party to move it. Drag empty land to scroll; pinch to zoom.'}</span>`)}
  else top+=row(B('wdTool','move','Look',u.wt==='move')+B('wdTool','route','Plan travel',u.wt==='route'));
- if(u.wt==='route')top+=`<div class="pane" style="padding:8px 10px;margin-bottom:6px"><div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px">${Object.keys(WD_PACE).map(k=>B('wdPace',k,WD_PACE[k][0]+' pace',u.wpace===k)).join('')}${B('wdRough',null,'Rough ground (half speed)',u.wrough)}${u.wroute.length?B('wdRBack',null,'Undo point')+B('wdRClear',null,'Clear'):''}${dm&&u.wroute.length>1?B('wdGoParty',null,'Move the party along it',1):''}</div>${wdRouteInfo(W,u)}</div>`;
- const mk=sel.t==='m'&&W.marks.find(m=>m.id===sel.id),lb=sel.t==='l'&&W.labels.find(l=>l.id===sel.id),ln=sel.t==='ln'&&W.lines[sel.id];
+ if(u.wt==='route')top+=`<div class="pane" style="padding:8px 10px;margin-bottom:6px"><div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px">${Object.keys(WD_PACE).map(k=>B('wdPace',k,WD_PACE[k][0]+' pace',u.wpace===k)).join('')}${B('wdRough',null,'Rough ground (half speed)',u.wrough)}${u.wroute.length?B('wdRBack',null,'Undo point')+B('wdRClear',null,'Clear'):''}${dm&&u.wroute.length>1?B('wdGoParty',null,'Move the party along it',1):''}</div>${W.party?`<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px"><span class="mute">How far they can get:</span>${[0,1,3,7,14].map(d=>B('wdReach',d,d?d+(d===1?' day':' days'):'Off',(u.wreach||0)===d)).join('')}</div>`:''}${wdRouteInfo(W,u)}</div>`;
+ const mk=sel.t==='m'&&W.marks.find(m=>m.id===sel.id),lb=sel.t==='l'&&W.labels.find(l=>l.id===sel.id),ln=sel.t==='ln'&&W.lines[sel.id],ar=sel.t==='a'&&W.areas.find(a=>a.id===sel.id);
  let info='';
+ if(dm&&ar)info=`<b>${esc(ar.n||'Area')}</b>${B('wdEdit',null,'Name, notes, link')}${B('wdHide',null,'Hidden',ar.hidden)}${ar.link&&C.maps.some(m=>m.id===ar.link)?B('wdGo',ar.link,'Open its map',1):''}<button type="button" class="sm ghost" data-a="wdDel">Remove</button><span class="mute">Drag it to move it.</span>`;else
  if(dm&&mk)info=`<b>${esc(mk.n||(CTWorld.stamps.find(s=>s.k===mk.k)||{}).n||'Place')}</b>${B('wdEdit',null,'Name, notes, link')}${B('wdSize',-1,'Smaller')}${B('wdSize',1,'Bigger')}${B('wdHide',null,'Hidden',mk.hidden)}${mk.link&&C.maps.some(m=>m.id===mk.link)?B('wdGo',mk.link,'Open its map',1):''}<button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
  else if(dm&&lb)info=`<b>${esc(lb.t)}</b>${B('wdEdit',null,'Edit')}${B('wdSize',-1,'Smaller')}${B('wdSize',1,'Bigger')}${B('wdHide',null,'Hidden',lb.hidden)}<button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
  else if(dm&&ln)info=`<b>${WD_LINE[ln.t]||'Line'}</b> <span class="mute">${Math.round(wdMi(W,wdLen(ln.p))*10)/10} miles</span><button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
  else if(dm&&sel.t==='p'&&W.party)info=`<b>The party</b>${W.trail.length?B('wdTrailClear',null,'Clear the trail'):''}<button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
  const days=W.days?` · ${Math.round(W.days*10)/10} days on the road`:'';
  return `<h2 class="sect">${esc(W.name||'Overworld')}</h2><div class="pane" style="padding:10px">${top}
- <div class="row" style="gap:6px;margin-bottom:6px;align-items:center;flex-wrap:wrap">${B('wdZoom',-1,'−',0,' aria-label="Zoom out"')}${B('wdZoom',1,'+',0,' aria-label="Zoom in"')}<span class="mute">Overworld · ${W.mi} miles across${days}</span></div>
+ <div class="row" style="gap:6px;margin-bottom:6px;align-items:center;flex-wrap:wrap">${B('wdZoom',-1,'−',0,' aria-label="Zoom out"')}${B('wdZoom',1,'+',0,' aria-label="Zoom in"')}<span class="mute">Overworld · ${W.mi} miles across${W.grid!=='none'?` · each ${W.grid==='hex'?'hex':'square'} ${W.gmi} ${W.gmi===1?'mile':'miles'}`:''}${days}</span></div>
  <div id="wdWrap" style="touch-action:none;overscroll-behavior:contain;overflow:auto;max-height:72vh;width:fit-content;max-width:100%;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3);background:#2a1d10">${wdBoard(W)}</div>
  ${info?`<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px">${info}</div>`:`<p class="mute" style="margin:8px 0 0">${dm?'':'Tap a place to read about it. Pinch to zoom.'}</p>`}</div>`}
-function wdPush(W){const u=wdU();u.wundo.push(JSON.stringify({paint:W.paint,lines:W.lines,marks:W.marks,labels:W.labels,party:W.party,trail:W.trail,days:W.days}));if(u.wundo.length>30)u.wundo.shift()}
+function wdPush(W){const u=wdU();u.wundo.push(JSON.stringify({paint:W.paint,lines:W.lines,marks:W.marks,labels:W.labels,party:W.party,trail:W.trail,days:W.days,areas:W.areas,fog:W.fog,fogAll:W.fogAll||0}));if(u.wundo.length>30)u.wundo.shift()}
 function wdLive(W,st){const l=$('#wdLive');if(!l)return;const u=wdU(),d=wdPath(st.pts);
- l.innerHTML=u.wt==='line'?wdLineSvg({t:u.wl,p:st.pts},0,0):u.wt==='erase'?`<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="${wdBr(u)}" stroke-linecap="round" stroke-linejoin="round"/>`:wdStroke({b:u.wb,w:wdBr(u),p:st.pts})}
+ l.innerHTML=u.wt==='area'?`<path d="${d}" fill="#9b2a22" fill-opacity=".12" stroke="#9b2a22" stroke-width="5" stroke-dasharray="18 8"/>`:u.wt==='fog'?`<path d="${d}" fill="none" stroke="${u.wfog?'#dccfa8':'#fff'}" stroke-opacity=".6" stroke-width="${wdBr(u)}" stroke-linecap="round" stroke-linejoin="round"/>`:u.wt==='line'?wdLineSvg({t:u.wl,p:st.pts},0,0):u.wt==='erase'?`<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="${wdBr(u)}" stroke-linecap="round" stroke-linejoin="round"/>`:wdStroke({b:u.wb,w:wdBr(u),p:st.pts})}
 function wdTap(W,s){const u=wdU(),dm=UI.mode==='dm',p=wdR(W,s.p0);
  if(dm&&u.wplace==='party'){wdPush(W);W.party={x:p[0],y:p[1]};u.wplace=null;u.wsel={t:'p'};mpChanged(W);return 1}
  if(u.wt==='route'){u.wroute.push(p);return 1}
- if(!dm){const m=s.wm&&W.marks.find(x=>x.id===s.wm);if(m)wdInfo(m);return 0}
- if(u.wt==='stamp'){const st=CTWorld.stamps[u.ws]||CTWorld.stamps[0];wdPush(W);W.marks.push({id:'w'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),k:st.k,n:st.name||'',x:p[0],y:p[1],s:1});mpChanged(W);return 1}
+ if(!dm){const m=s.wm&&W.marks.find(x=>x.id===s.wm)||s.wa&&W.areas.find(x=>x.id===s.wa);if(m)wdInfo(m);return 0}
+ if(u.wt==='stamp'){const st=CTWorld.stamps[u.ws]||CTWorld.stamps[0];wdPush(W);W.marks.push({id:'w'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),k:st.k,n:st.name||'',x:p[0],y:p[1],s:Math.round(Math.sqrt(W.w/2000)*10)/10});mpChanged(W);return 1}
  if(u.wt==='label'){wdLabelSheet(W,null,p);return 0}
- if(u.wt==='move'){u.wsel=s.wm?{t:'m',id:s.wm}:s.wlab?{t:'l',id:s.wlab}:s.wp?{t:'p'}:s.wl!=null?{t:'ln',id:+s.wl}:null;return 1}
+ if(u.wt==='move'){u.wsel=s.wm?{t:'m',id:s.wm}:s.wlab?{t:'l',id:s.wlab}:s.wp?{t:'p'}:s.wl!=null?{t:'ln',id:+s.wl}:s.wa?{t:'a',id:s.wa}:null;return 1}
  return 0}
-function wdInfo(m){const lk=UI.mode==='dm'&&m.link&&C.maps&&C.maps.find(x=>x.id===m.link);sheet(`<h2 id="bsT">${esc(m.n||(CTWorld.stamps.find(s=>s.k===m.k)||{}).n||'Place')}</h2><div style="display:flex;gap:12px;align-items:flex-start"><svg viewBox="0 0 100 100" width="84" height="84" style="background:#e9dcb8;border-radius:8px;flex:none">${CTWorld.svg(m.k)}</svg><p style="margin:0;white-space:pre-wrap">${esc(m.note||'Nothing written about this place yet.')}</p></div><div class="row" style="margin-top:12px">${lk?`<button type="button" class="pri grow" id="wiGo">Open ${esc(lk.name)}</button>`:''}<button type="button" class="grow" id="wiNo">Close</button></div>`);
+function wdInfo(m){if(m.p){sheet(`<h2 id="bsT">${esc(m.n||'Area')}</h2><p style="white-space:pre-wrap">${esc(m.note||'Nothing written about this area yet.')}</p><div class="row"><button type="button" class="grow" id="wiNo">Close</button></div>`);$('#wiNo').onclick=closeSheet;return}const lk=UI.mode==='dm'&&m.link&&C.maps&&C.maps.find(x=>x.id===m.link);sheet(`<h2 id="bsT">${esc(m.n||(CTWorld.stamps.find(s=>s.k===m.k)||{}).n||'Place')}</h2><div style="display:flex;gap:12px;align-items:flex-start"><svg viewBox="0 0 100 100" width="84" height="84" style="background:#e9dcb8;border-radius:8px;flex:none">${CTWorld.svg(m.k)}</svg><p style="margin:0;white-space:pre-wrap">${esc(m.note||'Nothing written about this place yet.')}</p></div><div class="row" style="margin-top:12px">${lk?`<button type="button" class="pri grow" id="wiGo">Open ${esc(lk.name)}</button>`:''}<button type="button" class="grow" id="wiNo">Close</button></div>`);
  $('#wiNo').onclick=closeSheet;const g=$('#wiGo');if(g)g.onclick=()=>{closeSheet();C.mapAt=lk.id;save();mpSend(mpCur());render()}}
-function wdMarkSheet(W,m){const maps=C.maps.filter(x=>x.kind!=='world');
+function wdMarkSheet(W,m){const maps=C.maps.filter(x=>x.id!==W.id);
  sheet(`<h2 id="bsT">Place</h2><div style="display:grid;gap:8px"><label>Name <input id="wmN" value="${esc(m.n||'')}" maxlength="60"></label><label><input type="checkbox" id="wmL" ${m.nl===0?'':'checked'}> Show the name on the map</label>
  <label>What the party knows (players can read this)<textarea id="wmT" rows="3">${esc(m.note||'')}</textarea></label><label>DM notes (only you)<textarea id="wmD" rows="3">${esc(m.dm||'')}</textarea></label>
- <label>Opens a map <select id="wmK"><option value="">None</option>${maps.map(x=>`<option value="${esc(x.id)}" ${m.link===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+ <label>Opens a map <select id="wmK"><option value="">None</option>${maps.map(x=>`<option value="${esc(x.id)}" ${m.link===x.id?'selected':''}>${esc(x.name)}${x.kind==='world'?' (overworld)':''}</option>`).join('')}</select></label>
  <label><input type="checkbox" id="wmH" ${m.hidden?'checked':''}> Hidden from players</label></div>
  <div class="row" style="margin-top:12px"><button type="button" class="pri grow" id="wmOk">Save</button><button type="button" class="grow" id="wmNo">Cancel</button></div>`);
  $('#wmNo').onclick=closeSheet;$('#wmOk').onclick=()=>{wdPush(W);m.n=$('#wmN').value.trim();m.nl=$('#wmL').checked?1:0;m.note=$('#wmT').value;m.dm=$('#wmD').value;m.link=$('#wmK').value;m.hidden=$('#wmH').checked?1:0;closeSheet();mpChanged(W);render()}}
+const WD_AC=['#9b2a22','#2f5a8a','#3f7a3a','#7a3a8a','#a86a1a','#2a7a7a','#5a4a3a'];
+function wdAreaSheet(W,a){const maps=C.maps.filter(x=>x.id!==W.id);
+ sheet(`<h2 id="bsT">Area</h2><div style="display:grid;gap:8px"><label>Name <input id="waN" value="${esc(a.n||'')}" maxlength="60" placeholder="e.g. Finasswa, the Blightwind"></label>
+ <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span>Colour</span>${WD_AC.map(c=>`<button type="button" class="sm" data-c="${c}" aria-label="Colour ${c}" aria-pressed="${a.c===c}" style="width:34px;height:30px;background:${c};border:3px solid ${a.c===c?'#f6d34a':'transparent'}"></button>`).join('')}</div>
+ <label>What the party knows (players can read this)<textarea id="waT" rows="3">${esc(a.note||'')}</textarea></label><label>DM notes (only you)<textarea id="waD" rows="3">${esc(a.dm||'')}</textarea></label>
+ <label>Its own map <select id="waK"><option value="">None</option>${maps.map(x=>`<option value="${esc(x.id)}" ${a.link===x.id?'selected':''}>${esc(x.name)}${x.kind==='world'?' (overworld)':''}</option>`).join('')}<option value="+new">Make a new overworld map for it</option></select></label>
+ <label><input type="checkbox" id="waH" ${a.hidden?'checked':''}> Hidden from players</label></div>
+ <div class="row" style="margin-top:12px"><button type="button" class="pri grow" id="waOk">Save</button><button type="button" class="grow" id="waNo">Cancel</button></div>`);
+ let col=a.c;$('#bsBody').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{col=b.dataset.c;$('#bsBody').querySelectorAll('[data-c]').forEach(x=>x.style.borderColor=x.dataset.c===col?'#f6d34a':'transparent')});
+ $('#waNo').onclick=closeSheet;$('#waOk').onclick=()=>{wdPush(W);a.n=$('#waN').value.trim();a.c=col;a.note=$('#waT').value;a.dm=$('#waD').value;a.hidden=$('#waH').checked?1:0;let k=$('#waK').value;
+  if(k==='+new'){const per=W.mi/W.w,xs=a.p.map(q=>q[0]),ys=a.p.map(q=>q[1]),span=Math.max(Math.max(...xs)-Math.min(...xs),(Math.max(...ys)-Math.min(...ys))/.65)*per;const n=wdNew({name:a.n||'Area',mi:Math.max(1,Math.round(span*1.15))});C.maps.push(n);k=n.id;toast('Made “'+esc(n.name)+'”, '+n.mi+' miles across. Open it from the area.')}
+  a.link=k;closeSheet();mpChanged(W);render()}}
 function wdLabelSheet(W,l,p){const n=!l;l=l||{id:'l'+Date.now().toString(36),x:p[0],y:p[1],t:'',st:'place',sz:2,r:0};
  sheet(`<h2 id="bsT">${n?'New label':'Label'}</h2><div style="display:grid;gap:8px"><label>Words <input id="wlT" value="${esc(l.t)}" maxlength="60"></label>
  <label>Style <select id="wlS">${[['place','Place name'],['region','Region (spaced capitals)'],['sea','Sea or lake']].map(([k,t])=>`<option value="${k}" ${l.st===k?'selected':''}>${t}</option>`).join('')}</select></label>
- <label>Size <select id="wlZ">${['Small','Medium','Large','Huge'].map((t,i)=>`<option value="${i+1}" ${(l.sz||2)===i+1?'selected':''}>${t}</option>`).join('')}</select></label>
+ <label>Size <select id="wlZ">${['Small','Medium','Large','Huge','Giant','Continent'].map((t,i)=>`<option value="${i+1}" ${(l.sz||2)===i+1?'selected':''}>${t}</option>`).join('')}</select></label>
  <label>Slant <input id="wlR" type="range" min="-45" max="45" step="5" value="${l.r||0}"></label></div>
  <div class="row" style="margin-top:12px"><button type="button" class="pri grow" id="wlOk">Save</button><button type="button" class="grow" id="wlNo">Cancel</button></div>`);
  $('#wlNo').onclick=closeSheet;$('#wlOk').onclick=()=>{const t=$('#wlT').value.trim();if(!t){closeSheet();return}wdPush(W);l.t=t;l.st=$('#wlS').value;l.sz=+$('#wlZ').value;l.r=+$('#wlR').value;if(n)W.labels.push(l);closeSheet();mpChanged(W);render()}}
@@ -3382,6 +3419,8 @@ function wdSettings(W,isNew){wdFix(W);let img=W.bg,ar=W.h/W.w;
  <label>Name <input id="wsN" value="${esc(W.name)}" maxlength="50"></label>
  <label>The map is <input id="wsM" type="number" min="1" max="20000" value="${W.mi}" style="width:90px"> miles from left to right</label>
  <label>Shape <select id="wsS"><option value="0.65" ${Math.abs(ar-.65)<.01?'selected':''}>Wide</option><option value="1" ${Math.abs(ar-1)<.01?'selected':''}>Square</option><option value="1.4" ${Math.abs(ar-1.4)<.01?'selected':''}>Tall</option>${[.65,1,1.4].some(v=>Math.abs(ar-v)<.01)?'':`<option value="${ar}" selected>Same as the picture</option>`}</select></label>
+ <label>Room on the map <select id="wsW">${WD_SIZE.map(([w,n])=>`<option value="${w}" ${W.w===w?'selected':''}>${n}</option>`).join('')}</select></label>
+ <label>Grid <select id="wsG">${[['none','None'],['hex','Hexes'],['square','Squares']].map(([k,n])=>`<option value="${k}" ${W.grid===k?'selected':''}>${n}</option>`).join('')}</select> each <input id="wsGm" type="number" min="0.1" max="5000" step="any" value="${W.gmi}" style="width:80px"> miles</label>
  <label>Ground under everything <select id="wsB">${CTWorld.biomes.map(b=>`<option value="${b.k}" ${W.base===b.k?'selected':''}>${b.n}</option>`).join('')}</select></label>
  <div><b>Your own map picture</b> <span class="mute">(optional; you can still paint and add places on top)</span><div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap;align-items:center"><input type="file" id="wsI" accept="image/*"><button type="button" class="sm" id="wsX" ${img?'':'hidden'}>Remove picture</button><span id="wsIs" class="mute">${img?'Picture set.':''}</span></div>
  <label>Picture strength <input id="wsO" type="range" min="0.2" max="1" step="0.05" value="${W.bgO}"></label></div></div>
@@ -3389,9 +3428,10 @@ function wdSettings(W,isNew){wdFix(W);let img=W.bg,ar=W.h/W.w;
  $('#wsNo').onclick=closeSheet;
  $('#wsI').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#wsIs').textContent='Getting the picture ready…';try{const r=await wdImage(f);img=r.url;ar=r.ar;const o=$('#wsS');o.insertAdjacentHTML('beforeend',`<option value="${ar}">Same as the picture</option>`);o.value=String(ar);$('#wsIs').textContent='Picture ready.';$('#wsX').hidden=false}catch(_){$('#wsIs').textContent='That picture could not be read.'}};
  $('#wsX').onclick=()=>{img='';$('#wsIs').textContent='Picture removed.';$('#wsX').hidden=true};
- $('#wsOk').onclick=()=>{const oh=W.h;W.name=$('#wsN').value.trim()||'Overworld';W.mi=Math.max(1,+$('#wsM').value||200);W.base=$('#wsB').value;W.bg=img||'';W.bgO=+$('#wsO').value;W.w=2000;W.h=Math.round(2000*Math.max(.3,Math.min(3,+$('#wsS').value||.65)));
+ $('#wsOk').onclick=()=>{const ow=W.w,nw=+$('#wsW').value||2000;if(nw!==ow){const k=nw/ow,sc=p=>[Math.round(p[0]*k),Math.round(p[1]*k)];W.paint.forEach(s=>{s.p=s.p.map(sc);s.w=Math.round(s.w*k)});W.fog.forEach(s=>{s.p=s.p.map(sc);s.w=Math.round(s.w*k)});W.lines.forEach(s=>s.p=s.p.map(sc));W.areas.forEach(s=>s.p=s.p.map(sc));W.trail=W.trail.map(t=>t.map(sc));W.marks.forEach(m=>{m.x=Math.round(m.x*k);m.y=Math.round(m.y*k)});W.labels.forEach(l=>{l.x=Math.round(l.x*k);l.y=Math.round(l.y*k)});if(W.party){W.party.x=Math.round(W.party.x*k);W.party.y=Math.round(W.party.y*k)}W.h=Math.round(W.h*k)}
+  W.grid=$('#wsG').value;W.gmi=Math.max(.1,+$('#wsGm').value||1);const oh=W.h;W.name=$('#wsN').value.trim()||'Overworld';W.mi=Math.max(1,+$('#wsM').value||200);W.base=$('#wsB').value;W.bg=img||'';W.bgO=+$('#wsO').value;W.w=nw;W.h=Math.round(nw*Math.max(.3,Math.min(3,+$('#wsS').value||.65)));
   if(W.h!==oh){const k=W.h/oh;const sy=p=>[p[0],Math.round(p[1]*k)];W.paint.forEach(s=>s.p=s.p.map(sy));W.lines.forEach(s=>s.p=s.p.map(sy));W.trail=W.trail.map(t=>t.map(sy));W.marks.forEach(m=>m.y=Math.round(m.y*k));W.labels.forEach(l=>l.y=Math.round(l.y*k));if(W.party)W.party.y=Math.round(W.party.y*k)}
-  const u=wdU();u.wz=0;if(isNew){C.maps.push(W);C.mapAt=W.id}closeSheet();mpChanged(W);render()};
+  const u=wdU();u.wz=0;u.wzw=null;if(isNew){C.maps.push(W);C.mapAt=W.id}closeSheet();mpChanged(W);render()};
  const d=$('#wsDel');if(d)d.onclick=async()=>{closeSheet();if(!await ask('Delete this map?','“'+W.name+'” and everything on it is removed.'))return;C.maps=C.maps.filter(m=>m!==W);C.mapAt=C.maps[0].id;save();mpSend(mpCur());render()}}
 function wdKind(){sheet(`<h2 id="bsT">New map</h2><div style="display:grid;gap:8px"><button type="button" class="pri" id="wkB" style="text-align:left;padding:12px"><b>Battle map</b><br><span style="font-weight:400">Squares, walls and doors, moves that follow the rules.</span></button><button type="button" id="wkW" style="text-align:left;padding:12px"><b>Overworld map</b><br><span style="font-weight:400">Paint lands and seas, roads and rivers, towns and landmarks, and plan the party’s travel.</span></button><button type="button" class="ghost" id="wkN">Cancel</button></div>`);
  $('#wkN').onclick=closeSheet;$('#wkB').onclick=()=>{closeSheet();mpSettings(mpNew({name:'Map '+(C.maps.length+1)}),true)};$('#wkW').onclick=()=>{closeSheet();wdSettings(wdNew({name:'Overworld'}),true)}}
@@ -3406,27 +3446,30 @@ function wdAfter(){const Wr=$('#wdWrap');if(!Wr)return;const M=mpMap();if(!M||M.
  Wr.onpointerdown=e=>{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});try{Wr.setPointerCapture(e.pointerId)}catch(_){}
   if(pts.size===2){const l=$('#wdLive');if(l)l.innerHTML='';if(st&&st.el)st.el.removeAttribute('transform');const a=[...pts.values()];st={k:'pinch',d0:Math.max(10,Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)),z0:wdZ(W),mx:(a[0].x+a[1].x)/2,my:(a[0].y+a[1].y)/2,sl:Wr.scrollLeft,st:Wr.scrollTop};return}
   if(pts.size>2)return;
-  const t=e.target,c=s=>t.closest?t.closest(s):null,wm=c('[data-wm]'),wl=c('[data-wl]'),wb=c('[data-wlab]'),wp=c('[data-wp]');
-  st={k:'tap',x0:e.clientX,y0:e.clientY,sl:Wr.scrollLeft,st:Wr.scrollTop,p0:pos(e),moved:0,wm:wm&&wm.dataset.wm,wl:wl&&wl.dataset.wl,wlab:wb&&wb.dataset.wlab,wp:!!wp};
-  if(dm&&['paint','erase','line'].includes(u.wt)){st.k='draw';st.pts=[wdR(W,st.p0)];wdLive(W,st)}
-  else if(dm&&u.wt==='move'&&!u.wplace&&(st.wm||st.wlab||st.wp)){st.k='drag';st.el=wm||wb||wp}
+  const t=e.target,c=s=>t.closest?t.closest(s):null,wm=c('[data-wm]'),wl=c('[data-wl]'),wb=c('[data-wlab]'),wp=c('[data-wp]'),wa=!wm&&!wb&&!wp&&c('[data-wa]');
+  st={k:'tap',x0:e.clientX,y0:e.clientY,sl:Wr.scrollLeft,st:Wr.scrollTop,p0:pos(e),moved:0,wm:wm&&wm.dataset.wm,wl:wl&&wl.dataset.wl,wlab:wb&&wb.dataset.wlab,wp:!!wp,wa:wa&&wa.dataset.wa};
+  if(dm&&['paint','erase','line','area','fog'].includes(u.wt)){st.k='draw';st.pts=[wdR(W,st.p0)];wdLive(W,st)}
+  else if(dm&&u.wt==='move'&&!u.wplace&&(st.wm||st.wlab||st.wp||st.wa)){st.k='drag';st.el=wm||wb||wp||wa}
   e.preventDefault()};
  Wr.onpointermove=e=>{if(!pts.has(e.pointerId)||!st)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(st.k==='pinch'){if(pts.size<2)return;const a=[...pts.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),nz=Math.max(.12,Math.min(2.5,st.z0*d/st.d0)),s=svg(),r=Wr.getBoundingClientRect(),ox=st.mx-r.left,oy=st.my-r.top;
+  if(st.k==='pinch'){if(pts.size<2)return;const a=[...pts.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),nz=wdCZ(W,st.z0*d/st.d0),s=svg(),r=Wr.getBoundingClientRect(),ox=st.mx-r.left,oy=st.my-r.top;
    s.setAttribute('width',Math.round(W.w*nz));s.setAttribute('height',Math.round(W.h*nz));Wr.scrollLeft=(st.sl+ox)*nz/st.z0-ox;Wr.scrollTop=(st.st+oy)*nz/st.z0-oy;u.wz=nz;return}
   const dx=e.clientX-st.x0,dy=e.clientY-st.y0;if(Math.hypot(dx,dy)>8)st.moved=1;
-  if(st.k==='draw'){const p=wdR(W,pos(e)),l=st.pts[st.pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])>=(u.wt==='line'?8:Math.max(5,wdBr(u)/6))){st.pts.push(p);wdLive(W,st)}return}
+  if(st.k==='draw'){const p=wdR(W,pos(e)),l=st.pts[st.pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])>=(u.wt==='line'||u.wt==='area'?8*W.w/2000:Math.max(5,wdBr(u)/6))){st.pts.push(p);wdLive(W,st)}return}
   if(st.k==='drag'){if(st.moved){const p=pos(e);st.el.setAttribute('transform',`translate(${p[0]-st.p0[0]} ${p[1]-st.p0[1]})`)}return}
   if(st.moved){Wr.scrollLeft=st.sl-dx;Wr.scrollTop=st.st-dy}};
  const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(!st)return;
   if(st.k==='pinch'){if(!pts.size){st=null;redraw()}return}
   const s=st;st=null;
+  if(s.k==='draw'&&u.wt==='area'){if(s.pts.length<4||wdLen(s.pts)<60){board();return}wdPush(W);const a={id:'a'+Date.now().toString(36),n:'',p:s.pts,c:WD_AC[W.areas.length%WD_AC.length]};W.areas.push(a);u.wsel={t:'a',id:a.id};mpChanged(W);redraw();wdAreaSheet(W,a);return}
+  if(s.k==='draw'&&u.wt==='fog'){wdPush(W);W.fog.push({h:u.wfog?1:0,w:wdBr(u),p:s.pts});mpChanged(W);board();return}
   if(s.k==='draw'){wdPush(W);if(u.wt==='line'){if(s.pts.length>1)W.lines.push({t:u.wl,p:s.pts})}else W.paint.push({b:u.wt==='erase'?'erase':u.wb,w:wdBr(u),p:s.pts});mpChanged(W);board();return}
-  if(s.k==='drag'){if(s.moved){const p=pos(e),dx=p[0]-s.p0[0],dy=p[1]-s.p0[1],o=s.wm?W.marks.find(m=>m.id===s.wm):s.wlab?W.labels.find(l=>l.id===s.wlab):W.party;
+  if(s.k==='drag'){if(s.moved){const p=pos(e),dx=p[0]-s.p0[0],dy=p[1]-s.p0[1],o=s.wm?W.marks.find(m=>m.id===s.wm):s.wlab?W.labels.find(l=>l.id===s.wlab):s.wa?null:W.party;
+    if(s.wa){const a=W.areas.find(x=>x.id===s.wa);if(a){wdPush(W);a.p=a.p.map(q=>wdR(W,[q[0]+dx,q[1]+dy]));u.wsel={t:'a',id:a.id};mpChanged(W)}redraw();return}
     if(o){wdPush(W);o.x=Math.round(Math.max(0,Math.min(W.w,o.x+dx)));o.y=Math.round(Math.max(0,Math.min(W.h,o.y+dy)));u.wsel=s.wm?{t:'m',id:s.wm}:s.wlab?{t:'l',id:s.wlab}:{t:'p'};mpChanged(W)}redraw();return}}
   if(!s.moved&&wdTap(W,s))redraw()};
  Wr.onpointerup=up;Wr.onpointercancel=up;
- Wr.onwheel=e=>{if(!e.ctrlKey)return;e.preventDefault();const oz=wdZ(W),nz=Math.max(.12,Math.min(2.5,oz*(e.deltaY<0?1.15:1/1.15))),r=Wr.getBoundingClientRect(),ox=e.clientX-r.left,oy=e.clientY-r.top,sl=Wr.scrollLeft,sc=Wr.scrollTop;u.wz=nz;board();Wr.scrollLeft=(sl+ox)*nz/oz-ox;Wr.scrollTop=(sc+oy)*nz/oz-oy}}
+ Wr.onwheel=e=>{if(!e.ctrlKey)return;e.preventDefault();const oz=wdZ(W),nz=wdCZ(W,oz*(e.deltaY<0?1.15:1/1.15)),r=Wr.getBoundingClientRect(),ox=e.clientX-r.left,oy=e.clientY-r.top,sl=Wr.scrollLeft,sc=Wr.scrollTop;u.wz=nz;board();Wr.scrollLeft=(sl+ox)*nz/oz-ox;Wr.scrollTop=(sc+oy)*nz/oz-oy}}
 async function wdAct(a,v,b){const M=mpMap(),u=wdU(),dm=UI.mode==='dm',Wr=$('#wdWrap');if(Wr)UI.wdScroll=[Wr.scrollLeft,Wr.scrollTop];
  if(a==='wdGo'){if(!dm)return 0;C.mapAt=v;const u0=mpUI();u0.sel=u0.psel=null;u.wsel=null;UI.wdScroll=null;UI.mpScroll=null;save();mpSend(mpCur());return 1}
  if(!M||M.kind!=='world')return 0;const W=wdFix(M),sel=u.wsel||{},mk=sel.t==='m'&&W.marks.find(m=>m.id===sel.id),lb=sel.t==='l'&&W.labels.find(l=>l.id===sel.id);
@@ -3437,7 +3480,7 @@ async function wdAct(a,v,b){const M=mpMap(),u=wdU(),dm=UI.mode==='dm',Wr=$('#wdW
  case'wdLine':u.wl=v;return 1;
  case'wdCat':u.wcat=v;return 1;
  case'wdStamp':u.ws=+v;return 1;
- case'wdZoom':{const oz=wdZ(W),nz=Math.max(.12,Math.min(2.5,oz*(+v>0?1.3:1/1.3)));u.wz=nz;if(Wr)UI.wdScroll=[(Wr.scrollLeft+Wr.clientWidth/2)*nz/oz-Wr.clientWidth/2,(Wr.scrollTop+Wr.clientHeight/2)*nz/oz-Wr.clientHeight/2];return 1}
+ case'wdZoom':{const oz=wdZ(W),nz=wdCZ(W,oz*(+v>0?1.3:1/1.3));u.wz=nz;if(Wr)UI.wdScroll=[(Wr.scrollLeft+Wr.clientWidth/2)*nz/oz-Wr.clientWidth/2,(Wr.scrollTop+Wr.clientHeight/2)*nz/oz-Wr.clientHeight/2];return 1}
  case'wdUndo':{const s=u.wundo.pop();if(s)Object.assign(W,JSON.parse(s));u.wsel=null;mpChanged(W);return 1}
  case'wdBase':W.base=u.wb;W.bg='';mpChanged(W);return 1;
  case'wdClearPaint':if(!await ask('Clear all painted land?','Places, roads, rivers and labels stay. You can undo this.'))return 1;wdPush(W);W.paint=[];mpChanged(W);return 1;
@@ -3446,12 +3489,15 @@ async function wdAct(a,v,b){const M=mpMap(),u=wdU(),dm=UI.mode==='dm',Wr=$('#wdW
  case'wdRBack':u.wroute.pop();return 1;
  case'wdRClear':u.wroute=[];return 1;
  case'wdGoParty':{if(!dm||u.wroute.length<2)return 1;const r=u.wroute,mi=wdMi(W,wdLen(r)),hrs=mi/(WD_PACE[u.wpace][1]*(u.wrough?.5:1));wdPush(W);W.trail.push(r.slice());const l=r[r.length-1];W.party={x:l[0],y:l[1]};W.days=Math.round(((W.days||0)+hrs/8)*10)/10;u.wroute=[];mpChanged(W);toast(`The party travels ${Math.round(mi*10)/10} miles (${hrs<8?Math.round(hrs*10)/10+' hours':Math.round(hrs/8*10)/10+' days'}).`);return 1}
+ case'wdFogMode':u.wfog=+v;return 1;
+ case'wdFogAll':if(+v){wdPush(W);W.fogAll=1;W.fog=[];u.wfog=0}else{if(!await ask('Clear all the unexplored cover?','Players will see the whole map. You can undo this.'))return 1;wdPush(W);W.fogAll=0;W.fog=[]}mpChanged(W);return 1;
+ case'wdReach':u.wreach=+v;return 1;
  case'wdTrailClear':wdPush(W);W.trail=[];W.days=0;mpChanged(W);return 1;
  case'wdParty':u.wplace=u.wplace==='party'?null:'party';return 1;
- case'wdEdit':if(mk)wdMarkSheet(W,mk);else if(lb)wdLabelSheet(W,lb);return 0;
- case'wdSize':{const o=mk||lb;if(!o)return 1;wdPush(W);if(mk)mk.s=Math.max(.4,Math.min(3,Math.round(((mk.s||1)+(+v)*.2)*10)/10));else lb.sz=Math.max(1,Math.min(4,(lb.sz||2)+(+v)));mpChanged(W);return 1}
- case'wdHide':{const o=mk||lb;if(!o)return 1;wdPush(W);o.hidden=o.hidden?0:1;mpChanged(W);return 1}
- case'wdDel':wdPush(W);if(mk)W.marks=W.marks.filter(m=>m!==mk);else if(lb)W.labels=W.labels.filter(l=>l!==lb);else if(sel.t==='ln')W.lines.splice(sel.id,1);else if(sel.t==='p')W.party=null;u.wsel=null;mpChanged(W);return 1}
+ case'wdEdit':{const ar=sel.t==='a'&&W.areas.find(a=>a.id===sel.id);if(mk)wdMarkSheet(W,mk);else if(lb)wdLabelSheet(W,lb);else if(ar)wdAreaSheet(W,ar);return 0}
+ case'wdSize':{const o=mk||lb;if(!o)return 1;wdPush(W);if(mk)mk.s=Math.max(.4,Math.min(6,Math.round(((mk.s||1)+(+v)*.2)*10)/10));else lb.sz=Math.max(1,Math.min(6,(lb.sz||2)+(+v)));mpChanged(W);return 1}
+ case'wdHide':{const o=mk||lb||(sel.t==='a'&&W.areas.find(a=>a.id===sel.id));if(!o)return 1;wdPush(W);o.hidden=o.hidden?0:1;mpChanged(W);return 1}
+ case'wdDel':wdPush(W);if(mk)W.marks=W.marks.filter(m=>m!==mk);else if(lb)W.labels=W.labels.filter(l=>l!==lb);else if(sel.t==='ln')W.lines.splice(sel.id,1);else if(sel.t==='p')W.party=null;else if(sel.t==='a')W.areas=W.areas.filter(a=>a.id!==sel.id);u.wsel=null;mpChanged(W);return 1}
  return 0}
 function vShare(){const T=TB(),dm=UI.mode==='dm',S=UI.tbs||(UI.tbs={k:'note'});
  if(tbP2P()&&!window.RTCPeerConnection)return `<h2 class="sect">Share</h2><div class="pane" style="padding:14px"><p style="margin-top:0">This browser cannot connect to other devices. Open the app in Claude, or in a current browser.</p></div>`;
