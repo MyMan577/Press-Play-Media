@@ -2896,7 +2896,7 @@ function mpBoard(M){const dm=UI.mode==='dm',u=mpUI(),z=u.z,W=M.cols*z,H=M.rows*z
   g+=`<g opacity="${t.hidden?.45:1}"><ellipse cx="${cx+2}" cy="${cy+S*.06}" rx="${S/2-2}" ry="${S/2-3}" fill="#000" opacity=".35"/>${act?`<circle cx="${cx}" cy="${cy}" r="${S/2}" fill="none" stroke="#f6d34a" stroke-width="3.5"><animate attributeName="stroke-opacity" values="1;.35;1" dur="1.6s" repeatCount="indefinite"/></circle>`:''}<circle cx="${cx}" cy="${cy}" r="${S/2-3}" fill="#1c1a18" stroke="${ring}" stroke-width="${on?4:2.6}"/><circle cx="${cx}" cy="${cy}" r="${S/2-6}" fill="${ring}" fill-opacity=".18"/>${on?`<circle cx="${cx}" cy="${cy}" r="${S/2-3}" fill="none" stroke="#fff" stroke-width="1.5" opacity=".8"><animate attributeName="r" values="${S/2-3};${S/2+3};${S/2-3}" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0;.8" dur="1.4s" repeatCount="indefinite"/></circle>`:''}<svg x="${t.x*z+3}" y="${t.y*z+3}" width="${S-6}" height="${S-6}" viewBox="0 0 100 100" style="overflow:visible"><g filter="url(#ctTokSh)">${mpImg(t.icon)}</g></svg>${z>=36?`<text x="${cx}" y="${t.y*z+S+1}" text-anchor="middle" font-size="${Math.max(9,z/4.6)}" font-weight="700" fill="#fff" stroke="#000" stroke-width="2.8" paint-order="stroke">${esc(String(t.name||'').slice(0,14))}</text>`:''}</g>`});
  let fog='';for(const k in M.fog){const[x,y]=k.split(',').map(Number);fog+=cell(x,y,dm?'rgba(12,8,24,.5)':'#0b0910')+(dm?cell(x,y,'url(#mpFogH)'):'')}if(fog)g+=`<g>${fog}</g>`;
  g+=`<rect width="${W}" height="${H}" fill="url(#mpVig)" pointer-events="none"/>`;
- return `<svg id="mpSvg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" style="display:block;touch-action:${dm&&u.tool!=='move'?'none':'pan-x pan-y'}">${g}</svg>`}
+ return `<svg id="mpSvg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" style="display:block;width:${W}px;height:${H}px;max-width:none;max-height:none;flex:none;touch-action:${dm&&u.tool!=='move'?'none':'pan-x pan-y'}">${g}</svg>`}
 function vMap(){const dm=UI.mode==='dm',T=TB(),M=mpMap(),u=mpUI();
  if(M.none)return `<h2 class="sect">Map</h2><div class="pane" style="padding:14px"><p style="margin:0">Waiting for your DM to share a map…</p></div>`;
  if(dm)mpTurn(M);
@@ -2942,11 +2942,11 @@ function mpPaint(M,x,y){const u=mpUI(),n=u.brush||1,o=Math.floor((n-1)/2);for(le
  if(u.tool==='ground'){if(u.ground===M.ground)delete M.gr[k];else M.gr[k]=u.ground}else if(u.tool==='terrain')M.cells[k]=u.terrain;else if(u.tool==='fog'){if(u.fogOn)M.fog[k]=1;else delete M.fog[k]}else if(u.tool==='erase'){delete M.cells[k];delete M.gr[k]}}}
 function mpTap(x,y){const M=mpMap(),u=mpUI(),dm=UI.mode==='dm',area=M.kind==='area';
  if(dm&&['ground','terrain','fog','erase'].includes(u.tool)){mpPaint(M,x,y);return'paint'}
- if(dm&&u.tool==='prop'){const d=CTProps.get(u.prop);if(!d)return 0;const p={id:'p'+Date.now().toString(36)+Math.floor(Math.random()*99),k:u.prop,x:Math.min(x,M.cols-d.w),y:Math.min(y,M.rows-d.h),r:0};M.props.push(p);mpChanged(M);return 1}
+ if(dm&&u.tool==='prop'){const d=CTProps.get(u.prop);if(!d)return 0;const p={id:'p'+Date.now().toString(36)+Math.floor(Math.random()*99),k:u.prop,x:Math.max(0,Math.min(x-Math.floor((d.w-1)/2),M.cols-d.w)),y:Math.max(0,Math.min(y-Math.floor((d.h-1)/2),M.rows-d.h)),r:0};M.props.push(p);mpChanged(M);return 1}
  const vis=t=>dm||!t.hidden&&!mpFogged(M,t),hit=mpAt(M,x,y,1).filter(vis).pop(),sel=M.tokens.find(t=>t.id===u.sel),psel=M.props.find(p=>p.id===u.psel);
  // the DM taps a suggested square to approve it
  if(dm&&!hit){const id=Object.keys(M.sugg).find(i=>{const s=M.sugg[i],t=M.tokens.find(q=>q.id===i);return t&&x>=s.x&&x<s.x+(t.sz||1)&&y>=s.y&&y<s.y+(t.sz||1)});if(id){mpApprove(M,id);return 1}}
- if(dm&&psel&&!hit){if(mpPropAt(M,x,y)===psel){u.psel=null;return 1}const[w,h]=mpPDim(psel);psel.x=Math.max(0,Math.min(x,M.cols-w));psel.y=Math.max(0,Math.min(y,M.rows-h));mpChanged(M);return 1}
+ if(dm&&psel&&!hit){if(mpPropAt(M,x,y)===psel){u.psel=null;return 1}const[w,h]=mpPDim(psel);psel.x=Math.max(0,Math.min(x-Math.floor((w-1)/2),M.cols-w));psel.y=Math.max(0,Math.min(y-Math.floor((h-1)/2),M.rows-h));mpChanged(M);return 1}
  if(sel&&mpMine(sel)&&(!hit||hit.id===sel.id||!mpMine(hit))){if(hit&&hit.id===sel.id){u.sel=null;return 1}
   const k=x+','+y,mv=(cost)=>{if(dm||M.direct||!TB()){u.undo.push({id:sel.id,x:sel.x,y:sel.y,used:sel.used||0});if(!area)sel.used=(sel.used||0)+cost;sel.x=x;sel.y=y;delete M.sugg[sel.id]}else{const T=TB();M.sugg[sel.id]={x,y,cost,by:TUID||'',who:String(T.name||'').slice(0,40),at:Date.now()};toast('Sent to your DM to approve.')}mpChanged(M);return 1};
   if(u.free&&dm){if(mpFits(M,x,y,sel.sz||1,mpEff(M)))return mv(0);return 1}
@@ -2957,14 +2957,14 @@ function mpTap(x,y){const M=mpMap(),u=mpUI(),dm=UI.mode==='dm',area=M.kind==='ar
  u.sel=null;u.psel=null;return 1}
 function mpApprove(M,id){const s=M.sugg[id],t=M.tokens.find(x=>x.id===id);if(!s||!t)return;mpUI().undo.push({id:t.id,x:t.x,y:t.y,used:t.used||0});t.x=s.x;t.y=s.y;if(M.kind==='battle')t.used=(t.used||0)+(s.cost||0);delete M.sugg[id];mpChanged(M)}
 function mpAfter(){const s=$('#mpSvg');if(!s)return;const u=mpUI(),M=mpMap();let down=0,last='';
- const cell=e=>{const r=s.getBoundingClientRect();return[Math.floor((e.clientX-r.left)/u.z),Math.floor((e.clientY-r.top)/u.z)]};
+ const cell=e=>{const r=s.getBoundingClientRect();return[Math.floor((e.clientX-r.left)*M.cols/r.width),Math.floor((e.clientY-r.top)*M.rows/r.height)]};
  const keep=()=>{const w=$('#mpWrap');return w?[w.scrollLeft,w.scrollTop]:[0,0]},back=p=>{const w=$('#mpWrap');if(w){w.scrollLeft=p[0];w.scrollTop=p[1]}};
  const redraw=()=>{const p=keep();render();back(p)};
  s.addEventListener('pointerdown',e=>{const[x,y]=cell(e);if(x<0||y<0||x>=M.cols||y>=M.rows)return;const r=mpTap(x,y);if(r==='paint'){down=1;last=x+','+y;const w=$('#mpWrap');w.innerHTML=mpBoard(M);mpAfter2(w,M,u)}else if(r)redraw()});
  const pk=$('#mpPick');if(pk)pk.onchange=()=>{C.mapAt=pk.value;u.sel=u.psel=null;save();mpSend(mpCur());render()};
  if(UI.mpScroll){back(UI.mpScroll);UI.mpScroll=null}}
 // while painting, redraw only the board so the drag keeps going
-function mpAfter2(w,M,u){if(w._mpOn)return;w._mpOn=1;let last='';const cell=e=>{const r=w.querySelector('svg').getBoundingClientRect();return[Math.floor((e.clientX-r.left)/u.z),Math.floor((e.clientY-r.top)/u.z)]};
+function mpAfter2(w,M,u){if(w._mpOn)return;w._mpOn=1;let last='';const cell=e=>{const r=w.querySelector('svg').getBoundingClientRect();return[Math.floor((e.clientX-r.left)*M.cols/r.width),Math.floor((e.clientY-r.top)*M.rows/r.height)]};
  const mv=e=>{const[x,y]=cell(e);if(x<0||y<0||x>=M.cols||y>=M.rows||last===x+','+y)return;last=x+','+y;mpPaint(M,x,y);const sl=[w.scrollLeft,w.scrollTop];w.innerHTML=mpBoard(M);w.scrollLeft=sl[0];w.scrollTop=sl[1]};
  const up=()=>{document.removeEventListener('pointermove',mv);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',up);mpChanged(M);UI.mpScroll=[w.scrollLeft,w.scrollTop];render()};
  document.addEventListener('pointermove',mv);document.addEventListener('pointerup',up);document.addEventListener('pointercancel',up)}
