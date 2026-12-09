@@ -450,7 +450,7 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 
 /* ---------- sections and icons ---------- */
 const IC={
- share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.9 15.8 7.1M8.2 13.1l7.6 3.8"/>',kit:'<path d="M8 7V5a4 4 0 0 1 8 0v2"/><rect x="4" y="7" width="16" height="14" rx="3"/><path d="M4 13h16M10 13v3h4v-3"/>',combat:'<path d="M5 19 19 5M14 5h5v5M5 14l5 5M3 21l3-3"/>',party:'<circle cx="8" cy="8" r="3"/><circle cx="16" cy="9" r="2.5"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M14 15c3 0 6 1.5 6 5"/>',
+ feed:'<path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.9 15.8 7.1M8.2 13.1l7.6 3.8"/>',kit:'<path d="M8 7V5a4 4 0 0 1 8 0v2"/><rect x="4" y="7" width="16" height="14" rx="3"/><path d="M4 13h16M10 13v3h4v-3"/>',combat:'<path d="M5 19 19 5M14 5h5v5M5 14l5 5M3 21l3-3"/>',party:'<circle cx="8" cy="8" r="3"/><circle cx="16" cy="9" r="2.5"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M14 15c3 0 6 1.5 6 5"/>',
  chars:'<circle cx="12" cy="7" r="4"/><path d="M4 21c0-5 4-7 8-7s8 2 8 7"/>',tarot:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 8l2 4-2 4-2-4z"/>',
  wheels:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/>',library:'<path d="M4 4h5v16H4zM10 4h4v16h-4zM15 5l4-1 2 15-4 1z"/>',
  lookup:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',notes:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/>',
@@ -458,7 +458,7 @@ const IC={
  settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
  pdf:'<path d="M6 2h9l5 5v15H6z"/><path d="M8 17l3-6 2 3 1.5-2 2 5z"/>',slides:'<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M12 17v4M8 21h8M10 8v6l5-3z"/>',docs:'<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h8"/>',page:'<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>',more:'<circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>'};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]||IC.page}</svg>`;
-const SECT={share:'Share',kit:'Player kit',pdf:'PDF editor',docs:'Documents',slides:'Slides',combat:'Combat',party:'Party',chars:'Characters',tarot:'Tarot',wheels:'Wheels',library:'Library',lookup:'Lookup',notes:'Notes',treasury:'Treasury',settings:'Settings'};
+const SECT={feed:'Table',share:'Share',kit:'Player kit',pdf:'PDF editor',docs:'Documents',slides:'Slides',combat:'Combat',party:'Party',chars:'Characters',tarot:'Tarot',wheels:'Wheels',library:'Library',lookup:'Lookup',notes:'Notes',treasury:'Treasury',settings:'Settings'};
 const DEF_LAYOUT={dm:['combat','party','docs','chars','kit','wheels','library','notes','lookup','treasury','settings'],pl:['chars','kit','docs','library','lookup','treasury','notes','settings']};
 const secName=id=>SECT[id]||C.pages.find(p=>p.id===id)?.name||'Page';
 
@@ -541,7 +541,8 @@ async function accountAct(a){const A=UI.acc||(UI.acc={}),email=($('#acEmail')?.v
 if(window.CTCloud)CTCloud.onUser(()=>{if(UI.sec[UI.mode]==='settings'&&!cloudTyping())try{render()}catch(e){}});
 function fix(){const d=(k,v)=>{if(C[k]==null)C[k]=v};if(C.id==='mirrored'&&!C.hpFix1){(C.players||[]).forEach(p=>{p.hp=null;p.tempHp=0;if(p.id==='p6')p.maxHp=94});C.hpFix1=1}if(C.id==='mirrored'&&!C.hpFix2){const m=(C.players||[]).find(p=>p.id==='p6');if(m){m.maxHp=15;m.hp=null}C.hpFix2=1}if(!C.tarotOff&&C.layout){['dm','pl'].forEach(m=>{if(C.layout[m])C.layout[m]=C.layout[m].filter(x=>x!=='tarot')});C.tarotOff=1}['players','monsters','items','cards','effects','house','wheels','artifacts','log','npcs','pages'].forEach(k=>d(k,[]));
  d('party',{gp:0,pp:0,chips:0});d('docs',[]);d('layout',clone(DEF_LAYOUT));if(!C.docsV){['dm','pl'].forEach(s=>{if(!C.layout[s].includes('docs'))C.layout[s].splice(Math.min(2,C.layout[s].length),0,'docs')});C.docsV=1}if(!C.pdfV){['dm','pl'].forEach(s=>{if(!C.layout[s].includes('pdf'))C.layout[s].splice(Math.max(0,C.layout[s].length-1),0,'pdf')});C.pdfV=1}d('decks',[]);d('files',[]);if(!C.libV){['dm','pl'].forEach(s=>{if(!C.layout[s].includes('library')){const i=C.layout[s].indexOf('slides');C.layout[s].splice(i<0?C.layout[s].length-1:i+1,0,'library')}});C.libV=1}if(!C.slidesV){['dm','pl'].forEach(s=>{if(!C.layout[s].includes('slides')){const i=C.layout[s].indexOf('docs');C.layout[s].splice(i<0?Math.min(2,C.layout[s].length):i+1,0,'slides')}});C.slidesV=1}d('combat',{round:1,turn:0,title:'',list:[]});d('nextId',1000);d('layout',clone(DEF_LAYOUT));
- if(!C.shareV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('share')){const i=L.indexOf('settings');L.splice(i<0?L.length:i,0,'share')}});C.shareV=1}if(!C.kitV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('kit')){const i=L.indexOf('chars');L.splice(i<0?Math.min(1,L.length):i+1,0,'kit')}});C.kitV=1}if(!C.kit)C.kit={};
+ if(!C.shareV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('share')){const i=L.indexOf('settings');L.splice(i<0?L.length:i,0,'share')}});C.shareV=1}if(!C.kitV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('kit')){const i=L.indexOf('chars');L.splice(i<0?Math.min(1,L.length):i+1,0,'kit')}});C.kitV=1}if(!C.kit)C.kit={};if(!C.feedV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('feed'))L.splice(Math.min(1,L.length),0,'feed')});C.feedV=1}
+ if(C.table&&C.table.code){const want=C.table.role==='dm'?'dm':'pl';if(UI.mode!==want)UI.mode=want}
  C.players.forEach(p=>{p.custom=p.custom||[];p.scores=p.scores||{str:10,dex:10,con:10,int:10,wis:10,cha:10};p.classes=p.classes||[];p.items=p.items||[];p.conds=p.conds||[];p.skills=p.skills||[];p.coins=p.coins||{gp:0,pp:0}});
  C.monsters.forEach(m=>{m.custom=m.custom||[]});C.combat.list.forEach(e=>{e.custom=e.custom||[];e.conds=e.conds||[]});
  ['dm','pl'].forEach(s=>{C.layout[s]=C.layout[s].filter(id=>SECT[id]||C.pages.some(p=>p.id===id))});
@@ -568,7 +569,7 @@ function render(){if(!R||!C)return;try{hubFix()}catch(e){}try{slFlush()}catch(e)
  $('#tabs').innerHTML=L.map(id=>`<button type="button" data-a="sec" data-v="${id}" ${id===cur?'aria-current="page"':''}>${icon(SECT[id]?id:'page')}${esc(secName(id))}</button>`).join('');
  const vis=L.length<=5?L:[...L.slice(0,4)];const inMore=!vis.includes(cur)&&L.length>5;
  $('#bnav').innerHTML=vis.map(id=>`<button type="button" data-a="sec" data-v="${id}" ${id===cur?'aria-current="page"':''}>${icon(SECT[id]?id:'page')}<span>${esc(secName(id))}</span></button>`).join('')+(L.length>5?`<button type="button" data-a="more" ${inMore?'aria-current="page"':''}>${icon('more')}<span>${inMore?esc(secName(cur)):'More'}</span></button>`:'');
- const V0={share:vShare,kit:vKit,slides:vDocHub,docs:vDocHub,combat:vCombat,party:vParty,chars:vChars,tarot:vTarot,wheels:vWheels,library:vLibrary,lookup:vLookup,notes:vNotes,treasury:vTreasury,settings:vSettings}[cur];
+ const V0={feed:vFeed,share:vShare,kit:vKit,slides:vDocHub,docs:vDocHub,combat:vCombat,party:vParty,chars:vChars,tarot:vTarot,wheels:vWheels,library:vLibrary,lookup:vLookup,notes:vNotes,treasury:vTreasury,settings:vSettings}[cur];
  const st=needStory(),sp2=UI.split2&&UI.split2!==cur&&(dm||L.includes(UI.split2))&&(SECT[UI.split2]||C.pages.some(p=>p.id===UI.split2))?UI.split2:null;const _vs=viewSnap(cur);$('#view').innerHTML=st?vStart():sp2?splitView(cur,sp2):viewOf(cur,false);try{viewRestore(_vs,cur)}catch(e){}document.body.classList.toggle('splitmode',!st&&(!!sp2||cur==='combat'));if((cur==='pdf'||sp2==='pdf'||((cur==='docs'||sp2==='docs')&&UI.dkind==='pdf'))&&PDF){pdfDraw().then(pdfDrawn,pdfDrawn)}$('#splitBtn').setAttribute('aria-pressed',!!sp2);if(cur==='wheels'||UI.split2==='wheels')drawWheel();autoGrow($('#view'));markSel();keepUI();playFx();document.body.dataset.mode=UI.mode;try{if((TB()?TB().code:null)!==TCODE)tbConnect();tbBadge()}catch(e){}if(!dm)document.querySelectorAll('#view .dmo,#view [data-dm]').forEach(n=>n.remove());try{smartDocs()}catch(e){}try{slAfter()}catch(e){}try{if($('#lbDrop'))libFill()}catch(e){}tableRefresh();document.querySelectorAll('.gtabs [aria-selected=true]').forEach(n=>{const g=n.parentNode;g.scrollLeft=n.offsetLeft-g.offsetLeft-(g.clientWidth-n.offsetWidth)/2})}
 function sheet(html){$('#toast').hidden=true;$('#bsBody').innerHTML=html;$('#scrim').hidden=false;const f=$('#bsBody').querySelector('button,input,select');f&&f.focus()}
 function closeSheet(){$('#scrim').hidden=true;$('#bsBody').innerHTML=''}
@@ -1166,7 +1167,7 @@ document.addEventListener('keydown',e=>{if(!e.target.classList?.contains('sp-h')
 
 /* ---------- split screen: any two sections ---------- */
 const SECTS_ALL=()=>UI.mode==='dm'?[...Object.keys(SECT).filter(k=>k!=='settings'&&k!=='slides'&&k!=='pdf'),...C.pages.map(p=>p.id)]:C.layout.pl.filter(k=>k!=='settings');
-function viewOf(id,inSplit){if(id==='combat')return UI.mode!=='dm'?vFightPl():inSplit?vCombatInner():vCombat();const V={share:vShare,kit:vKit,slides:vDocHub,docs:vDocHub,party:vParty,chars:vChars,tarot:vTarot,wheels:vWheels,library:vLibrary,lookup:vLookup,notes:vNotes,treasury:vTreasury,settings:vSettings,pdf:vDocHub}[id];return V?V():vPage(id)}
+function viewOf(id,inSplit){if(id==='combat')return UI.mode!=='dm'?vFightPl():inSplit?vCombatInner():vCombat();const V={feed:vFeed,share:vShare,kit:vKit,slides:vDocHub,docs:vDocHub,party:vParty,chars:vChars,tarot:vTarot,wheels:vWheels,library:vLibrary,lookup:vLookup,notes:vNotes,treasury:vTreasury,settings:vSettings,pdf:vDocHub}[id];return V?V():vPage(id)}
 function vCombatInner(){const tab=UI.pane||'fight';return `<div class="seg" role="group" aria-label="Show"><button type="button" data-a="pane" data-v="fight" aria-pressed="${tab==='fight'}">Fight</button><button type="button" data-a="pane" data-v="spells" aria-pressed="${tab==='spells'}">Spells</button><button type="button" data-a="pane" data-v="setup" aria-pressed="${tab==='setup'}">Set up</button></div>${tab==='spells'?spellsPane():tab==='setup'?setupPane():fightPane()}`}
 function splitView(a,b){const full=UI.full||'';
  return `<div class="split ${full?'full-'+full:''}" id="split" style="--top:${UI.splitTop||50}%"><section class="sp-a" aria-label="${esc(secName(a))}">${viewOf(a,true)}</section>
@@ -1657,7 +1658,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
  if(/^tb[A-Z]/.test(a)){if(await tbAct(a,v,b))render();return}
  if(/^ac[A-Z]/.test(a)){if(await accountAct(a))render();return}
  switch(a){
- case'mode':if(v===UI.mode)return;if(v==='dm'&&plLocked()){ktPinAsk();return}tagHist();UI.ms=null;UI.mode=v;window.scrollTo(0,0);break;
+ case'mode':if(v===UI.mode)return;{const T=TB();if(T&&(v==='dm')!==(T.role==='dm')){toast(T.role==='dm'?'You are the DM at this table. Leave the table in Share to switch sides.':'You are a player at this table. Leave the table in Share to switch sides.');return}}if(v==='dm'&&plLocked()){ktPinAsk();return}tagHist();UI.ms=null;UI.mode=v;window.scrollTo(0,0);break;
  case'sec':UI.ms=null;if(UI.sec[UI.mode]!==v)UI.fx={q:'#view',cls:'fx-enter'};UI.sec[UI.mode]=v;window.scrollTo(0,0);break;
  case'more':{const L=C.layout[UI.mode];sheet(`<h2 id="bsT">More</h2>${L.slice(4).map(id=>`<button type="button" class="ghost" style="width:100%;display:flex;gap:12px;justify-content:flex-start" data-a="secS" data-v="${id}">${icon(SECT[id]?id:'page')}${esc(secName(id))}</button>`).join('')}`);return}
  case'secS':UI.sec[UI.mode]=v;closeSheet();window.scrollTo(0,0);break;
@@ -2727,7 +2728,7 @@ function ktSegTop(){const s=document.querySelector('#view .seg');if(s){const r=s
 
 /* ---------- table sharing: people in this app send each other notes, docs, character sheets and PDFs ---------- */
 // Everything goes through a table code. Messages live in the app's shared storage under tables/<code>/msgs; anyone who can open this app and knows the code can read them.
-let TDB=null,TUID=null,TUN=null,TCODE=null,TSTATE='off',TMSGS=[],TPEOPLE=[],TWAIT=null;
+let TPUB=[],TPRIV=[],TDB=null,TUID=null,TUN=null,TCODE=null,TSTATE='off',TMSGS=[],TPEOPLE=[],TWAIT=null;
 const TB=()=>C&&C.table&&C.table.code?C.table:null;
 async function tbDb(){if(TDB)return TDB;try{if(window.claude?.use){TDB=await window.claude.use('db');const u=await window.claude.use('user');TUID=u?String(await u.id()):null}else if(window.CTCloud){const u=await CTCloud.ready();if(u){TDB=CTCloud.db;TUID=u.uid}}}catch(e){TDB=null}return TDB}
 const tbNewCode=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',r=new Uint32Array(8);crypto.getRandomValues(r);return [...r].map(x=>A[x%A.length]).join('')};
@@ -2738,15 +2739,17 @@ async function tbConnect(){const T=TB();if(!T){if(TUN){TUN();TUN=null}tbP2PStop(
  if(tbP2P()){if(T.code===TCODE&&TP)return;tbP2PStop();return tbP2PStart(T)}tbP2PStop();if(T.code===TCODE&&TSTATE!=='bad')return;
  const db=await tbDb();if(!db){TSTATE='none';tbRefresh();return}if(TUN){TUN();TUN=null}TCODE=T.code;TSTATE='connecting';const code=T.code;
  clearTimeout(TWAIT);TWAIT=setTimeout(()=>{if(TSTATE==='connecting'){TSTATE='slow';tbRefresh()}},10000);
- try{const u1=db.collection('tables/'+code+'/msgs').orderBy('at','desc').limit(80).onSnapshot(s=>{if(TCODE!==code)return;clearTimeout(TWAIT);TMSGS=s.docs.map(d=>Object.assign({id:d.id},d.data()));TSTATE='on';tbAuto();tbRefresh()},e=>{TSTATE='bad';tbRefresh()});
+ try{TPUB=[];TPRIV=[];const got=()=>{if(TCODE!==code)return;clearTimeout(TWAIT);const seen={};TMSGS=TPUB.concat(TPRIV).filter(m=>seen[m.id]?false:(seen[m.id]=1)).sort((a,b)=>(b.at||0)-(a.at||0));TSTATE='on';tbAuto();tbRefresh()};
+  const u1=db.collection('tables/'+code+'/msgs').orderBy('at','desc').limit(200).onSnapshot(s=>{TPUB=s.docs.map(d=>Object.assign({id:d.id},d.data()));got()},e=>{TSTATE='bad';tbRefresh()});
+  const u3=!window.claude&&TUID?db.collection('tables/'+code+'/inbox/'+TUID+'/msgs').orderBy('at','desc').limit(80).onSnapshot(s=>{TPRIV=s.docs.map(d=>Object.assign({id:d.id},d.data()));got()},()=>{}):null;
   const u2=db.collection('tables/'+code+'/people').onSnapshot(s=>{if(TCODE!==code)return;TPEOPLE=s.docs.map(d=>Object.assign({id:d.id},d.data()));tbRefresh()},()=>{});
-  TUN=()=>{try{typeof u1==='function'&&u1()}catch(e){}try{typeof u2==='function'&&u2()}catch(e){}};
+  TUN=()=>{try{typeof u1==='function'&&u1()}catch(e){}try{typeof u2==='function'&&u2()}catch(e){}try{typeof u3==='function'&&u3()}catch(e){}};
   await db.doc('tables/'+code+'/people/'+(TUID||'me')).set({name:String(T.name||'Someone').slice(0,40),role:T.role,at:Date.now()})}catch(e){TSTATE='bad';tbRefresh()}}
 let tbRT=null;
-function tbRefresh(){clearTimeout(tbRT);tbRT=setTimeout(()=>{const cur=UI.sec[UI.mode];if(cur==='share'||UI.split2==='share'){const a=document.activeElement;if(a&&a.matches&&a.matches('#view textarea,#view input:not([type=checkbox])')&&a.value)return tbBadge();render()}else tbBadge()},120)}
-const tbForMe=m=>{const T=TB();if(!T)return false;return m.fromId!==TUID&&(m.to==='all'||(m.to==='dm'&&T.role==='dm')||String(m.to).toLowerCase()===String(T.name||'').toLowerCase())};
+function tbRefresh(){clearTimeout(tbRT);tbRT=setTimeout(()=>{const cur=UI.sec[UI.mode];if(cur==='share'||cur==='feed'||UI.split2==='share'||UI.split2==='feed'){const a=document.activeElement;if(a&&a.matches&&a.matches('#view textarea,#view input:not([type=checkbox])')&&a.value)return tbBadge();render()}else tbBadge()},120)}
+const TB_BOARD={notice:1,poll:1,vote:1};const tbForMe=m=>{const T=TB();if(!T||TB_BOARD[m.kind])return false;return m.fromId!==TUID&&(m.to==='all'||(m.to==='dm'&&T.role==='dm')||String(m.to).toLowerCase()===String(T.name||'').toLowerCase())};
 function tbBadge(){const T=TB();const n=T?TMSGS.filter(m=>tbForMe(m)&&!(T.took||{})[m.id]&&(m.at||0)>(T.seen||0)).length:0;
- document.querySelectorAll('#tabs [data-v=share],#bnav [data-v=share]').forEach(b=>{let s=b.querySelector('.tbn');if(!n){s&&s.remove();return}if(!s){s=document.createElement('span');s.className='tbn';b.appendChild(s)}s.textContent=n})}
+ document.querySelectorAll('#tabs [data-v=share],#bnav [data-v=share],#tabs [data-v=feed],#bnav [data-v=feed]').forEach(b=>{let s=b.querySelector('.tbn');if(!n){s&&s.remove();return}if(!s){s=document.createElement('span');s.className='tbn';b.appendChild(s)}s.textContent=n})}
 function tbParse(m){try{return JSON.parse(m.data||'null')}catch(e){return null}}
 // Taking an item: docs and PDFs become yours, a character sheet replaces the one with the same name.
 function tbTake(m,quiet){const T=TB(),d=tbParse(m);if(!T||!d)return false;const src=(m.fromId||'?')+':'+(d.id||m.title),pl=UI.mode!=='dm';
@@ -2774,6 +2777,48 @@ async function tbSend(){const T=TB(),db=TP?null:await tbDb();if(!T||(!TP&&!db)){
  const id='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
  try{await tbPut({id,from:String(T.name||'Someone').slice(0,40),fromId:TUID||'',role:T.role,to,kind:k,title:String(title).slice(0,120),note:k==='note'?'':txt.slice(0,500),data:s,at:Date.now()});
   (T.took||(T.took={}))[id]=1;save();toast('Sent to '+(to==='all'?'everyone':to==='dm'?'the DM':esc(to))+'.');const t=$('#tbTxt');if(t)t.value=''}catch(e){toast('Could not send just now. Check your connection, and that you can use this app (not only view it).')}}
+/* ---------- Table: the group's chat and what the DM sends, in one timeline ---------- */
+function vFeed(){const T=TB(),dm=UI.mode==='dm',F=UI.fd||(UI.fd={k:'chat',to:'all'});
+ if(!T)return `<h2 class="sect">Table</h2><div class="pane" style="padding:14px"><p style="margin-top:0">Your group's notice board, polls, chat and private messages show here. ${dm?'Start a table in Share and give your players the code.':'Join your DM\'s table in Share with the code they give you.'}</p><button type="button" class="pri" data-a="sec" data-v="share">Go to Share</button></div>`;
+ const st={on:'Connected',connecting:'Connecting…',slow:'Still connecting…',bad:'Could not connect',nohost:'Waiting for the DM',none:'Sharing is off here',off:'Off'}[TSTATE]||TSTATE;
+ const when=t=>{const d=new Date(t||0);return d.toDateString()===new Date().toDateString()?d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):d.toLocaleDateString([],{month:'short',day:'numeric'})};
+ const who=m=>`${m.fromId===TUID?'You':esc(m.from||'Someone')}${m.role==='dm'?' <span class="fd-dm">DM</span>':''}`;
+ const del=m=>m.fromId===TUID?`<button type="button" class="sm ghost" data-a="tbDel" data-v="${esc(m.id)}" aria-label="Take it back">✕</button>`:'';
+ // votes: each person's latest vote per poll counts
+ const votes={};TMSGS.filter(m=>m.kind==='vote').slice().sort((a,b)=>(a.at||0)-(b.at||0)).forEach(m=>{const d=tbParse(m);if(d&&d.poll!=null)(votes[d.poll]||(votes[d.poll]={}))[m.fromId]=+d.opt});
+ const board=TMSGS.filter(m=>m.kind==='notice'||m.kind==='poll').slice().sort((a,b)=>(b.at||0)-(a.at||0)).map(m=>{const d=tbParse(m)||{};
+  if(m.kind==='notice')return `<div class="fd-n"><div class="fd-who">📌 ${who(m)} · ${when(m.at)} ${del(m)}</div><div>${esc(String(d.text||'')).replace(/\n/g,'<br>')}</div></div>`;
+  const V=votes[m.id]||{},n=Object.keys(V).length,mine=V[TUID],opts=Array.isArray(d.options)?d.options:[];
+  return `<div class="fd-n"><div class="fd-who">📊 Poll by ${who(m)} · ${when(m.at)} · ${n} vote${n===1?'':'s'} ${del(m)}</div><div style="font-weight:700;margin-bottom:6px">${esc(String(d.q||''))}</div>${opts.map((o,i)=>{const c=Object.values(V).filter(x=>x===i).length,pc=n?Math.round(c*100/n):0;
+   return `<button type="button" class="fd-opt ${mine===i?'on':''}" data-a="tbVote" data-v="${esc(m.id)}|${i}" aria-pressed="${mine===i}"><span class="fd-bar" style="width:${pc}%"></span><span>${esc(String(o))}</span><span class="num">${c}</span></button>`}).join('')}</div>`}).join('');
+ const chat=TMSGS.filter(m=>!TB_BOARD[m.kind]&&(m.to==='all'||m.fromId===TUID||tbForMe(m))).slice().sort((a,b)=>(a.at||0)-(b.at||0)).slice(-80).map(m=>{const mine=m.fromId===TUID,d=tbParse(m)||{},priv=m.to!=='all';
+  const to=priv?` → ${esc(m.to==='dm'?'DM':m.to)} <span class="fd-pv">private</span>`:'';
+  const head=`<div class="fd-who">${who(m)}${to} · ${when(m.at)} ${del(m)}</div>`;
+  if(m.kind==='note')return `<div class="fd-m ${mine?'me':''}${m.role==='dm'?' dm':''}${priv?' pv':''}">${head}<div class="fd-b">${esc(String(d.text||'')).replace(/\n/g,'<br>')}</div></div>`;
+  const took=(T.took||{})[m.id],what={doc:'📜 Document',pdf:'📄 PDF',char:'🧙 Character sheet',lib:'🎒 From the library'}[m.kind]||'📦 Item';
+  return `<div class="fd-m ${mine?'me':''}${m.role==='dm'?' dm':''}${priv?' pv':''}">${head}<div class="fd-b fd-item"><div><b>${what}</b><br>${esc(m.title||'')}</div>${mine?'':took?'<span class="note">Taken</span>':`<button type="button" class="sm pri" data-a="tbTake" data-v="${esc(m.id)}">Take</button>`}</div></div>`}).join('');
+ const others=TPEOPLE.filter(p=>p.id!==TUID&&p.name),toSel=`<select id="fdTo" aria-label="Send to" style="width:auto">${[['all','Everyone'],...(dm?[]:[['dm','DM only']]),...others.filter(p=>!(p.role==='dm'&&!dm)).map(p=>[p.name,p.name+' only'])].map(([v,l])=>`<option value="${esc(v)}" ${F.to===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+ const seg=`<div class="seg" role="group" aria-label="Post">${[['chat','Message'],['notice','Notice'],['poll','Poll']].map(([k,l])=>`<button type="button" data-a="tbFdK" data-v="${k}" aria-pressed="${F.k===k}">${l}</button>`).join('')}</div>`;
+ const comp=F.k==='poll'?`<input id="fdQ" maxlength="200" placeholder="Question, like Where do we go next?" aria-label="Poll question"><textarea id="fdOpts" rows="3" maxlength="1000" placeholder="One choice per line" aria-label="Poll choices" style="margin-top:6px"></textarea><button type="button" class="pri" style="width:100%;margin-top:6px" data-a="tbFeedSend">Post poll</button>`
+  :F.k==='notice'?`<textarea id="fdTxt" rows="3" maxlength="4000" placeholder="Pin a notice for the whole table" aria-label="Notice"></textarea><button type="button" class="pri" style="width:100%;margin-top:6px" data-a="tbFeedSend">Post notice</button>`
+  :`<div class="row" style="align-items:flex-end"><textarea class="grow" id="fdTxt" rows="2" maxlength="4000" placeholder="Message…" aria-label="Message" style="min-height:44px"></textarea><button type="button" class="pri" data-a="tbFeedSend">Send</button></div><div class="row" style="margin-top:6px;align-items:center;justify-content:space-between">${toSel}<button type="button" class="sm" data-a="sec" data-v="share">📎 Send a doc, sheet or item</button></div>`;
+ return `<h2 class="sect">Table</h2><style>.fd-list{display:flex;flex-direction:column;gap:8px;padding:12px}.fd-m{max-width:85%;align-self:flex-start}.fd-m.me{align-self:flex-end;text-align:right}.fd-who{font-size:13px;color:var(--mute);margin:0 4px 2px}.fd-b{display:inline-block;text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:8px 12px;overflow-wrap:anywhere}.fd-m.me .fd-b{background:var(--act);color:var(--actink);border-color:var(--act)}.fd-m.dm:not(.me) .fd-b{border-color:var(--act);box-shadow:inset 3px 0 0 var(--act)}.fd-m.pv .fd-b{border-style:dashed}.fd-item{display:flex;gap:12px;align-items:center}.fd-dm,.fd-pv{font-size:11px;font-weight:700;background:var(--act);color:var(--actink);border-radius:6px;padding:0 5px}.fd-pv{background:var(--mute)}.fd-n{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 12px 8px}.fd-opt{position:relative;display:flex;justify-content:space-between;gap:8px;width:100%;margin-top:6px;overflow:hidden;text-align:left}.fd-opt.on{border-color:var(--act);font-weight:700}.fd-opt>span{position:relative}.fd-bar{position:absolute!important;left:0;top:0;bottom:0;background:var(--act);opacity:.18}</style>
+ <div class="pane"><div class="row" style="padding:10px 12px;justify-content:space-between"><span class="note" style="margin:0">Table <b>${esc(T.code)}</b> · ${esc(st)} · ${TPEOPLE.length} here</span><span class="note" style="margin:0">You: ${esc(T.name||'')} (${T.role==='dm'?'DM':'player'})</span></div>
+ <h3 style="margin:4px 12px 8px">Notice board</h3>${board||'<p class="empty" style="margin:0 12px 10px">No notices or polls yet.</p>'}
+ <h3 style="margin:12px 12px 0">Chat</h3><div class="fd-list">${chat||'<p class="empty">Nothing yet. Say hello to the table.</p>'}</div>
+ <div style="padding:0 12px 12px">${seg}<div style="margin-top:8px">${comp}</div></div></div>
+ <p class="note">Private messages are seen only by you and the person you send them to${tbP2P()?' (on a direct link the DM\'s device passes them on)':''}. Notices, polls and messages to everyone are seen by the whole table.</p>`}
+async function tbFeedSend(){const T=TB(),F=UI.fd||(UI.fd={k:'chat',to:'all'});if(!T){toast('Join a table first.');return}
+ if(TP&&TSTATE!=='on'){toast('Not connected to the table right now.');return}if(!TP&&!await tbDb()){toast('Not connected to the table right now.');return}
+ let kind='note',to='all',title='',data;
+ if(F.k==='poll'){const q=($('#fdQ')?.value||'').trim(),opts=($('#fdOpts')?.value||'').split('\n').map(x=>x.trim()).filter(Boolean).slice(0,12);if(!q){toast('Write the question.');return}if(opts.length<2){toast('Add at least two choices, one per line.');return}kind='poll';title=q.slice(0,120);data={q:q.slice(0,200),options:opts.map(o=>o.slice(0,100))}}
+ else{const txt=($('#fdTxt')?.value||'').trim();if(!txt){toast('Write something first.');return}data={text:txt.slice(0,4000)};title=txt.slice(0,60);if(F.k==='notice')kind='notice';else{to=$('#fdTo')?.value||'all';F.to=to}}
+ if(to!=='all'&&!TP&&!tbRecips(to).length){toast('They are not at the table right now.');return}
+ const id='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+ try{await tbPut({id,from:String(T.name||'Someone').slice(0,40),fromId:TUID||'',role:T.role,to,kind,title,note:'',data:JSON.stringify(data),at:Date.now()});(T.took||(T.took={}))[id]=1;T.seen=Date.now();save();['fdTxt','fdQ','fdOpts'].forEach(k=>{const t=$('#'+k);if(t)t.value=''});if(TP)tbRefresh()}
+ catch(e){toast('Could not send just now. Check your connection.')}}
+async function tbVote(v){const T=TB(),[poll,i]=String(v).split('|');if(!T||!poll)return;const id='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+ try{await tbPut({id,from:String(T.name||'Someone').slice(0,40),fromId:TUID||'',role:T.role,to:'all',kind:'vote',title:'vote',note:'',data:JSON.stringify({poll,opt:+i}),at:Date.now()});if(TP)tbRefresh()}catch(e){toast('Could not vote just now.')}}
 function vShare(){const T=TB(),dm=UI.mode==='dm',S=UI.tbs||(UI.tbs={k:'note'});
  if(tbP2P()&&!window.RTCPeerConnection)return `<h2 class="sect">Share</h2><div class="pane" style="padding:14px"><p style="margin-top:0">This browser cannot connect to other devices. Open the app in Claude, or in a current browser.</p></div>`;
  if(!T)return `<h2 class="sect">Share</h2><div class="cols"><div>${dm?pane('tbstart','Start a table',`<p style="margin-top:0">Make a table code and give it to your players. They join with it from their own device, and you can send each other notes, docs, character sheets and PDFs.</p><label class="f">Your name at the table<input id="tbName" value="DM" aria-label="Your name at the table"></label><button type="button" class="pri" style="width:100%;margin-top:10px" data-a="tbStart">Start a table</button>`):''}
@@ -2812,6 +2857,9 @@ async function tbAct(a,v,b){const T=TB();
  case'tbKind':(UI.tbs||(UI.tbs={})).k=v;return true;
  case'tbAll':{const S=UI.tbs||(UI.tbs={}),sel=S.sel||(S.sel={}),list=tbLibList(S.lib||'items'),all=list.every(({i})=>sel[S.lib+':'+i]);list.forEach(({i})=>{if(all)delete sel[S.lib+':'+i];else sel[S.lib+':'+i]=1});return true}
  case'tbSend':await tbSend();return true;
+ case'tbFeedSend':await tbFeedSend();return true;
+ case'tbFdK':(UI.fd||(UI.fd={k:'chat',to:'all'})).k=v;return true;
+ case'tbVote':await tbVote(v);return true;
  case'tbTake':{const m=TMSGS.find(x=>x.id===v);if(m&&!tbTake(m))toast('That item could not be read.');return true}
  case'tbDel':{try{await tbDelMsg(v)}catch(e){toast('Could not take it back just now.')}return true}
  case'acIn':case'acUp':case'acOut':case'acReset':return await accountAct(a);}
@@ -2884,8 +2932,10 @@ function tbClientData(x){if(!x||typeof x!=='object')return;
  else if(x.t==='del'&&typeof x.id==='string'){tbDropMsg(x.id);tbRefresh()}
  else if(x.t==='people'&&Array.isArray(x.people)){TPEOPLE=x.people;tbRefresh()}}
 async function tbPut(m){if(TP){if(TP.host){tbAddMsg(m);tbBroadcast({t:'msg',m});return}if(TP.conn&&TP.conn.open){TP.conn.send({t:'msg',m});tbAddMsg(m);return}throw new Error('offline')}
- const db=await tbDb();await db.doc('tables/'+TB().code+'/msgs/'+m.id).set(m)}
-async function tbDelMsg(id){if(TP){tbDropMsg(id);if(TP.host)tbBroadcast({t:'del',id});else if(TP.conn&&TP.conn.open)TP.conn.send({t:'del',id});return}const db=await tbDb();await db.doc('tables/'+TB().code+'/msgs/'+id).delete()}
+ const db=await tbDb(),code=TB().code;if(m.to==='all'||window.claude){await db.doc('tables/'+code+'/msgs/'+m.id).set(m);return}
+ const ids=tbRecips(m.to);if(!ids.length)throw new Error('nobody');m.toIds=ids;for(const u of [...new Set(ids.concat([TUID]))])await db.doc('tables/'+code+'/inbox/'+u+'/msgs/'+m.id).set(m);TPRIV=[m].concat(TPRIV.filter(x=>x.id!==m.id));TMSGS=[m].concat(TMSGS.filter(x=>x.id!==m.id))}
+function tbRecips(to){const n=String(to||'').trim().toLowerCase();return TPEOPLE.filter(p=>p.id!==TUID&&(to==='dm'?p.role==='dm':String(p.name||'').trim().toLowerCase()===n)).map(p=>p.id)}
+async function tbDelMsg(id){if(TP){tbDropMsg(id);if(TP.host)tbBroadcast({t:'del',id});else if(TP.conn&&TP.conn.open)TP.conn.send({t:'del',id});return}const db=await tbDb(),code=TB().code,m=TMSGS.find(x=>x.id===id);if(m&&Array.isArray(m.toIds)){for(const u of [...new Set(m.toIds.concat([TUID]))])try{await db.doc('tables/'+code+'/inbox/'+u+'/msgs/'+id).delete()}catch(e){}TPRIV=TPRIV.filter(x=>x.id!==id);TMSGS=TMSGS.filter(x=>x.id!==id);return}await db.doc('tables/'+code+'/msgs/'+id).delete()}
 const tbB64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(blob)});
 async function tbPdfB64(d,src,pl){try{const bin=atob(d.b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);const blob=new Blob([u],{type:'application/pdf'}),name=String(d.name||'Shared.pdf').slice(0,200);
  const x=await filePut(blob,name);Object.assign(x,{src,shared:pl,pages:+d.pages||0,ed:d.ed&&typeof d.ed==='object'?d.ed:undefined,edAt:Date.now()});C.files=(C.files||[]).filter(f=>f.src!==src);C.files.unshift(x);save();render()}catch(e){toast('That PDF could not be saved here.')}}
