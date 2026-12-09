@@ -529,7 +529,7 @@ function vAccount(){if(window.claude||!window.CTCloud)return '';const u=CTCloud.
   <label class="f">Password<input id="acPw" type="password" autocomplete="current-password" aria-label="Password"></label>
   <div class="row" style="margin-top:8px"><button type="button" class="pri grow" data-a="acIn">Sign in</button><button type="button" class="grow" data-a="acUp">Make an account</button></div>
   <button type="button" class="ghost sm" style="margin-top:6px" data-a="acReset">Forgot your password?</button>${A.msg?`<p class="note" role="status">${esc(A.msg)}</p>`:''}
-  ${u?'':'<p class="note">Connecting to accounts… If this stays, check your connection.</p>'}`)}
+  ${u?'':CTCloud.off&&CTCloud.off()?'<p class="note">Switched off in Press Play: Settings, Privacy &amp; internet, Campaign Table online.</p>':'<p class="note">Connecting to accounts… If this stays, check your connection.</p>'}`)}
 async function accountAct(a){const A=UI.acc||(UI.acc={}),email=($('#acEmail')?.value||'').trim(),pw=$('#acPw')?.value||'';A.email=email;A.msg='';
  try{if(a==='acIn'||a==='acUp'){if(!email||!pw){A.msg='Type your email and a password.';return true}dot('busy',a==='acIn'?'Signing in…':'Making your account…');
    clearTimeout(saveT);if(C&&store!=='db')await persist();await (a==='acIn'?CTCloud.signIn(email,pw):CTCloud.signUp(email,pw));location.reload();return false}
@@ -2859,6 +2859,7 @@ function tbBroadcast(x,skip){((TP&&TP.conns)||[]).forEach(c=>{if(c!==skip&&c.ope
 function tbP2PStop(){if(TP){clearTimeout(TP.retry);try{TP.peer&&TP.peer.destroy()}catch(e){}TP=null}}
 function tbRetry(){if(!TP)return;clearTimeout(TP.retry);TP.retry=setTimeout(()=>{if(TB()&&TSTATE!=='on'){const T=TB();tbP2PStop();tbP2PStart(T)}},6000)}
 async function tbP2PStart(T){TUID=tbDev();TMSGS=(T.log||[]).map(tbSaneMsg).filter(Boolean);TPEOPLE=[];TCODE=T.code;TSTATE='connecting';tbRefresh();
+ try{const P=window.parent!==window&&window.parent.ppNet;if(P&&!P.ok('play')){TSTATE='none';tbRefresh();return}}catch(e){}
  if(!window.RTCPeerConnection){TSTATE='none';tbRefresh();return}
  try{await loadLib('peer')}catch(e){TSTATE='bad';tbRefresh();return}
  if(!TB()||TB().code!==T.code)return;const code=T.code,me={id:TUID,name:String(T.name||'Someone').slice(0,40),role:T.role,at:Date.now()};
