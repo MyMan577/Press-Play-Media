@@ -1,0 +1,16 @@
+{
+  "name": "Campaign Table",
+  "short_name": "Campaign Table",
+  "description": "A tabletop roleplaying companion laid out like a game table: combat, party, cards, wheels, monsters, items, character sheets, dice and rules.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#245640",
+  "theme_color": "#5b3a21",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

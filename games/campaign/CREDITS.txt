@@ -1,0 +1,10 @@
+Campaign Table uses these, each under its own licence (texts in lib/ and fonts/):
+
+- JSZip 3.10.1 (Stuart Knightley and contributors): reads and writes .docx and .zip files. MIT or GPLv3 (used under MIT).
+- Mammoth 1.8.0 (Michael Williamson): turns Word documents into HTML. BSD 2-Clause.
+- PDF.js 3.11.174 (Mozilla): reads and draws PDFs. Apache 2.0.
+- pdf-lib 1.17.1 (Andrew Dillon): fills in and edits PDFs. MIT.
+- PptxGenJS 3.12.0 (Brent Ely): saves slides as PowerPoint. MIT.
+- PeerJS 1.5.4 (Michelle Bu, Eric Zhang and contributors): direct links between devices for table sharing. MIT.
+- IM Fell English SC (Igino Marini), Alegreya and Alegreya Sans (Juan Pablo del Peral, Huerta Tipográfica): fonts, via Fontsource. SIL Open Font License 1.1.
+- 5e rules reference: System Reference Document 5.1 by Wizards of the Coast, CC BY 4.0.
