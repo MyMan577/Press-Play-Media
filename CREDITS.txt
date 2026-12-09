@@ -462,6 +462,12 @@ Games
     Why: Campaign Table's titles, numbers and text.
     Licence: SIL Open Font License 1.1 (each font's copyright notice and licence text is in games/campaign/fonts/LICENSE-<font>.txt)
 
+* Campaign Table: Firebase (Authentication and Cloud Firestore)
+    By: Google
+    Why: Campaign Table accounts, saving campaigns online, and shared tables. Only used in Campaign Table.
+    Licence: SDK: Apache 2.0 (games/campaign/lib/LICENSE-firebase.txt). The service: Firebase terms, free Spark plan.
+    https://firebase.google.com
+
 * Campaign Table: rules reference
     By: Wizards of the Coast (System Reference Document 5.1)
     Why: The free 5e rules, monsters and magic items Campaign Table looks up.
@@ -593,7 +599,7 @@ Apache License 2.0
 ===========================================================================
 
 Used by: AndroidX and Media3, Kotlin, Transformers.js, LiteRT-LM, kokoro-js
-and Kokoro-82M, all-MiniLM-L6-v2, Qwen2.5, openWakeWord (code), jsQR, PDF.js, Gradle,
+and Kokoro-82M, all-MiniLM-L6-v2, Qwen2.5, openWakeWord (code), jsQR, PDF.js, Firebase JS SDK, Gradle,
 the Android Gradle plugin, and the Coming Soon font.
 
                                  Apache License

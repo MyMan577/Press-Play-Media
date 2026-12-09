@@ -8,3 +8,4 @@ Campaign Table uses these, each under its own licence (texts in lib/ and fonts/)
 - PeerJS 1.5.4 (Michelle Bu, Eric Zhang and contributors): direct links between devices for table sharing. MIT.
 - IM Fell English SC (Igino Marini), Alegreya and Alegreya Sans (Juan Pablo del Peral, Huerta Tipográfica): fonts, via Fontsource. SIL Open Font License 1.1.
 - 5e rules reference: System Reference Document 5.1 by Wizards of the Coast, CC BY 4.0.
+- Firebase JavaScript SDK 12 (Google): accounts, saving campaigns online and shared tables. Apache 2.0.
