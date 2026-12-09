@@ -2888,7 +2888,7 @@ function mpTurn(M){if(UI.mode!=='dm'||!C.combat||!M||M.kind!=='battle')return;co
 function mpHook(){if(UI.mode==='dm'&&C.maps)mpTurn(mpCur());mpAfter();wdAfter()}
 function mpFogged(M,t){if(UI.mode==='dm')return false;const sz=t.sz||1;for(let i=0;i<sz;i++)for(let j=0;j<sz;j++)if(!M.fog[(t.x+i)+','+(t.y+j)])return false;return true}
 function mpDoor(M,x,y){const w=k=>M.cells[k]==='wall';return w((x-1)+','+y)||w((x+1)+','+y)}
-function mpBoard(M){const dm=UI.mode==='dm',u=mpUI(),z=u.z,W=M.cols*z,H=M.rows*z,now=mpNow(),area=M.kind==='area';
+function mpBoard(M){const dm=UI.mode==='dm',u=mpUI();if(u.z<mpZmin(M))u.z=mpZmin(M);const z=u.z,W=M.cols*z,H=M.rows*z,now=mpNow(),area=M.kind==='area';
  const sel=M.tokens.find(t=>t.id===u.sel),mine=sel&&mpMine(sel)&&u.tool==='move',R=mine&&!(u.free&&dm)?mpReach(M,sel):null;
  const cell=(x,y,f,ex)=>`<rect x="${x*z}" y="${y*z}" width="${z}" height="${z}" fill="${f}"${ex||''}/>`;
  let g=`<defs>${window.CTTokens?CTTokens.defs.replace(/<\/?defs>/g,''):''}${window.CTProps?CTProps.defs(z):''}<filter id="mpWS" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="${z/10}" stdDeviation="${z/12}" flood-opacity=".6"/></filter><radialGradient id="mpVig" cx=".5" cy=".5" r=".75"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient><pattern id="mpG" width="${z}" height="${z}" patternUnits="userSpaceOnUse"><path d="M${z} 0H0V${z}" fill="none" stroke="#000" stroke-opacity="${area?.12:.22}" stroke-width="1"/></pattern><pattern id="mpFogH" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 10L10 0" stroke="#9a8ac0" stroke-width="1" opacity=".5"/></pattern></defs>`;
@@ -2944,7 +2944,7 @@ function vMap(){const dm=UI.mode==='dm',T=TB(),M=mpMap(),u=mpUI();if(!SRD)loadSR
   :`<p class="mute" style="margin:8px 0 0">${dm?(u.tool==='move'?'Drag a token or prop to move it. Drag empty ground to scroll; pinch to zoom.':u.tool==='prop'?'Tap the map to place the prop.':'Drag across the map to paint.'):M.direct?'Drag your token where it should go. Pinch to zoom.':'Drag your token where you want to go. Your DM approves the move. Pinch to zoom.'}</p>`;
  return `<h2 class="sect">${esc(M.name||'Map')}</h2><div class="pane" style="padding:10px">${top}${mpPlaceBar()}${mpAimBar(M)}${req}${sug}
  <div class="row" style="gap:6px;margin-bottom:6px;align-items:center;flex-wrap:wrap">${B('mpZoom',-1,'−',0,' aria-label="Zoom out"')}${B('mpZoom',1,'+',0,' aria-label="Zoom in"')}<span class="mute">${area?'Area map':'Battle map'} · each square ${mpUnits(M,M.ft||5)}${now&&!area?` · Turn: <b>${esc(now.name)}</b>${dm?`, round ${C.combat.round||1}`:''}`:''}</span></div>
- <div id="mpWrap" style="touch-action:none;overscroll-behavior:contain;overflow:auto;max-height:72vh;width:fit-content;max-width:100%;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3);background:#111">${mpBoard(M)}</div>${tinfo}</div>`}
+ <div id="mpWrap" style="touch-action:none;overscroll-behavior:contain;overflow:auto;max-height:72vh;width:100%;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3);background:#111">${mpBoard(M)}</div>${tinfo}</div>`}
 function mpPublic(M){const o=clone(M),n=mpNow();o.tokens=o.tokens.filter(t=>!t.hidden&&!mpFoggedFor(M,t)).map(t=>{const r=M.tokens.find(x=>x.id===t.id);t.spd=t.spd||mpSpeed(r);t.stop=mpConds(r).some(c=>MP_STOP.test(c))?1:0;return t});
  o.tokens.forEach(t=>{delete t.hp;delete t.mhp});o.casts=(o.casts||[]).slice(-12).map(c=>Object.assign({},c,{res:(c.res||[]).filter(r=>!r.hid),targets:c.targets.filter(id=>o.tokens.some(t=>t.id===id))}));
  o.props=o.props.filter(p=>!p.hidden&&!M.fog[p.x+','+p.y]);o.now=n?n.id:'';o.nowName=n?n.name:'';if(o.kind==='world'){const OB=wdOrig(M);if(OB){wdSync(M);Object.assign(o,{w:M.w,h:M.h,mi:M.mi,grid:M.grid,gmi:M.gmi,base:M.base,bg:M.bg,bgO:M.bgO});const L=clone(wdLayers(M,OB));['paint','lines','areas','marks','labels'].forEach(k=>o[k]=L[k].concat(o[k]||[]))}delete o.of;delete o.flip;o.marks=(o.marks||[]).filter(m=>!m.hidden).map(m=>{delete m.dm;return m});o.labels=(o.labels||[]).filter(l=>!l.hidden);o.areas=(o.areas||[]).filter(a=>!a.hidden).map(a=>{delete a.dm;return a})}return o}
@@ -2986,6 +2986,7 @@ function mpTap(x,y){const M=mpMap(),u=mpUI(),dm=UI.mode==='dm',area=M.kind==='ar
  const pr=dm&&mpPropAt(M,x,y);if(pr){u.psel=pr.id;u.sel=null;return 1}
  u.sel=null;u.psel=null;return 1}
 function mpApprove(M,id){const s=M.sugg[id],t=M.tokens.find(x=>x.id===id);if(!s||!t)return;mpUI().undo.push({id:t.id,x:t.x,y:t.y,used:t.used||0});t.x=s.x;t.y=s.y;if(M.kind==='battle')t.used=(t.used||0)+(s.cost||0);delete M.sugg[id];mpChanged(M)}
+function mpZmin(M){const w=document.getElementById('mpWrap'),v=document.getElementById('view'),cw=w&&w.clientWidth?w.clientWidth:((v&&v.clientWidth)||window.innerWidth)-48;return Math.max(6,Math.min(110,Math.ceil(cw/Math.max(1,M.cols))))}
 function mpAfter(){const W=$('#mpWrap');if(!W)return;const u=mpUI(),M=mpMap(),dm=UI.mode==='dm';if(M.none)return;
  const pk=$('#mpPick');if(pk)pk.onchange=()=>{C.mapAt=pk.value;u.sel=u.psel=null;save();mpSend(mpCur());render()};
  if(UI.mpScroll){W.scrollLeft=UI.mpScroll[0];W.scrollTop=UI.mpScroll[1];UI.mpScroll=null}
@@ -2994,7 +2995,7 @@ function mpAfter(){const W=$('#mpWrap');if(!W)return;const u=mpUI(),M=mpMap(),dm
  const redraw=()=>{UI.mpScroll=[W.scrollLeft,W.scrollTop];render()};
  const board=()=>{const sl=[W.scrollLeft,W.scrollTop];W.innerHTML=mpBoard(M);W.scrollLeft=sl[0];W.scrollTop=sl[1]};
  const paintT=['ground','terrain','fog','erase'];
- W.onpointerdown=e=>{if(e.button>0)return;try{W.setPointerCapture(e.pointerId)}catch(_){}pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ W.onpointerdown=e=>{if(e.button>0)return;if(e.isPrimary){pts.clear();st=null}try{W.setPointerCapture(e.pointerId)}catch(_){}pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pts.size===2){if(st&&st.el)st.el.removeAttribute('transform');if(st&&st.m==='paint')mpChanged(M);const[a,b]=[...pts.values()],R0=W.getBoundingClientRect();
    st={m:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,c:{x:W.scrollLeft+(a.x+b.x)/2-R0.left,y:W.scrollTop+(a.y+b.y)/2-R0.top},z0:u.z,sl:[W.scrollLeft,W.scrollTop],R0};return}
   if(pts.size>2)return;const P=pos(e),cx=Math.floor(P.x),cy=Math.floor(P.y),b={x0:e.clientX,y0:e.clientY,P,cx,cy,sl:[W.scrollLeft,W.scrollTop]};
@@ -3006,7 +3007,7 @@ function mpAfter(){const W=$('#mpWrap');if(!W)return;const u=mpUI(),M=mpMap(),dm
    st=Object.assign(b,{m:'pan?'});return}
   st=Object.assign(b,{m:'pan?'})};
  W.onpointermove=e=>{if(!pts.has(e.pointerId)||!st)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(st.m==='pinch'){if(pts.size<2)return;const[a,b]=[...pts.values()],k=Math.max(20/st.z0,Math.min(110/st.z0,Math.hypot(a.x-b.x,a.y-b.y)/st.d0)),mx=(a.x+b.x)/2-st.R0.left,my=(a.y+b.y)/2-st.R0.top,S=svg();
+  if(st.m==='pinch'){if(pts.size<2)return;const[a,b]=[...pts.values()],k=Math.max(mpZmin(M)/st.z0,Math.min(110/st.z0,Math.hypot(a.x-b.x,a.y-b.y)/st.d0)),mx=(a.x+b.x)/2-st.R0.left,my=(a.y+b.y)/2-st.R0.top,S=svg();
    st.k=k;st.mx=mx;st.my=my;S.style.transformOrigin='0 0';S.style.transform=`translate(${mx+st.sl[0]-st.c.x*k}px,${my+st.sl[1]-st.c.y*k}px) scale(${k})`;return}
   const dx=e.clientX-st.x0,dy=e.clientY-st.y0,far=Math.hypot(dx,dy)>6;
   if(st.m.endsWith('?')&&far){st.m=st.m.slice(0,-1);
@@ -3032,7 +3033,7 @@ function mpAfter(){const W=$('#mpWrap');if(!W)return;const u=mpUI(),M=mpMap(),dm
   // a tap
   if(S.cx<0||S.cy<0||S.cx>=M.cols||S.cy>=M.rows)return;if(mpTap(S.cx,S.cy))redraw()};
  W.onpointerup=end;W.onpointercancel=end;
- W.onwheel=e=>{if(!e.ctrlKey)return;e.preventDefault();const R0=W.getBoundingClientRect(),mx=e.clientX-R0.left,my=e.clientY-R0.top,z0=u.z,z1=Math.max(20,Math.min(110,Math.round(z0*(e.deltaY<0?1.12:1/1.12))));if(z1===z0)return;
+ W.onwheel=e=>{if(!e.ctrlKey)return;e.preventDefault();const R0=W.getBoundingClientRect(),mx=e.clientX-R0.left,my=e.clientY-R0.top,z0=u.z,z1=Math.max(mpZmin(M),Math.min(110,Math.round(z0*(e.deltaY<0?1.12:1/1.12))));if(z1===z0)return;
   UI.mpScroll=[(W.scrollLeft+mx)*z1/z0-mx,(W.scrollTop+my)*z1/z0-my];u.z=z1;render()}}
 function mpIconFor(en){const I=info(en);if(I.p){if(I.p.token)return I.p.token;return CTTokens.pick({name:I.p.name,species:I.p.species,cls:(I.p.classes&&I.p.classes[0]||{}).name,type:'pc'})}
  if(I.m&&I.m.token)return I.m.token;return CTTokens.pick({name:en.name,type:I.m?I.m.type:''})}
@@ -3121,7 +3122,7 @@ async function mpAct(a,v,b){const M=mpMap(),u=mpUI(),sel=M.tokens&&M.tokens.find
  case'mpProp':u.prop=v;return 1;
  case'mpFogMode':u.fogOn=+v;return 1;
  case'mpFogAll':M.fog={};if(+v)for(let x=0;x<M.cols;x++)for(let y=0;y<M.rows;y++)M.fog[x+','+y]=1;mpChanged(M);return 1;
- case'mpZoom':{const w=$('#mpWrap'),oz=u.z;u.z=Math.max(20,Math.min(110,u.z+(+v)*8));if(w)UI.mpScroll=[(w.scrollLeft+w.clientWidth/2)*u.z/oz-w.clientWidth/2,(w.scrollTop+w.clientHeight/2)*u.z/oz-w.clientHeight/2];return 1}
+ case'mpZoom':{const w=$('#mpWrap'),oz=u.z;u.z=Math.max(mpZmin(M),Math.min(110,u.z+(+v)*8));if(w)UI.mpScroll=[(w.scrollLeft+w.clientWidth/2)*u.z/oz-w.clientWidth/2,(w.scrollTop+w.clientHeight/2)*u.z/oz-w.clientHeight/2];return 1}
  case'mpDash':if(sel&&mpMine(sel)){sel.dash=sel.dash?0:1;mpChanged(M)}return 1;
  case'mpUndo':{const s=u.undo.pop(),t=s&&M.tokens.find(x=>x.id===s.id);if(t){t.x=s.x;t.y=s.y;t.used=s.used;mpChanged(M)}return 1}
  case'mpFree':u.free=!u.free;return 1;
@@ -3280,7 +3281,7 @@ function wdNew(o){return mpFixMap(Object.assign({id:'m'+Date.now().toString(36),
 function wdFix(W){['paint','lines','marks','labels','trail','areas','fog'].forEach(k=>{if(!Array.isArray(W[k]))W[k]=[]});if(!W.grid)W.grid='none';if(!W.gmi)W.gmi=Math.max(1,Math.round(W.mi/20));if(!W.w)W.w=2000;if(!W.h)W.h=1300;if(!W.mi)W.mi=200;if(!W.base)W.base='grass';if(W.bgO==null)W.bgO=1;return W}
 function wdU(){const u=mpUI();if(!u.wt)Object.assign(u,{wt:'move',wb:'forest',wbr:1,wl:'road',ws:9,wcat:'Places',wz:0,wsel:null,wroute:[],wpace:'normal',wundo:[]});return u}
 function wdFit(W){return (Math.min(window.innerWidth||800,1000)-56)/W.w}
-function wdCZ(W,z){return Math.max(Math.min(.12,wdFit(W)*.8),Math.min(Math.min(2.5,9000/W.w),z))}
+function wdCZ(W,z){return Math.max(wdFit(W)*.98,Math.min(Math.max(wdFit(W),Math.min(2.5,9000/W.w)),z))}
 function wdZ(W){const u=wdU();if(!u.wz||u.wzw!==W.id){u.wz=wdCZ(W,Math.min(1,wdFit(W)));u.wzw=W.id}return u.wz}
 function wdBr(u){const M=mpMap();return Math.round(WD_BR[u.wbr][1]*((M&&M.w)||2000)/2000)}
 function wdR(W,p){return[Math.round(Math.max(0,Math.min(W.w,p[0]))),Math.round(Math.max(0,Math.min(W.h,p[1])))]}
@@ -3467,7 +3468,7 @@ function wdAfter(){const Wr=$('#wdWrap');if(!Wr)return;const M=mpMap();if(!M||M.
  const board=()=>{const sl=[Wr.scrollLeft,Wr.scrollTop];Wr.innerHTML=wdBoard(W);Wr.scrollLeft=sl[0];Wr.scrollTop=sl[1]};
  const redraw=()=>{UI.wdScroll=[Wr.scrollLeft,Wr.scrollTop];render()};
  const pts=new Map();let st=null;
- Wr.onpointerdown=e=>{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});try{Wr.setPointerCapture(e.pointerId)}catch(_){}
+ Wr.onpointerdown=e=>{if(e.isPrimary){pts.clear();st=null}pts.set(e.pointerId,{x:e.clientX,y:e.clientY});try{Wr.setPointerCapture(e.pointerId)}catch(_){}
   if(pts.size===2){const l=$('#wdLive');if(l)l.innerHTML='';if(st&&st.el)st.el.removeAttribute('transform');const a=[...pts.values()];st={k:'pinch',d0:Math.max(10,Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)),z0:wdZ(W),mx:(a[0].x+a[1].x)/2,my:(a[0].y+a[1].y)/2,sl:Wr.scrollLeft,st:Wr.scrollTop};return}
   if(pts.size>2)return;
   const t=e.target,c=s=>t.closest?t.closest(s):null,wm=c('[data-wm]'),wl=c('[data-wl]'),wb=c('[data-wlab]'),wp=c('[data-wp]'),wa=!wm&&!wb&&!wp&&c('[data-wa]');
