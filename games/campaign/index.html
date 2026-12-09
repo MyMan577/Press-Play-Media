@@ -541,7 +541,7 @@ async function accountAct(a){const A=UI.acc||(UI.acc={}),email=($('#acEmail')?.v
 if(window.CTCloud)CTCloud.onUser(()=>{if(UI.sec[UI.mode]==='settings'&&!cloudTyping())try{render()}catch(e){}});
 function fix(){const d=(k,v)=>{if(C[k]==null)C[k]=v};if(C.id==='mirrored'&&!C.hpFix1){(C.players||[]).forEach(p=>{p.hp=null;p.tempHp=0;if(p.id==='p6')p.maxHp=94});C.hpFix1=1}if(C.id==='mirrored'&&!C.hpFix2){const m=(C.players||[]).find(p=>p.id==='p6');if(m){m.maxHp=15;m.hp=null}C.hpFix2=1}if(!C.tarotOff&&C.layout){['dm','pl'].forEach(m=>{if(C.layout[m])C.layout[m]=C.layout[m].filter(x=>x!=='tarot')});C.tarotOff=1}['players','monsters','items','cards','effects','house','wheels','artifacts','log','npcs','pages'].forEach(k=>d(k,[]));
  d('party',{gp:0,pp:0,chips:0});d('docs',[]);d('layout',clone(DEF_LAYOUT));if(!C.docsV){['dm','pl'].forEach(s=>{if(!C.layout[s].includes('docs'))C.layout[s].splice(Math.min(2,C.layout[s].length),0,'docs')});C.docsV=1}if(!C.pdfV){['dm','pl'].forEach(s=>{if(!C.layout[s].includes('pdf'))C.layout[s].splice(Math.max(0,C.layout[s].length-1),0,'pdf')});C.pdfV=1}d('decks',[]);d('files',[]);if(!C.libV){['dm','pl'].forEach(s=>{if(!C.layout[s].includes('library')){const i=C.layout[s].indexOf('slides');C.layout[s].splice(i<0?C.layout[s].length-1:i+1,0,'library')}});C.libV=1}if(!C.slidesV){['dm','pl'].forEach(s=>{if(!C.layout[s].includes('slides')){const i=C.layout[s].indexOf('docs');C.layout[s].splice(i<0?Math.min(2,C.layout[s].length):i+1,0,'slides')}});C.slidesV=1}d('combat',{round:1,turn:0,title:'',list:[]});d('nextId',1000);d('layout',clone(DEF_LAYOUT));
- if(!C.shareV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('share')){const i=L.indexOf('settings');L.splice(i<0?L.length:i,0,'share')}});C.shareV=1}if(!C.kitV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('kit')){const i=L.indexOf('chars');L.splice(i<0?Math.min(1,L.length):i+1,0,'kit')}});C.kitV=1}if(!C.kit)C.kit={};if(!C.feedV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('feed'))L.splice(Math.min(1,L.length),0,'feed')});C.feedV=1}if(!C.mapV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('map')){const i=L.indexOf(s==='dm'?'combat':'feed');L.splice(i<0?Math.min(1,L.length):i+1,0,'map')}});C.mapV=1}if(C.id==='mirrored'&&!C.tokV){const K={"p1":{"key":"pc:Human:Fighter","skin":"#3f7fd0","hair":null,"cloth":"#8a9aa8","trim":"#5a6a78","plasma":"#5ac85a","plasmaHead":"#5ac85a","prop":"staff","shield":"#5a6a78"},"p2":{"key":"pc:Human:Monk","skin":"#f0dccb","hair":"#6b4424","bald":0,"cloth":"#5a2a2a","trim":"#d4a73a","prop":"qstaff","prop2":"cannon","scale":1.12},"p4":{"key":"pc:Human:Paladin","skin":"#c9a27a","hair":"#4a2e1a","bigEars":"#8a5a3a","wings":"#bfe8ff","cloth":"#3a2a2a","trim":"#8a1a1a","shield":null,"sym":null,"prop":"saber","prop2":"gun","scale":0.82},"p5":{"key":"pc:Human:Sorcerer","skin":"#a8acb0","hair":"#8a8e92","crown":"pineapple","cloth":"#7a8088","trim":"#e8e04a","prop":"wand"},"p6":{"key":"pc:Elf:Ranger","skin":"#f4f0ea","hair":"#111","hood":null,"stars":1,"cloak":"#1a1a22","cloth":"#2a2a30","trim":"#8a1a1a","prop":"flintlock","quiver":0}};(C.players||[]).forEach(p=>{if(K[p.id]&&!p.token)p.token=K[p.id]});C.tokV=1}
+ if(!C.shareV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('share')){const i=L.indexOf('settings');L.splice(i<0?L.length:i,0,'share')}});C.shareV=1}if(!C.kitV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('kit')){const i=L.indexOf('chars');L.splice(i<0?Math.min(1,L.length):i+1,0,'kit')}});C.kitV=1}if(!C.kit)C.kit={};if(!C.feedV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('feed'))L.splice(Math.min(1,L.length),0,'feed')});C.feedV=1}if(!C.itV){(C.items||[]).forEach(i=>{if(!/weapon/i.test(i.type||'')||i.dmg)return;const t=String(i.text||''),d=t.match(/(\d+d\d+(?:\s*\+\s*\d+)?)/),r=t.match(/(\d+)\s*ft/i),dt=t.match(/(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)/i);if(d)i.dmg=d[1].replace(/\s+/g,'');if(r&&!i.range)i.range=r[1]+' ft';if(dt&&!i.dtype)i.dtype=dt[1].toLowerCase()});C.itV=1}if(!C.mapV){['dm','pl'].forEach(s=>{const L=C.layout[s];if(!L.includes('map')){const i=L.indexOf(s==='dm'?'combat':'feed');L.splice(i<0?Math.min(1,L.length):i+1,0,'map')}});C.mapV=1}if(C.id==='mirrored'&&!C.tokV){const K={"p1":{"key":"pc:Human:Fighter","skin":"#3f7fd0","hair":null,"cloth":"#8a9aa8","trim":"#5a6a78","plasma":"#5ac85a","plasmaHead":"#5ac85a","prop":"staff","shield":"#5a6a78"},"p2":{"key":"pc:Human:Monk","skin":"#f0dccb","hair":"#6b4424","bald":0,"cloth":"#5a2a2a","trim":"#d4a73a","prop":"qstaff","prop2":"cannon","scale":1.12},"p4":{"key":"pc:Human:Paladin","skin":"#c9a27a","hair":"#4a2e1a","bigEars":"#8a5a3a","wings":"#bfe8ff","cloth":"#3a2a2a","trim":"#8a1a1a","shield":null,"sym":null,"prop":"saber","prop2":"gun","scale":0.82},"p5":{"key":"pc:Human:Sorcerer","skin":"#a8acb0","hair":"#8a8e92","crown":"pineapple","cloth":"#7a8088","trim":"#e8e04a","prop":"wand"},"p6":{"key":"pc:Elf:Ranger","skin":"#f4f0ea","hair":"#111","hood":null,"stars":1,"cloak":"#1a1a22","cloth":"#2a2a30","trim":"#8a1a1a","prop":"flintlock","quiver":0}};(C.players||[]).forEach(p=>{if(K[p.id]&&!p.token)p.token=K[p.id]});C.tokV=1}
  if(C.table&&C.table.code){const want=C.table.role==='dm'?'dm':'pl';if(UI.mode!==want)UI.mode=want}
  C.players.forEach(p=>{p.custom=p.custom||[];p.scores=p.scores||{str:10,dex:10,con:10,int:10,wis:10,cha:10};p.classes=p.classes||[];p.items=p.items||[];p.conds=p.conds||[];p.skills=p.skills||[];p.coins=p.coins||{gp:0,pp:0}});
  C.monsters.forEach(m=>{m.custom=m.custom||[]});C.combat.list.forEach(e=>{e.custom=e.custom||[];e.conds=e.conds||[]});
@@ -769,7 +769,7 @@ addEventListener('resize',()=>{if($('#wheelC')&&!WSPIN)drawWheel()});
 
 /* ---------- library ---------- */
 const LIB={monsters:{n:'Monsters',k:'m',l:()=>C.monsters,f:[['name','Name'],['hp','HP','number'],['ac','AC','number'],['cr','CR (for difficulty)'],['speed','Speed'],...AB.map(a=>['scores.'+a,a.toUpperCase(),'number']),['weak','Weaknesses'],['resist','Resistances'],['immune','Immunities'],['text','Traits, spells and actions','area']]},
- items:{n:'Items',k:'i',l:()=>C.items,f:[['name','Name'],['type','Type'],['holder','Held by'],['known','Players know about it','check'],['text','What it does','area']]},
+ items:{n:'Items',k:'i',l:()=>C.items,f:[['name','Name'],['type','Type (Weapon, Armor, Potion…)','itype'],['holder','Held by'],['dmg','Damage dice (weapons), e.g. 1d8+2'],['dtype','Damage type'],['range','Range, e.g. 5 ft or 80/320 ft'],['tohit','Attack bonus, e.g. +5'],['props','Properties (finesse, two-handed…)'],['known','Players know about it','check'],['text','What it does','area']]},
  cards:{n:'Cards',k:'c',l:()=>C.cards,f:[['name','Name'],['arcana','Arcana'],['suit','Suit'],['rank','Rank'],['power','Power'],['known','Players know about it','check'],['text','Effect','area']]},
  effects:{n:'Status effects',k:'f',l:()=>C.effects,f:[['name','Name'],['known','Players can look it up','check'],['text','Effect','area']]},
  house:{n:'House rules',k:'h',l:()=>C.house,f:[['name','Name'],['text','Rule','area']]},
@@ -781,7 +781,7 @@ function vLibrary(){if(UI.lib==='all'||!LIB[UI.lib]||UI.mode!=='dm')return `<h2 
  return `<h2 class="sect">Library</h2>${libPicks()}
  <div class="pane" style="padding:12px 14px"><div class="row"><input class="grow" id="libq" type="search" placeholder="Search ${L.n.toLowerCase()}" value="${esc(UI.libq)}" aria-label="Search"><button type="button" class="pri" data-a="libAdd">+ Add</button></div>${UI.lib==='monsters'||UI.lib==='items'?`<button type="button" style="width:100%;margin-top:8px" data-a="srdPick" data-v="${UI.lib==='monsters'?'mon':'item'}">${UI.lib==='monsters'?'Add from 330 monsters in the free rules':'Add from 260 magic items in the free rules'}</button>`:''}
  ${shown.map(x=>{const id=idOf(x),key=L.k+id;return `<details class="res" ${UI.open[key]?'open':''} data-open="${key}"><summary data-sel="lib:${id}"><span>${esc(x.name)}</span><span class="tag">${esc(x.type||x.power||(x.hp?x.hp+' HP · AC '+x.ac:'')||x.holder)}</span></summary>
-  <div class="fields" style="margin:4px 0 10px">${L.f.map(([p,n,t])=>t==='check'?`<label class="f wide row" style="gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:24px;min-height:24px;margin:0" data-k="${L.k}:${id}:${p}" ${getP(x,p)?'checked':''}>${n}</label>`:t==='area'?`<label class="f wide">${n}<textarea data-k="${L.k}:${id}:${p}">${esc(getP(x,p))}</textarea></label>`:`<label class="f">${n}<input ${t==='number'?'type="number" inputmode="numeric"':''} data-k="${L.k}:${id}:${p}" value="${esc(getP(x,p)??'')}"></label>`).join('')}</div>
+  <div class="fields" style="margin:4px 0 10px">${L.f.map(([p,n,t])=>t==='check'?`<label class="f wide row" style="gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:24px;min-height:24px;margin:0" data-k="${L.k}:${id}:${p}" ${getP(x,p)?'checked':''}>${n}</label>`:t==='area'?`<label class="f wide">${n}<textarea data-k="${L.k}:${id}:${p}">${esc(getP(x,p))}</textarea></label>`:`<label class="f">${n}<input ${t==='number'?'type="number" inputmode="numeric"':t==='itype'?'list="itTypes"':''} data-k="${L.k}:${id}:${p}" value="${esc(getP(x,p)??'')}"></label>`).join('')}</div>
   ${L.k==='m'?`<h3 style="font-size:18px;margin-bottom:4px">Trackers copied into each fight</h3>${trackers(x.custom||(x.custom=[]),'m:'+id)}`:''}
   <div class="row" style="margin:10px 0">${L.k==='m'?`<button type="button" class="sm" data-a="toCombat" data-id="${id}">Add to encounter</button>`:''}<button type="button" class="sm bad" data-a="libDel" data-id="${id}">Delete</button></div></details>`}).join('')||'<p class="empty">Nothing matches.</p>'}</div>`}
 
@@ -2827,7 +2827,7 @@ const MP_STOP=/grappled|restrained|paralyzed|petrified|stunned|unconscious/i;
 const MP_SCALE={battle:[[5,'ft'],[10,'ft']],area:[[25,'ft'],[50,'ft'],[100,'ft'],[1,'mi'],[6,'mi']]};
 let MPR=null,MPW=null,MPWT=0,MP_IMG=new Map();
 function mpNew(o){return Object.assign({id:'m'+Date.now().toString(36),name:'Battle map',kind:'battle',cols:20,rows:14,ft:5,unit:'ft',ground:'stone',grid:1,gr:{},cells:{},props:[],tokens:[],fog:{},sugg:{},direct:0,tk:''},o||{})}
-function mpFixMap(M){['gr','cells','fog','sugg'].forEach(k=>{if(!M[k])M[k]={}});['props','tokens'].forEach(k=>{if(!M[k])M[k]=[]});if(!M.kind)M.kind='battle';if(!M.unit)M.unit='ft';if(!M.ground)M.ground='stone';if(M.grid==null)M.grid=1;if(!M.id)M.id='m'+Date.now().toString(36);if(!M.name)M.name='Battle map';return M}
+function mpFixMap(M){if(!M.casts)M.casts=[];['gr','cells','fog','sugg'].forEach(k=>{if(!M[k])M[k]={}});['props','tokens'].forEach(k=>{if(!M[k])M[k]=[]});if(!M.kind)M.kind='battle';if(!M.unit)M.unit='ft';if(!M.ground)M.ground='stone';if(M.grid==null)M.grid=1;if(!M.id)M.id='m'+Date.now().toString(36);if(!M.name)M.name='Battle map';return M}
 function mpList(){if(!C.maps){C.maps=[];if(C.map){C.maps.push(mpFixMap(C.map));delete C.map}}if(!C.maps.length)C.maps.push(mpNew());C.maps.forEach(mpFixMap);if(!C.maps.some(m=>m.id===C.mapAt))C.mapAt=C.maps[0].id;return C.maps}
 function mpCur(){return mpList().find(m=>m.id===C.mapAt)}
 function mpMap(){const T=TB();if(T&&UI.mode!=='dm')return MPR?mpFixMap(MPR):{none:1};return mpCur()}
@@ -2894,10 +2894,11 @@ function mpBoard(M){const dm=UI.mode==='dm',u=mpUI(),z=u.z,W=M.cols*z,H=M.rows*z
   g+=`<path d="M${a} ${b}L${c} ${d}" stroke="#f6d34a" stroke-width="3" stroke-dasharray="7 6" fill="none"/><g opacity=".55"><svg x="${s.x*z+3}" y="${s.y*z+3}" width="${S-6}" height="${S-6}" viewBox="0 0 100 100">${mpImg(t.icon)}</svg></g><circle cx="${c}" cy="${d}" r="${S/2-3}" fill="none" stroke="#f6d34a" stroke-width="2.5" stroke-dasharray="5 4"/><text x="${c}" y="${d-S/2-3}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" stroke="#000" stroke-width="3" paint-order="stroke">${dm?'Approve? ':''}${mpUnits(M,s.cost||0)}</text>`}
  M.tokens.forEach(t=>{if((t.hidden||mpFogged(M,t))&&!dm)return;const S=(t.sz||1)*z,[cx,cy]=ctr(t,t.x,t.y),ring=t.side==='foe'?'#c0392b':t.side==='ally'?'#3aa05a':'#3a7bd5',act=now&&t.ref===now.id,on=t.id===u.sel;
   g+=`<g opacity="${t.hidden?.45:1}"><ellipse cx="${cx+2}" cy="${cy+S*.06}" rx="${S/2-2}" ry="${S/2-3}" fill="#000" opacity=".35"/>${act?`<circle cx="${cx}" cy="${cy}" r="${S/2}" fill="none" stroke="#f6d34a" stroke-width="3.5"><animate attributeName="stroke-opacity" values="1;.35;1" dur="1.6s" repeatCount="indefinite"/></circle>`:''}<circle cx="${cx}" cy="${cy}" r="${S/2-3}" fill="#1c1a18" stroke="${ring}" stroke-width="${on?4:2.6}"/><circle cx="${cx}" cy="${cy}" r="${S/2-6}" fill="${ring}" fill-opacity=".18"/>${on?`<circle cx="${cx}" cy="${cy}" r="${S/2-3}" fill="none" stroke="#fff" stroke-width="1.5" opacity=".8"><animate attributeName="r" values="${S/2-3};${S/2+3};${S/2-3}" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0;.8" dur="1.4s" repeatCount="indefinite"/></circle>`:''}<svg x="${t.x*z+3}" y="${t.y*z+3}" width="${S-6}" height="${S-6}" viewBox="0 0 100 100" style="overflow:visible"><g filter="url(#ctTokSh)">${mpImg(t.icon)}</g></svg>${z>=36?`<text x="${cx}" y="${t.y*z+S+1}" text-anchor="middle" font-size="${Math.max(9,z/4.6)}" font-weight="700" fill="#fff" stroke="#000" stroke-width="2.8" paint-order="stroke">${esc(String(t.name||'').slice(0,14))}</text>`:''}</g>`});
+ if(u.aim)g+=mpAimSvg(M,u.aim,z);(M.casts||[]).filter(c=>c.status==='ask'&&(dm||c.by===TUID)).forEach(c=>g+=mpAimSvg(M,c,z,'#f6d34a'));
  let fog='';for(const k in M.fog){const[x,y]=k.split(',').map(Number);fog+=cell(x,y,dm?'rgba(12,8,24,.5)':'#0b0910')+(dm?cell(x,y,'url(#mpFogH)'):'')}if(fog)g+=`<g>${fog}</g>`;
  g+=`<rect width="${W}" height="${H}" fill="url(#mpVig)" pointer-events="none"/>`;
  return `<svg id="mpSvg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" style="display:block;width:${W}px;height:${H}px;max-width:none;max-height:none;flex:none;touch-action:${dm&&u.tool!=='move'?'none':'pan-x pan-y'}">${g}</svg>`}
-function vMap(){const dm=UI.mode==='dm',T=TB(),M=mpMap(),u=mpUI();
+function vMap(){const dm=UI.mode==='dm',T=TB(),M=mpMap(),u=mpUI();if(!SRD)loadSRD().then(d=>{if(d&&mpUI().aim)render()});
  if(M.none)return `<h2 class="sect">Map</h2><div class="pane" style="padding:14px"><p style="margin:0">Waiting for your DM to share a map…</p></div>`;
  if(dm)mpTurn(M);
  const sel=M.tokens.find(t=>t.id===u.sel),psel=M.props.find(p=>p.id===u.psel),now=mpNow(),area=M.kind==='area';
@@ -2911,16 +2912,18 @@ function vMap(){const dm=UI.mode==='dm',T=TB(),M=mpMap(),u=mpUI();
   if(u.tool==='fog')top+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${B('mpFogMode',1,'Hide squares',u.fogOn)}${B('mpFogMode',0,'Reveal squares',!u.fogOn)}${B('mpFogAll',1,'Fog everything')}${B('mpFogAll',0,'Clear fog')}</div>`;
   top+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${B('mpFight',null,'Add the fight')}${B('mpAddAll',null,'＋ Add',1)}${area?'':B('mpReset',null,'Give back moves')}</div>`}
  const pend=Object.keys(M.sugg).map(id=>{const s=M.sugg[id],t=M.tokens.find(x=>x.id===id);return t?{s,t}:null}).filter(Boolean);
+ const asks=(M.casts||[]).filter(c=>c.status==='ask');const req=dm&&asks.length?`<div class="pane" style="padding:8px 10px;margin-bottom:8px;border-left:4px solid #ff7a3a">${asks.map(c=>`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:3px 0"><span><b>${esc(c.who||c.caster)}</b>: ${esc(c.caster)} ${c.kind==='spell'?'casts':'attacks with'} <b>${esc(c.name)}</b>${c.lvl?' (slot '+c.lvl+')':''} at ${esc(c.targets.map(id=>mpTarName(M,id)).join(', ')||'no one')}</span>${B('mpRev',c.id,'Approve',1)}${B('mpRevNo',c.id,'Decline')}</div>`).join('')}</div>`:!dm&&asks.some(c=>c.by===TUID)?`<div class="pane" style="padding:8px 10px;margin-bottom:8px"><span class="mute">Waiting for your DM to approve ${esc(asks.filter(c=>c.by===TUID).map(c=>c.name).join(', '))}.</span></div>`:'';
  const sug=dm&&pend.length?`<div class="pane" style="padding:8px 10px;margin-bottom:8px;border-left:4px solid #f6d34a">${pend.map(({s,t})=>`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:3px 0"><span><b>${esc(s.who||'A player')}</b> wants to move <b>${esc(t.name)}</b> ${mpUnits(M,s.cost||0)}</span>${B('mpOk',t.id,'Approve',1)}${B('mpNo',t.id,'Decline')}</div>`).join('')}</div>`:'';
  const tinfo=sel?(()=>{const b=mpBudget(sel),sp=mpSpeed(sel),stop=!area&&mpConds(sel).some(c=>MP_STOP.test(c)),s=M.sugg[sel.id],me=mpMine(sel);
   return `<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px"><b>${esc(sel.name||'Token')}</b><span class="mute">${area?'Travel freely':stop?'Cannot move (condition)':`${Math.max(0,b)} of ${sp*(sel.dash?2:1)} ft left · speed ${sp} ft`}</span>${s&&!dm?`<span class="mute">· Waiting for the DM (${mpUnits(M,s.cost||0)})</span>${B('mpNo',sel.id,'Cancel')}`:''}
-  ${me&&!area?B('mpDash',null,'Dash',sel.dash):''}${me&&u.undo.length?B('mpUndo',null,'Undo'):''}${dm?B('mpEdit',sel.id,'Edit')+B('mpHide',null,'Hidden',sel.hidden)+B('mpFree',null,'Free move',u.free)+`<button type="button" class="sm ghost" data-a="mpDel">Remove</button>`:''}</div>`})()
+  ${me?B('mpCast',null,'Cast a spell',0)+B('mpWeap',null,'Attack',0):''}${me&&!area?B('mpDash',null,'Dash',sel.dash):''}${me&&u.undo.length?B('mpUndo',null,'Undo'):''}${dm?B('mpEdit',sel.id,'Edit')+B('mpHide',null,'Hidden',sel.hidden)+B('mpFree',null,'Free move',u.free)+`<button type="button" class="sm ghost" data-a="mpDel">Remove</button>`:''}</div>`})()
   :psel&&dm?`<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px"><b>${esc((CTProps.get(psel.k)||{}).n||'Prop')}</b>${B('mpRot',null,'Turn')}${[[0,'Walk over'],[2,'Difficult'],[1,'Blocks']].map(([v,n])=>B('mpPB',v,n,mpPBlock(psel)===v)).join('')}${B('mpPHide',null,'Hidden',psel.hidden)}<button type="button" class="sm ghost" data-a="mpPDel">Remove</button><span class="mute">Tap a square to move it.</span></div>`
   :`<p class="mute" style="margin:8px 0 0">${dm?(u.tool==='move'?'Tap a token or prop to select it.':u.tool==='prop'?'Tap the map to place the prop.':'Drag across the map to paint.'):M.direct?'Tap your token, then where to go.':'Tap your token, then where to go. Your DM approves the move.'}</p>`;
- return `<h2 class="sect">${esc(M.name||'Map')}</h2><div class="pane" style="padding:10px">${top}${sug}
+ return `<h2 class="sect">${esc(M.name||'Map')}</h2><div class="pane" style="padding:10px">${top}${mpPlaceBar()}${mpAimBar(M)}${req}${sug}
  <div class="row" style="gap:6px;margin-bottom:6px;align-items:center;flex-wrap:wrap">${B('mpZoom',-1,'−',0,' aria-label="Zoom out"')}${B('mpZoom',1,'+',0,' aria-label="Zoom in"')}<span class="mute">${area?'Area map':'Battle map'} · each square ${mpUnits(M,M.ft||5)}${now&&!area?` · Turn: <b>${esc(now.name)}</b>${dm?`, round ${C.combat.round||1}`:''}`:''}</span></div>
  <div id="mpWrap" style="overflow:auto;max-height:72vh;width:fit-content;max-width:100%;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3);background:#111">${mpBoard(M)}</div>${tinfo}</div>`}
 function mpPublic(M){const o=clone(M),n=mpNow();o.tokens=o.tokens.filter(t=>!t.hidden&&!mpFoggedFor(M,t)).map(t=>{const r=M.tokens.find(x=>x.id===t.id);t.spd=t.spd||mpSpeed(r);t.stop=mpConds(r).some(c=>MP_STOP.test(c))?1:0;return t});
+ o.tokens.forEach(t=>{delete t.hp;delete t.mhp});o.casts=(o.casts||[]).slice(-12).map(c=>Object.assign({},c,{res:(c.res||[]).filter(r=>!r.hid),targets:c.targets.filter(id=>o.tokens.some(t=>t.id===id))}));
  o.props=o.props.filter(p=>!p.hidden&&!M.fog[p.x+','+p.y]);o.now=n?n.id:'';o.nowName=n?n.name:'';return o}
 function mpFoggedFor(M,t){const sz=t.sz||1;for(let i=0;i<sz;i++)for(let j=0;j<sz;j++)if(!M.fog[(t.x+i)+','+(t.y+j)])return false;return true}
 // sharing: the DM sends the open map (without hidden things); a player sends it back with their suggested move in it
@@ -2930,17 +2933,20 @@ function mpGot(d){if(!d||!d.json||d.by===TUID)return;let r;try{r=JSON.parse(d.js
  if(UI.mode==='dm'){const M=mpCur();if(!M||r.id!==M.id)return;let ch=0;const rs=r.sugg||{};
   for(const id in rs){const s=rs[id],t=M.tokens.find(x=>x.id===id);if(!t||!s||s.by!==d.by)continue;const o=M.sugg[id];if(!o||o.x!==s.x||o.y!==s.y){M.sugg[id]=s;ch=1;toast(`${esc(s.who||'A player')} wants to move ${esc(t.name)} ${mpUnits(M,s.cost||0)}.`)}}
   for(const id in M.sugg)if(M.sugg[id].by===d.by&&!rs[id]){delete M.sugg[id];ch=1}
+  M.casts=M.casts||[];(r.casts||[]).forEach(c=>{if(c.status!=='ask'||c.by!==d.by||M.casts.some(x=>x.id===c.id))return;M.casts.push(c);ch=1;toast(`${esc(c.who||'A player')}: ${esc(c.caster)} wants to use ${esc(c.name)}.`)});
   if(M.direct)(r.tokens||[]).forEach(t=>{const m=M.tokens.find(x=>x.id===t.id);if(m&&mpMine0(m,d.by)&&(m.x!==t.x||m.y!==t.y)){m.x=t.x;m.y=t.y;m.used=t.used;m.dash=t.dash;ch=1}});
   if(ch){save();mpSend(M);if(UI.sec[UI.mode]==='map'||UI.split2==='map')render()}}
- else{MPR=r;if(UI.sec[UI.mode]==='map'||UI.split2==='map')render()}}
+ else{if(!UI.mpSeen){UI.mpSeen={};(r.casts||[]).forEach(c=>UI.mpSeen[c.id]=1)}const mine=MPR&&(MPR.casts||[]).filter(c=>c.status==='ask'&&c.by===TUID&&!(r.casts||[]).some(x=>x.id===c.id));MPR=r;if(mine&&mine.length){MPR.casts=(MPR.casts||[]).concat(mine)}mpCastsCheck(r);if(UI.sec[UI.mode]==='map'||UI.split2==='map')render()}}
 function mpMine0(t,by){return t.side!=='foe'}
 function mpWatch(code){if(MPW){try{MPW()}catch(e){}MPW=null}MPR=null;if(!code||tbP2P())return;tbDb().then(db=>{if(!db||TCODE!==code)return;const ref=db.doc('tables/'+code+'/state/map');
  if(typeof ref.watch==='function')MPW=ref.watch(s=>{try{mpGot(s&&s.data?s.data():s)}catch(e){}});else if(typeof ref.onSnapshot==='function')MPW=ref.onSnapshot(s=>{try{mpGot(s.data())}catch(e){}});
  if(UI.mode==='dm')mpSend(mpCur())}).catch(()=>{})}
-function mpChanged(M){if(UI.mode==='dm'||!TB())save();mpSend(M)}
+function mpChanged(M){if(M&&M.casts&&M.casts.length>30)M.casts=M.casts.filter(c=>c.status==='ask').concat(M.casts.filter(c=>c.status!=='ask').slice(-20));if(UI.mode==='dm'||!TB())save();mpSend(M)}
 function mpPaint(M,x,y){const u=mpUI(),n=u.brush||1,o=Math.floor((n-1)/2);for(let i=0;i<n;i++)for(let j=0;j<n;j++){const X=x-o+i,Y=y-o+j;if(X<0||Y<0||X>=M.cols||Y>=M.rows)continue;const k=X+','+Y;
  if(u.tool==='ground'){if(u.ground===M.ground)delete M.gr[k];else M.gr[k]=u.ground}else if(u.tool==='terrain')M.cells[k]=u.terrain;else if(u.tool==='fog'){if(u.fogOn)M.fog[k]=1;else delete M.fog[k]}else if(u.tool==='erase'){delete M.cells[k];delete M.gr[k]}}}
 function mpTap(x,y){const M=mpMap(),u=mpUI(),dm=UI.mode==='dm',area=M.kind==='area';
+ if(u.place&&dm)return mpPlaceAt(M,x,y);
+ if(u.aim)return mpAimTap(M,x,y);
  if(dm&&['ground','terrain','fog','erase'].includes(u.tool)){mpPaint(M,x,y);return'paint'}
  if(dm&&u.tool==='prop'){const d=CTProps.get(u.prop);if(!d)return 0;const p={id:'p'+Date.now().toString(36)+Math.floor(Math.random()*99),k:u.prop,x:Math.max(0,Math.min(x-Math.floor((d.w-1)/2),M.cols-d.w)),y:Math.max(0,Math.min(y-Math.floor((d.h-1)/2),M.rows-d.h)),r:0};M.props.push(p);mpChanged(M);return 1}
  const vis=t=>dm||!t.hidden&&!mpFogged(M,t),hit=mpAt(M,x,y,1).filter(vis).pop(),sel=M.tokens.find(t=>t.id===u.sel),psel=M.props.find(p=>p.id===u.psel);
@@ -3001,18 +3007,36 @@ function mpAddSheet(tab){const M=mpMap(),T=tab||'pc',thumb=(icon)=>`<svg viewBox
  else body=CTProps.list.map(p=>tile('obj',p.k,`<svg viewBox="0 0 ${p.w*100} ${p.h*100}" width="54" height="40" style="background:#7d776c;border-radius:4px">${CTProps.svg(p.k)}</svg>`,p.n,p.cat)).join('');
  sheet(`<h2 id="bsT">Add to the map</h2><div class="row" style="gap:6px;margin-bottom:8px">${[['pc','Player'],['foe','Enemy or creature'],['obj','Object']].map(([k,n])=>`<button type="button" class="sm${T===k?' pri':''}" data-x="tab" data-v="${k}">${n}</button>`).join('')}</div>
  <div id="mpAddG" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:6px;max-height:55vh;overflow:auto">${body||'<p class="mute">Nothing here yet.</p>'}</div>
- <p class="mute" style="margin:8px 0 0">Tap to add. It goes in the middle of the map you can see; then move it where you want.</p><div class="row" style="margin-top:8px"><button type="button" class="grow" id="mpAddX">Done</button></div>`);
+ <p class="mute" style="margin:8px 0 0">Pick one, then tap the map where it goes. You can place several.</p><div class="row" style="margin-top:8px"><button type="button" class="grow" id="mpAddX">Done</button></div>`);
  $('#mpAddX').onclick=()=>{closeSheet();render()};
  $('#bsBody').onclick=e=>{const b=e.target.closest('[data-x]');if(!b)return;const a=b.dataset.x,v=b.dataset.v,id='t'+Date.now().toString(36)+Math.floor(Math.random()*99);
   if(a==='tab'){mpAddSheet(v);return}
   if(a==='pcx'){mpLookSheet({id,name:'',side:'pc',icon:'pc:Human:Fighter',sz:1,_new:1});return}
   if(a==='foex'){mpLookSheet({id,name:'',side:'foe',icon:'m:goblin',sz:1,_new:1});return}
-  if(a==='pc'){const p=C.players.find(x=>x.id===v);if(!p)return;const[x,y]=mpMid(M,1,1);M.tokens.push({id,pid:p.id,name:p.name||'Hero',side:'pc',icon:p.token||CTTokens.pick({name:p.name,species:p.species,cls:(p.classes&&p.classes[0]||{}).name}),sz:1,x,y,used:0,own:p.player||''});toast(`${esc(p.name||'Hero')} is on the map.`)}
+  const lab=b.querySelector('span')?b.querySelector('span').textContent:'it',U=mpUI();U.tool='move';U.aim=null;
+  if(a==='pc'||a==='foe'||a==='obj'){U.place={type:a,v,label:lab};closeSheet();render();return}
+  if(a==='galpc'||a==='galfoe'){U.place={type:'gal',v,side:a==='galpc'?'pc':'foe',label:lab};closeSheet();render();return}
+  if(a==='pc0'){const p=C.players.find(x=>x.id===v);if(!p)return;const[x,y]=mpMid(M,1,1);M.tokens.push({id,pid:p.id,name:p.name||'Hero',side:'pc',icon:p.token||CTTokens.pick({name:p.name,species:p.species,cls:(p.classes&&p.classes[0]||{}).name}),sz:1,x,y,used:0,own:p.player||''});toast(`${esc(p.name||'Hero')} is on the map.`)}
   if(a==='foe'){const m=C.monsters.find(x=>x.id===v);if(!m)return;const t=String(m.type||''),sz=/gargantuan/i.test(t)?4:/huge/i.test(t)?3:/large/i.test(t)?2:1,n=M.tokens.filter(q=>q.mid===m.id).length,[x,y]=mpMid(M,sz,sz);
    const sp=parseInt(String(m.speed||'').replace(/^\D*/,''),10)||30;M.tokens.push({id,mid:m.id,name:(m.name||'Creature')+(n?' '+(n+1):''),side:'foe',icon:m.token||CTTokens.pick({name:m.name,type:m.type}),sz,x,y,used:0,spd:sp});toast(`${esc(m.name||'Creature')} is on the map.`)}
   if(a==='galpc'||a==='galfoe'){const lab=(CTTokens.gallery.find(g=>g[0]===v)||[,'Token'])[1],big=/owlbear|bear|horse|ogre|troll|dragon|elemental/.test(v)?2:/giant/.test(v)?3:1,[x,y]=mpMid(M,big,big),n=M.tokens.filter(q=>q.icon===v).length;M.tokens.push({id,name:lab+(n?' '+(n+1):''),side:a==='galpc'?'pc':'foe',icon:v,sz:big,x,y,used:0});toast(`${esc(lab)} is on the map.`)}
   if(a==='obj'){const d=CTProps.get(v);if(!d)return;const[x,y]=mpMid(M,d.w,d.h);M.props.push({id:'p'+id,k:v,x,y,r:0});toast(`${esc(d.n)} is on the map.`)}
   mpChanged(M)}}
+function mpPlaceBar(){const u=mpUI(),pl=u.place;if(!pl)return'';const n=pl.type==='fight'?(()=>{const en=C.combat.list.find(e=>e.id===pl.q[0]);return`Place ${esc(en?en.name:'')} (${pl.n-pl.q.length+1} of ${pl.n})`})():`Tap the map to place ${esc(pl.label||'it')}${pl.type==='pc'?'':'. Keep tapping to add more'}`;
+ return `<div class="pane" style="padding:8px 10px;margin-bottom:8px;border-left:4px solid #3a7bd5"><b>${n}</b><div class="row" style="gap:6px;margin-top:6px">${pl.type==='fight'?'<button type="button" class="sm" data-a="mpPlaceSkip">Skip</button>':''}<button type="button" class="sm pri" data-a="mpPlaceDone">Done</button></div></div>`}
+function mpPlaceAt(M,x,y){const u=mpUI(),pl=u.place,id='t'+Date.now().toString(36)+Math.floor(Math.random()*999);if(!pl)return 0;
+ if(pl.type==='obj'){const d=CTProps.get(pl.v);if(!d)return 0;M.props.push({id:'p'+id,k:pl.v,x:Math.max(0,Math.min(x-Math.floor((d.w-1)/2),M.cols-d.w)),y:Math.max(0,Math.min(y-Math.floor((d.h-1)/2),M.rows-d.h)),r:0});mpChanged(M);return 1}
+ let t=null;
+ if(pl.type==='pc'){const p=C.players.find(q=>q.id===pl.v);if(p)t={pid:p.id,name:p.name||'Hero',side:'pc',icon:p.token||CTTokens.pick({name:p.name,species:p.species,cls:(p.classes&&p.classes[0]||{}).name}),sz:1,own:p.player||''}}
+ else if(pl.type==='foe'){const m=C.monsters.find(q=>q.id===pl.v);if(m){const ty=String(m.type||''),n=M.tokens.filter(q=>q.mid===m.id).length;t={mid:m.id,name:(m.name||'Creature')+(n?' '+(n+1):''),side:'foe',icon:m.token||CTTokens.pick({name:m.name,type:m.type}),sz:/gargantuan/i.test(ty)?4:/huge/i.test(ty)?3:/large/i.test(ty)?2:1,spd:parseInt(String(m.speed||'').replace(/^\D*/,''),10)||30}}}
+ else if(pl.type==='gal'){const n=M.tokens.filter(q=>q.icon===pl.v).length;t={name:pl.label+(n?' '+(n+1):''),side:pl.side,icon:pl.v,sz:/owlbear|bear|horse|ogre|troll|dragon|elemental/.test(pl.v)?2:/giant/.test(pl.v)?3:1}}
+ else if(pl.type==='tok'){t=clone(pl.t);const n=M.tokens.filter(q=>q.name===t.name||String(q.name).startsWith(t.name+' ')).length;if(n)t.name+=' '+(n+1)}
+ else if(pl.type==='fight'){const en=C.combat.list.find(e=>e.id===pl.q[0]);if(!en){pl.q.shift();return 1}const I=info(en);t={ref:en.id,name:en.name||(I.p&&I.p.name)||'?',side:en.kind==='pc'?'pc':'foe',icon:mpIconFor(en),sz:mpSizeOf(en),own:I.p?(I.p.player||''):''}}
+ if(!t)return 0;const sz=t.sz||1,X=Math.max(0,Math.min(x-Math.floor((sz-1)/2),M.cols-sz)),Y=Math.max(0,Math.min(y-Math.floor((sz-1)/2),M.rows-sz));
+ if(mpAt(M,X,Y,sz).length||!mpFits(M,X,Y,sz,mpEff(M))){toast('That spot is taken or blocked.');return 0}
+ Object.assign(t,{id,x:X,y:Y,used:0});M.tokens.push(t);
+ if(pl.type==='pc')u.place=null;if(pl.type==='fight'){pl.q.shift();if(!pl.q.length){u.place=null;toast('Everyone is placed.')}}
+ mpChanged(M);return 1}
 function mpLookSheet(t){const G=(window.CTTokens?CTTokens.gallery:[]),k=typeof t.icon==='string'?t.icon:JSON.stringify(t.icon||'');
  sheet(`<h2 id="bsT">${t._new?'Add token':'Edit token'}</h2><div class="row" style="flex-wrap:wrap;gap:8px"><label>Name <input id="mpN" value="${esc(t.name||'')}" maxlength="40"></label>
  <label>Side <select id="mpS"><option value="pc" ${t.side==='pc'?'selected':''}>Hero</option><option value="ally" ${t.side==='ally'?'selected':''}>Ally</option><option value="foe" ${t.side==='foe'?'selected':''}>Enemy</option></select></label>
@@ -3023,7 +3047,7 @@ function mpLookSheet(t){const G=(window.CTTokens?CTTokens.gallery:[]),k=typeof t
  <div class="row" style="margin-top:10px"><button type="button" class="pri grow" id="mpOk">Save</button><button type="button" class="grow" id="mpNo">Cancel</button></div>`);
  let pick=t.icon;$('#mpGal').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;pick=b.dataset.k;$('#mpGal').querySelectorAll('[data-k]').forEach(x=>{x.setAttribute('aria-pressed',x===b);x.style.outline=x===b?'3px solid #f6d34a':''})};
  $('#mpNo').onclick=closeSheet;$('#mpOk').onclick=()=>{const M=mpMap();t.name=$('#mpN').value.trim()||'Token';t.side=$('#mpS').value;t.sz=+$('#mpZ').value||1;t.spd=+$('#mpSp').value||0;t.own=$('#mpO').value.trim();t.icon=pick;
-  if(t._new){delete t._new;const[x,y]=mpFree(M,t.sz,t.side!=='foe');t.x=x;t.y=y;M.tokens.push(t)}else{t.x=Math.min(t.x,M.cols-t.sz);t.y=Math.min(t.y,M.rows-t.sz)}
+  if(t._new){delete t._new;delete t.id;const U=mpUI();U.tool='move';U.place={type:'tok',t:clone(t),label:t.name};closeSheet();render();return}else{t.x=Math.min(t.x,M.cols-t.sz);t.y=Math.min(t.y,M.rows-t.sz)}
   const en=mpEntry(t),I=en&&info(en);if(I&&I.p&&t.icon!==I.p.token)I.p.token=t.icon;closeSheet();mpChanged(M);render()}}
 async function mpAct(a,v,b){const M=mpMap(),u=mpUI(),sel=M.tokens&&M.tokens.find(t=>t.id===u.sel),psel=M.props&&M.props.find(p=>p.id===u.psel),dm=UI.mode==='dm';
  const keep=()=>{const w=$('#mpWrap');if(w)UI.mpScroll=[w.scrollLeft,w.scrollTop]};keep();
@@ -3056,10 +3080,132 @@ async function mpAct(a,v,b){const M=mpMap(),u=mpUI(),sel=M.tokens&&M.tokens.find
  case'mpSet':if(dm)mpSettings(M,false);return 0;
  case'mpNew':if(dm)mpSettings(mpNew({name:'Map '+(C.maps.length+1)}),true);return 0;
  case'mpFight':{if(!C.combat||!C.combat.list.length){toast('Add people to the fight in Combat first.');return 0}let n=0;
-  C.combat.list.forEach(en=>{if(M.tokens.some(t=>t.ref===en.id))return;const sz=mpSizeOf(en),side=en.kind==='pc'?'pc':'foe',[x,y]=mpFree(M,sz,side==='pc');
-   const I=info(en);M.tokens.push({id:'t'+Date.now().toString(36)+n,ref:en.id,name:en.name||(I.p&&I.p.name)||'?',side,icon:mpIconFor(en),sz,x,y,used:0,own:I.p?(I.p.player||''):''});n++});
-  if(n)mpChanged(M);toast(n?`Added ${n} to the map.`:'Everyone in the fight is already on the map.');return 1}
+  const q=order().filter(en=>!M.tokens.some(t=>t.ref===en.id)).map(en=>en.id);if(!q.length){toast('Everyone in the fight is already on the map.');return 0}
+  u.tool='move';u.aim=null;u.place={type:'fight',q,n:q.length};return 1}
+ case'mpPlaceDone':u.place=null;return 1;
+ case'mpPlaceSkip':if(u.place&&u.place.q){u.place.q.shift();if(!u.place.q.length)u.place=null}return 1;
+ case'mpCast':if(sel&&mpMine(sel)){if(!SRD)loadSRD();mpActSheet(sel,'sp')}return 0;
+ case'mpWeap':if(sel&&mpMine(sel))mpActSheet(sel,'wp');return 0;
+ case'mpAimGo':mpAimGo(M);return 1;
+ case'mpAimNo':u.aim=null;return 1;
+ case'mpRev':{const c=(M.casts||[]).find(x=>x.id===v);if(c&&dm)mpResult(M,c);return 0}
+ case'mpRevNo':{const c=(M.casts||[]).find(x=>x.id===v);if(c){c.status='no';mpChanged(M)}return 1}
  }return 0}
+
+/* ---------- map actions: spells and weapons, cast as a request the DM approves; results show damage, never hit points ---------- */
+const MP_AB={strength:'Str',dexterity:'Dex',constitution:'Con',intelligence:'Int',wisdom:'Wis',charisma:'Cha'};
+const MP_DT='acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder';
+function mpTxt(h){return String(h||'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim()}
+function mpNorm(n){return String(n||'').toLowerCase().replace(/[^a-z]/g,'')}
+function mpDiceMax(d){let t=0,ok=0;String(d||'').replace(/(\d*)d(\d+)/gi,(m,a,b)=>{t+=(+a||1)*+b;ok=1;return''}).replace(/([+-])\s*(\d+)/g,(m,s,n)=>{t+=s==='-'?-n:+n;return''});return ok?t:null}
+function mpFt(r){const s=String(r||'');if(/touch/i.test(s))return 5;if(/^\s*self/i.test(s)&&!/\d/.test(s))return 0;const m=s.match(/(\d+)\s*(?:feet|foot|ft)/i);if(m)return +m[1];const mi=s.match(/(\d+)\s*mile/i);return mi?+mi[1]*5280:0}
+// everything we can tell about a spell from the app's spell lists
+function mpSpell(name){const n=mpNorm(name);if(!n)return null;const all=[...(SRD&&SRD.spells||[]),...((R&&R.spells)||[])];let s=all.find(x=>mpNorm(x.name)===n)||all.find(x=>n.length>4&&(mpNorm(x.name).startsWith(n)||n.startsWith(mpNorm(x.name))));if(!s)return null;
+ const t=mpTxt(s.html||s.desc||''),o={name:s.name,lvl:+s.level||0,school:s.school||'',time:s.casting_time||'',range:s.range||'',comp:s.components||'',dur:s.duration||'',text:t};
+ let m=t.match(/(\d+d\d+(?:\s*\+\s*\d+)?)\s+(\w+)\s+damage/i);if(m){o.dice=m[1].replace(/\s+/g,'');if(new RegExp(MP_DT,'i').test(m[2]))o.dtype=m[2].toLowerCase()}
+ if(!o.dice&&/damage/i.test(t)){m=t.match(/(\d+d\d+(?:\s*\+\s*\d+)?)/);if(m){o.dice=m[1].replace(/\s+/g,'');const ty=t.match(new RegExp('('+MP_DT+') damage','i'));if(ty)o.dtype=ty[1].toLowerCase()}}
+ if(!o.dice&&/regains?/i.test(t)){m=t.match(/regains?[^.]*?(\d+d\d+(?:\s*\+\s*\d+)?)/i);if(m){o.dice=m[1].replace(/\s+/g,'');o.heal=1}}
+ m=t.match(/(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i);if(m)o.save=MP_AB[m[1].toLowerCase()];if(/half as much damage|half damage/i.test(t))o.half=1;
+ m=t.match(/(melee|ranged) spell attack/i);if(m)o.attack=m[1].toLowerCase();
+ m=(o.range+' '+t).match(/(\d+)-foot(?:-radius|-long|-wide|-high)?[ -](sphere|cone|line|cube|cylinder|emanation|radius)/i);if(m)o.area={shape:m[2].toLowerCase()==='radius'?'sphere':m[2].toLowerCase(),size:+m[1]};
+ m=t.match(/increases by (\d+d\d+) for each (?:spell )?slot level above (\d)/i);if(m)o.up={dice:m[1],above:+m[2]};
+ o.ft=mpFt(o.range);return o}
+function mpUpDice(sp,lvl){if(!sp||!sp.dice)return'';if(!sp.up||!lvl||lvl<=sp.up.above)return sp.dice;const b=sp.dice.match(/^(\d+)d(\d+)(.*)$/),u=sp.up.dice.match(/^(\d+)d(\d+)$/);if(!b||!u||b[2]!==u[2])return sp.dice+'+'+(lvl-sp.up.above)+'×'+sp.up.dice;return(+b[1]+ +u[1]*(lvl-sp.up.above))+'d'+b[2]+b[3]}
+// what a token can do: a character's spells (from their sheet) and weapons (from their items), or a creature's spells and attacks (from its stat block)
+function mpWho(t){const en=mpEntry(t),I=en&&info(en);const p=I&&I.p||(t.pid&&C.players.find(x=>x.id===t.pid));const m=I&&I.m||(t.mid&&C.monsters.find(x=>x.id===t.mid))||(!p&&!en?C.monsters.find(x=>mpNorm(x.name)===mpNorm(String(t.name||'').replace(/\s+\d+$/,''))):null);return{p,m}}
+function mpLvl(p){return(p.classes||[]).reduce((a,c)=>a+(+c.level||0),0)||1}
+function mpActions(t){const{p,m}=mpWho(t),sp=[],wp=[];
+ const addSp=(raw,lvl)=>{const clean=String(raw).replace(/\(.*?\)/g,'').replace(/^\s*free\.?\s*/i,'').replace(/\s*[-–:].*$/,'').trim();if(!clean||clean.length>40)return;const s=mpSpell(clean);sp.push({kind:'spell',name:s?s.name:clean,lvl:s?s.lvl:lvl,note:String(raw).trim(),s})};
+ if(p){const S=(p.doc&&p.doc.spells)||{};Object.keys(S).forEach(k=>{const lv=k==='cantrips'?0:/^l\d$/.test(k)?+k[1]:null;String(S[k]||'').split(/\n|,/).forEach(l=>{if(l.trim())addSp(l,lv)})});
+  const its=(p.items||[]).map(n=>({n,it:C.items.find(i=>mpNorm(i.name)===mpNorm(n))}));
+  its.forEach(({n,it})=>{const w=(R&&R.weapons||[]).find(x=>mpNorm(n).includes(mpNorm(x.name)));const isW=it?(/weapon/i.test(it.type||'')||it.dmg):!!w;if(!isW)return;
+   const dice=(it&&it.dmg)||(w&&(w.damage.match(/\d+d\d+/)||[''])[0])||((it&&it.text||'').match(/\d+d\d+(?:\s*\+\s*\d+)?/)||[''])[0];
+   const dtype=(it&&it.dtype)||(w&&(w.damage.match(new RegExp(MP_DT,'i'))||[''])[0])||((it&&it.text||'').match(new RegExp(MP_DT,'i'))||[''])[0];
+   const ab=(w&&w.ability)||(/finesse|ranged|bow|gun|flintlock|cannon|musket|pistol|crossbow/i.test(n+' '+(it&&it.text||''))?'dex':'str'),mo=mod(+(p.scores||{})[ab]||10),pb=2+Math.floor((mpLvl(p)-1)/4);
+   wp.push({kind:'weapon',name:n,dice:String(dice).replace(/\s+/g,'')+(dice&&mo?(mo>0?'+':'')+mo:''),dtype:String(dtype||'').toLowerCase(),range:(it&&it.range)||((it&&it.text||'').match(/\d+\s*ft/i)||[''])[0]||(w&&w.range)||'5 ft',props:(it&&it.props)||(w&&w.props)||'',tohit:it&&it.tohit?it.tohit:'+'+(mo+pb),text:it?it.text:''})})}
+ if(m){const tx=String(m.text||'');(tx.match(/spells?:[^\n]*/gi)||[]).forEach(seg=>seg.replace(/^[^:]*:/,'').split(/,|\.\s/).forEach(x=>{if(x.trim())addSp(x,null)}));
+  tx.split(/\n|\.\s+/).forEach(l=>{if(/spells?:/i.test(l))return;const d=l.match(/(\d+d\d+(?:\s*[+-]\s*\d+)?)/);if(!d)return;let n=l.slice(0,d.index).replace(/[(:,].*$/,'').trim().split(/\s+/).slice(0,4).join(' ');if(!n||n.length<3)return;
+   const dt=(l.slice(d.index).match(new RegExp(MP_DT,'i'))||[''])[0];if(wp.some(w=>w.name===n))return;wp.push({kind:'weapon',name:n,dice:d[1].replace(/\s+/g,''),dtype:dt.toLowerCase(),range:(l.match(/(\d+)\s*-?\s*ft/i)||['5 ft'])[0],text:l.trim()})})}
+ if(!wp.length||p)wp.push({kind:'weapon',name:'Unarmed strike',dice:p?'1'+(mod(+(p.scores||{}).str||10)>=0?'+'+mod(+(p.scores||{}).str||10):mod(+(p.scores||{}).str||10)):'1',dtype:'bludgeoning',range:'5 ft'});
+ return{sp,wp,p,m}}
+function mpActRow(a,i){const s=a.s,mx=mpDiceMax(a.kind==='spell'?(s&&s.dice):a.dice);
+ const facts=a.kind==='spell'?[s?(s.lvl?`Level ${s.lvl}`:'Cantrip')+(s.school?' '+s.school:''):'Not in the spell list',s&&s.time,s&&s.range&&'Range '+s.range,s&&s.area&&`${s.area.size} ft ${s.area.shape}`,s&&s.comp&&'Components '+s.comp,s&&s.dur&&s.dur,s&&s.dice&&`${s.heal?'Heals':'Damage'} ${s.dice}${s.dtype?' '+s.dtype:''}`,s&&s.save&&`${s.save} save${s.half?' (half on a success)':''}`,s&&s.attack&&`${s.attack} spell attack`].filter(Boolean)
+  :[a.dice&&`Damage ${a.dice}${a.dtype?' '+a.dtype:''}`,mx!=null&&`max ${mx}`,a.range&&'Range '+a.range,a.tohit&&a.tohit+' to hit',a.props&&a.props].filter(Boolean);
+ return `<details class="pane" style="padding:6px 10px;margin:4px 0"><summary style="cursor:pointer"><b>${esc(a.name)}</b> <span class="mute" style="font-size:.85em">${esc(a.kind==='spell'?(a.lvl===0?'cantrip':a.lvl?'level '+a.lvl:''):(a.dice||''))}${a.kind==='spell'&&s&&s.range?' · '+esc(s.range):a.range?' · '+esc(a.range):''}</span></summary>
+ <p style="margin:6px 0;font-size:.9em">${facts.map(esc).join(' · ')}</p>${a.note&&a.note!==a.name?`<p class="mute" style="margin:4px 0;font-size:.85em">On the sheet: ${esc(a.note)}</p>`:''}${s&&s.text?`<p class="mute" style="margin:4px 0;font-size:.85em;max-height:7em;overflow:auto">${esc(s.text.slice(0,700))}</p>`:a.text?`<p class="mute" style="margin:4px 0;font-size:.85em">${esc(a.text.slice(0,300))}</p>`:''}
+ <div class="row" style="gap:6px;align-items:center;margin-top:6px">${a.kind==='spell'&&s&&s.lvl>0?`<label class="mute">Slot <select data-up="${i}">${[1,2,3,4,5,6,7,8,9].filter(l=>l>=s.lvl).map(l=>`<option value="${l}">${l}</option>`).join('')}</select></label>`:''}<button type="button" class="sm pri" data-use="${i}">${a.kind==='spell'?'Cast':'Attack'}</button></div></details>`}
+function mpActSheet(t,tab){const A=mpActions(t),L=tab==='wp'?A.wp:A.sp,T=tab||'sp',all=[...A.sp,...A.wp];
+ sheet(`<h2 id="bsT">${esc(t.name)}: ${T==='wp'?'weapons and attacks':T==='any'?'any spell':'spells'}</h2><div class="row" style="gap:6px;margin-bottom:6px;flex-wrap:wrap">${[['sp','Spells'],['wp','Weapons and attacks'],['any','Find a spell']].map(([k,n])=>`<button type="button" class="sm${T===k?' pri':''}" data-tab="${k}">${n}</button>`).join('')}</div>
+ ${T==='any'?`<input id="mpSq" placeholder="Spell name" style="width:100%;margin-bottom:6px"><div id="mpSr"></div>`:`<div style="max-height:55vh;overflow:auto">${L.length?L.map((a,i)=>mpActRow(a,T==='wp'?A.sp.length+i:i)).join(''):`<p class="mute">${T==='wp'?'No weapons found. Give items the Weapon type and damage dice in the Library, or add them to the character.':'No spells on this sheet. Use Find a spell.'}</p>`}</div>`}
+ ${A.p&&A.p.doc&&A.p.doc.spellmod?`<p class="mute" style="margin:6px 0 0">Spell attack ${esc(A.p.doc.spellmod)}</p>`:''}<div class="row" style="margin-top:8px"><button type="button" class="grow" id="mpAcX">Close</button></div>`);
+ let extra=[];const run=()=>{const q=mpNorm($('#mpSq').value);const res=q.length<2?[]:[...(SRD&&SRD.spells||[]),...(R.spells||[])].filter((s,i,a)=>mpNorm(s.name).includes(q)&&a.findIndex(y=>y.name===s.name)===i).sort((a,b)=>(mpNorm(b.name)===q)-(mpNorm(a.name)===q)||mpNorm(b.name).startsWith(q)-mpNorm(a.name).startsWith(q)||a.name.length-b.name.length).slice(0,25);extra=res.map(s=>({kind:'spell',name:s.name,lvl:+s.level||0,s:mpSpell(s.name)}));$('#mpSr').innerHTML=extra.map((a,i)=>mpActRow(a,1000+i)).join('')};
+ if(T==='any'){if(!SRD)loadSRD().then(()=>{if($('#mpSq'))run()});$('#mpSq').oninput=run;$('#mpSq').focus()}
+ $('#mpAcX').onclick=closeSheet;
+ $('#bsBody').onclick=e=>{const tb=e.target.closest('[data-tab]');if(tb){mpActSheet(t,tb.dataset.tab);return}const u=e.target.closest('[data-use]');if(!u)return;const i=+u.dataset.use,a=i>=1000?extra[i-1000]:all[i];if(!a)return;
+  const up=$('#bsBody').querySelector(`[data-up="${i}"]`),lvl=up?+up.value:(a.s?a.s.lvl:0);closeSheet();mpAim(t,a,lvl)}}
+// aiming: pick the targets or the spot the spell goes, with its area drawn on the map
+function mpAim(t,a,lvl){if(a.kind==='spell'){const f=mpSpell(a.name);if(f)a.s=f}const s=a.s||{},u=mpUI();u.tool='move';
+ u.aim={tok:t.id,kind:a.kind,name:a.name,lvl:lvl||0,dice:a.kind==='spell'?mpUpDice(s,lvl):a.dice,dtype:a.kind==='spell'?(s.dtype||''):a.dtype,heal:s.heal?1:0,save:s.save||'',half:s.half||0,attack:a.kind==='weapon'?'weapon':(s.attack||''),
+  range:a.kind==='spell'?(s.range||''):(a.range||''),ft:a.kind==='spell'?(s.ft||0):mpFt(a.range||'5 ft'),comp:s.comp||'',area:s.area||null,at:null,targets:[]};
+ if(u.aim.area&&/emanation/.test(u.aim.area.shape)||(u.aim.area&&/^self/i.test(u.aim.range)&&u.aim.area.shape==='sphere'))u.aim.at={x:t.x+(t.sz||1)/2,y:t.y+(t.sz||1)/2};
+ mpAimTargets(mpMap());render();toast(u.aim.area?'Tap where it goes.':'Tap the targets.');if(a.kind==='spell'&&!SRD){const A=u.aim;loadSRD().then(()=>{const f=mpSpell(a.name);if(f&&mpUI().aim===A){A.dice=mpUpDice(f,A.lvl);A.dtype=f.dtype||'';A.heal=f.heal?1:0;A.save=f.save||'';A.half=f.half||0;A.attack=f.attack||'';A.comp=f.comp||A.comp;A.area=A.area||f.area||null;render()}})}}
+function mpInShape(M,c,src,at,ar,pt){const ft=M.ft||5,L=ar.size/ft,dx=pt.x-src.x,dy=pt.y-src.y;
+ if(ar.shape==='sphere'||ar.shape==='cylinder')return Math.hypot(pt.x-at.x,pt.y-at.y)<=L+.01;
+ if(ar.shape==='emanation')return Math.hypot(dx,dy)<=L+(c.sz||1)/2+.01;
+ if(ar.shape==='cube')return Math.abs(pt.x-at.x)<=L/2+.01&&Math.abs(pt.y-at.y)<=L/2+.01;
+ const ax=at.x-src.x,ay=at.y-src.y,al=Math.hypot(ax,ay)||1,ux=ax/al,uy=ay/al,along=dx*ux+dy*uy,side=Math.abs(-dx*uy+dy*ux);
+ if(ar.shape==='cone')return along>0&&along<=L+.01&&side<=along/2+.01;
+ if(ar.shape==='line')return along>0&&along<=L+.01&&side<=.5+.01;return false}
+function mpAimTargets(M){const u=mpUI(),a=u.aim;if(!a||!a.area||!a.at)return;const t=M.tokens.find(x=>x.id===a.tok);if(!t)return;const src={x:t.x+(t.sz||1)/2,y:t.y+(t.sz||1)/2};
+ a.targets=M.tokens.filter(o=>o.id!==t.id&&(UI.mode==='dm'||!o.hidden&&!mpFogged(M,o))&&mpInShape(M,t,src,a.at,a.area,{x:o.x+(o.sz||1)/2,y:o.y+(o.sz||1)/2})).map(o=>o.id)}
+function mpAimSvg(M,a,z,col){const t=M.tokens.find(x=>x.id===a.tok);if(!t)return'';const ft=M.ft||5,sx=(t.x+(t.sz||1)/2)*z,sy=(t.y+(t.sz||1)/2)*z;let g='';col=col||'#ff7a3a';
+ if(a.ft>5&&a.ft<5000)g+=`<circle cx="${sx}" cy="${sy}" r="${a.ft/ft*z}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="8 6"/>`;
+ if(a.area&&a.at){const L=a.area.size/ft*z,X=a.at.x*z,Y=a.at.y*z,sh=a.area.shape,st=`fill="${col}" fill-opacity=".28" stroke="${col}" stroke-width="2"`;
+  if(sh==='sphere'||sh==='cylinder')g+=`<circle cx="${X}" cy="${Y}" r="${L}" ${st}/>`;else if(sh==='emanation')g+=`<circle cx="${sx}" cy="${sy}" r="${L+(t.sz||1)*z/2}" ${st}/>`;else if(sh==='cube')g+=`<rect x="${X-L/2}" y="${Y-L/2}" width="${L}" height="${L}" ${st}/>`;
+  else{const an=Math.atan2(Y-sy,X-sx),c=Math.cos(an),s=Math.sin(an);if(sh==='cone'){const w=L/2;g+=`<path d="M${sx} ${sy}L${sx+c*L-s*w} ${sy+s*L+c*w}L${sx+c*L+s*w} ${sy+s*L-c*w}z" ${st}/>`}else{const w=z/2;g+=`<path d="M${sx-s*w} ${sy+c*w}L${sx+c*L-s*w} ${sy+s*L+c*w}L${sx+c*L+s*w} ${sy+s*L-c*w}L${sx+s*w} ${sy-c*w}z" ${st}/>`}}}
+ (a.targets||[]).forEach(id=>{const o=M.tokens.find(x=>x.id===id);if(o&&(UI.mode==='dm'||!o.hidden))g+=`<circle cx="${(o.x+(o.sz||1)/2)*z}" cy="${(o.y+(o.sz||1)/2)*z}" r="${(o.sz||1)*z/2}" fill="none" stroke="${col}" stroke-width="3.5"/><path d="M${(o.x+(o.sz||1)/2)*z-6} ${(o.y+(o.sz||1)/2)*z}h12M${(o.x+(o.sz||1)/2)*z} ${(o.y+(o.sz||1)/2)*z-6}v12" stroke="${col}" stroke-width="2.5"/>`});
+ return g}
+function mpAimTap(M,x,y){const u=mpUI(),a=u.aim,t=M.tokens.find(q=>q.id===a.tok);if(!t)return 0;
+ if(a.area&&!/emanation/.test(a.area.shape)&&!(a.at&&/^self/i.test(a.range)&&a.area.shape==='sphere')){a.at={x:x+.5,y:y+.5};mpAimTargets(M);return 1}
+ if(a.area){mpAimTargets(M);return 1}
+ const o=mpAt(M,x,y,1).filter(q=>UI.mode==='dm'||!q.hidden&&!mpFogged(M,q)).pop();if(!o)return 1;
+ if(a.ft&&mpDist(M,t,o)>Math.max(a.ft,5)&&!/self/i.test(a.range))toast(`${esc(o.name)} is ${mpDist(M,t,o)} ft away; range is ${esc(a.range)}.`);
+ const i=a.targets.indexOf(o.id);if(i>=0)a.targets.splice(i,1);else a.targets.push(o.id);return 1}
+function mpAimBar(M){const a=mpUI().aim;if(!a)return'';const t=M.tokens.find(x=>x.id===a.tok),n=a.targets.length;
+ return `<div class="pane" style="padding:8px 10px;margin-bottom:8px;border-left:4px solid #ff7a3a"><b>${esc(t?t.name:'')}: ${esc(a.name)}</b>${a.lvl?` (slot ${a.lvl})`:''} <span class="mute">· ${a.area?(a.at?'':'tap where it goes · '):'tap targets · '}${n} target${n===1?'':'s'}${a.range?' · range '+esc(a.range):''}${a.comp?' · '+esc(a.comp):''}</span>
+ <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="sm pri" data-a="mpAimGo" ${n||a.heal||!a.dice?'':'disabled'}>${UI.mode==='dm'||!TB()?'Next':'Send to the DM'}</button><button type="button" class="sm" data-a="mpAimNo">Cancel</button></div></div>`}
+// sending: a player's action waits for the DM; the DM's own goes straight to the result box
+function mpAimGo(M){const u=mpUI(),a=u.aim;if(!a)return;const T=TB(),t=M.tokens.find(x=>x.id===a.tok),c=Object.assign({},a,{id:'c'+Date.now().toString(36),by:TUID||'',who:T?String(T.name||'').slice(0,40):'',caster:t?t.name:'',at2:Date.now(),status:'ask'});u.aim=null;
+ if(!M.casts)M.casts=[];if(UI.mode==='dm'||!T){M.casts.push(c);mpResult(M,c);return}
+ M.casts.push(c);mpChanged(M);toast('Sent to your DM.')}
+function mpTarName(M,id){const o=M.tokens.find(x=>x.id===id);return o?o.name:'Someone'}
+// the DM's result box: say what happened to each target; damage can't go over what the dice can roll unless the box is ticked
+function mpResult(M,c){if(c.kind==='spell'&&!c.dice){const f=mpSpell(c.name);if(f&&f.dice){c.dice=mpUpDice(f,c.lvl);c.dtype=c.dtype||f.dtype||'';c.heal=f.heal?1:0;c.save=c.save||f.save||'';c.half=f.half||0}}const mx=mpDiceMax(c.dice),half=c.save&&c.half,many=c.targets.length>1||!!c.area,rows=c.targets.length?c.targets:[];
+ const outs=c.heal?[['heal','Healed']]:c.save?[['fail','Failed the save'],['save',half?'Saved (half)':'Saved (none)']]:c.attack?[['hit','Hit'],['crit','Critical hit'],['miss','Missed']]:[['hit','Takes it'],['miss','No effect']];
+ sheet(`<h2 id="bsT">${esc(c.caster)}: ${esc(c.name)}</h2><p style="margin:0 0 6px">${esc([c.lvl?'Slot '+c.lvl:'',c.dice?(c.heal?'Heals ':'Damage ')+c.dice+(c.dtype?' '+c.dtype:''):'',c.save?c.save+' save':'',c.attack==='weapon'?'Weapon attack':c.attack?c.attack+' spell attack':'',c.range?'Range '+c.range:'',c.comp?'Components '+c.comp:''].filter(Boolean).join(' · '))}</p>
+ ${c.by&&c.by!==TUID?`<p class="mute" style="margin:0 0 6px">Asked by ${esc(c.who||'a player')}. Nothing was rolled for you: roll it at the table, then fill this in.</p>`:'<p class="mute" style="margin:0 0 6px">Roll it at the table, then fill this in.</p>'}
+ <label>Dice <input id="rsD" value="${esc(c.dice||'')}" style="width:120px"></label> <span class="mute" id="rsM">${mx!=null?'max '+(c.heal?mx:mx*1)+' (crit '+mx*2+')':''}</span>
+ ${many?`<div class="row" style="gap:6px;align-items:center;margin:8px 0"><label>${c.heal?'Healing':'Damage'} rolled for everyone <input id="rsAll" type="number" inputmode="numeric" min="0" style="width:90px"></label></div>`:''}
+ <div style="display:grid;gap:6px;margin:6px 0">${rows.map((id,i)=>`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><b style="min-width:110px">${esc(mpTarName(M,id))}</b><select data-o="${i}">${outs.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><input data-n="${i}" type="number" inputmode="numeric" min="0" placeholder="${c.heal?'healed':'damage'}" style="width:90px"></div>`).join('')||'<p class="mute">No targets.</p>'}</div>
+ <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rsOver" style="width:22px;min-height:22px"> Allow more than the dice can roll</label>
+ <div class="row" style="margin-top:10px"><button type="button" class="pri grow" id="rsOk">Apply</button><button type="button" class="grow" id="rsNo">${c.by&&c.by!==TUID?'Decline':'Cancel'}</button></div>`);
+ const cap=()=>{const m=mpDiceMax($('#rsD').value);$('#rsM').textContent=m!=null?`max ${m} (crit ${m*2})`:'';return m};
+ const clamp=el=>{const m=cap(),i=el.dataset.n,o=i!=null?$('#bsBody').querySelector(`[data-o="${i}"]`).value:'',lim=m==null?null:o==='crit'?m*2:m;if(!$('#rsOver').checked&&lim!=null&&+el.value>lim){el.value=lim;toast(`Capped at ${lim}, the most the dice can roll. Tick the box to allow more.`)}if(+el.value<0)el.value=0};
+ $('#rsD').oninput=cap;$('#bsBody').querySelectorAll('[data-n]').forEach(el=>el.oninput=()=>clamp(el));
+ const sync=()=>{const v=$('#rsAll');if(!v||v.value==='')return;$('#bsBody').querySelectorAll('[data-n]').forEach(el=>{const o=$('#bsBody').querySelector(`[data-o="${el.dataset.n}"]`).value;el.value=o==='save'?(half?Math.floor(+v.value/2):0):o==='miss'?0:o==='crit'?+v.value:+v.value;clamp(el)})};
+ if($('#rsAll'))$('#rsAll').oninput=()=>{clamp($('#rsAll'));sync()};$('#bsBody').querySelectorAll('[data-o]').forEach(s=>s.onchange=sync);
+ $('#rsNo').onclick=()=>{closeSheet();c.status='no';mpChanged(M);render()};
+ $('#rsOk').onclick=()=>{const m=cap(),over=$('#rsOver').checked,res=[];
+  rows.forEach((id,i)=>{const o=$('#bsBody').querySelector(`[data-o="${i}"]`).value;let n=Math.max(0,Math.round(+($('#bsBody').querySelector(`[data-n="${i}"]`).value)||0));const lim=m==null?null:o==='crit'?m*2:m;if(!over&&lim!=null)n=Math.min(n,lim);if(o==='miss')n=0;
+   const t=M.tokens.find(x=>x.id===id);if(t&&n)mpHp(M,t,c.heal?n:-n);res.push({n:t?t.name:'Someone',amt:n,heal:c.heal?1:0,out:o,hid:t&&t.hidden?1:0})});
+  c.status='done';c.res=res;c.done=Date.now();closeSheet();mpChanged(M);mpShowRes(c);render()};}
+// hit points change on the DM's side only; the party only ever sees what was dealt
+function mpHp(M,t,d){const en=mpEntry(t);if(en){hpChange0(en,d);return}const p=t.pid&&C.players.find(x=>x.id===t.pid);if(p){if(d<0)hurt(p,-d);else p.hp=Math.min(maxHp(p),curHp(p)+d);save();return}
+ const m=t.mid&&C.monsters.find(x=>x.id===t.mid);if(t.hp==null)t.hp=m?+m.hp||0:0;if(t.mhp==null)t.mhp=m?+m.hp||t.hp:t.hp;t.hp=d<0?t.hp+d:Math.min(t.mhp,t.hp+d);save()}
+function mpResText(c){const out={fail:'failed the save',save:'saved',hit:'hit',crit:'critical hit',miss:'missed',heal:''};
+ return(c.res||[]).filter(r=>UI.mode==='dm'||!r.hid).map(r=>`<li><b>${esc(r.n)}</b>: ${r.out==='miss'?'missed, no damage':r.heal?`healed ${r.amt}`:`took ${r.amt}${c.dtype?' '+esc(c.dtype):''} damage`}${r.out&&r.out!=='hit'&&r.out!=='miss'&&r.out!=='heal'?` (${out[r.out]})`:''}</li>`).join('')||'<li>No effect.</li>'}
+function mpShowRes(c){UI.mpSeen=UI.mpSeen||{};UI.mpSeen[c.id]=1;sheet(`<h2 id="bsT">${esc(c.caster)}: ${esc(c.name)}</h2><ul style="margin:6px 0 10px;padding-left:20px;line-height:1.6">${mpResText(c)}</ul><button type="button" class="pri" style="width:100%" id="rsX">OK</button>`);$('#rsX').onclick=closeSheet}
+function mpCastsCheck(M){if(!M||!M.casts)return;UI.mpSeen=UI.mpSeen||{};const me=TUID||'';M.casts.forEach(c=>{if(UI.mpSeen[c.id])return;if(c.status==='done'&&(UI.mode!=='dm')){if(!$('#bsBody')||$('#scrim').hidden){mpShowRes(c)}else UI.mpSeen[c.id]=1}else if(c.status==='no'&&c.by===me){UI.mpSeen[c.id]=1;toast(`Your DM declined ${esc(c.name)}.`)}})}
 
 function vShare(){const T=TB(),dm=UI.mode==='dm',S=UI.tbs||(UI.tbs={k:'note'});
  if(tbP2P()&&!window.RTCPeerConnection)return `<h2 class="sect">Share</h2><div class="pane" style="padding:14px"><p style="margin-top:0">This browser cannot connect to other devices. Open the app in Claude, or in a current browser.</p></div>`;
@@ -3193,5 +3339,6 @@ if ('serviceWorker' in navigator && window.self === window.top && /^https?:$/.te
   window.addEventListener('load', function(){ navigator.serviceWorker.register('./sw.js').catch(function(){}); });
 }
 </script>
+<datalist id="itTypes"><option value="Weapon"><option value="Armor"><option value="Shield"><option value="Ammunition"><option value="Focus"><option value="Staff"><option value="Wand"><option value="Rod"><option value="Ring"><option value="Amulet"><option value="Cloak"><option value="Wondrous item"><option value="Potion"><option value="Scroll"><option value="Consumable"><option value="Tool"><option value="Gear"><option value="Treasure"><option value="Gem"><option value="Coin"><option value="Artifact"><option value="Trinket"><option value="Key item"></datalist>
 </body>
 </html>
