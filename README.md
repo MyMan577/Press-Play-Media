@@ -37,13 +37,14 @@ To update to a newer app version: build `www/` in Terrifying-Press, copy its con
 
 ## Privacy
 
-Your media files stay in your browser's storage and are never uploaded. There are no accounts, analytics or tracking. The app only goes online for the things below, and each one has a switch under **Settings, Privacy & internet**. **Offline mode** there blocks them all at once.
+Your media files stay in your browser's storage and are never uploaded. There are no analytics or tracking, and no accounts apart from the optional one in the Campaign Table game. The app only goes online for the things below, and each one has a switch under **Settings, Privacy & internet**. **Offline mode** there blocks them all at once.
 
 - **AI model and language downloads**: one-time downloads from Hugging Face or Essentia, sometimes through a public download relay. Only the file name is sent.
 - **Lyrics lookup**: the song title and artist go to LRCLIB, Lyrics.ovh or Textyl. *Fetch lyrics in the background* (off by default) does this on its own and keeps the lyrics for offline use.
 - **Song background lookup** (off by default): the song title and artist are looked up on Wikipedia so AI summaries and Song Talk know what a song is about. *Look up my library in the background* (off by default) saves the results for offline use. The Genius part, with your own token, is meant for the Android app: Genius may not answer requests from a browser.
 - **Check for updates**: reads the public release list from GitHub; nothing about you is sent.
 - **Playing games together**: the PeerJS broker and public STUN servers help two devices find each other, then they talk directly.
+- **Campaign Table accounts and shared tables (Firebase).** This only applies when you open Campaign Table from Games. To share a table, Campaign Table signs in to Google Firebase anonymously, with no name or email. What you send at the table (notes, docs, character sheets, PDFs, library entries), your name at the table and the table code are stored in Firebase's database (Cloud Firestore), so players can get them while the DM is offline. Anyone with the code can read that table. If you make a Campaign Table account in its Settings, your email and your campaigns (and pictures under about 700 KB) are stored in Firestore so they open on your other devices. Only you can read them. Without an account, campaigns stay on the device. Your music and Press Play's own data are never sent. Firebase is run by Google under its own privacy terms. This is not covered by Press Play's Offline mode switch: to avoid it, don't open Campaign Table, or use it without starting or joining a table and without an account.
 - **Code libraries**: a few libraries and the game music come from jsDelivr or cdnjs the first time they are needed.
 
 ## Notes
