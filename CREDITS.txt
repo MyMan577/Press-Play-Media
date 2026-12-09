@@ -428,6 +428,46 @@ Games
     Licence: ISC (Lucide), MIT (Feather)
     https://lucide.dev
 
+* Campaign Table: PDF.js
+    By: Mozilla and contributors
+    Why: Opens and shows PDFs in Campaign Table's Documents.
+    Licence: Apache 2.0 (its licence is in games/campaign/lib/LICENSE-pdfjs.txt)
+    https://mozilla.github.io/pdf.js
+
+* Campaign Table: pdf-lib
+    By: Andrew Dillon
+    Why: Fills in and saves PDF forms in Campaign Table.
+    Licence: MIT
+    https://pdf-lib.js.org
+
+* Campaign Table: Mammoth
+    By: Michael Williamson
+    Why: Turns Word (.docx) campaign documents into pages in Campaign Table.
+    Licence: BSD 2-Clause
+    https://github.com/mwilliamson/mammoth.js
+
+* Campaign Table: PptxGenJS
+    By: Brent Ely
+    Why: Saves Campaign Table slides as PowerPoint files.
+    Licence: MIT
+    https://gitbrent.github.io/PptxGenJS
+
+* Campaign Table: JSZip and PeerJS
+    By: the authors listed above
+    Why: Reading Word files, and sharing a table between the DM's and players' phones.
+    Licence: MIT
+
+* Campaign Table: fonts IM Fell English SC, Alegreya, Alegreya Sans
+    By: Igino Marini (IM Fell); Juan Pablo del Peral and Huerta Tipografica (Alegreya, Alegreya Sans); from Fontsource
+    Why: Campaign Table's titles, numbers and text.
+    Licence: SIL Open Font License 1.1 (each font's copyright notice and licence text is in games/campaign/fonts/LICENSE-<font>.txt)
+
+* Campaign Table: rules reference
+    By: Wizards of the Coast (System Reference Document 5.1)
+    Why: The free 5e rules, monsters and magic items Campaign Table looks up.
+    Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+    https://www.dndbeyond.com/srd
+
 * Game music
     By: Press Play (the Game-audio collection on GitHub)
     Why: Music and sounds for the games.
@@ -472,7 +512,8 @@ Corporation), EfficientAT
 Duponchel, Franz Buchinger, Antonio Afonso), mp4-muxer (Copyright (c) 2023
 Vanilagy), three.js (Copyright (c) 2010-2023 three.js authors), PeerJS
 (Copyright (c) 2015 Michelle Bu and Eric Zhang), qrcode-generator (Copyright
-(c) 2009 Kazuhiko Arase), Feather (Copyright (c) 2013-2023 Cole Bemis),
+(c) 2009 Kazuhiko Arase), pdf-lib (Copyright (c) 2019 Andrew Dillon), PptxGenJS
+(Copyright (c) 2015-2022 Brent Ely), Feather (Copyright (c) 2013-2023 Cole Bemis),
 Node.js and npm (their authors).
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -514,6 +555,32 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ===========================================================================
+BSD 2-Clause License
+===========================================================================
+
+Used by: Mammoth (Copyright (c) 2013, Michael Williamson. All rights reserved.)
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+===========================================================================
 BSD 3-Clause License
 ===========================================================================
 
@@ -526,7 +593,7 @@ Apache License 2.0
 ===========================================================================
 
 Used by: AndroidX and Media3, Kotlin, Transformers.js, LiteRT-LM, kokoro-js
-and Kokoro-82M, all-MiniLM-L6-v2, Qwen2.5, openWakeWord (code), jsQR, Gradle,
+and Kokoro-82M, all-MiniLM-L6-v2, Qwen2.5, openWakeWord (code), jsQR, PDF.js, Gradle,
 the Android Gradle plugin, and the Coming Soon font.
 
                                  Apache License
