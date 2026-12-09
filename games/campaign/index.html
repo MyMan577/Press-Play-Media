@@ -2834,9 +2834,9 @@ function mpMap(){const T=TB();if(T&&UI.mode!=='dm')return MPR?mpFixMap(MPR):{non
 function mpUI(){return UI.mp||(UI.mp={tool:'move',z:48,sel:null,psel:null,undo:[],brush:1,ground:'grass',terrain:'wall',prop:'tree',pcat:'Campaign',fogOn:1})}
 function mpImg(icon){const k=typeof icon==='string'?icon:JSON.stringify(icon||'');if(!MP_IMG.has(k)){let b='';try{b=window.CTTokens?CTTokens.body(icon||'m:blob'):''}catch(e){}MP_IMG.set(k,b)}return MP_IMG.get(k)}
 function mpEntry(t){return t.ref&&C.combat?C.combat.list.find(e=>e.id===t.ref):null}
-function mpSpeed(t){if(+t.spd>0)return +t.spd;const en=mpEntry(t);let s='';if(en){const I=info(en);s=I.p?I.p.speed:I.m?I.m.speed:''}
+function mpSpeed(t){if(+t.spd>0)return +t.spd;const en=mpEntry(t),pp=t.pid&&C.players.find(p=>p.id===t.pid);let s=pp?pp.speed:'';if(en){const I=info(en);s=I.p?I.p.speed:I.m?I.m.speed:''}
  const m=String(s||'').match(/^\s*(\d+)\s*(?:ft\.?)?\s*\+\s*(\d+)/);if(m)return +m[1]+ +m[2];const n=parseInt(String(s||'').replace(/^\D*/,''),10);return n>0?n:30}
-function mpConds(t){const en=mpEntry(t);if(!en)return[];const I=info(en);return(I.conds||[]).map(c=>typeof c==='string'?c:c.name||'')}
+function mpConds(t){const en=mpEntry(t),pp=t.pid&&C.players.find(p=>p.id===t.pid);if(!en&&!pp)return[];const I=en?info(en):{conds:pp.conds};return(I.conds||[]).map(c=>typeof c==='string'?c:c.name||'')}
 function mpBudget(t){if(t.stop||mpConds(t).some(c=>MP_STOP.test(c)))return 0;return mpSpeed(t)*(t.dash?2:1)-(t.used||0)}
 function mpFoe(a,b){return(a.side==='foe')!==(b.side==='foe')}
 function mpPDim(p){const d=window.CTProps&&CTProps.get(p.k)||{w:1,h:1};return(p.r||0)%180?[d.h,d.w]:[d.w,d.h]}
@@ -2909,7 +2909,7 @@ function vMap(){const dm=UI.mode==='dm',T=TB(),M=mpMap(),u=mpUI();
   if(u.tool==='terrain')top+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${Object.keys(MP_CELL).map(k=>B('mpTerr',k,MP_CELL[k].n,u.terrain===k)).join('')}<span class="mute" style="align-self:center">${area?'Area maps: terrain is for show, travel is free.':'Walls block, difficult and water cost double.'}</span></div>`;
   if(u.tool==='prop'){const cats=[...new Set(CTProps.list.map(p=>p.cat))];top+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${cats.map(c=>B('mpPcat',c,c,u.pcat===c)).join('')}</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;max-height:190px;overflow:auto;margin-bottom:6px">${CTProps.list.filter(p=>p.cat===u.pcat).map(p=>`<button type="button" class="${u.prop===p.k?'pri':'ghost'}" data-a="mpProp" data-v="${p.k}" style="padding:4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;line-height:1.1"><svg viewBox="0 0 ${p.w*100} ${p.h*100}" width="54" height="40" style="background:#7d776c;border-radius:4px">${CTProps.svg(p.k)}</svg>${esc(p.n)}</button>`).join('')}</div><p class="mute" style="margin:0 0 6px">Tap the map to place it. Pick Move, then tap a prop to turn, move or remove it.</p>`}
   if(u.tool==='fog')top+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${B('mpFogMode',1,'Hide squares',u.fogOn)}${B('mpFogMode',0,'Reveal squares',!u.fogOn)}${B('mpFogAll',1,'Fog everything')}${B('mpFogAll',0,'Clear fog')}</div>`;
-  top+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${B('mpFight',null,'Add the fight')}${B('mpAdd',null,'Add token')}${area?'':B('mpReset',null,'Give back moves')}</div>`}
+  top+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${B('mpFight',null,'Add the fight')}${B('mpAddAll',null,'＋ Add',1)}${area?'':B('mpReset',null,'Give back moves')}</div>`}
  const pend=Object.keys(M.sugg).map(id=>{const s=M.sugg[id],t=M.tokens.find(x=>x.id===id);return t?{s,t}:null}).filter(Boolean);
  const sug=dm&&pend.length?`<div class="pane" style="padding:8px 10px;margin-bottom:8px;border-left:4px solid #f6d34a">${pend.map(({s,t})=>`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:3px 0"><span><b>${esc(s.who||'A player')}</b> wants to move <b>${esc(t.name)}</b> ${mpUnits(M,s.cost||0)}</span>${B('mpOk',t.id,'Approve',1)}${B('mpNo',t.id,'Decline')}</div>`).join('')}</div>`:'';
  const tinfo=sel?(()=>{const b=mpBudget(sel),sp=mpSpeed(sel),stop=!area&&mpConds(sel).some(c=>MP_STOP.test(c)),s=M.sugg[sel.id],me=mpMine(sel);
@@ -2990,6 +2990,29 @@ function mpSettings(M,isNew){const sc=k=>MP_SCALE[k].map(([n,un])=>`<option valu
   if(isNew){C.maps.push(M);C.mapAt=M.id}closeSheet();mpChanged(M);render()};
  const d=$('#msDel');if(d)d.onclick=async()=>{closeSheet();if(!await ask('Delete this map?','“'+M.name+'” and everything on it is removed.'))return;C.maps=C.maps.filter(m=>m!==M);C.mapAt=C.maps[0].id;save();mpSend(mpCur());render()};
  const cp=$('#msCp');if(cp)cp.onclick=()=>{const n=clone(M);n.id='m'+Date.now().toString(36);n.name=M.name+' (copy)';n.sugg={};C.maps.push(n);C.mapAt=n.id;closeSheet();save();mpSend(n);render()}}
+// one Add button: a player's character, an enemy or creature, or an object, placed in the middle of what you can see
+function mpMid(M,w,h){const u=mpUI(),W=$('#mpWrap');let x=Math.floor(M.cols/2),y=Math.floor(M.rows/2);if(W){x=Math.floor((W.scrollLeft+W.clientWidth/2)/u.z);y=Math.floor((W.scrollTop+W.clientHeight/2)/u.z)}
+ const E=mpEff(M);for(let r=0;r<Math.max(M.cols,M.rows);r++)for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;const X=x+i-Math.floor((w-1)/2),Y=y+j-Math.floor((h-1)/2);if(X<0||Y<0||X+w>M.cols||Y+h>M.rows)continue;if(w===h&&!mpFits(M,X,Y,w,E))continue;if(mpAt(M,X,Y,Math.max(w,h)).length)continue;return[X,Y]}return[0,0]}
+function mpAddSheet(tab){const M=mpMap(),T=tab||'pc',thumb=(icon)=>`<svg viewBox="0 0 100 100" width="46" height="46">${mpImg(icon)}</svg>`;
+ const tile=(a,v,icon,n,sub)=>`<button type="button" class="ghost" data-x="${a}" data-v="${esc(v)}" style="padding:4px;display:flex;flex-direction:column;align-items:center;font-size:11px;line-height:1.15;text-align:center">${icon}<span>${esc(n)}</span>${sub?`<span class="mute" style="font-size:10px">${esc(sub)}</span>`:''}</button>`;
+ let body='';
+ if(T==='pc')body=(C.players||[]).map(p=>tile('pc',p.id,thumb(p.token||CTTokens.pick({name:p.name,species:p.species,cls:(p.classes&&p.classes[0]||{}).name})),p.name||'Hero',p.player||'')).join('')+tile('pcx','',thumb('pc:Human:Fighter'),'Other hero','')+CTTokens.gallery.filter(g=>/^pc:/.test(g[0])).map(g=>tile('galpc',g[0],thumb(g[0]),g[1],'')).join('');
+ else if(T==='foe')body=(C.monsters||[]).map(m=>tile('foe',m.id,thumb(m.token||CTTokens.pick({name:m.name,type:m.type})),m.name||'Creature',m.hp?m.hp+' HP':'')).join('')+tile('foex','',thumb('m:goblin'),'Other creature','')+CTTokens.gallery.filter(g=>/^m:/.test(g[0])).map(g=>tile('galfoe',g[0],thumb(g[0]),g[1],'')).join('');
+ else body=CTProps.list.map(p=>tile('obj',p.k,`<svg viewBox="0 0 ${p.w*100} ${p.h*100}" width="54" height="40" style="background:#7d776c;border-radius:4px">${CTProps.svg(p.k)}</svg>`,p.n,p.cat)).join('');
+ sheet(`<h2 id="bsT">Add to the map</h2><div class="row" style="gap:6px;margin-bottom:8px">${[['pc','Player'],['foe','Enemy or creature'],['obj','Object']].map(([k,n])=>`<button type="button" class="sm${T===k?' pri':''}" data-x="tab" data-v="${k}">${n}</button>`).join('')}</div>
+ <div id="mpAddG" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:6px;max-height:55vh;overflow:auto">${body||'<p class="mute">Nothing here yet.</p>'}</div>
+ <p class="mute" style="margin:8px 0 0">Tap to add. It goes in the middle of the map you can see; then move it where you want.</p><div class="row" style="margin-top:8px"><button type="button" class="grow" id="mpAddX">Done</button></div>`);
+ $('#mpAddX').onclick=()=>{closeSheet();render()};
+ $('#bsBody').onclick=e=>{const b=e.target.closest('[data-x]');if(!b)return;const a=b.dataset.x,v=b.dataset.v,id='t'+Date.now().toString(36)+Math.floor(Math.random()*99);
+  if(a==='tab'){mpAddSheet(v);return}
+  if(a==='pcx'){mpLookSheet({id,name:'',side:'pc',icon:'pc:Human:Fighter',sz:1,_new:1});return}
+  if(a==='foex'){mpLookSheet({id,name:'',side:'foe',icon:'m:goblin',sz:1,_new:1});return}
+  if(a==='pc'){const p=C.players.find(x=>x.id===v);if(!p)return;const[x,y]=mpMid(M,1,1);M.tokens.push({id,pid:p.id,name:p.name||'Hero',side:'pc',icon:p.token||CTTokens.pick({name:p.name,species:p.species,cls:(p.classes&&p.classes[0]||{}).name}),sz:1,x,y,used:0,own:p.player||''});toast(`${esc(p.name||'Hero')} is on the map.`)}
+  if(a==='foe'){const m=C.monsters.find(x=>x.id===v);if(!m)return;const t=String(m.type||''),sz=/gargantuan/i.test(t)?4:/huge/i.test(t)?3:/large/i.test(t)?2:1,n=M.tokens.filter(q=>q.mid===m.id).length,[x,y]=mpMid(M,sz,sz);
+   const sp=parseInt(String(m.speed||'').replace(/^\D*/,''),10)||30;M.tokens.push({id,mid:m.id,name:(m.name||'Creature')+(n?' '+(n+1):''),side:'foe',icon:m.token||CTTokens.pick({name:m.name,type:m.type}),sz,x,y,used:0,spd:sp});toast(`${esc(m.name||'Creature')} is on the map.`)}
+  if(a==='galpc'||a==='galfoe'){const lab=(CTTokens.gallery.find(g=>g[0]===v)||[,'Token'])[1],big=/owlbear|bear|horse|ogre|troll|dragon|elemental/.test(v)?2:/giant/.test(v)?3:1,[x,y]=mpMid(M,big,big),n=M.tokens.filter(q=>q.icon===v).length;M.tokens.push({id,name:lab+(n?' '+(n+1):''),side:a==='galpc'?'pc':'foe',icon:v,sz:big,x,y,used:0});toast(`${esc(lab)} is on the map.`)}
+  if(a==='obj'){const d=CTProps.get(v);if(!d)return;const[x,y]=mpMid(M,d.w,d.h);M.props.push({id:'p'+id,k:v,x,y,r:0});toast(`${esc(d.n)} is on the map.`)}
+  mpChanged(M)}}
 function mpLookSheet(t){const G=(window.CTTokens?CTTokens.gallery:[]),k=typeof t.icon==='string'?t.icon:JSON.stringify(t.icon||'');
  sheet(`<h2 id="bsT">${t._new?'Add token':'Edit token'}</h2><div class="row" style="flex-wrap:wrap;gap:8px"><label>Name <input id="mpN" value="${esc(t.name||'')}" maxlength="40"></label>
  <label>Side <select id="mpS"><option value="pc" ${t.side==='pc'?'selected':''}>Hero</option><option value="ally" ${t.side==='ally'?'selected':''}>Ally</option><option value="foe" ${t.side==='foe'?'selected':''}>Enemy</option></select></label>
@@ -3021,6 +3044,7 @@ async function mpAct(a,v,b){const M=mpMap(),u=mpUI(),sel=M.tokens&&M.tokens.find
  case'mpHide':if(sel&&dm){sel.hidden=sel.hidden?0:1;mpChanged(M)}return 1;
  case'mpDel':if(sel&&dm){M.tokens=M.tokens.filter(t=>t!==sel);delete M.sugg[sel.id];u.sel=null;mpChanged(M)}return 1;
  case'mpEdit':if(sel&&dm)mpLookSheet(sel);return 0;
+ case'mpAddAll':if(dm)mpAddSheet();return 0;
  case'mpAdd':if(dm)mpLookSheet({id:'t'+Date.now().toString(36),name:'',side:'foe',icon:'m:goblin',sz:1,_new:1});return 0;
  case'mpReset':M.tokens.forEach(t=>{t.used=0;t.dash=0});u.undo=[];mpChanged(M);return 1;
  case'mpOk':if(dm)mpApprove(M,v);return 1;
