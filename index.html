@@ -296,6 +296,124 @@
   window.PPCoast = { stop: stop, on: function(){ return on; } };
 })();
 </script>
+<script id="pp-thumbs">
+/* Thumbnail shape and size, everywhere a song or video shows its picture: home cards, list rows, widgets, the mini
+   player, the queue and the Beat Bubble. They used to be one fixed box (a 16:9 card, or a small square), so album art
+   was cropped into a wide strip and a video frame into a square.
+   Shape (Settings > Look > Thumbnails): Auto = each picture keeps its own shape (a square cover is square, a video
+   frame wide, a poster tall); Square; Wide (16:9); Round. Size scales them (home cards and the small boxes).
+   How: each thumbnail box is marked once it holds a picture, with that picture's shape as --th-ar. Boxes that have a
+   set height (rows, widgets) keep it and get their width from the shape; boxes that fill their width (big widget art,
+   grid cards) keep the width and get their height from it. Home cards in a sideways row keep one height, so their
+   titles still line up. */
+(function(){
+  var SEL = '.ph-thumb, .track-thumb, .pw-art, .pw-np-art, .pw-qc-art, .pw-sotd-art, .pq-art-big, #pl-mini-art, .bb-cover, .lib-group-art';
+  var KEY_SHAPE = 'ppThumbShape', KEY_SIZE = 'ppThumbSize';
+  var SHAPES = ['auto', 'square', 'wide', 'round'];
+  function lsGet(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v){ try { localStorage.setItem(k, v); } catch (e) {} }
+  var shape = SHAPES.indexOf(lsGet(KEY_SHAPE)) >= 0 ? lsGet(KEY_SHAPE) : 'auto';
+  var size = +(lsGet(KEY_SIZE) || 100); if (!(size >= 60 && size <= 160)) size = 100;
+
+  var css = document.createElement('style'); css.id = 'pp-thumbs-css';
+  css.textContent =
+    'body[data-th] .th-h{ aspect-ratio:auto !important; }' +
+    'body[data-th] .th-w{ height:auto !important; aspect-ratio:var(--th-fix, var(--th-ar, 1)) !important; }' +
+    'body[data-th] .th-h:not(#pl-mini-art){ zoom:var(--th-scale, 1); }' +
+    'body[data-th] .ph-dur{ white-space:nowrap; }' +
+    // home cards in a sideways row: one height for all, each as wide as its picture
+    'body[data-th] .ph-row:not(.expanded) .ph-card{ flex:0 0 auto !important; width:calc(var(--th-ph-h) * var(--th-fix, var(--th-ar, 1.7778))) !important; }' +
+    'body[data-th] .ph-row:not(.expanded) .ph-thumb{ height:var(--th-ph-h) !important; width:100% !important; aspect-ratio:auto !important; }' +
+    'body[data-th] .ph-row.expanded{ grid-template-columns:repeat(auto-fill, minmax(calc(150px * var(--th-scale, 1)), 1fr)) !important; }' +
+    'body[data-th] :is(.th-h, .th-w, .ph-thumb) img{ object-fit:cover; }' +
+    'body[data-th="round"] :is(' + SEL + '){ border-radius:50% !important; }';
+  document.head.appendChild(css);
+
+  var pending = new Set(), raf = 0;
+  function ratioOf(img){ var w = img.naturalWidth, h = img.naturalHeight; return w > 0 && h > 0 ? Math.max(0.6, Math.min(1.9, w / h)) : 0; }
+  // The shape a box should take: forced by the setting, or the picture's own (Auto), or the box's usual shape when empty
+  function targetRatio(box){
+    if (shape === 'square' || shape === 'round') return 1;
+    if (shape === 'wide') return 1.7778;
+    var img = box.querySelector('img'), r = 0;
+    if (img && img.complete && getComputedStyle(img).display !== 'none') r = ratioOf(img);
+    return r || (box.classList.contains('ph-thumb') ? 1.7778 : 1);
+  }
+  function shapeBox(box){
+    if (!box || !box.isConnected) return;
+    var homeRow = box.classList.contains('ph-thumb') && !!box.closest('.ph-row:not(.expanded)');
+    if (!homeRow && !box.classList.contains('th-h') && !box.classList.contains('th-w')){
+      // big art that fills its container's width, or a box with a size of its own (list rows, small widgets, the mini
+      // player)? The second keeps that size as its slot, and the picture sits in it, centred, in its own shape, so the
+      // text beside it still lines up row after row.
+      var p = box.parentElement, bw = box.offsetWidth, bh = box.offsetHeight, pw = p ? p.clientWidth : 0;
+      if (!bw || !bh) return;                                // not laid out yet: the next look will do it
+      if (pw && bw >= pw * 0.9) box.classList.add('th-w');
+      else { box.classList.add('th-h'); box.dataset.thSlot = bw + 'x' + bh; }
+    }
+    var r = targetRatio(box), v = r.toFixed(4);
+    if (box.classList.contains('th-h')){
+      var sl = box.dataset.thSlot.split('x'), sw = +sl[0], sh = +sl[1];
+      var w = Math.min(sw, sh * r), h = w / r; if (h > sh){ h = sh; w = h * r; }
+      var st = box.style, key = v + '|' + sw + 'x' + sh;
+      if (box.dataset.thKey !== key){
+        box.dataset.thKey = key;
+        st.setProperty('width', w.toFixed(1) + 'px', 'important'); st.setProperty('height', h.toFixed(1) + 'px', 'important');
+        st.setProperty('min-width', '0', 'important'); st.setProperty('flex', 'none', 'important');
+        st.setProperty('margin-block', ((sh - h) / 2).toFixed(1) + 'px', 'important'); st.setProperty('margin-inline', ((sw - w) / 2).toFixed(1) + 'px', 'important');
+      }
+      return;
+    }
+    if (box.style.getPropertyValue('--th-ar') !== v){
+      box.style.setProperty('--th-ar', v);
+      var card = box.closest('.ph-card'); if (card) card.style.setProperty('--th-ar', v);
+    }
+  }
+  function flush(){ raf = 0; pending.forEach(shapeBox); pending.clear(); }
+  function queue(box){ if (box){ pending.add(box); if (!raf) raf = requestAnimationFrame(flush); } }
+  function scan(root){
+    if (!root || root.nodeType !== 1) return;
+    if (root.matches && root.matches(SEL)) queue(root);
+    else if (root.closest && root.closest(SEL)) queue(root.closest(SEL));
+    if (root.querySelectorAll) root.querySelectorAll(SEL).forEach(queue);
+  }
+  // a picture finishing loading (load does not bubble, but it can be caught on the way down)
+  document.addEventListener('load', function(e){ var t = e.target; if (t && t.tagName === 'IMG' && t.closest) queue(t.closest(SEL)); }, true);
+  function start(){
+    scan(document.body);
+    new MutationObserver(function(list){
+      if (!document.body.dataset.th) return;
+      for (var i = 0; i < list.length; i++){
+        var m = list[i];
+        if (m.type === 'attributes'){ if (m.target.tagName === 'IMG' && m.target.closest) queue(m.target.closest(SEL)); continue; }
+        for (var j = 0; j < m.addedNodes.length; j++) scan(m.addedNodes[j]);
+      }
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'style'] });
+  }
+
+  function apply(){
+    var b = document.body; if (!b) return;
+    b.dataset.th = shape;
+    var s = b.style;
+    if (shape === 'auto') s.removeProperty('--th-fix'); else s.setProperty('--th-fix', shape === 'wide' ? '1.7778' : '1');
+    s.setProperty('--th-scale', (size / 100).toFixed(2));
+    s.setProperty('--th-ph-h', Math.round(88 * size / 100) + 'px');   // a 156 px wide 16:9 card is 88 px tall
+    scan(b);
+  }
+  // ---- Settings ----
+  function wire(){
+    var seg = document.getElementById('thumb-shape-seg'), sl = document.getElementById('thumb-size-slider'), val = document.getElementById('thumb-size-value');
+    if (!seg || !sl) return;
+    var paint = function(){ seg.querySelectorAll('[data-th]').forEach(function(x){ x.classList.toggle('toggled', x.dataset.th === shape); x.setAttribute('aria-pressed', String(x.dataset.th === shape)); }); sl.value = size; if (val) val.textContent = size + '%'; };
+    seg.addEventListener('click', function(e){ var x = e.target.closest('[data-th]'); if (!x) return; shape = x.dataset.th; lsSet(KEY_SHAPE, shape); apply(); paint(); });
+    sl.addEventListener('input', function(){ size = +sl.value; lsSet(KEY_SIZE, String(size)); apply(); paint(); });
+    paint();
+  }
+  function boot(){ apply(); start(); wire(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+  window.PPThumbs = { refresh: function(){ scan(document.body); } };
+})();
+</script>
 <script id="pp-hold-wheel">
 /* The hold wheel: hold a finger still and six commands open in a ring around it. Slide toward one and lift to run it;
    lift where it opened and the ring stays up, so a command can be tapped instead (a tap anywhere else closes it).
@@ -2272,7 +2390,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
   #viz-wrap.pres-below #art-ring{ inset:0 13% 26% 13%; border-radius:6%; clip-path:none; }
   #viz-wrap.viz-off #art-ring{ inset:0; }
   #viz-wrap.viz-off :is(#viz, #viz-gl, #viz-front){ display:none; }
-  #viz-wrap:is(.pres-square, .pres-below) #art-img{ object-fit:contain; }
+  #viz-wrap:is(.pres-square, .pres-below) #art-img{ object-fit:cover; }   /* the box already has the picture's shape (vizFitArt) */
   /* "Back to video" on a video that was switched to audio: top-left, mirroring the CC button */
   #to-video-btn{ position:absolute; top:-6px; left:-6px; z-index:6; width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:var(--bg-elev); color:var(--text); padding:0; cursor:pointer; display:flex; align-items:center; justify-content:center; }
   #to-video-btn svg{ width:17px; height:17px; }
@@ -5974,6 +6092,20 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
             <input type="checkbox" id="player-layout-toggle">
             <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
           </label>
+        </div>
+      </div>
+      <div class="settings-section" id="thumbs-section">
+        <div class="settings-section-label">Thumbnails</div>
+        <div class="settings-row-sub" style="margin:-4px 0 8px;">The shape and size of song and video pictures on Home, in lists, widgets, the mini player and the queue.</div>
+        <div class="memc-mode-row" id="thumb-shape-seg">
+          <button type="button" class="memc-mode-btn" data-th="auto" title="Each picture keeps its own shape">Auto</button>
+          <button type="button" class="memc-mode-btn" data-th="square">Square</button>
+          <button type="button" class="memc-mode-btn" data-th="wide" title="16:9">Wide</button>
+          <button type="button" class="memc-mode-btn" data-th="round">Round</button>
+        </div>
+        <div id="thumb-size-row" style="margin-top:12px;">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text);margin-bottom:4px;"><span>Thumbnail size</span><span id="thumb-size-value" style="color:var(--text-dim)">100%</span></div>
+          <input type="range" id="thumb-size-slider" min="60" max="160" step="5" value="100" aria-label="Thumbnail size" style="width:100%">
         </div>
       </div>
       <div class="settings-section" id="pp-refined-section">
@@ -20608,9 +20740,30 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   let vizStyle = 'bars', hapticBass = 0, vizPres = 'ring';
   try { const v = localStorage.getItem('ppVizStyle'); if (VIZ_STYLES.includes(v)) vizStyle = v; } catch(e){}
   try { const v = localStorage.getItem('ppVizPres'); if (VIZ_PRES.includes(v)) vizPres = v; } catch(e){}
+  // Square and Bars below show the whole picture in its own shape: a wide video frame gets a wide box, a tall poster a
+  // tall one, album art a square. vizArtW / vizArtH are the box's size as a share of the cover area (the canvas reads them).
+  let vizArtW = 0.72, vizArtH = 0.72;
+  function vizFitArt(){
+    const ring = document.getElementById('art-ring'), img = document.getElementById('art-img');
+    if (!ring) return;
+    if (vizPres === 'ring'){ ring.style.inset = ''; ring.style.borderRadius = ''; return; }
+    const shown = img && img.style.display !== 'none' && img.naturalWidth > 0 && img.naturalHeight > 0;
+    const A = shown ? img.naturalWidth / img.naturalHeight : 1;
+    const M = vizPres === 'square' ? 0.72 : 0.74;                 // the largest the picture may be, as a share of the box
+    const w = A >= 1 ? M : M * A, h = A >= 1 ? M / A : M;
+    vizArtW = w; vizArtH = h;
+    const pc = v => (v * 100).toFixed(3) + '%';
+    if (vizPres === 'square') ring.style.inset = pc((1 - h) / 2) + ' ' + pc((1 - w) / 2);
+    else ring.style.inset = pc(Math.max(0, 0.74 - h)) + ' ' + pc((1 - w) / 2) + ' 26% ' + pc((1 - w) / 2);   // sits right on top of the bars
+    const px = (vizWrap.clientWidth || 300) * Math.min(w, h) * 0.06;
+    ring.style.borderRadius = px.toFixed(1) + 'px';
+  }
+  { const img = document.getElementById('art-img'); if (img) img.addEventListener('load', vizFitArt); }
+  addEventListener('resize', () => vizFitArt());
   function vizApplyPres(){
     vizWrap.classList.toggle('pres-square', vizPres === 'square');
     vizWrap.classList.toggle('pres-below', vizPres === 'below');
+    vizFitArt();
     vizWrap.classList.toggle('viz-off', vizStyle === 'off');
     const note = document.getElementById('viz-pres-note');
     if (note) note.style.display = vizPres !== 'ring' && !['bars', 'blocks', 'off'].includes(vizStyle) ? '' : 'none';
@@ -20916,39 +21069,68 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // The cover box is the canvas shrunk by 1.2 (see #viz); the cover's place in it matches the CSS for .pres-*.
   function vizDrawFlat(w, h, S, rgb, pulse, blocks){
     const [cr, cg, cb] = rgb, B = S / 1.2, cx = w / 2, cy = h / 2;
+    { const img = document.getElementById('art-img'), key = img ? img.currentSrc + '|' + img.style.display + '|' + img.naturalWidth + 'x' + img.naturalHeight : ''; if (key !== vizDrawFlat.key){ vizDrawFlat.key = key; vizFitArt(); } }   // a new picture, or none
     const col = (lv, a) => { const wh = lv * lv * 0.55; return `rgba(${Math.round(cr + (255 - cr) * wh)},${Math.round(cg + (255 - cg) * wh)},${Math.round(cb + (255 - cb) * wh)},${a.toFixed(3)})`; };
     const rr = (x, y, ww, hh, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, ww, hh, r); else ctx.rect(x, y, ww, hh); };
     const SEGS = 10;
     if (vizPres === 'square'){
-      const a = B * 0.36 * (1 + pulse * 0.05);                 // half the cover's side (inset 14%), thumping with it
-      const maxLen = S * 0.48 - a, spacing = 4 * a / VIZ_BANDS, barW = Math.max(2, spacing * 0.42), segStep = maxLen / SEGS;
-      if (vizWave > 0){                                         // a square thrown off by a kick
-        const d = maxLen * (0.15 + 0.85 * vizWave);
-        ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.34 * (1 - vizWave)).toFixed(3)})`; ctx.lineWidth = S * 0.006 * (1 - vizWave) + 1;
-        rr(cx - a - d, cy - a - d, 2 * (a + d), 2 * (a + d), a * 0.12 + d); ctx.stroke();
-      }
-      for (let pass = 0; pass < 2; pass++){                     // 0: soft glow behind, 1: the sharp bars
-        ctx.setLineDash(pass && blocks ? [segStep * 0.68, segStep * 0.32] : []);
-        for (let k = 0; k < VIZ_BANDS; k++){
-          const lv = vizLevel[k];
-          if (!pass && lv < 0.3) continue;
-          const len = blocks ? Math.max(1, Math.round(lv * SEGS)) * segStep - segStep * 0.32 : S * 0.006 + lv * maxLen;
-          const s = (k + 0.5) * spacing; let x, y, nx = 0, ny = 0;
-          if (s < a){ x = s; y = -a; ny = -1; } else if (s < 3 * a){ x = a; y = s - 2 * a; nx = 1; } else { x = 4 * a - s; y = a; ny = 1; }
-          ctx.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : `rgba(${cr},${cg},${cb},${((lv - 0.3) * 0.3).toFixed(3)})`;
-          ctx.lineWidth = pass ? (k < VIZ_BASS ? barW * (1.35 - 0.35 * k / VIZ_BASS) : barW) : spacing * 0.95;
-          const L = pass ? len : len * 1.15, g = S * 0.008;           // g: a little gap from the cover
-          ctx.beginPath();
-          for (let side = -1; side <= 1; side += 2){
-            const px = cx + x * side, py = cy + y, dx = nx * side, dy = ny;
-            ctx.moveTo(px + dx * g, py + dy * g); ctx.lineTo(px + dx * (g + L), py + dy * (g + L));
+      // The outline of the picture: its own shape (see vizFitArt), with rounded corners. The bars stand evenly all the way
+      // round it, fanning out at the corners, and slowly travel round it (a kick gives them a push). Bass sits where the
+      // two mirrored halves meet. No bar runs past the canvas, so nothing goes off the screen.
+      const ax = B * vizArtW / 2 * (1 + pulse * 0.05), ay = B * vizArtH / 2 * (1 + pulse * 0.05);
+      // the bars follow a rounder path than the cover's own corners, so they fan out evenly round each corner
+      const rcov = Math.min(ax, ay) * 0.12, rc = Math.min(ax, ay) * 0.34, sx = ax - rc, sy = ay - rc, q = Math.PI * rc / 2;
+      const segs = [2 * sx, q, 2 * sy, q, 2 * sx, q, 2 * sy, q], P = 4 * (sx + sy) + 4 * q;
+      // a point on the outline, s along it from the top-left end of the top edge (clockwise): position and outward normal
+      const at = s0 => {
+        let s = ((s0 % P) + P) % P;
+        for (let i = 0; i < 8; i++){
+          if (s <= segs[i] || i === 7){
+            const f = segs[i] ? s / segs[i] : 0;
+            switch (i){
+              case 0: return [-sx + s, -ay, 0, -1];
+              case 2: return [ax, -sy + s, 1, 0];
+              case 4: return [sx - s, ay, 0, 1];
+              case 6: return [-ax, sy - s, -1, 0];
+              default: {                                           // corner arcs
+                const c = [[sx, -sy, -Math.PI / 2], [sx, sy, 0], [-sx, sy, Math.PI / 2], [-sx, -sy, Math.PI]][(i - 1) / 2];
+                const t = c[2] + f * Math.PI / 2, nx = Math.cos(t), ny = Math.sin(t);
+                return [c[0] + nx * rc, c[1] + ny * rc, nx, ny];
+              }
+            }
           }
-          ctx.stroke();
+          s -= segs[i];
+        }
+      };
+      const now = performance.now(), dts = Math.min(0.1, (now - (vizDrawFlat.t || now)) / 1000); vizDrawFlat.t = now;
+      vizDrawFlat.v = (vizDrawFlat.v || 0) * Math.exp(-dts * 1.5) + (vizWave > 0 && vizWave < 0.05 ? 0.25 : 0);   // a kick's push, fading
+      vizDrawFlat.ph = ((vizDrawFlat.ph || 0) + dts * (0.012 + vizDrawFlat.v)) % 1;                              // laps per second
+      const N = VIZ_BANDS * 2, gap = P / N, bw = Math.max(2, gap * 0.46), L0 = S * 0.17, lim = S * 0.47, g = S * 0.01, bSeg = L0 / SEGS;
+      const top0 = sx;                                           // the top centre, measured along the outline
+      if (vizWave > 0){                                         // the outline thrown off by a kick
+        const d = L0 * (0.15 + 0.85 * vizWave);
+        ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.34 * (1 - vizWave)).toFixed(3)})`; ctx.lineWidth = S * 0.006 * (1 - vizWave) + 1;
+        rr(cx - ax - d, cy - ay - d, 2 * (ax + d), 2 * (ay + d), rcov + d); ctx.stroke();
+      }
+      ctx.lineCap = blocks ? 'butt' : 'round';
+      for (let pass = 0; pass < 2; pass++){                     // 0: soft glow behind, 1: the sharp bars
+        ctx.setLineDash(pass && blocks ? [bSeg * 0.68, bSeg * 0.32] : []);
+        for (let i = 0; i < N; i++){
+          const k = i < VIZ_BANDS ? i : N - 1 - i, lv = vizLevel[k];   // mirrored: bass meets bass, treble meets treble
+          if (!pass && lv < 0.3) continue;
+          const [px, py, nx, ny] = at(top0 + (i + 0.5) * gap + vizDrawFlat.ph * P);
+          let len = blocks ? Math.max(1, Math.round(lv * SEGS)) * bSeg - bSeg * 0.32 : S * 0.006 + lv * L0;
+          // keep the whole bar on the canvas
+          const room = Math.min(nx ? (lim - Math.abs(px)) / Math.abs(nx) : 1e9, ny ? (lim - Math.abs(py)) / Math.abs(ny) : 1e9) - g - bw;
+          len = Math.max(0, Math.min(len, room));
+          ctx.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : `rgba(${cr},${cg},${cb},${((lv - 0.3) * 0.22).toFixed(3)})`;
+          ctx.lineWidth = pass ? (k < VIZ_BASS ? bw * (1.3 - 0.3 * k / VIZ_BASS) : bw) : bw * 2.4;
+          ctx.beginPath(); ctx.moveTo(cx + px + nx * g, cy + py + ny * g); ctx.lineTo(cx + px + nx * (g + len), cy + py + ny * (g + len)); ctx.stroke();
         }
       }
-      ctx.setLineDash([]);
+      ctx.lineCap = 'butt'; ctx.setLineDash([]);
       ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.1 + pulse * 0.5).toFixed(3)})`; ctx.lineWidth = 1 + pulse * S * 0.004;
-      rr(cx - a - S * 0.003, cy - a - S * 0.003, 2 * a + S * 0.006, 2 * a + S * 0.006, a * 0.12); ctx.stroke();
+      rr(cx - ax - S * 0.003, cy - ay - S * 0.003, 2 * ax + S * 0.006, 2 * ay + S * 0.006, rcov); ctx.stroke();
       return;
     }
     // below: the cover sits in the top 74% of the box; the bars stand on a line near the box's bottom edge,
@@ -36094,7 +36276,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     if(id==='extras-settings-section'||id==='playlists-manager-section'||id==='auto-scan-section'||sec.querySelector('#detailed-mode-toggle')||/^Keep MP3 conversions/.test(ft))return 'lib';
     if(id==='downloads-section')return 'dl';
     if(id==='storage-section'||id==='progress-section')return 'data';
-    if(id==='tab-headers-section'||id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
+    if(id==='thumbs-section'||id==='tab-headers-section'||id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
     return 'fun';
   }
 
