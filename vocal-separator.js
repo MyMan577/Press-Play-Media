@@ -2743,6 +2743,123 @@
     }
     return words.sort((a, b) => a.s - b.s);
   }
+  // ---------- Clean mode: a copy of the song with the singing muted on each swear word ----------
+  // Whisper times every sung word (on the vocals, split out first or reused). Each swear word becomes a short span. The copy
+  // is the song minus its Vocals stem inside those spans only, so the beat and the music never drop out: only the voice
+  // goes quiet for a moment (or is played backwards, radio-style, or bleeped). Outside the spans it is the original, untouched.
+  // Saved as the split track "<title> (Clean)"; with Clean mode on, the player plays it instead of the song (see ppPlayAs).
+  const CL_STRONG = [
+    /^(mother|mutha|motha|mo)?f+u+c*k+/, /^f+(c|k)k?(in|ing|ed|er|ers|s)?$/, /^ph+u+c?k/, /^effing$/,
+    /^(bull|horse|dip|ape|chicken|holy)?sh+i+t/, /^shitt/, /^sh[i!1]t(s|ty|ted|ting|head|hole|less|bag)?$/,
+    /^(son\s?of\s?a\s?)?b+i+t+c+h/, /^biatch/, /^cunts?$/, /^twats?$/,
+    /^(ass|asses|asshole|assholes|asshat|arse|arsehole|arseholes|jackass|dumbass|badass|smartass|fatass|kickass|azz)$/,
+    /^dick(s|head|heads|hole)?$/, /^cock(s|sucker|suckers|sucking)?$/, /^pussy$/, /^pussies$/,
+    /^nigg(a|as|az|ah|er|ers|uh)$/, /^niggaz$/, /^fag(s|got|gots)?$/, /^whores?$/, /^sluts?$/, /^hoes?$/, /^bastards?$/,
+    /^wank(er|ers|ing)?$/, /^bollocks$/, /^tits?$/, /^titties$/, /^jizz$/, /^cum(ming|shot)?$/, /^retard(s|ed)?$/
+  ];
+  const CL_MILD = [/^(god)?damn(ed|it)?$/, /^goddamn/, /^hell$/, /^crap(py)?$/, /^piss(ed|ing)?$/, /^bloody$/, /^screw(ed)?$/, /^sucks?$/];
+  const clNorm = w => String(w || '').toLowerCase().replace(/[‘’'`]/g, '').replace(/[^a-z*!1\s-]/g, '').replace(/-/g, '').trim();
+  // extra words typed by the person: "word" matches it exactly, "word*" anything that starts with it
+  const clExtra = s => String(s || '').split(/[,\n]/).map(x => clNorm(x).replace(/\s+/g, '')).filter(Boolean).map(x => /\*$/.test(x) ? new RegExp('^' + x.slice(0, -1).replace(/[^a-z0-9]/g, '')) : new RegExp('^' + x.replace(/[^a-z0-9]/g, '') + 's?$'));
+  function clIsSwear(word, o) {
+    const w = clNorm(word).replace(/\s+/g, ''); if (!w) return false;
+    if (/^[a-z!1]+\*+[a-z*]*$/.test(w)) return true;                // Whisper sometimes writes them censored already: f***, s**t
+    const v = w.replace(/[!1]/g, 'i').replace(/\*/g, '');
+    if (/^(shiitake|shitake|scunthorpe|cocktail|cockpit|cockroach|peacock|hancock|dickens|assume|assess|class|bass|grass|glass|pass|mass)/.test(v)) return false;
+    return CL_STRONG.some(r => r.test(v)) || (o.mild && CL_MILD.some(r => r.test(v))) || (o.extra || []).some(r => r.test(v));
+  }
+  // Whisper may split one sung word into pieces ("mother" "fucker"): neighbours that touch are also tried joined.
+  function clSpans(words, o) {
+    const sp = [], hit = [];
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i]; if (clIsSwear(w.text, o)) { hit.push(w); continue; }
+      const n = words[i + 1];
+      if (n && n.s - w.e < 0.12 && clIsSwear(String(w.text) + String(n.text), o)) { hit.push({ s: w.s, e: n.e, text: String(w.text) + String(n.text) }); i++; }
+    }
+    for (const w of hit) { const e = Math.max(w.e, w.s + 0.22); sp.push([Math.max(0, w.s - 0.08), e + 0.12, w]); }
+    sp.sort((a, b) => a[0] - b[0]);
+    const out = [];
+    for (const q of sp) { const l = out[out.length - 1]; if (l && q[0] <= l[1] + 0.15) { l[1] = Math.max(l[1], q[1]); l[2].push(q[2]); } else out.push([q[0], q[1], [q[2]]]); }
+    return out;
+  }
+  const clStars = w => { const x = String(w || '').trim(); return x.length <= 1 ? x : x[0] + '*'.repeat(Math.min(6, x.length - 1)); };
+  // How far the decoded vocals sit from the song (an MP3 stem starts a few dozen ms late): the lag that lines them up best,
+  // found on the sung parts around the spans. Coarse on a quarter-rate copy, then to the sample.
+  function clLag(mx, vx, spans, sr) {
+    const W = Math.floor(sr * 1.5), MAXL = Math.floor(sr * 0.12), wins = [];
+    for (const s of spans.slice(0, 4)) { const a = Math.max(MAXL, Math.floor((s[0] + s[1]) / 2 * sr - W / 2)); if (a + W + MAXL < Math.min(mx.length, vx.length)) wins.push(a); }
+    if (!wins.length) return 0;
+    const score = (d, step) => { let q = 0; for (const a of wins) for (let i = a; i < a + W; i += step) q += mx[i] * vx[i + d]; return q; };
+    let best = 0, bs = -Infinity;
+    for (let d = -MAXL; d <= MAXL; d += 4) { const q = score(d, 4); if (q > bs) { bs = q; best = d; } }
+    const c = best; for (let d = c - 4; d <= c + 4; d++) { const q = score(d, 1); if (q > bs) { bs = q; best = d; } }
+    return best;
+  }
+  // Renders the copy in place in l/r (the decoded song). v: the vocals [l, r] or null (then everything is muted in the spans).
+  function clRender(l, r, v, spans, style, sr) {
+    const mx = new Float32Array(l.length); for (let i = 0; i < l.length; i++) mx[i] = l[i] + r[i];
+    let lag = 0, gain = 1;
+    if (v) {
+      const vm = new Float32Array(v[0].length); for (let i = 0; i < vm.length; i++) vm[i] = v[0][i] + v[1][i];
+      lag = clLag(mx, vm, spans, sr);
+      let ov = 0, vv = 0;                                            // least-squares level of the vocals inside the spans, kept near 1
+      for (const s of spans) for (let i = Math.floor(s[0] * sr); i < Math.min(l.length, Math.ceil(s[1] * sr)); i++) { const j = i + lag; if (j < 0 || j >= vm.length) continue; ov += mx[i] * vm[j]; vv += vm[j] * vm[j]; }
+      if (vv > 1e-6) gain = Math.max(0.75, Math.min(1.2, ov / vv));
+    }
+    const F = Math.floor(sr * 0.012);
+    for (const s of spans) {
+      const a = Math.max(0, Math.floor(s[0] * sr)), b = Math.min(l.length, Math.ceil(s[1] * sr)), n = b - a; if (n <= 2 * F) continue;
+      for (let i = a; i < b; i++) {
+        const k = i - a, g = k < F ? 0.5 - 0.5 * Math.cos(Math.PI * k / F) : n - k < F ? 0.5 - 0.5 * Math.cos(Math.PI * (n - k) / F) : 1;
+        if (!v) { const m = 1 - g; l[i] *= m; r[i] *= m; if (style === 'bleep') { const b0 = g * 0.22 * Math.sin(2 * Math.PI * 1000 * k / sr); l[i] += b0; r[i] += b0; } continue; }
+        const j = i + lag, vl = j >= 0 && j < v[0].length ? v[0][j] * gain : 0, vr = j >= 0 && j < v[1].length ? v[1][j] * gain : 0;
+        l[i] -= g * vl; r[i] -= g * vr;
+        if (style === 'reverse') { const jr = (a + b - 1 - k) + lag; if (jr >= 0 && jr < v[0].length) { l[i] += g * v[0][jr] * gain; r[i] += g * v[1][jr] * gain; } }
+        else if (style === 'bleep') { const b0 = g * 0.18 * Math.sin(2 * Math.PI * 1000 * k / sr); l[i] += b0; r[i] += b0; }
+      }
+    }
+    return { lag, gain };
+  }
+  async function clEncode(l, r, status) {
+    const e = makeEncoder(), B = 1152 * 200;
+    for (let i = 0; i < l.length; i += B) { e.push(l.subarray(i, i + B), r.subarray(i, i + B)); if ((i / B) % 4 === 3) { status('Saving the clean copy… ' + Math.round(i / l.length * 100) + '%'); await tick(); } }
+    return e.finish();
+  }
+  // o: Whisper options as for transcribeWords, plus style ('vocals' | 'reverse' | 'bleep' | 'all'), mild, extra (text).
+  async function makeCleanCopy(t, o, status) {
+    if (!t) throw new Error('Play or select a song first.');
+    if (t.kind !== 'audio') throw new Error('Clean mode works on songs, not videos (yet).');
+    if (t.stem) throw new Error('This is a split track. Pick the song itself.');
+    if (t.cueOf || t.cueStart != null) throw new Error('Clean copies cannot be made of one song inside a whole-album file (CUE sheet).');
+    const words = await transcribeWords(t, Object.assign({}, o, { clean: o.style !== 'all' || o.clean }), status);
+    const opt = { mild: !!o.mild, extra: clExtra(o.extra) };
+    const spans = clSpans(words, opt);
+    const found = spans.reduce((n, s) => n + s[2].length, 0);
+    if (!spans.length) return { n: 0, words: words.length, list: [] };
+    if (heavyJob) throw new Error('Another split or transcription is still running. Wait for it to finish.');
+    heavyJob = true;
+    try {
+      const A = window.__ppApi;
+      let style = o.style || 'vocals', v = null, note = '';
+      if (style !== 'all') {
+        const vs = findVocalsStem(A && A.tracks(), t);
+        if (vs) { status('Reading the vocals…'); await tick(); try { v = await decode(vs.url); v = [v[0].slice(), v[1].slice()]; } catch (e) { console.warn('Could not read the vocals stem', e); } }
+        if (!v) { note = 'The vocals could not be read, so the whole sound is muted on those words instead.'; style = style === 'bleep' ? 'bleep' : 'all'; }
+      }
+      status('Reading the song…'); await tick();
+      const d = await decode(t.url), l = d[0].slice(), r = d[1] === d[0] ? d[0].slice() : d[1].slice();
+      status('Muting ' + found + ' word' + (found === 1 ? '' : 's') + '…'); await tick();
+      const info = clRender(l, r, style === 'all' ? null : v, spans, style, SR);
+      v = null;
+      const enc = await clEncode(l, r, status);
+      const name = String(t.title || 'Song').replace(/[\\/:*?"<>|]+/g, '_') + ' (Clean).' + enc.ext;
+      addSplit([new File([enc.blob], name, { type: enc.blob.type })], { srcId: t.dbId, srcTitle: t.title, makePlaylist: false });
+      if (A && A.cleanCopyAdded) A.cleanCopyAdded(t.dbId);
+      const list = spans.flatMap(s => s[2].map(w => ({ s: w.s, w: clStars(w.text) })));
+      try { const all = JSON.parse(localStorage.getItem('ppvCleanLog') || '{}'); all[t.dbId] = { n: found, ts: Date.now(), st: style, l: list.slice(0, 80).map(x => [Math.round(x.s * 10) / 10, x.w]) }; localStorage.setItem('ppvCleanLog', JSON.stringify(all)); } catch (e) { if (typeof ppCaught === 'function') ppCaught(e); }
+      return { n: found, words: words.length, list, style, note, lag: info.lag };
+    } finally { heavyJob = false; }
+  }
   // Whisper often skips sung passages it is unsure of (and never goes back), so whole verses can go missing.
   // After the main pass, every stretch of at least 2.5 s where the (vocal) audio is clearly loud but no line covers it is decoded again on
   // its own, and the lines heard there are added. Returns the stretches as [[start, end], ...].
@@ -3693,6 +3810,14 @@
       '<div class="ppv-note">Time the words keeps the lyrics this song already has, word for word. It only listens for when each word is sung, so the sing-along highlight can follow it exactly. Parakeet (if picked above) is the most precise; otherwise Whisper is used. Editing the lines in the lyrics editor afterwards drops the word timings again.</div>' +
       '<button id="ppv-wsrt" class="ppv-sec" style="display:none">Download .srt</button><button id="ppv-wfree" class="ppv-sec">Free up Whisper download</button>' +
       '<div id="ppv-wout" class="ppv-out"></div>' +
+      '<div style="margin-top:12px"><b>Clean mode</b></div>' +
+      '<label class="ppv-c"><input type="checkbox" id="ppv-clon" data-keep="1"> Clean mode: play the clean copy of a song when it has one</label>' +
+      '<select id="ppv-clstyle"><option value="vocals">Mute just the singing (the music keeps playing)</option><option value="reverse">Play the word backwards (radio edit)</option><option value="bleep">Bleep it</option><option value="all">Mute everything for a moment</option></select>' +
+      '<label class="ppv-c"><input type="checkbox" id="ppv-clmild"> Also mild words (damn, hell, crap, piss\u2026)</label>' +
+      '<input type="text" id="ppv-clextra" placeholder="Extra words to mute, e.g. dang, frick*">' +
+      '<button id="ppv-clgo">Make a clean copy of the current song</button>' +
+      '<div class="ppv-note">Whisper listens for every sung word (on the vocals, split out first or reused), and each swear word is muted in a copy of the song: only the voice goes quiet for that moment, the beat carries on. The copy is kept under Split tracks as \u201c(Clean)\u201d; with Clean mode on it plays in place of the song, everywhere. Songs without a copy play as they are. Whisper can miss a word, so check a song before trusting it around kids.</div>' +
+      '<div id="ppv-clout" class="ppv-out"></div>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Summary length: <select id="ppv-sumlen" data-sync="ppvSumLen" style="width:100%;display:block">' + Object.keys(SUM_LENS).map(k => '<option value="' + k + '">' + SUM_LENS[k].label + '</option>').join('') + '</select></label>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Summary style: <select id="ppv-sumstyle" data-sync="ppvSumStyle" style="width:100%;display:block">' + menuOpts(SUM_STYLES) + '</select></label>' +
       '<label class="ppv-c" style="display:block;margin-top:10px">Close reading: <select id="ppv-close" data-sync="ppvClose" style="width:100%;display:block">' + menuOpts(CLOSE_MODES) + '</select></label>' +
@@ -4096,6 +4221,32 @@
       } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
       busy(false);
     };
+    // ----- Clean mode: a copy of the song with the singing muted on each swear word (makeCleanCopy) -----
+    {
+      const clon = $('#ppv-clon'), clst = $('#ppv-clstyle'), clmild = $('#ppv-clmild'), clex = $('#ppv-clextra'), clout = $('#ppv-clout');
+      clon.checked = ls('ppCleanMode') === '1'; clst.value = ls('ppvClStyle') || 'vocals'; clmild.checked = ls('ppvClMild') === '1'; clex.value = ls('ppvClExtra') || '';
+      const reload = () => { const a = A(); if (a && a.reloadForClean) a.reloadForClean(); };
+      clon.onchange = () => { ls('ppCleanMode', clon.checked ? '1' : '0'); reload(); const t = cur(), a = A(); h.status(clon.checked ? (t && a && a.cleanCopyOf && a.cleanCopyOf(t) ? 'Clean mode on: this song now plays its clean copy.' : 'Clean mode on. Songs with a clean copy play it.') : 'Clean mode off: songs play as they are.'); };
+      clst.onchange = () => ls('ppvClStyle', clst.value); clmild.onchange = () => ls('ppvClMild', clmild.checked ? '1' : '0'); clex.onchange = () => ls('ppvClExtra', clex.value);
+      const mm = s => { s = Math.max(0, s); return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
+      $('#ppv-clgo').onclick = async () => {
+        busy(true); clout.textContent = '';
+        try {
+          const t = cur(); if (!t) throw new Error('Play or select a song first.');
+          { const m = WH[wsize.value] && WH[wsize.value][2]; if (m && m.big && ls('ppvWBig_' + wsize.value) !== '1') { if (!confirm('This model is a ~' + m.big + ' MB download and needs plenty of free memory. Continue?')) { busy(false); return; } ls('ppvWBig_' + wsize.value, '1'); } }
+          const wst = s => { h.status(s); const m = /(\d+)%/.exec(s); if (m) document.querySelectorAll('.ppv-bar-wh i').forEach(e => e.style.width = m[1] + '%'); };
+          const r = await makeCleanCopy(t, { size: wsize.value, lang: wlang.disabled ? '' : wlang.value, clean: true, model: h.sel.value, strength: +h.sl.value, lv: h.LV(), style: clst.value, mild: clmild.checked, extra: clex.value }, wst);
+          if (!r.words) throw new Error('No singing was heard in this song.');
+          if (!r.n) { clout.textContent = 'No swear words heard in \u201c' + t.title + '\u201d (' + r.words + ' words checked). It is clean already, so no copy was made.'; h.status('Done.'); busy(false); return; }
+          if (ls('ppCleanMode') === null) { ls('ppCleanMode', '1'); clon.checked = true; reload(); }   // first copy ever: switch Clean mode on
+          clout.textContent = 'Muted ' + r.n + ' word' + (r.n === 1 ? '' : 's') + ' in \u201c' + t.title + '\u201d (' + r.words + ' words checked).' + (r.note ? '\n' + r.note : '') + '\n' +
+            r.list.slice(0, 30).map(x => mm(x.s) + '  ' + x.w).join('\n') + (r.list.length > 30 ? '\n\u2026' : '') +
+            (clon.checked ? '\nClean mode is on, so this song now plays the clean copy.' : '\nTurn on Clean mode above to play the clean copy.');
+          h.status('Done.');
+        } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
+        busy(false);
+      };
+    }
     const ST_hlOn = () => { try { return !!JSON.parse(ls('ppvSongText') || '{}').hl; } catch (e) { return false; } };
     wsrt.onclick = () => {
       if (!lastSrt) return;
@@ -4925,13 +5076,13 @@
       .m-err .gear{animation:ppvShake .5s ease-in-out 2}
       .ppv-ball.bl-eq .gear{animation:ppvHop .5s ease-out 1}
       .ppv-ball .pu{transition:translate .25s}
-      .ppv-ball[data-props=phone] .pu{translate:1.6px 1.2px}
-      .ppv-ball[data-props=glass] .pu{translate:1.2px 0}
-      .ppv-ball[data-props=pencil] .pu{translate:.6px 1.8px}
-      .ppv-ball[data-props=scissors] .pu{translate:-1.4px 1.2px}
-      .ppv-ball[data-props=timer] .pu{translate:1.6px 1px}
-      .ppv-ball[data-props=note] .pu{translate:1.4px -1.4px}
-      .ppv-ball[data-props="wand,wizard"] .pu,.ppv-ball[data-props=wand] .pu{translate:1.4px -1px}
+      .ppv-ball[data-hold=phone] .pu{translate:1.6px 1.2px}
+      .ppv-ball[data-hold=glass] .pu{translate:1.2px 0}
+      .ppv-ball[data-hold=pencil] .pu{translate:.6px 1.8px}
+      .ppv-ball[data-hold=scissors] .pu{translate:-1.4px 1.2px}
+      .ppv-ball[data-hold=timer] .pu{translate:1.6px 1px}
+      .ppv-ball[data-hold=note] .pu{translate:1.4px -1.4px}
+      .ppv-ball[data-hold=wand] .pu{translate:1.4px -1px}
       .ppv-ball .blq,.ppv-ball .swh,.ppv-ball .scA,.ppv-ball .scB,.ppv-ball .blstar{transform-box:fill-box;transform-origin:50% 50%}
       .ppv-ball .blq{transform-origin:50% 100%;animation:blEq .7s ease-in-out infinite alternate}
       .ppv-ball .blq:nth-child(2){animation-delay:-.2s}.ppv-ball .blq:nth-child(3){animation-delay:-.4s}.ppv-ball .blq:nth-child(4){animation-delay:-.1s}
@@ -6098,7 +6249,7 @@
       }, 400);
     });
     const idleUnload = () => { clearTimeout(idleT); idleT = setTimeout(() => { if (gen && !chatBusy && !holdModel) unloadModel(); }, keepMs()); };
-    const heavyBusy = () => ['ppv-go', 'ppv-wgo', 'ppv-tag'].some(id => { const b = document.getElementById(id); return b && b.disabled; });
+    const heavyBusy = () => ['ppv-go', 'ppv-wgo', 'ppv-clgo', 'ppv-tag'].some(id => { const b = document.getElementById(id); return b && b.disabled; });
     // The chat brain (tiny language model) is optional. Everything Bloopy DOES (moods, playlists, tagging, player control) runs without it.
     const brainOn = () => { const v = lsGet('ppvBrain'); return v == null ? lsGet('ppvChatDl') === '1' : v === '1'; };   // unset: on only if it was already downloaded
     const setBrain = v => { lsSet('ppvBrain', v ? '1' : '0'); if (!v) unloadModel(); const b = document.getElementById('ppv-brain-on'); if (b) b.checked = !!v; };
@@ -8527,15 +8678,21 @@
     }
     // What the splitting / tagging / lyrics jobs hold
     function blPropOfJob(k) { return ({ sep: 'scissors', enc: 'scissors', wh: 'pencil', tag: 'glass', dec: 'glass', dl: 'phone', err: 'phone' })[k] || null; }
-    // Equip items (one name, or a list). Anything not in the list goes back in. It all goes back off after a few quiet seconds.
+    // Bloopy wears two layers: his outfit (picked in the wardrobe or by name, kept between visits) and the item a task hands him
+    // (scissors while splitting, a pencil for lyrics). A task item takes its slot for a few quiet seconds, then the outfit comes back.
     function blBurst(b) { const g = b.querySelector('.burst'); if (!g) return; g.classList.remove('go'); void g.getBoundingClientRect(); g.classList.add('go'); setTimeout(() => g.classList.remove('go'), 1100); }
-    function blEquip(want) {
-      clearTimeout(blEqT);
-      const W = want ? [].concat(want).filter(Boolean) : [];
-      if (W.length) blEqT = setTimeout(() => blEquip(null), 6000);
-      [pb, fb, cball].forEach(b => {
+    const BL_SLOT = { headphones: ['ears'], glasses: ['face'], wizard: ['head'], party: ['head'], crown: ['head'], phone: ['rh'], glass: ['rh'], wand: ['rh'], timer: ['rh'], note: ['rh'], pencil: ['rh', 'lh'], scissors: ['lh'] };
+    const blClash = (a, b) => a !== b && (BL_SLOT[a] || []).some(s => (BL_SLOT[b] || []).includes(s));
+    // later items win: ['crown', 'party'] keeps the party hat
+    const blFit = list => { const out = []; [].concat(list || []).filter(k => BL_SLOT[k]).forEach(k => { for (let i = out.length - 1; i >= 0; i--) if (out[i] === k || blClash(out[i], k)) out.splice(i, 1); out.push(k); }); return out; };
+    let blOutfit = blFit(String(lsGet('ppvOutfit') || '').split(',')), blTemp = [];
+    const blBalls = new Set();                                       // extra balls that dress like him (the wardrobe preview)
+    function blShow() {
+      const W = blTemp.concat(blOutfit.filter(p => !blTemp.includes(p) && !blTemp.some(t => blClash(t, p)))), hold = W.find(p => (BL_SLOT[p] || []).some(s => s === 'rh' || s === 'lh')) || '';
+      [pb, fb, cball, ...blBalls].forEach(b => {
         if (!b) return;
         const cur = (b.dataset.props || '').split(',').filter(Boolean);
+        if (hold) b.dataset.hold = hold; else delete b.dataset.hold;
         if (!cur.length && !W.length) return;
         cur.filter(p => !W.includes(p)).forEach(p => b.querySelectorAll('.prop[data-p="' + p + '"]').forEach(o => { o.classList.remove('on'); o.classList.add('off'); }));
         const add = W.filter(p => !cur.includes(p));
@@ -8544,6 +8701,17 @@
         if (add.length) { b.classList.remove('bl-eq'); void b.offsetWidth; b.classList.add('bl-eq'); setTimeout(() => b.classList.remove('bl-eq'), 600); }
       });
     }
+    // A task's item (one name, or a list); null puts it away. It goes back by itself after a few quiet seconds.
+    function blEquip(want) {
+      clearTimeout(blEqT);
+      blTemp = want ? [].concat(want).filter(Boolean) : [];
+      if (blTemp.length) blEqT = setTimeout(() => blEquip(null), 6000);
+      blShow();
+    }
+    // The outfit he keeps on: the whole list, saved.
+    function blWear(list) { blOutfit = blFit(list); lsSet('ppvOutfit', blOutfit.join(',')); blShow(); try { if (lcPaint) lcPaint(); } catch (e) {} }
+    const blWearing = k => blOutfit.includes(k);
+    setTimeout(blShow, 0);
     // ---------- Recommended actions: up to five things to try, chosen from what is happening right now (not the full list). ----------
     const BL_SUGGEST_RE = /^(?:what (?:can|could|should) i (?:do|say|try|ask)(?: now| here| next| with this(?: song| track)?)?|what (?:else )?(?:can|should) i (?:do|try)|suggest(?: me)?(?: something| a command| an action| an option| some commands)?|recommend(?: me)? (?:an? )?(?:action|command|option)s?|recommended (?:actions?|commands?|options?)|any (?:ideas|suggestions)(?: for (?:what|commands?|something to do))?|what are my options|what can you do (?:now|here|with this))$/i;
     function blSuggestions() {
@@ -8570,8 +8738,8 @@
     const BL_SKIN_ALIAS = { orange: 'orange', pumpkin: 'pumpkin', basketball: 'basketball', 'basket ball': 'basketball', soccer: 'soccer', 'soccer ball': 'soccer', football: 'soccer', earth: 'earth', planet: 'earth', world: 'earth', cat: 'cat', kitty: 'cat', kitten: 'cat', bunny: 'bunny', rabbit: 'bunny', panda: 'panda', penguin: 'penguin', mint: 'mint', green: 'mint', sunset: 'sunset', midnight: 'midnight', night: 'midnight', gold: 'gold', golden: 'gold' };
     const BL_SKIN_DEFAULT = /^(?:default|normal|original|plain|regular|reset|none|usual|bloopy|bloop)$/;
     function blSkinSet(k) {
-      document.querySelectorAll('.ppv-ball').forEach(b => { if (k) b.dataset.skin = k; else delete b.dataset.skin; });
-      lsSet('ppvSkin', k || '');
+      new Set([...document.querySelectorAll('.ppv-ball'), ...blBalls]).forEach(b => { if (k) b.dataset.skin = k; else delete b.dataset.skin; });
+      lsSet('ppvSkin', k || ''); try { if (lcPaint) lcPaint(); } catch (e) {}
     }
     // "skin cat", "become a pumpkin", "look like the earth", "default skin", "skins" (list)
     function blSkinCmd(t) {
@@ -8594,11 +8762,11 @@
       const x = String(t).toLowerCase().trim().replace(/[.!?]+$/, '');
       let m = x.match(/^(?:put on|wear|equip|try on|use|bring out|pull out|show me|dress up in|get|add)\s+(?:the |my |a |an |your )?(.+?)(?: please)?$/) || x.match(/^(?:the |my |a |an |your )?(.+?)(?: please)?$/);
       const it = m && blItem(m[1]);
-      if (it) { blEquip(it); return blSay(BL_ITEM_SAY[[].concat(it)[0]]); }
+      if (it) { blWear(blOutfit.concat(it)); return blSay(BL_ITEM_SAY[[].concat(it)[0]]); }
       if ((m = x.match(/^(?:take off|take away|put away|unequip|remove|take)\s+(?:the |my |your |all (?:of )?(?:the |my )?)?(.+?)(?: off)?(?: please)?$/)) && !/\b(from|vocals?|this|it|song|track|playlist|volume|tags?)\b/.test(m[1])) {
         const w = m[1].trim();
-        if (/^(?:everything|all|accessories|accessory|items|stuff|costume|dress)$/.test(w)) { blEquip(null); return blSay('Everything is back in the bag.'); }
-        const off = blItem(w); if (off) { const now = ((pb && pb.dataset.props) || '').split(',').filter(Boolean), gone = [].concat(off); blEquip(now.filter(p => !gone.includes(p))); return blSay('Taken off.'); }
+        if (/^(?:everything|all|accessories|accessory|items|stuff|costume|dress)$/.test(w)) { blEquip(null); blWear([]); return blSay('Everything is back in the bag.'); }
+        const off = blItem(w); if (off) { const gone = [].concat(off); if (blTemp.some(p => gone.includes(p))) blEquip(null); blWear(blOutfit.filter(p => !gone.includes(p))); return blSay('Taken off.'); }
       }
       return false;
     }
@@ -8937,25 +9105,77 @@
       c.sort((a, b) => b[2] - a[2]); lcAll = c; if (noDraw === true) return; const top = c.slice(0, 6), key = where + '|' + top.map(x => x[0]).join('|'); if (key === lcChipKey) return; lcChipKey = key; lcChipBar.textContent = '';
       top.forEach(([label, act]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = () => { typeof act === 'function' ? act() : send(act); }; lcChipBar.appendChild(b); });
     }
-    // two pinned menus under the chips: every recommended command the chips know about, and Bloopy's accessories
-    const LC_ACC = [['Wizard', 'wizard', 'wizard'], ['Party hat', 'party hat', 'party'], ['Crown', 'crown', 'crown'], ['Glasses', 'glasses', 'glasses'], ['Headphones', 'headphones', 'headphones'], ['Phone', 'phone', 'phone'], ['Pencil', 'pencil', 'pencil'], ['Note', 'note', 'note'], ['Timer', 'timer', 'timer'], ['Scissors', 'scissors', 'scissors']];
-    let lcMenu = '', lcAll = [];
-    const lcWorn = () => ((typeof pb !== 'undefined' && pb && pb.dataset.props) || '').split(',').filter(Boolean);
+    // Pinned menus under the chips: every recommended command the chips know about, and Bloopy's wardrobe (accessories and skins)
+    // as a grid of picture tiles with a live preview of him at the top. Tiles toggle; an item that sits where another one is swaps it out.
+    const LC_ACC = [['Hats', [['wizard', 'Wizard hat'], ['party', 'Party hat'], ['crown', 'Crown']]],
+      ['Face', [['glasses', 'Glasses'], ['headphones', 'Headphones']]],
+      ['In his hands', [['wand', 'Wand'], ['note', 'Music note'], ['glass', 'Magnifier'], ['phone', 'Phone'], ['timer', 'Stopwatch'], ['pencil', 'Pencil & pad'], ['scissors', 'Scissors']]]];
+    const LC_SAY_OFF = ['Back in the bag.', 'Off it comes.', 'Okay, putting that away.'];
+    let lcMenu = '', lcAll = [], lcCap = '', lcPrev = null;
+    { const st = document.createElement('style');
+      st.textContent = '#ppv-chat .ch-menu.wd{display:block;max-height:min(320px,46vh);padding:4px 8px 8px}' +
+        '.bl-wd-top{display:flex;align-items:center;gap:10px;padding:6px 8px;margin-bottom:6px;border-radius:14px;background:radial-gradient(120% 140% at 20% 50%,color-mix(in srgb,var(--accent,#7c5cff) 26%,#24252b),#202127);position:sticky;top:0;z-index:1}' +
+        '.bl-wd-top .ppv-ball{width:64px;height:64px;cursor:default}.bl-wd-cap{flex:1;min-width:0;font-size:12.5px;line-height:1.35;color:#e9e9f0}.bl-wd-cap small{display:block;color:#9a9ba6;font-size:11px;margin-top:2px}' +
+        '.bl-wd-act{display:flex;flex-direction:column;gap:5px}#ppv-chat .bl-wd-act button{border-radius:10px;padding:5px 9px;font-size:11.5px;border:1px solid #4a4b55;background:#2f3037;color:#eee;white-space:nowrap}' +
+        '.bl-wd h4{margin:8px 2px 5px;font:600 10.5px/1 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#9a9ba6}' +
+        '.bl-wd-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px}' +
+        '#ppv-chat .bl-wd-g button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:68px;padding:8px 4px 6px;border-radius:14px;border:1.5px solid #3a3b44;background:linear-gradient(#2c2d34,#25262c);color:#ddd;font-size:11px;line-height:1.15;text-align:center;white-space:normal;cursor:pointer;transition:transform .12s,border-color .15s,background .15s}' +
+        '#ppv-chat .bl-wd-g button:active{transform:scale(.93)}' +
+        '#ppv-chat .bl-wd-g button svg{width:34px!important;height:34px!important;margin:0!important;vertical-align:0!important;flex:none;filter:drop-shadow(0 2px 2px #0006)}' +
+        '#ppv-chat .bl-wd-g button.on{border-color:var(--accent,#7c5cff);background:linear-gradient(color-mix(in srgb,var(--accent,#7c5cff) 30%,#2c2d34),#25262c);color:#fff;box-shadow:0 0 0 1px var(--accent,#7c5cff) inset,0 0 12px color-mix(in srgb,var(--accent,#7c5cff) 45%,transparent)}' +
+        '#ppv-chat .bl-wd-g button.on:after{content:"✓";position:absolute;top:4px;right:5px;width:15px;height:15px;border-radius:50%;background:var(--accent,#7c5cff);color:#fff;font:700 10px/15px system-ui,sans-serif}' +
+        '#ppv-chat .bl-wd-g button.pop{animation:blTilePop .35s cubic-bezier(.2,1.6,.4,1)}@keyframes blTilePop{0%{transform:scale(.85)}100%{transform:scale(1)}}' +
+        '@media (prefers-reduced-motion:reduce){#ppv-chat .bl-wd-g button{transition:none;animation:none}}';
+      document.head.appendChild(st); }
+    // the preview: one more Bloopy that dresses like the others
+    function lcPreview() { if (!lcPrev) { lcPrev = ball(); lcPrev.setAttribute('aria-label', 'Bloopy, wearing your picks'); blBalls.add(lcPrev); try { blDeco(lcPrev); } catch (e) {} blShow(); } return lcPrev; }
+    const lcHop = () => { const b = lcPreview(); b.classList.remove('bl-eq'); void b.offsetWidth; b.classList.add('bl-eq'); setTimeout(() => b.classList.remove('bl-eq'), 600); blFace(b, 'greet'); clearTimeout(lcHop.t); lcHop.t = setTimeout(() => blFace(b, 'idle'), 1400); };
+    // a random outfit: maybe a hat, maybe something on his face, maybe something in his hands
+    function lcShuffle() {
+      const r = p => Math.random() < p, one = a => a[Math.floor(Math.random() * a.length)], o = [];
+      if (r(.75)) o.push(one(['wizard', 'party', 'crown']));
+      if (r(.4)) o.push('glasses'); if (r(.3)) o.push('headphones');
+      if (r(.7)) o.push(one(['wand', 'note', 'glass', 'phone', 'timer', 'pencil', 'scissors']));
+      if (!o.length) o.push('party');
+      return o;
+    }
+    let lcPaint = null;                                               // repaints the open wardrobe in place (no rebuild, so worn items do not fly on again)
     function lcDrawMenu() {
-      lcMenuBtns.textContent = ''; lcMenuBar.textContent = '';
-      [['rec', 'Recommended'], ['acc', 'Accessories'], ['skin', 'Skins']].forEach(([k, label]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (lcMenu === k) b.className = 'on'; b.onclick = () => { lcMenu = lcMenu === k ? '' : k; lcDrawMenu(); }; lcMenuBtns.appendChild(b); });
+      lcMenuBtns.textContent = ''; lcMenuBar.textContent = ''; lcPaint = null; lcMenuBar.classList.toggle('wd', lcMenu === 'acc' || lcMenu === 'skin');
+      [['rec', 'Recommended'], ['acc', '🎩 Accessories'], ['skin', '🎨 Skins']].forEach(([k, label]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (lcMenu === k) b.className = 'on'; b.onclick = () => { lcMenu = lcMenu === k ? '' : k; lcCap = ''; lcDrawMenu(); }; lcMenuBtns.appendChild(b); });
       const mk = (label, fn, on, ic) => { const b = document.createElement('button'); b.type = 'button'; if (ic) b.insertAdjacentHTML('beforeend', ic.charAt(0) === '<' ? ic : blIcon(ic)); b.append(label); if (on) b.className = 'on'; b.onclick = fn; lcMenuBar.appendChild(b); };
       if (lcMenu === 'rec') { lcChips(true); lcAll.forEach(([label, act]) => mk(label, () => { typeof act === 'function' ? act() : send(act); })); }
-      if (lcMenu === 'acc') {
-        const worn = lcWorn();
-        LC_ACC.forEach(([label, name, ic]) => { const need = [].concat(blItem(name) || []), on = need.length && need.every(p => worn.includes(p)); mk(label, () => { blDress(on ? 'take off ' + name : name); lcDrawMenu(); }, on, ic); });
-        mk('Take all off', () => { blDress('take off everything'); lcDrawMenu(); });
+      if (lcMenu !== 'acc' && lcMenu !== 'skin') return;
+      const acc = lcMenu === 'acc', wd = document.createElement('div'); wd.className = 'bl-wd';
+      const top = wd.appendChild(document.createElement('div')); top.className = 'bl-wd-top'; top.appendChild(lcPreview());
+      const cap = top.appendChild(document.createElement('div')); cap.className = 'bl-wd-cap'; cap.setAttribute('aria-live', 'polite');
+      const capT = cap.appendChild(document.createElement('span')), capS = cap.appendChild(document.createElement('small'));
+      const act = top.appendChild(document.createElement('div')); act.className = 'bl-wd-act';
+      const abtn = (t, fn) => { const b = act.appendChild(document.createElement('button')); b.type = 'button'; b.textContent = t; b.onclick = fn; return b; };
+      const tiles = [];
+      const tile = (grid, key, ic, label, fn) => { const b = grid.appendChild(document.createElement('button')); b.type = 'button'; b.insertAdjacentHTML('beforeend', ic); b.appendChild(document.createElement('span')).textContent = label; tiles.push([b, key]);
+        b.onclick = () => { fn(); lcHop(); paint(); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }; };
+      const sec = name => { const h = wd.appendChild(document.createElement('h4')); h.textContent = name; const g = wd.appendChild(document.createElement('div')); g.className = 'bl-wd-g'; return g; };
+      let off = null;
+      if (acc) {
+        abtn('🎲 Shuffle', () => { let o; do o = lcShuffle(); while (o.join() === blOutfit.join()); blWear(o); lcCap = pick(['How about this look?', 'Fresh fit!', 'Dressed by dice.', 'I feel fancy.', 'Ooh, bold choice.']); lcHop(); paint(); });
+        off = abtn('Take all off', () => { blWear([]); lcCap = 'Back to basics.'; lcHop(); paint(); });
+        LC_ACC.forEach(([name, items]) => { const g = sec(name); items.forEach(([k, label]) => tile(g, k, blIcon(k), label, () => {
+          if (blWearing(k)) { blWear(blOutfit.filter(p => p !== k)); lcCap = pick(LC_SAY_OFF); }
+          else { const swapped = blOutfit.filter(p => blClash(p, k)); blWear(blOutfit.concat(k)); lcCap = (BL_ITEM_SAY[k] || 'Nice.') + (swapped.length ? ' (Swapped out the ' + swapped.map(p => (LC_ACC.flatMap(x => x[1]).find(x => x[0] === p) || [p, p])[1].toLowerCase()).join(' and ') + '.)' : ''); } })); });
+      } else {
+        abtn('🎲 Surprise', () => { const cur = lsGet('ppvSkin') || '', ks = BL_SKIN_KEYS.filter(k => k !== cur), k = ks[Math.floor(Math.random() * ks.length)]; blSkinSet(k); lcCap = BL_SKINS[k].say; lcHop(); paint(); });
+        const g = sec('Skins');
+        tile(g, '', blSkinIcon(''), 'Classic', () => { blSkinSet(''); lcCap = 'Back to my usual self.'; });
+        BL_SKIN_KEYS.forEach(k => tile(g, k, blSkinIcon(k), BL_SKINS[k].name, () => { blSkinSet(k); lcCap = BL_SKINS[k].say; }));
       }
-      if (lcMenu === 'skin') {
-        const cur = lsGet('ppvSkin') || '';
-        mk('Default', () => { blSkinCmd('skin default'); lcDrawMenu(); }, !cur, blSkinIcon(''));
-        BL_SKIN_KEYS.forEach(k => mk(BL_SKINS[k].name, () => { blSkinCmd('skin ' + k); lcDrawMenu(); }, cur === k, blSkinIcon(k)));
+      function paint() {
+        const cur = lsGet('ppvSkin') || '', n = blOutfit.length;
+        tiles.forEach(([b, k]) => { const on = acc ? blWearing(k) : (BL_SKINS[cur] ? cur : '') === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+        if (acc) { capT.textContent = lcCap || (n ? 'Looking sharp!' : 'Dress me up! Tap things to try them on.'); capS.textContent = n ? n + ' item' + (n === 1 ? '' : 's') + ' on · tap again to take off' : 'One hat, and one thing for each hand.'; off.style.display = n ? '' : 'none'; }
+        else { capT.textContent = lcCap || 'Pick a new look.'; capS.textContent = 'Wearing: ' + (BL_SKINS[cur] ? BL_SKINS[cur].name : 'Classic Bloopy'); }
       }
+      lcPaint = paint; paint(); lcMenuBar.appendChild(wd);
     }
     lcDrawMenu();
     setInterval(() => { if (!document.hidden) lcChips(); }, 1500); cfab.addEventListener('click', () => setTimeout(lcChips, 50));
@@ -8977,6 +9197,154 @@
     cin.addEventListener('input', lcSuggest);
     // CHAT HELPERS END
 
+    // ---------- Playing with Bloopy ----------
+    // His eyes follow your finger, holding him down is a pet (he blushes and hearts float up), a quick flick throws him round
+    // the screen and he bounces off the edges, he dances to whatever is playing, and when nothing happens for a while he fidgets.
+    const blPlayCss = document.createElement('style');
+    blPlayCss.textContent =
+      '.ppv-ball .blush{opacity:0;transition:opacity .3s}.ppv-ball.bl-pet .blush,.ppv-ball.bl-love .blush{opacity:.75}' +
+      '.ppv-ball.bl-pet .body{animation:blPetSquish .5s ease-in-out infinite alternate!important}.ppv-ball.bl-pet .gear{animation:blPetSquish .5s ease-in-out infinite alternate!important}' +
+      '@keyframes blPetSquish{from{transform:scale(1.07,.92)}to{transform:scale(.97,1.03)}}' +
+      '.ppv-ball.bl-dance.m-idle:not(.bl-eq):not(.bl-pet) .body,.ppv-ball.bl-dance.m-idle:not(.bl-eq):not(.bl-pet) .gear{animation:blBounce var(--bl-beat,.5s) ease-in-out infinite}' +
+      '.ppv-ball.bl-dance.bl-sway.m-idle:not(.bl-eq):not(.bl-pet) .body,.ppv-ball.bl-dance.bl-sway.m-idle:not(.bl-eq):not(.bl-pet) .gear{animation:blSway calc(var(--bl-beat,.6s) * 2) ease-in-out infinite}' +
+      '@keyframes blBounce{0%,100%{transform:translateY(0) scale(1.06,.94)}45%{transform:translateY(-4px) scale(.96,1.05)}}' +
+      '@keyframes blSway{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}' +
+      '.ppv-ball.bl-spin{animation:blSpin .7s cubic-bezier(.3,1.3,.5,1)}@keyframes blSpin{to{transform:rotate(360deg)}}' +
+      '.ppv-ball.bl-wall{animation:blWall .22s ease-out}@keyframes blWall{0%{transform:scale(.78,1.2)}100%{transform:none}}' +
+      '#ppv-cfab.bl-fly{animation:none!important}' +
+      '.bl-fx{position:fixed;z-index:99999;pointer-events:none;font:700 16px/1 system-ui,sans-serif;animation:blFx 1.1s ease-out forwards;text-shadow:0 1px 3px #0008}' +
+      '@keyframes blFx{0%{opacity:0;transform:translate(0,0) scale(.5)}15%{opacity:1;transform:translate(calc(var(--dx) * .2),-6px) scale(1.1)}100%{opacity:0;transform:translate(var(--dx),-46px) scale(.8)}}' +
+      '@media (prefers-reduced-motion:reduce){.bl-fx{display:none}.ppv-ball.bl-spin,.ppv-ball.bl-wall{animation:none}}';
+    document.head.appendChild(blPlayCss);
+    const blCalm = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const blSeen = b => b && b.isConnected && b.getClientRects().length > 0;
+    const blAll = () => [pb, fb, cball, ...blBalls].filter(Boolean);
+    // cheeks he can blush with, added once to each ball
+    function blDeco(b) {
+      if (!b || b.querySelector('.blush')) return; const eyes = b.querySelector('.eyes'); if (!eyes) return;
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'blush');
+      g.innerHTML = '<ellipse cx="17" cy="40" rx="4.2" ry="2.4" fill="#ff7aa8"/><ellipse cx="47" cy="40" rx="4.2" ry="2.4" fill="#ff7aa8"/>';
+      eyes.parentNode.insertBefore(g, eyes);
+    }
+    [pb, fb, cball].forEach(blDeco);
+    // little floating things (hearts, notes, stars) from a ball
+    function blFx(b, ch, color) {
+      if (!blSeen(b) || blCalm()) return; const r = b.getBoundingClientRect(), s = document.createElement('span');
+      s.className = 'bl-fx'; s.textContent = ch; s.style.color = color || '#ff7aa8';
+      s.style.left = (r.left + r.width * (.3 + Math.random() * .4)) + 'px'; s.style.top = (r.top + r.height * .15) + 'px'; s.style.setProperty('--dx', ((Math.random() - .5) * 36).toFixed(1) + 'px');
+      document.body.appendChild(s); setTimeout(() => s.remove(), 1150);
+    }
+    const blClassPulse = (b, c, ms) => { if (!b) return; b.classList.remove(c); void b.offsetWidth; b.classList.add(c); setTimeout(() => b.classList.remove(c), ms); };
+    let blLastTouch = Date.now();
+
+    // ----- eyes that follow your finger -----
+    let blEyeX = 0, blEyeY = 0, blEyeRaf = 0, blEyeT = 0;
+    function blLook() {
+      blEyeRaf = 0;
+      blAll().forEach(b => {
+        if (!blSeen(b)) return; const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height * .48, dx = blEyeX - cx, dy = blEyeY - cy, d = Math.hypot(dx, dy);
+        const pu = b.querySelectorAll('.pu'); if (pu.length < 2) return;
+        if (d < r.width * .3) { pu[0].style.translate = '1.3px .3px'; pu[1].style.translate = '-1.3px .3px'; return; }       // right on his nose: cross-eyed
+        const a = Math.min(1, d / 90) * 1.8, x = (dx / d * a).toFixed(2), y = (dy / d * a * .8).toFixed(2);
+        pu.forEach(p => { p.style.translate = x + 'px ' + y + 'px'; });
+      });
+      clearTimeout(blEyeT); blEyeT = setTimeout(() => blAll().forEach(b => b.querySelectorAll('.pu').forEach(p => { p.style.translate = ''; })), 2500);
+    }
+    const blEyeOn = e => { blEyeX = e.clientX; blEyeY = e.clientY; blLastTouch = Date.now(); if (!blEyeRaf) blEyeRaf = requestAnimationFrame(blLook); };
+    window.addEventListener('pointerdown', blEyeOn, { passive: true });
+    window.addEventListener('pointermove', blEyeOn, { passive: true });
+
+    // ----- petting: hold him down -----
+    const BL_PET = ['Aww, thank you.', 'Mmm, that is nice.', 'Best. Human. Ever.', 'Hehe, I am all warm now.', 'I could stay like this all song.', 'Purr... wait, I am not a cat. Am I?'];
+    function blPettable(b, host) {
+      let t = 0, hearts = 0, sx = 0, sy = 0, petting = false;
+      const stop = () => { clearTimeout(t); clearInterval(hearts); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop);
+        if (petting) { petting = false; b.classList.remove('bl-pet'); blSuppress = Date.now() + 350; blFace(b, 'greet'); b.classList.add('bl-love'); setTimeout(() => { b.classList.remove('bl-love'); blFace(b, 'idle'); }, 1600); } };
+      const mv = e => { if (!petting && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) stop(); };
+      host.addEventListener('pointerdown', e => {
+        if (e.button > 0 || blFlying) return; sx = e.clientX; sy = e.clientY; clearTimeout(t);
+        window.addEventListener('pointermove', mv, { passive: true }); window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop);
+        t = setTimeout(() => {
+          petting = true; blSuppress = Date.now() + 60000; b.classList.add('bl-pet'); blFace(b, 'greet'); try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+          blFx(b, '♥'); hearts = setInterval(() => blFx(b, '♥'), 380);
+          blSpeak(blFresh(blPool('pet', BL_PET)), 'greet', true);
+        }, 450);
+      });
+      host.addEventListener('contextmenu', e => { if (petting) e.preventDefault(); });
+    }
+    blPettable(cball, cfab); blPettable(pb, pb);
+
+    // ----- flinging: flick him and he flies, bouncing off the screen edges -----
+    let blFlying = 0, blTrail = [];
+    const BL_WHEE = ['Wheee!', 'I can fly!', 'Boing, boing, boing!', 'Again! Again!', 'That was fun!'];
+    const BL_FLY_DIZZY = ['Whoa... three of you now.', 'The walls keep moving!', 'I think I left my stomach over there.'];
+    cfab.addEventListener('pointerdown', e => { blTrail = [[performance.now(), e.clientX, e.clientY]]; if (blFlying) { cancelAnimationFrame(blFlying); blFlying = 0; blLand(false, true); } });
+    window.addEventListener('pointermove', e => { if (!blTrail.length) return; blTrail.push([performance.now(), e.clientX, e.clientY]); if (blTrail.length > 8) blTrail.shift(); }, { passive: true });
+    window.addEventListener('pointerup', () => {
+      const tr = blTrail; blTrail = []; if (tr.length < 3 || blCalm() || cball.classList.contains('bl-pet')) return;
+      const now = performance.now(), rec = tr.filter(p => now - p[0] < 90); if (rec.length < 2) return;
+      const a = rec[0], z = rec[rec.length - 1], dt = Math.max(8, z[0] - a[0]), vx = (z[1] - a[1]) / dt, vy = (z[2] - a[2]) / dt;
+      if (Math.hypot(vx, vy) < 1.1 || Math.hypot(z[1] - tr[0][1], z[2] - tr[0][2]) < 30) return;   // a gentle drop or a tap, not a throw
+      setTimeout(() => blFling(Math.max(-3, Math.min(3, vx)), Math.max(-3, Math.min(3, vy))), 0);   // after the drag code has let go
+    });
+    let blHits = 0, blSpinA = 0;
+    function blFling(vx, vy) {
+      const r0 = cfab.getBoundingClientRect(); let x = r0.left, y = r0.top, last = performance.now();
+      blHits = 0; blSpinA = 0; cfab.classList.add('bl-fly'); blFace(cball, 'excited'); blSuppress = Date.now() + 60000;
+      const svg = cball.querySelector('svg');
+      const step = now => {
+        const dt = Math.min(32, now - last); last = now;
+        x += vx * dt; y += vy * dt;
+        const w = r0.width, h = r0.height, maxX = innerWidth - w - 4, maxY = innerHeight - h - 4;
+        let hit = false;
+        if (x < 4) { x = 4; vx = Math.abs(vx) * .62; hit = true; } else if (x > maxX) { x = maxX; vx = -Math.abs(vx) * .62; hit = true; }
+        if (y < 4) { y = 4; vy = Math.abs(vy) * .62; hit = true; } else if (y > maxY) { y = maxY; vy = -Math.abs(vy) * .62; hit = true; }
+        if (hit) { blHits++; blClassPulse(cball, 'bl-wall', 230); try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} }
+        const f = Math.pow(.9965, dt); vx *= f; vy *= f;
+        blSpinA += vx * dt * 2.2; if (svg) svg.style.transform = 'rotate(' + blSpinA.toFixed(1) + 'deg)';
+        cfab.style.left = x + 'px'; cfab.style.top = y + 'px'; cfab.style.right = 'auto'; cfab.style.bottom = 'auto';
+        blAnchor();
+        if (Math.hypot(vx, vy) < .05) { blFlying = 0; blLand(true); return; }
+        blFlying = requestAnimationFrame(step);
+      };
+      blFlying = requestAnimationFrame(step);
+    }
+    function blLand(talk, caught) {
+      const svg = cball.querySelector('svg'); cfab.classList.remove('bl-fly');
+      if (svg) { svg.style.transition = 'transform .4s cubic-bezier(.3,1.4,.5,1)'; svg.style.transform = 'rotate(' + (Math.round(blSpinA / 360) * 360) + 'deg)'; setTimeout(() => { svg.style.transition = ''; svg.style.transform = ''; }, 420); }
+      const r = cfab.getBoundingClientRect(); blPosSet('ppvBloopBall', { x: r.left, y: r.top }); blSuppress = Date.now() + 300;
+      if (caught) { blFace(cball, 'tap'); blSpeak('Caught me!', 'tap', true); setTimeout(() => blFace(cball, 'idle'), 1200); return; }
+      if (blHits >= 3) { blFace(cball, 'err'); if (talk) blSpeak(blFresh(blPool('dizzy', BL_FLY_DIZZY)), 'err', true); setTimeout(() => blFace(cball, 'idle'), 2000); }
+      else { blFace(cball, 'done'); if (talk) { const l = blFresh(blPool('whee', BL_WHEE)); if (bubblesOn()) blSpeak(l, 'done', true); else blFx(cball, l, '#fff'); } setTimeout(() => blFace(cball, 'idle'), 1500); }
+    }
+
+    // ----- dancing to the music, and fidgeting when bored -----
+    const blPlaying = () => { const b = document.getElementById('play-btn'); return !!(b && b.getAttribute('aria-label') === 'Pause'); };
+    let blBeatN = 0;
+    setInterval(() => {
+      if (document.hidden) return;
+      const A = window.__ppApi, play = blPlaying();
+      let bpm = 0; if (play && A) { try { const i = A.currentIndex(), t = i >= 0 ? A.tracks()[i] : null, c = t ? loadTags()[t.dbId] : null; bpm = c && +c.bpm || 0; } catch (e) {} }
+      let beat = 60 / (bpm || 116); while (beat < .36) beat *= 2; while (beat > .9) beat /= 2;           // keep it a comfortable bounce
+      blAll().forEach(b => { b.classList.toggle('bl-dance', play); b.classList.toggle('bl-sway', play && !!bpm && bpm < 95); b.style.setProperty('--bl-beat', beat.toFixed(3) + 's'); });
+      if (play && ++blBeatN % 3 === 0 && Math.random() < .5) blFx(blSeen(cball) ? cball : pb, pick(['♪', '♫']), '#c9b8ff');
+    }, 1000);
+    const BL_FIDGET = [
+      b => { const pu = b.querySelectorAll('.pu'); pu.forEach(p => { p.style.translate = '-1.8px -.4px'; }); setTimeout(() => pu.forEach(p => { p.style.translate = '1.8px -.4px'; }), 700); setTimeout(() => pu.forEach(p => { p.style.translate = ''; }), 1500); },   // looks around
+      b => { blFace(b, 'think'); setTimeout(() => blFace(b, 'sleep'), 500); setTimeout(() => blFace(b, 'idle'), 1700); },                         // yawns
+      b => blClassPulse(b, 'bl-eq', 600),                                                                                                  // a little hop
+      b => blClassPulse(b, 'bl-spin', 720),                                                                                                // a spin
+      b => { b.classList.add('bl-love'); blFace(b, 'greet'); blFx(b, '★', '#ffd95a'); setTimeout(() => { b.classList.remove('bl-love'); blFace(b, 'idle'); }, 1400); }   // a happy wiggle
+    ];
+    (function fidget() {
+      setTimeout(() => {
+        try {
+          const b = blSeen(cball) ? cball : blSeen(pb) ? pb : null;
+          if (b && !document.hidden && !blFlying && !blPlaying() && Date.now() - blLastTouch > 8000 && b.classList.contains('m-idle') && !b.classList.contains('bl-pet') && !blCalm()) pick(BL_FIDGET)(b);
+        } catch (e) { console.error(e); }
+        fidget();
+      }, 18000 + Math.random() * 24000);
+    })();
     // ---------- Tag talk: answers about moods, genres and instruments come straight from the tags, never from the AI ----------
     const tagLine = t => { const c = loadTags()[t.dbId]; if (!c) return ''; const g = (c.gn || []).slice(0, 2).map(v => v[0]), mo = (c.md || []).slice(0, 2).map(v => v[0]);
       return vibes(c).join(', ') + (c.bpm ? ', ' + c.bpm + ' BPM' : '') + (c.key ? ', ' + c.key + (c.ck ? ' ' + c.ck : '') : '') + (g.length ? '; genre: ' + g.join(', ') : '') + (mo.length ? '; mood: ' + mo.join(', ') : ''); };
@@ -9799,7 +10167,7 @@
     document.body.appendChild(p);
     const mas = mascot(p);
     mas.ball.onclick = () => mas.tap();
-    document.addEventListener('click', e => { const bt = e.target.closest && e.target.closest('button'); if (bt && !bt.disabled && ['ppv-go', 'ppv-tag', 'ppv-all', 'ppv-wgo', 'ppv-simgo', 'ppv-mk', 'ppv-mkq', 'ppv-eqall'].includes(bt.id)) mas.start(); }, true);
+    document.addEventListener('click', e => { const bt = e.target.closest && e.target.closest('button'); if (bt && !bt.disabled && ['ppv-go', 'ppv-tag', 'ppv-all', 'ppv-wgo', 'ppv-clgo', 'ppv-simgo', 'ppv-mk', 'ppv-mkq', 'ppv-eqall'].includes(bt.id)) mas.start(); }, true);
     p.insertAdjacentHTML('beforeend', '<div class="ppv-bl-set"><label class="ppv-c" style="margin-top:10px"><input type="checkbox" id="ppv-mas"> Show Bloopy, the mascot</label></div>');   // .ppv-bl-set: hidden in Focus mode
     const mc = p.querySelector('#ppv-mas'); mc.checked = mas.isOn(); mc.onchange = () => mas.setOn(mc.checked);
     p.insertAdjacentHTML('beforeend', '<div class="ppv-bl-set"><label class="ppv-c" style="margin-top:6px"><input type="checkbox" id="ppv-bub"> Bloopy speech bubbles over the app</label></div>');
