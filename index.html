@@ -4436,11 +4436,11 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
     scrollbar-width:none;
   }
   .ph-row::-webkit-scrollbar{ display:none; }
-  .ph-row .ph-card{ flex:0 0 156px; scroll-snap-align:start; }
+  .ph-row .ph-card{ flex:0 0 156px; scroll-snap-align:start; align-self:flex-start; }   /* a button centres what is in it: start at the top, so the pictures line up whatever the title length */
   .ph-row.expanded{
     display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); overflow:visible; gap:14px 12px;
   }
-  .ph-row.expanded .ph-card{ flex:none; }
+  .ph-row.expanded .ph-card{ flex:none; align-self:start; }
   .ph-card{
     background:none; border:none; padding:0; text-align:left; color:inherit; font-family:inherit; cursor:pointer;
     min-width:0;
