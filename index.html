@@ -181,6 +181,121 @@
   window.PPTouch = T;
 })();
 </script>
+<script id="pp-coast">
+/* Coasting: a swipe keeps a list gliding after the finger lifts.
+   Android only flings when the finger is still moving at the instant it lifts, but most thumbs slow down or stop for a
+   moment just before letting go, so the swipe dies or stutters. Here the swipe's speed is read from its fastest stretch
+   in the last moments before the lift (not the lift itself), and a short pause before lifting is forgiven. A finger held
+   still for longer than that really meant to stop. Settings > Gestures > Scrolling: a switch and a strength slider. */
+(function(){
+  var KEY_ON = 'ppCoastOn', KEY_STR = 'ppCoastStr';
+  function lsGet(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v){ try { localStorage.setItem(k, v); } catch (e) {} }
+  var on = lsGet(KEY_ON) !== '0', str = +(lsGet(KEY_STR) || 45);
+  if (!(str >= 0 && str <= 100)) str = 45;
+  var PAUSE_MAX = 200;       // ms the finger may rest before lifting and still coast
+  var LOOK = 260;            // ms before the finger stopped that count towards its speed
+  var MIN_V = 0.25;          // px/ms: slower than this is a drag, not a swipe
+  // strength 0..100: how long the glide lasts (time constant) and how much of the swipe's speed it starts with
+  function tau(){ return 260 + str * 13; }            // 260 ms .. 1560 ms
+  function boost(){ return 0.9 + str * 0.005; }       // 0.9x .. 1.4x
+
+  var samples = [], startTop = 0, scroller = null, coast = null, multi = false;
+  function scrollable(el){
+    for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement){
+      if (el.scrollHeight <= el.clientHeight + 2) continue;
+      var cs = getComputedStyle(el), oy = cs.overflowY;
+      if (oy === 'auto' || oy === 'scroll') return cs.scrollSnapType && cs.scrollSnapType !== 'none' ? null : el;   // snapping pages keep their own feel
+    }
+    var se = document.scrollingElement;
+    return se && se.scrollHeight > se.clientHeight + 2 ? se : null;
+  }
+  function stop(){
+    if (!coast) return;
+    cancelAnimationFrame(coast.raf);
+    coast.el.style.overflowY = coast.ov;
+    coast = null;
+  }
+  document.addEventListener('touchstart', function(e){
+    stop();                                            // a touch catches a gliding list
+    multi = e.touches.length > 1; samples = []; scroller = null;
+    if (!on || multi) return;
+    var t = e.touches[0];
+    scroller = scrollable(e.target);
+    if (scroller) startTop = scroller.scrollTop;
+    samples.push([performance.now(), t.clientX, t.clientY]);
+  }, { capture: true, passive: true });
+  document.addEventListener('touchmove', function(e){
+    if (!scroller || multi || e.touches.length > 1){ multi = true; return; }
+    var t = e.touches[0]; samples.push([performance.now(), t.clientX, t.clientY]);
+    if (samples.length > 40) samples.splice(0, samples.length - 40);
+  }, { capture: true, passive: true });
+  document.addEventListener('touchend', function(e){
+    var el = scroller; scroller = null;
+    if (!on || multi || !el || e.touches.length || samples.length < 3) return;
+    if (Math.abs(el.scrollTop - startTop) < 8) return;         // the list did not scroll: a tap, a slider, a drag of something else
+    var now = performance.now(), s = samples;
+    // when the finger last really moved
+    var lastMove = s[s.length - 1][0];
+    for (var i = s.length - 1; i > 0; i--){ if (Math.abs(s[i][2] - s[i - 1][2]) > 1.5){ lastMove = s[i][0]; break; } }
+    var pause = now - lastMove;
+    if (pause > PAUSE_MAX) return;                             // held still: meant to stop here
+    // the fastest stretch (about 40 ms long) in the moments before it stopped
+    var best = 0, from = lastMove - LOOK;
+    for (var a = 0; a < s.length; a++){
+      if (s[a][0] < from || s[a][0] > lastMove) continue;
+      for (var b = a + 1; b < s.length && s[b][0] <= lastMove; b++){
+        var dt = s[b][0] - s[a][0]; if (dt < 30) continue;
+        var dx = s[b][1] - s[a][1], dy = s[b][2] - s[a][2];
+        if (Math.abs(dx) > Math.abs(dy) * 1.2) break;          // sideways: leave it to whatever swipes sideways
+        var v = dy / dt; if (Math.abs(v) > Math.abs(best)) best = v;
+        break;
+      }
+    }
+    // it must go the same way the list moved
+    var dir = el.scrollTop - startTop; if (!best || (best > 0) === (dir > 0) || Math.abs(best) < MIN_V) return;
+    var v0 = -best * boost() * (1 - 0.35 * pause / PAUSE_MAX); // a longer rest before lifting keeps a bit less speed
+    v0 = Math.max(-8, Math.min(8, v0));
+    glide(el, v0);
+  }, { capture: true, passive: true });
+  document.addEventListener('touchcancel', function(){ scroller = null; }, { capture: true, passive: true });
+
+  function glide(el, v){
+    stop();
+    // hold the list still for Android's own fling (if it started one), and move it from here
+    var c = coast = { el: el, ov: el.style.overflowY, raf: 0 }, last = performance.now(), T = tau(), pos = el.scrollTop;
+    el.style.overflowY = 'hidden';
+    var step = function(now){
+      if (coast !== c) return;
+      if (Math.abs(el.scrollTop - pos) > 3){ stop(); return; }   // something else moved the list (a page switch): let go
+      var dt = Math.min(34, now - last); last = now;
+      var max = el.scrollHeight - el.clientHeight;
+      pos += v * dt; v *= Math.exp(-dt / T);
+      if (pos <= 0 || pos >= max){ pos = Math.max(0, Math.min(max, pos)); el.scrollTop = pos; stop(); return; }
+      el.scrollTop = pos;
+      if (Math.abs(v) < 0.02){ stop(); return; }
+      c.raf = requestAnimationFrame(step);
+    };
+    c.raf = requestAnimationFrame(step);
+  }
+  window.addEventListener('wheel', stop, { passive: true });
+  document.addEventListener('visibilitychange', stop);
+
+  // ---- Settings ----
+  function label(){ return str < 20 ? 'Light' : str < 45 ? 'Gentle' : str < 65 ? 'Medium' : str < 85 ? 'Strong' : 'Max'; }
+  function wire(){
+    var tg = document.getElementById('coast-toggle'), sl = document.getElementById('coast-strength-slider'),
+        val = document.getElementById('coast-strength-value'), row = document.getElementById('coast-strength-row');
+    if (!tg || !sl) return;
+    var paint = function(){ tg.checked = on; sl.value = str; sl.disabled = !on; if (val) val.textContent = label(); if (row) row.classList.toggle('off', !on); };
+    tg.addEventListener('change', function(){ on = tg.checked; lsSet(KEY_ON, on ? '1' : '0'); if (!on) stop(); paint(); });
+    sl.addEventListener('input', function(){ str = +sl.value; lsSet(KEY_STR, String(str)); paint(); });
+    paint();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
+  window.PPCoast = { stop: stop, on: function(){ return on; } };
+})();
+</script>
 <script id="pp-hold-wheel">
 /* The hold wheel: hold a finger still and six commands open in a ring around it. Slide toward one and lift to run it;
    lift where it opened and the ring stays up, so a command can be tapped instead (a tap anywhere else closes it).
@@ -500,6 +615,16 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
 <link rel="icon" type="image/png" sizes="32x32" href="./icon-32.png">
 <link rel="apple-touch-icon" href="./icon-180.png">
 <style>
+  /* ---- No tap flash, and no accidental text selection ----
+     Android draws a grey box over anything tapped, and a long press anywhere selected text. Neither is wanted in an app.
+     Only text worth copying stays selectable: what you type, AI replies and summaries, error messages and the credits. */
+  html, html *{ -webkit-tap-highlight-color:transparent; }
+  body{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  input, textarea, [contenteditable]:not([contenteditable="false"]),
+  .pp-selectable, .pp-selectable *,
+  #ppv-chat .ch-m, .ppv-out, .ppv-out *, #ppv-sumlist-b, #ppv-sumlist-b *, .ppv-stx,
+  #errlog-status, #cutter-error, #pp-licences-text, #pp-licences-text *{
+    -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
   /* No browser tap highlight: Android WebView drew a grey box over whatever was pressed. Buttons have their own :active looks. */
   html, html *{ -webkit-tap-highlight-color:transparent; }
   :root{
@@ -702,6 +827,12 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
   }
   #storage-backup-row button:hover{ border-color:var(--accent-dim); background:var(--accent-soft,#1a2422); }
   #backup-speed-row{ margin-top:12px; }
+  #coast-strength-row{ margin-top:12px; }
+  #coast-strength-row.off{ opacity:.45; }
+  #coast-strength-head{ display:flex; justify-content:space-between; font-size:11.5px; color:var(--text); margin-bottom:4px; }
+  #coast-strength-value{ color:var(--text-dim); }
+  #coast-strength-slider{ width:100%; }
+  #coast-strength-hint{ font-size:11px; color:var(--text-dim); margin-top:4px; }
   #backup-speed-head{ display:flex; justify-content:space-between; font-size:11.5px; color:var(--text); margin-bottom:4px; }
   #backup-speed-value{ color:var(--text-dim); }
   #backup-speed-slider{ width:100%; }
@@ -6246,6 +6377,24 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
         <div id="new-playlist-row">
           <input type="text" id="new-playlist-name" placeholder="New playlist name" maxlength="40">
           <button id="new-playlist-btn" type="button">+ Create</button>
+        </div>
+      </div>
+      <div class="settings-section" id="scrolling-section">
+        <div class="settings-section-label">Scrolling</div>
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Coasting</div>
+            <div class="settings-row-sub">A quick swipe keeps lists gliding after you let go, slowing down gently. Touch the screen to stop it.</div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="coast-toggle" checked>
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div id="coast-strength-row">
+          <div id="coast-strength-head"><span>Coast strength</span><span id="coast-strength-value">Medium</span></div>
+          <input type="range" id="coast-strength-slider" min="0" max="100" step="5" value="45" aria-label="Coast strength">
+          <div id="coast-strength-hint">Higher glides further and longer after a swipe.</div>
         </div>
       </div>
       <div class="settings-section" id="gestures-section">
@@ -18323,7 +18472,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     try { ppMirrorSync(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     if (!('mediaSession' in navigator) || currentIndex === -1) return;
     const t = tracks[currentIndex];
-    if (window.PPNative) PPNative.updateMeta(t);
+    if (window.PPNative) PPNative.updateMeta(ppPlayAs(t));   // the item native really plays (a clean copy in Clean mode)
     // Settings > Leaving the player > Media controls notification off: no media controls from the browser either
     if (window.__ppNoMediaNotif){ navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; return; }
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -23064,6 +23213,29 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     setStemSections: on => { if (stemSections === !!on) return; stemSections = !!on; try { localStorage.setItem('ppStemSections', on ? '1' : '0'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } renderPlaylist(); },   // unchanged (the splitter sets it at start): no redraw
     // Splitter entry point: adds stems as split tracks (kept out of All tracks, grouped under "Split tracks").
     // info: { srcId, srcTitle, makePlaylist, showInTab }
+    // Clean mode (vocal-separator.js): after a new clean copy of song srcId is added, drop its older copies and,
+    // if that song is the one loaded, reload it where it was so the new copy takes over.
+    cleanCopyAdded: (srcId) => {
+      const id = String(srcId), isCopy = x => x && x.stem && x.stemOf != null && String(x.stemOf) === id && /\(\s*clean\s*\)\s*$/i.test(x.title || '');
+      const copies = tracks.filter(isCopy), keep = copies[copies.length - 1];
+      const cur = currentIndex !== -1 ? tracks[currentIndex] : null;
+      if (cur && String(cur.dbId) === id){
+        const m = media(), at = isFinite(m.currentTime) ? m.currentTime : 0, was = isPlaying;
+        loadTrack(currentIndex, was);
+        if (at > 0) audioEl.addEventListener('loadedmetadata', () => { try { audioEl.currentTime = at; } catch(e){} }, { once: true });
+      }
+      let gone = false;
+      for (const c of copies) if (c !== keep){ const i = tracks.indexOf(c); if (i >= 0 && i !== currentIndex){ removeTrack(i, true); gone = true; } }
+      if (gone){ saveLibraryMeta(); renderPlaylist(); }
+      return keep || null;
+    },
+    cleanCopyOf: t => { const c = ppPlayAs(t); return c !== t ? c : null; },
+    reloadForClean: () => {   // Clean mode switched: the loaded song swaps to (or back from) its clean copy where it was
+      if (currentIndex === -1 || !tracks[currentIndex] || tracks[currentIndex].kind !== 'audio') return;
+      const m = media(), at = isFinite(m.currentTime) ? m.currentTime : 0, was = isPlaying;
+      loadTrack(currentIndex, was);
+      if (at > 0) audioEl.addEventListener('loadedmetadata', () => { try { audioEl.currentTime = at; } catch(e){} }, { once: true });
+    },
     addLibraryFiles: (files) => addFiles(files),   // a new ordinary library track (used by mashup save)
     addStemFiles: (files, info) => {
       info = info || {};
@@ -23158,6 +23330,18 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (window.__ppOnChange) window.__ppOnChange();   // Home still follows the change, as the redraw told it
     return true;
   }
+  // Clean mode: vocal-separator.js can make a "clean copy" of a song, with the singing muted on each swear word. It is
+  // kept as a split track named "<title> (Clean)" (stemOf = the song). While Clean mode is on, a song with a clean
+  // copy plays that copy instead: same length, so positions, bookmarks and lyrics still line up. The newest copy wins.
+  function ppCleanCopyOf(t){
+    if (!t || t.stem || t.kind !== 'audio' || t.cueOf) return null;
+    let on = false; try { on = localStorage.getItem('ppCleanMode') === '1'; } catch(e){}
+    if (!on) return null;
+    const id = String(t.dbId); let c = null;
+    for (const x of tracks) if (x && x.stem && x.kind === 'audio' && x.stemOf != null && String(x.stemOf) === id && /\(\s*clean\s*\)\s*$/i.test(x.title || '')) c = x;
+    return c;
+  }
+  function ppPlayAs(t){ return ppCleanCopyOf(t) || t; }
   function loadTrack(i, autoplay){
     if (i < 0 || i >= tracks.length) return;
     noteQueuePlay(i);
@@ -23221,16 +23405,18 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     syncAudioLoop();
 
     // Formats and links the in-app players cannot open at all go straight to the VLC engine (29b).
-    ppVlcLeave(t);
-    const toVlc = ppVlcWants(t);
+    // tp: the file that really plays (the clean copy in Clean mode); everything else stays keyed to the song itself.
+    const tp = ppPlayAs(t);
+    ppVlcLeave(tp);
+    const toVlc = ppVlcWants(tp);
     if (t.kind === 'video'){
       showVideoView();
       ppApplyCors(videoEl, t);
       if (toVlc) ppVlcPark(videoEl, t, autoplay); else PPNative.setSrc(videoEl, t);
     } else {
       showAudioView();
-      ppApplyCors(audioEl, t);
-      if (toVlc) ppVlcPark(audioEl, t, autoplay); else PPNative.setSrc(audioEl, t);
+      ppApplyCors(audioEl, tp);
+      if (toVlc) ppVlcPark(audioEl, tp, autoplay); else PPNative.setSrc(audioEl, tp);
       if (t.artUrl){
         artImg.src = t.artUrl;
         artImg.style.display = 'block';
@@ -27286,7 +27472,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         }
       }
     } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-    PPNative.queueNext(n);
+    PPNative.queueNext(n && ppPlayAs(n));   // Clean mode: native queues the clean copy, so it never starts on the original
   }
   // The songs the Next and Previous buttons would pick from here, handed to the native player so the notification,
   // a headset or the car can move through them while the app is hidden (Android holds this page's scripts then).
@@ -27299,12 +27485,12 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         const ni = nextTrackIndex();
         let up = upcomingEntries(PP_NAV_N).map(e => e.i);
         if (!up.length || up[0] !== ni) up = ni >= 0 ? [ni] : [];   // end of the queue: Next starts it again
-        for (const i of up){ if (i === currentIndex || !PPNative.canNative(tracks[i])) break; next.push(tracks[i]); }
+        for (const i of up){ const x = tracks[i] && ppPlayAs(tracks[i]); if (i === currentIndex || !PPNative.canNative(x)) break; next.push(x); }
         let i = prevTrackIndex();
         const q = shuffleOn ? shuffleOrder : activeQueue();
         let p = q.indexOf(i);
-        while (prev.length < PP_NAV_N && i >= 0 && i !== currentIndex && tracks[i] && PPNative.canNative(tracks[i])){
-          prev.push(tracks[i]);
+        while (prev.length < PP_NAV_N && i >= 0 && i !== currentIndex && tracks[i] && PPNative.canNative(ppPlayAs(tracks[i]))){
+          prev.push(ppPlayAs(tracks[i]));
           if (p < 0) break;
           p = (p - 1 + q.length) % q.length; i = q[p];
         }
@@ -27339,12 +27525,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     };
     PPNative.hooks.entries = (list, src) => ppAddNative(list, src);
     PPNative.hooks.syncTo = (uri) => {
-      const i = tracks.findIndex(t => PPNative.sameUri(t.nativeUri || t.remoteUrl, uri));
+      const at = t => t && PPNative.sameUri(t.nativeUri || t.remoteUrl, uri);
+      let i = tracks.findIndex(t => !t.stem && at(ppPlayAs(t)));   // Clean mode: native moved on to a clean copy, so follow its song
+      if (i < 0) i = tracks.findIndex(t => at(t));
       if (i >= 0 && i !== currentIndex){ PPNative.expectAdvance(uri); loadTrack(i, true); }
     };
     // Native moved on to an item the app would not have picked (e.g. a queue chosen in a car): follow it.
     PPNative.hooks.matchesNext = (uri) => {
-      try { const t = tracks[nextTrackIndex()]; return !!t && PPNative.sameUri(t.nativeUri || t.remoteUrl, uri); } catch(e){ return true; }
+      try { const t = tracks[nextTrackIndex()], p = t && ppPlayAs(t); return !!t && (PPNative.sameUri(t.nativeUri || t.remoteUrl, uri) || PPNative.sameUri(p.nativeUri || p.remoteUrl, uri)); } catch(e){ return true; }
     };
     // "Hey Google, play <name> on Press Play" / MEDIA_PLAY_FROM_SEARCH
     PPNative.hooks.voiceSearch = (q) => {
@@ -35809,7 +35997,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     if(id==='privacy-section')return 'priv';
     if(id==='notify-section')return 'notif';
     if(id==='decoding-section'||sec.querySelector('#pp-ass-toggle'))return 'video';
-    if(id==='gestures-section'||id==='hold-zones-section')return 'gest';
+    if(id==='gestures-section'||id==='hold-zones-section'||id==='scrolling-section')return 'gest';
     if(id==='playback-position-section'||id==='audio-quality-section'||id==='leave-section'||sec.querySelector('#xf-mode'))return 'play';
     if(id==='extras-settings-section'||id==='playlists-manager-section'||id==='auto-scan-section'||sec.querySelector('#detailed-mode-toggle')||/^Keep MP3 conversions/.test(ft))return 'lib';
     if(id==='downloads-section')return 'dl';
@@ -36943,11 +37131,6 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   @starting-style{ body.pp-refined #sub-tx.open{ translate:0 100%; } }
 
 
-  /* ---- touch: every tap squeezes, springs back and leaves a soft glow where the finger landed (see the script) ---- */
-  .pp-r-ripple{ position:fixed; z-index:2147483646; overflow:hidden; pointer-events:none; contain:strict; }
-  .pp-r-ripple i{ position:absolute; border-radius:50%; translate:-50% -50%;
-    background:radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, rgba(255,255,255,.2)) 0%, color-mix(in srgb, var(--accent) 12%, rgba(255,255,255,.1)) 55%, transparent 72%); }
-
   @media (prefers-reduced-motion: reduce){
     body.pp-refined #extras-panel .pp-pane.active, body.pp-refined .toggled, body.pp-refined .ppx-tab.on, body.pp-refined .ppx-seg button.on, body.pp-refined #play-btn svg{ animation:none !important; }
     body.pp-refined *{ transition-duration:.01ms !important; }
@@ -38047,33 +38230,16 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   }).observe(body, { attributes: true, attributeFilter: ['data-pl-player'] });
   // ---- touch feedback ----
   // CSS :active is gone the instant a quick tap ends, so on a phone most taps showed nothing. Here every tap gets the
-  // whole motion: the control squeezes under the finger, springs back when let go (even after the shortest tap), and a
-  // soft glow spreads from the exact spot touched. Rows and cards wait a moment first, so scrolling a list doesn't set them off.
+  // whole motion: the control squeezes under the finger and springs back when let go (even after the shortest tap). Rows and cards wait a moment first, so scrolling a list doesn't set them off.
   var TAP = 'button, [role="button"], summary, select.pill-btn, .ph-card, .ph-pl, .ph-trk, .track, .ppg-card',
       TAP_BIG = '.ph-card, .ph-pl, .ph-trk, .track, .ppg-card, .ppx-tile, .ppx-card, #pl-mini',
       SPRING = 'cubic-bezier(.3,1.45,.45,1)';
   var press = null;   // { el, t, anim, timer, x, y, big }
-  function ripple(el, x, y){
-    var r = el.getBoundingClientRect(); if (!r.width || !r.height) return;
-    var box = document.createElement('span'), dot = document.createElement('i');
-    box.className = 'pp-r-ripple';
-    box.style.cssText = 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;border-radius:' + getComputedStyle(el).borderRadius;
-    var lx = x - r.left, ly = y - r.top, d = 2 * Math.hypot(Math.max(lx, r.width - lx), Math.max(ly, r.height - ly)) * 1.4;
-    dot.style.cssText = 'left:' + lx + 'px;top:' + ly + 'px;width:' + d + 'px;height:' + d + 'px';
-    box.appendChild(dot); (document.fullscreenElement || body).appendChild(box);
-    var grow = dot.animate([{ scale: '.12', opacity: 1 }, { scale: '1', opacity: 1 }], { duration: Math.min(520, 260 + d * .5), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
-    return { box: box, dot: dot, grow: grow };
-  }
-  function fade(rp){
-    if (!rp) return;
-    var a = rp.box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-out', fill: 'forwards' });
-    a.onfinish = a.oncancel = function(){ if (rp.box.parentNode) rp.box.parentNode.removeChild(rp.box); };
-  }
   function pressDown(p){
     if (p.down || !p.el.isConnected) return;
     p.down = true; p.t = performance.now();
     p.anim = p.el.animate([{ scale: p.big ? '.965' : '.9' }], { duration: 110, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
-    p.rp = ripple(p.el, p.x, p.y);
+    // no glow: the lit box drawn over whatever was pressed was more distracting than helpful (the squeeze stays)
   }
   function pressUp(p, cancelled){
     clearTimeout(p.timer);
@@ -38082,7 +38248,6 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     setTimeout(function(){
       try { p.anim.cancel(); } catch(e){}
       if (p.el.isConnected) p.el.animate([{ scale: p.big ? '.965' : '.9' }, { scale: p.big ? '1.008' : '1.03', offset: .55 }, { scale: '1' }], { duration: cancelled ? 220 : 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
-      fade(p.rp);
     }, cancelled ? 0 : wait);
   }
   document.addEventListener('pointerdown', function(e){

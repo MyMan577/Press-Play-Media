@@ -11,6 +11,16 @@
 <meta name="theme-color" content="#0c0d10">
 <script>window.__ppAlarmPage = {};</script>
 <style>
+  /* ---- No tap flash, and no accidental text selection ----
+     Android draws a grey box over anything tapped, and a long press anywhere selected text. Neither is wanted in an app.
+     Only text worth copying stays selectable: what you type, AI replies and summaries, error messages and the credits. */
+  html, html *{ -webkit-tap-highlight-color:transparent; }
+  body{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  input, textarea, [contenteditable]:not([contenteditable="false"]),
+  .pp-selectable, .pp-selectable *,
+  #ppv-chat .ch-m, .ppv-out, .ppv-out *, #ppv-sumlist-b, #ppv-sumlist-b *, .ppv-stx,
+  #errlog-status, #cutter-error, #pp-licences-text, #pp-licences-text *{
+    -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
   /* No browser tap highlight: Android WebView drew a grey box over whatever was pressed. Buttons have their own :active looks. */
   html, html *{ -webkit-tap-highlight-color:transparent; }
   :root{
@@ -213,6 +223,12 @@
   }
   #storage-backup-row button:hover{ border-color:var(--accent-dim); background:var(--accent-soft,#1a2422); }
   #backup-speed-row{ margin-top:12px; }
+  #coast-strength-row{ margin-top:12px; }
+  #coast-strength-row.off{ opacity:.45; }
+  #coast-strength-head{ display:flex; justify-content:space-between; font-size:11.5px; color:var(--text); margin-bottom:4px; }
+  #coast-strength-value{ color:var(--text-dim); }
+  #coast-strength-slider{ width:100%; }
+  #coast-strength-hint{ font-size:11px; color:var(--text-dim); margin-top:4px; }
   #backup-speed-head{ display:flex; justify-content:space-between; font-size:11.5px; color:var(--text); margin-bottom:4px; }
   #backup-speed-value{ color:var(--text-dim); }
   #backup-speed-slider{ width:100%; }
@@ -1230,11 +1246,6 @@
   body.pp-refined #sub-tx.open{ translate:0 0; }
   @starting-style{ body.pp-refined #sub-tx.open{ translate:0 100%; } }
 
-
-  /* ---- touch: every tap squeezes, springs back and leaves a soft glow where the finger landed (see the script) ---- */
-  .pp-r-ripple{ position:fixed; z-index:2147483646; overflow:hidden; pointer-events:none; contain:strict; }
-  .pp-r-ripple i{ position:absolute; border-radius:50%; translate:-50% -50%;
-    background:radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, rgba(255,255,255,.2)) 0%, color-mix(in srgb, var(--accent) 12%, rgba(255,255,255,.1)) 55%, transparent 72%); }
 
   @media (prefers-reduced-motion: reduce){
     body.pp-refined #extras-panel .pp-pane.active, body.pp-refined .toggled, body.pp-refined .ppx-tab.on, body.pp-refined .ppx-seg button.on, body.pp-refined #play-btn svg{ animation:none !important; }
