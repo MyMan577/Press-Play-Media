@@ -2883,7 +2883,7 @@ function mpMine(t){if(UI.mode==='dm')return true;const T=TB(),me=String(T&&T.nam
  return!!me&&(String(t.own||'').toLowerCase()===me||C.players.some(p=>String(p.name||'').toLowerCase()===String(t.name||'').toLowerCase()))||!T&&t.side!=='foe'}
 function mpNow(){if(UI.mode!=='dm'&&TB()){const M=MPR;return M&&M.now?{id:M.now,name:M.nowName||''}:null}if(!C.combat||!C.combat.list.length)return null;const L=order();return L[C.combat.turn]||null}
 // a new turn or round gives everyone their movement back
-function mpTurn(M){if(UI.mode!=='dm'||!C.combat||!M||M.kind!=='battle')return;const k=(C.combat.round||1)+':'+(C.combat.turn||0);if(M.tk===k)return;M.tk=k;M.tokens.forEach(t=>{t.used=0;t.dash=0});mpUI().undo=[];
+function mpTurn(M){if(UI.mode!=='dm'||!C.combat||!M||M.kind!=='battle')return;const k=(C.combat.round||1)+':'+(C.combat.turn||0);if(M.tk===k)return;M.tk=k;{const e0=mpNow(),fo=mpFightOn(M);M.tokens.forEach(t=>{if(!fo||(e0&&t.ref===e0.id)){t.used=0;t.dash=0;t.act={}}})}mpUI().undo=[];
  const en=mpNow(),t=en&&M.tokens.find(x=>x.ref===en.id);if(t)mpUI().sel=t.id;mpChanged(M)}
 function mpHook(){if(UI.mode==='dm'&&C.maps)mpTurn(mpCur());mpAfter();wdAfter()}
 function mpFogged(M,t){if(UI.mode==='dm')return false;const sz=t.sz||1;for(let i=0;i<sz;i++)for(let j=0;j<sz;j++)if(!M.fog[(t.x+i)+','+(t.y+j)])return false;return true}
@@ -2933,21 +2933,22 @@ function vMap(){const dm=UI.mode==='dm',T=TB(),M=mpMap(),u=mpUI();if(!SRD)loadSR
   if(u.tool==='terrain')top+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${Object.keys(MP_CELL).map(k=>B('mpTerr',k,MP_CELL[k].n,u.terrain===k)).join('')}<span class="mute" style="align-self:center">${area?'Area maps: terrain is for show, travel is free.':'Walls block, difficult and water cost double.'}</span></div>`;
   if(u.tool==='prop'){const cats=[...new Set(CTProps.list.map(p=>p.cat))];top+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${cats.map(c=>B('mpPcat',c,c,u.pcat===c)).join('')}</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;max-height:190px;overflow:auto;margin-bottom:6px">${CTProps.list.filter(p=>p.cat===u.pcat).map(p=>`<button type="button" class="${u.prop===p.k?'pri':'ghost'}" data-a="mpProp" data-v="${p.k}" style="padding:4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;line-height:1.1"><svg viewBox="0 0 ${p.w*100} ${p.h*100}" width="54" height="40" style="background:#7d776c;border-radius:4px">${CTProps.svg(p.k)}</svg>${esc(p.n)}</button>`).join('')}</div><p class="mute" style="margin:0 0 6px">Tap the map to place it. Pick Move, then tap or drag a prop to turn, resize, move or remove it.</p>`}
   if(u.tool==='fog')top+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">${B('mpFogMode',1,'Hide squares',u.fogOn)}${B('mpFogMode',0,'Reveal squares',!u.fogOn)}${B('mpFogAll',1,'Fog everything')}${B('mpFogAll',0,'Clear fog')}</div>`;
-  top+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${B('mpFight',null,'Add the fight')}${B('mpAddAll',null,'＋ Add',1)}${area?'':B('mpReset',null,'Give back moves')}</div>`}
+  top+=`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${area?'':B('mpFightGo',null,mpFightOn(M)?'End battle':'⚔ Start battle',!mpFightOn(M))}${mpFightOn(M)?'':B('mpFight',null,'Add the fight')}${B('mpAddAll',null,'＋ Add',1)}${area?'':B('mpReset',null,'Give back moves')}</div>`}
  const pend=Object.keys(M.sugg).map(id=>{const s=M.sugg[id],t=M.tokens.find(x=>x.id===id);return t?{s,t}:null}).filter(Boolean);
  const asks=(M.casts||[]).filter(c=>c.status==='ask');const req=dm&&asks.length?`<div class="pane" style="padding:8px 10px;margin-bottom:8px;border-left:4px solid #ff7a3a">${asks.map(c=>`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:3px 0"><span><b>${esc(c.who||c.caster)}</b>: ${esc(c.caster)} ${c.kind==='spell'?'casts':'attacks with'} <b>${esc(c.name)}</b>${c.lvl?' (slot '+c.lvl+')':''} at ${esc(c.targets.map(id=>mpTarName(M,id)).join(', ')||'no one')}</span>${B('mpRev',c.id,'Approve',1)}${B('mpRevNo',c.id,'Decline')}</div>`).join('')}</div>`:!dm&&asks.some(c=>c.by===TUID)?`<div class="pane" style="padding:8px 10px;margin-bottom:8px"><span class="mute">Waiting for your DM to approve ${esc(asks.filter(c=>c.by===TUID).map(c=>c.name).join(', '))}.</span></div>`:'';
  const sug=dm&&pend.length?`<div class="pane" style="padding:8px 10px;margin-bottom:8px;border-left:4px solid #f6d34a">${pend.map(({s,t})=>`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:3px 0"><span><b>${esc(s.who||'A player')}</b> wants to move <b>${esc(t.name)}</b> ${mpUnits(M,s.cost||0)}</span>${B('mpOk',t.id,'Approve',1)}${B('mpNo',t.id,'Decline')}</div>`).join('')}</div>`:'';
+ const qs=(M.asks||[]).filter(q=>q.status==='ask'),qpane=dm&&qs.length?`<div class="pane" style="padding:8px 10px;margin-bottom:8px;border-left:4px solid #7a5ac8">${qs.map(q=>`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:3px 0"><span><b>${esc(q.who||'A player')}</b>: ${mpAskText(M,q)}</span>${B('mpAskOk',q.id,'Approve',1)}${B('mpAskNo',q.id,'Decline')}</div>`).join('')}</div>`:!dm&&qs.some(q=>q.by===TUID)?`<div class="pane" style="padding:8px 10px;margin-bottom:8px"><span class="mute">Waiting for your DM to answer.</span></div>`:'';
  const tinfo=sel?(()=>{const b=mpBudget(sel),sp=mpSpeed(sel),stop=!area&&mpConds(sel).some(c=>MP_STOP.test(c)),s=M.sugg[sel.id],me=mpMine(sel);
   return `<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px"><b>${esc(sel.name||'Token')}</b><span class="mute">${area?'Travel freely':stop?'Cannot move (condition)':`${Math.max(0,b)} of ${sp*(sel.dash?2:1)} ft left · speed ${sp} ft`}</span>${s&&!dm?`<span class="mute">· Waiting for the DM (${mpUnits(M,s.cost||0)})</span>${B('mpNo',sel.id,'Cancel')}`:''}
-  ${me?B('mpCast',null,'Cast a spell',0)+B('mpWeap',null,'Attack',0):''}${me&&!area?B('mpDash',null,'Dash',sel.dash):''}${me&&u.undo.length?B('mpUndo',null,'Undo'):''}${dm?B('mpEdit',sel.id,'Edit')+B('mpHide',null,'Hidden',sel.hidden)+B('mpFree',null,'Free move',u.free)+`<button type="button" class="sm ghost" data-a="mpDel">Remove</button>`:''}</div>`})()
-  :psel&&dm?`<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px"><b>${esc((CTProps.get(psel.k)||{}).n||'Prop')}</b>${B('mpRotBy',-15,'⟲ 15°')}${B('mpRotBy',15,'⟳ 15°')}${B('mpRot',null,'Turn 90°')}${B('mpPSize',-1,'Smaller')}${B('mpPSize',1,'Bigger')}<span class="mute">${Math.round((+psel.s||1)*100)}%</span>${[[0,'Walk over'],[2,'Difficult'],[1,'Blocks']].map(([v,n])=>B('mpPB',v,n,mpPBlock(psel)===v)).join('')}${B('mpPHide',null,'Hidden',psel.hidden)}${psel.link&&C.maps.some(m=>m.id===psel.link)?B('wdGo',psel.link,'Open its map',1):B('mpPMake',null,'Make its map')}<button type="button" class="sm ghost" data-a="mpPDel">Remove</button><span class="mute">Drag it to move it.</span></div>`
+  ${me&&mpIsTurn(M,sel)?B('mpCast',null,'Cast a spell',0)+B('mpWeap',null,'Attack',0):''}${me&&!area?B('mpDash',null,'Dash',sel.dash):''}${me&&u.undo.length?B('mpUndo',null,'Undo'):''}${dm?B('mpEdit',sel.id,'Edit')+B('mpHide',null,'Hidden',sel.hidden)+B('mpFree',null,'Free move',u.free)+`<button type="button" class="sm ghost" data-a="mpDel">Remove</button>`:''}</div>${mpEcoRow(M,sel,dm)}${dm&&mpFightOn(M)&&!(sel.ref&&C.combat&&C.combat.list.some(e=>e.id===sel.ref))?`<div class="row" style="margin-top:6px">${B('mpJoin',null,'⚔ Join the battle')}</div>`:''}${!dm&&me&&(mpDoorBy(M,sel)||M.up)?`<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${mpDoorBy(M,sel)?B('mpAskIn',null,'Go in',1):''}${M.up?B('mpAskOut',null,'Leave to '+esc(M.up.name)):''}</div>`:''}`})()
+  :psel&&dm?`<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px"><b>${esc((CTProps.get(psel.k)||{}).n||'Prop')}</b>${B('mpRotBy',-15,'⟲ 15°')}${B('mpRotBy',15,'⟳ 15°')}${B('mpRot',null,'Turn 90°')}${B('mpPSize',-1,'Smaller')}${B('mpPSize',1,'Bigger')}<span class="mute">${Math.round((+psel.s||1)*100)}%</span>${[[0,'Walk over'],[2,'Difficult'],[1,'Blocks']].map(([v,n])=>B('mpPB',v,n,mpPBlock(psel)===v)).join('')}${B('mpPHide',null,'Hidden',psel.hidden)}${psel.link&&C.maps.some(m=>m.id===psel.link)?B('mpEnter',psel.link,'Open its map',1):B('mpPMake',null,'Make its map')}<button type="button" class="sm ghost" data-a="mpPDel">Remove</button><span class="mute">Drag it to move it.</span></div>`
   :`<p class="mute" style="margin:8px 0 0">${dm?(u.tool==='move'?'Drag a token or prop to move it. Drag empty ground to scroll; pinch to zoom.':u.tool==='prop'?'Tap the map to place the prop.':'Drag across the map to paint.'):M.direct?'Drag your token where it should go. Pinch to zoom.':'Drag your token where you want to go. Your DM approves the move. Pinch to zoom.'}</p>`;
- return `<h2 class="sect">${esc(M.name||'Map')}</h2><div class="pane" style="padding:10px">${top}${mpPlaceBar()}${mpAimBar(M)}${req}${sug}
+ return `<h2 class="sect">${esc(M.name||'Map')}</h2><div class="pane" style="padding:10px">${top}${mpPlaceBar()}${mpFightBar(M)}${qpane}${mpAimBar(M)}${req}${sug}
  <div class="row" style="gap:6px;margin-bottom:6px;align-items:center;flex-wrap:wrap">${B('mpZoom',-1,'−',0,' aria-label="Zoom out"')}${B('mpZoom',1,'+',0,' aria-label="Zoom in"')}<span class="mute">${area?'Area map':'Battle map'} · each square ${mpUnits(M,M.ft||5)}${now&&!area?` · Turn: <b>${esc(now.name)}</b>${dm?`, round ${C.combat.round||1}`:''}`:''}</span></div>
  <div id="mpWrap" style="touch-action:none;overscroll-behavior:contain;overflow:auto;max-height:72vh;width:100%;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3);background:#111">${mpBoard(M)}</div>${tinfo}</div>`}
 function mpPublic(M){const o=clone(M),n=mpNow();o.tokens=o.tokens.filter(t=>!t.hidden&&!mpFoggedFor(M,t)).map(t=>{const r=M.tokens.find(x=>x.id===t.id);t.spd=t.spd||mpSpeed(r);t.stop=mpConds(r).some(c=>MP_STOP.test(c))?1:0;return t});
  o.tokens.forEach(t=>{delete t.hp;delete t.mhp});o.casts=(o.casts||[]).slice(-12).map(c=>Object.assign({},c,{res:(c.res||[]).filter(r=>!r.hid),targets:c.targets.filter(id=>o.tokens.some(t=>t.id===id))}));
- o.props=o.props.filter(p=>!p.hidden&&!M.fog[p.x+','+p.y]);o.now=n?n.id:'';o.nowName=n?n.name:'';if(o.kind==='world'){const OB=wdOrig(M);if(OB){wdSync(M);Object.assign(o,{w:M.w,h:M.h,mi:M.mi,grid:M.grid,gmi:M.gmi,base:M.base,bg:M.bg,bgO:M.bgO});const L=clone(wdLayers(M,OB));['paint','lines','areas','marks','labels'].forEach(k=>o[k]=L[k].concat(o[k]||[]))}delete o.of;delete o.flip;o.marks=(o.marks||[]).filter(m=>!m.hidden).map(m=>{delete m.dm;return m});o.labels=(o.labels||[]).filter(l=>!l.hidden);o.areas=(o.areas||[]).filter(a=>!a.hidden).map(a=>{delete a.dm;return a})}return o}
+ o.props=o.props.filter(p=>!p.hidden&&!M.fog[p.x+','+p.y]);o.now=n?n.id:'';o.nowName=n?n.name:'';if(M.kind!=='world'){const up=mpUp(M);if(up)o.up={id:up.id,name:up.name}}if(M.kind==='battle'&&mpFightOn(M)&&C.combat){o.round=C.combat.round||1;o.order=order().map(e=>{const t=M.tokens.find(x=>x.ref===e.id);return t&&o.tokens.some(x=>x.id===t.id)?{id:e.id,n:e.name,side:t.side}:null}).filter(Boolean);if(n&&!o.order.some(e=>e.id===n.id))o.nowName=''}if(o.kind==='world'){const OB=wdOrig(M);if(OB){wdSync(M);Object.assign(o,{w:M.w,h:M.h,mi:M.mi,grid:M.grid,gmi:M.gmi,base:M.base,bg:M.bg,bgO:M.bgO});const L=clone(wdLayers(M,OB));['paint','lines','areas','marks','labels'].forEach(k=>o[k]=L[k].concat(o[k]||[]))}delete o.of;delete o.flip;o.marks=(o.marks||[]).filter(m=>!m.hidden).map(m=>{delete m.dm;return m});o.labels=(o.labels||[]).filter(l=>!l.hidden);o.areas=(o.areas||[]).filter(a=>!a.hidden).map(a=>{delete a.dm;return a})}return o}
 function mpFoggedFor(M,t){const sz=t.sz||1;for(let i=0;i<sz;i++)for(let j=0;j<sz;j++)if(!M.fog[(t.x+i)+','+(t.y+j)])return false;return true}
 // sharing: the DM sends the open map (without hidden things); a player sends it back with their suggested move in it
 function mpSend(M){const T=TB();if(!T||tbP2P()||!M||M.none)return;if(UI.mode==='dm'&&M.id!==C.mapAt)return;clearTimeout(MPWT);MPWT=setTimeout(async()=>{try{const db=await tbDb();if(!db)return;const body=UI.mode==='dm'?mpPublic(M):M;
@@ -2957,9 +2958,10 @@ function mpGot(d){if(!d||!d.json||d.by===TUID)return;let r;try{r=JSON.parse(d.js
   for(const id in rs){const s=rs[id],t=M.tokens.find(x=>x.id===id);if(!t||!s||s.by!==d.by)continue;const o=M.sugg[id];if(!o||o.x!==s.x||o.y!==s.y){M.sugg[id]=s;ch=1;toast(`${esc(s.who||'A player')} wants to move ${esc(t.name)} ${mpUnits(M,s.cost||0)}.`)}}
   for(const id in M.sugg)if(M.sugg[id].by===d.by&&!rs[id]){delete M.sugg[id];ch=1}
   M.casts=M.casts||[];(r.casts||[]).forEach(c=>{if(c.status!=='ask'||c.by!==d.by||M.casts.some(x=>x.id===c.id))return;M.casts.push(c);ch=1;toast(`${esc(c.who||'A player')}: ${esc(c.caster)} wants to use ${esc(c.name)}.`)});
+  M.asks=M.asks||[];(r.asks||[]).forEach(q=>{if(q.status!=='ask'||q.by!==d.by||M.asks.some(x=>x.id===q.id))return;M.asks.push(q);ch=1;const t=M.tokens.find(x=>x.id===q.tok);if((q.kind==='end'||q.kind==='do')&&t&&mpMine0(t,d.by)&&mpIsTurn(M,t))mpAskApply(M,q,1);else toast(`${esc(q.who||'A player')}: ${mpAskText(M,q)}.`)});
   if(M.direct)(r.tokens||[]).forEach(t=>{const m=M.tokens.find(x=>x.id===t.id);if(m&&mpMine0(m,d.by)&&(m.x!==t.x||m.y!==t.y)){m.x=t.x;m.y=t.y;m.used=t.used;m.dash=t.dash;ch=1}});
   if(ch){save();mpSend(M);if(UI.sec[UI.mode]==='map'||UI.split2==='map')render()}}
- else{if(!UI.mpSeen){UI.mpSeen={};(r.casts||[]).forEach(c=>UI.mpSeen[c.id]=1)}const mine=MPR&&(MPR.casts||[]).filter(c=>c.status==='ask'&&c.by===TUID&&!(r.casts||[]).some(x=>x.id===c.id));MPR=r;if(mine&&mine.length){MPR.casts=(MPR.casts||[]).concat(mine)}mpCastsCheck(r);if(UI.sec[UI.mode]==='map'||UI.split2==='map')render()}}
+ else{if(!UI.mpSeen){UI.mpSeen={};(r.casts||[]).forEach(c=>UI.mpSeen[c.id]=1)}const mine=MPR&&(MPR.casts||[]).filter(c=>c.status==='ask'&&c.by===TUID&&!(r.casts||[]).some(x=>x.id===c.id));const mq=MPR&&(MPR.asks||[]).filter(q=>q.status==='ask'&&q.by===TUID&&!(r.asks||[]).some(x=>x.id===q.id));MPR=r;if(mine&&mine.length){MPR.casts=(MPR.casts||[]).concat(mine)}if(mq&&mq.length)MPR.asks=(MPR.asks||[]).concat(mq);mpCastsCheck(r);if(UI.sec[UI.mode]==='map'||UI.split2==='map')render()}}
 function mpMine0(t,by){return t.side!=='foe'}
 function mpWatch(code){if(MPW){try{MPW()}catch(e){}MPW=null}MPR=null;if(!code||tbP2P())return;tbDb().then(db=>{if(!db||TCODE!==code)return;const ref=db.doc('tables/'+code+'/state/map');
  if(typeof ref.watch==='function')MPW=ref.watch(s=>{try{mpGot(s&&s.data?s.data():s)}catch(e){}});else if(typeof ref.onSnapshot==='function')MPW=ref.onSnapshot(s=>{try{mpGot(s.data())}catch(e){}});
@@ -2982,6 +2984,7 @@ function mpTap(x,y){const M=mpMap(),u=mpUI(),dm=UI.mode==='dm',area=M.kind==='ar
  if(dm&&!hit){const id=Object.keys(M.sugg).find(i=>{const s=M.sugg[i],t=M.tokens.find(q=>q.id===i);return t&&x>=s.x&&x<s.x+(t.sz||1)&&y>=s.y&&y<s.y+(t.sz||1)});if(id){mpApprove(M,id);return 1}}
  if(dm&&psel&&!hit){if(mpPropAt(M,x,y)===psel){u.psel=null;return 1}const[w,h]=mpPDim(psel);psel.x=Math.max(0,Math.min(x-Math.floor((w-1)/2),M.cols-w));psel.y=Math.max(0,Math.min(y-Math.floor((h-1)/2),M.rows-h));mpChanged(M);return 1}
  if(sel&&mpMine(sel)&&(!hit||hit.id===sel.id||!mpMine(hit))){if(hit&&hit.id===sel.id){u.sel=null;return 1}
+  if(!dm&&!hit&&!mpIsTurn(M,sel)){toast('It is not your turn yet.');return 0}
   const k=x+','+y,mv=(cost)=>{if(dm||M.direct||!TB()){u.undo.push({id:sel.id,x:sel.x,y:sel.y,used:sel.used||0});if(!area)sel.used=(sel.used||0)+cost;sel.x=x;sel.y=y;delete M.sugg[sel.id]}else{const T=TB();M.sugg[sel.id]={x,y,cost,by:TUID||'',who:String(T.name||'').slice(0,40),at:Date.now()};toast('Sent to your DM to approve.')}mpChanged(M);return 1};
   if(u.free&&dm){if(mpFits(M,x,y,sel.sz||1,mpEff(M)))return mv(0);return 1}
   const R=mpReach(M,sel);if(R.to[k]!=null)return mv(area?mpDist(M,sel,{x,y}):R.to[k]);
@@ -2997,6 +3000,7 @@ function mpAfter(){const W=$('#mpWrap');if(!W)return;const u=mpUI(),M=mpMap(),dm
  const pts=new Map();let st=null;
  const svg=()=>W.querySelector('svg'),pos=e=>{const r=svg().getBoundingClientRect();return{x:(e.clientX-r.left)*M.cols/r.width,y:(e.clientY-r.top)*M.rows/r.height}};
  const redraw=()=>{UI.mpScroll=[W.scrollLeft,W.scrollTop];render()};
+ const dz=$('[data-a2="mpDo"]');if(dz)dz.onchange=()=>{const v=dz.value,t=M.tokens.find(x=>x.id===u.sel);if(!v||!t)return;if(dm){mpUse(t,'a');mpChanged(M);toast(esc(t.name)+' takes the '+esc(v)+' action.')}else{mpAsk(M,{kind:'do',tok:t.id,v});toast('Sent to your DM.')}redraw()};
  const board=()=>{const sl=[W.scrollLeft,W.scrollTop];W.innerHTML=mpBoard(M);W.scrollLeft=sl[0];W.scrollTop=sl[1]};
  const paintT=['ground','terrain','fog','erase'];
  const mpShapeShow=st=>{const S=svg();if(!S)return;let g=S.querySelector('#mpShp');if(!g){g=document.createElementNS('http://www.w3.org/2000/svg','g');g.id='mpShp';g.setAttribute('pointer-events','none');S.appendChild(g)}const z=u.z,n=u.bsh==='line'?(u.brush||1):1,o=Math.floor((n-1)/2);
@@ -3133,7 +3137,7 @@ async function mpAct(a,v,b){const M=mpMap(),u=mpUI(),sel=M.tokens&&M.tokens.find
  case'mpFogMode':u.fogOn=+v;return 1;
  case'mpFogAll':M.fog={};if(+v)for(let x=0;x<M.cols;x++)for(let y=0;y<M.rows;y++)M.fog[x+','+y]=1;mpChanged(M);return 1;
  case'mpZoom':{const w=$('#mpWrap'),oz=u.z;u.z=Math.max(mpZmin(M),Math.min(110,u.z+(+v)*8));if(w)UI.mpScroll=[(w.scrollLeft+w.clientWidth/2)*u.z/oz-w.clientWidth/2,(w.scrollTop+w.clientHeight/2)*u.z/oz-w.clientHeight/2];return 1}
- case'mpDash':if(sel&&mpMine(sel)){sel.dash=sel.dash?0:1;mpChanged(M)}return 1;
+ case'mpDash':if(sel&&mpMine(sel)){sel.dash=sel.dash?0:1;if(mpFightOn(M)){sel.act=sel.act||{};sel.act.a=sel.dash}mpChanged(M)}return 1;
  case'mpUndo':{const s=u.undo.pop(),t=s&&M.tokens.find(x=>x.id===s.id);if(t){t.x=s.x;t.y=s.y;t.used=s.used;mpChanged(M)}return 1}
  case'mpFree':u.free=!u.free;return 1;
  case'mpHide':if(sel&&dm){sel.hidden=sel.hidden?0:1;mpChanged(M)}return 1;
@@ -3153,7 +3157,18 @@ async function mpAct(a,v,b){const M=mpMap(),u=mpUI(),sel=M.tokens&&M.tokens.find
  case'mpPDel':if(psel){M.props=M.props.filter(p=>p!==psel);u.psel=null;mpChanged(M)}return 1;
  case'mpSet':if(dm){if(M.kind==='world'&&wdOrig(M))wdAltSheet(wdOrig(M),M);else if(M.kind==='world')wdSettings(M,false);else mpSettings(M,false)}return 0;
  case'mpNew':if(dm)wdKind();return 0;
- case'mpFight':{if(!C.combat||!C.combat.list.length){toast('Add people to the fight in Combat first.');return 0}let n=0;
+ case'mpEnter':if(dm)mpEnter(M,v);return 0;
+case'mpLeave':if(dm)mpLeave(M);return 0;
+case'mpFightGo':case'mpFEnd':if(!dm)return 0;if(mpFightOn(M)){ask('End the battle?','Turn order and actions stop. Hit points stay as they are.').then(y=>{if(!y)return;M.fight=null;M.tokens.forEach(t=>{t.act={}});save();mpChanged(M);render()});return 0}mpFightSheet(M);return 0;
+case'mpFNext':if(dm)mpFightStep(M,1);return 1;
+case'mpFPrev':if(dm)mpFightStep(M,-1);return 1;
+case'mpEco':if(dm&&sel){sel.act=sel.act||{};sel.act[v]=sel.act[v]?0:1;mpChanged(M)}return 1;
+case'mpJoin':if(dm&&sel)mpJoin(M,sel);return 1;
+case'mpAskEnd':{const t=M.tokens.find(x=>x.id===v);if(t){mpAsk(M,{kind:'end',tok:t.id});toast('Told your DM you are done.')}return 1}
+case'mpAskIn':if(sel){const pr=mpDoorBy(M,sel);if(pr){mpAsk(M,{kind:'in',tok:sel.id,v:pr.id});toast('Asked your DM.')}}return 1;
+case'mpAskOut':if(sel){mpAsk(M,{kind:'out',tok:sel.id});toast('Asked your DM.')}return 1;
+case'mpAskOk':case'mpAskNo':{const q=(M.asks||[]).find(x=>x.id===v);if(q&&dm)mpAskApply(M,q,a==='mpAskOk');return 1}
+case'mpFight':{if(!C.combat||!C.combat.list.length){toast('Add people to the fight in Combat first.');return 0}let n=0;
   const q=order().filter(en=>!M.tokens.some(t=>t.ref===en.id)).map(en=>en.id);if(!q.length){toast('Everyone in the fight is already on the map.');return 0}
   u.tool='move';u.aim=null;u.place={type:'fight',q,n:q.length};return 1}
  case'mpPlaceDone':u.place=null;return 1;
@@ -3162,7 +3177,7 @@ async function mpAct(a,v,b){const M=mpMap(),u=mpUI(),sel=M.tokens&&M.tokens.find
  case'mpWeap':if(sel&&mpMine(sel))mpActSheet(sel,'wp');return 0;
  case'mpAimGo':mpAimGo(M);return 1;
  case'mpAimNo':u.aim=null;return 1;
- case'mpRev':{const c=(M.casts||[]).find(x=>x.id===v);if(c&&dm)mpResult(M,c);return 0}
+ case'mpRev':{const c=(M.casts||[]).find(x=>x.id===v);if(c&&dm){const t=M.tokens.find(x=>x.id===c.tok);if(t&&mpFightOn(M))mpUse(t,c.kind==='spell'?mpSpellSlot(c.name):'a');mpResult(M,c)}return 0}
  case'mpRevNo':{const c=(M.casts||[]).find(x=>x.id===v);if(c){c.status='no';mpChanged(M)}return 1}
  }return 0}
 
@@ -3250,7 +3265,7 @@ function mpAimBar(M){const a=mpUI().aim;if(!a)return'';const t=M.tokens.find(x=>
  <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="sm pri" data-a="mpAimGo" ${n||a.heal||!a.dice?'':'disabled'}>${UI.mode==='dm'||!TB()?'Next':'Send to the DM'}</button><button type="button" class="sm" data-a="mpAimNo">Cancel</button></div></div>`}
 // sending: a player's action waits for the DM; the DM's own goes straight to the result box
 function mpAimGo(M){const u=mpUI(),a=u.aim;if(!a)return;const T=TB(),t=M.tokens.find(x=>x.id===a.tok),c=Object.assign({},a,{id:'c'+Date.now().toString(36),by:TUID||'',who:T?String(T.name||'').slice(0,40):'',caster:t?t.name:'',at2:Date.now(),status:'ask'});u.aim=null;
- if(!M.casts)M.casts=[];if(UI.mode==='dm'||!T){M.casts.push(c);mpResult(M,c);return}
+ if(!M.casts)M.casts=[];if(UI.mode==='dm'||!T){M.casts.push(c);if(t&&mpFightOn(M))mpUse(t,c.kind==='spell'?mpSpellSlot(c.name):'a');mpResult(M,c);return}
  M.casts.push(c);mpChanged(M);toast('Sent to your DM.')}
 function mpTarName(M,id){const o=M.tokens.find(x=>x.id===id);return o?o.name:'Someone'}
 // the DM's result box: say what happened to each target; damage can't go over what the dice can roll unless the box is ticked
@@ -3418,8 +3433,8 @@ function wdView(W){wdFix(W);const dm=UI.mode==='dm',u=wdU(),sel=u.wsel||{},OB=dm
  const mk=sel.t==='m'&&W.marks.find(m=>m.id===sel.id),lb=sel.t==='l'&&W.labels.find(l=>l.id===sel.id),ln=sel.t==='ln'&&W.lines[sel.id],ar=sel.t==='a'&&W.areas.find(a=>a.id===sel.id);
  let info='';
  const fogB=W.fogAll||W.fog.length?B('wdFogIt',0,'Reveal it')+B('wdFogIt',1,'Hide it'):'';
- if(dm&&ar)info=`<b>${esc(ar.n||'Area')}</b>${fogB}${B('wdEdit',null,'Name, notes, link')}${B('wdHide',null,'Hidden',ar.hidden)}${ar.link&&C.maps.some(m=>m.id===ar.link)?B('wdGo',ar.link,'Open its map',1):B('wdMake',null,'Make its map',1)}<button type="button" class="sm ghost" data-a="wdDel">Remove</button><span class="mute">Drag it to move it.</span>`;else
- if(dm&&mk)info=`<b>${esc(mk.n||(CTWorld.stamps.find(s=>s.k===mk.k)||{}).n||'Place')}</b>${fogB}${B('wdEdit',null,'Name, notes, link')}${B('wdSize',-1,'Smaller')}${B('wdSize',1,'Bigger')}${B('wdHide',null,'Hidden',mk.hidden)}${mk.link&&C.maps.some(m=>m.id===mk.link)?B('wdGo',mk.link,'Open its map',1):B('wdMake',null,'Make its map',1)}<button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
+ if(dm&&ar)info=`<b>${esc(ar.n||'Area')}</b>${fogB}${B('wdEdit',null,'Name, notes, link')}${B('wdHide',null,'Hidden',ar.hidden)}${ar.link&&C.maps.some(m=>m.id===ar.link)?B('mpEnter',ar.link,'Open its map',1):B('wdMake',null,'Make its map',1)}<button type="button" class="sm ghost" data-a="wdDel">Remove</button><span class="mute">Drag it to move it.</span>`;else
+ if(dm&&mk)info=`<b>${esc(mk.n||(CTWorld.stamps.find(s=>s.k===mk.k)||{}).n||'Place')}</b>${fogB}${B('wdEdit',null,'Name, notes, link')}${B('wdSize',-1,'Smaller')}${B('wdSize',1,'Bigger')}${B('wdHide',null,'Hidden',mk.hidden)}${mk.link&&C.maps.some(m=>m.id===mk.link)?B('mpEnter',mk.link,'Open its map',1):B('wdMake',null,'Make its map',1)}<button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
  else if(dm&&lb)info=`<b>${esc(lb.t)}</b>${B('wdEdit',null,'Edit')}${B('wdSize',-1,'Smaller')}${B('wdSize',1,'Bigger')}${B('wdHide',null,'Hidden',lb.hidden)}<button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
  else if(dm&&ln)info=`<b>${WD_LINE[ln.t]||'Line'}</b> <span class="mute">${Math.round(wdMi(W,wdLen(ln.p))*10)/10} miles</span><button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
  else if(dm&&sel.t==='p'&&W.party)info=`<b>The party</b>${W.trail.length?B('wdTrailClear',null,'Clear the trail'):''}<button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
@@ -3493,7 +3508,7 @@ function wdSettings(W,isNew){wdFix(W);let img=W.bg,ar=W.h/W.w;
  const d=$('#wsDel');if(d)d.onclick=async()=>{closeSheet();if(!await ask('Delete this map?','“'+W.name+'” and everything on it is removed.'+(C.maps.some(m=>m.of===W.id)?' Its alternates keep everything and become maps of their own.':'')))return;C.maps.filter(m=>m.of===W.id).forEach(wdBake);C.maps=C.maps.filter(m=>m!==W);C.mapAt=C.maps[0].id;save();mpSend(mpCur());render()}}
 function wdKind(){sheet(`<h2 id="bsT">New map</h2><div style="display:grid;gap:8px"><button type="button" class="pri" id="wkB" style="text-align:left;padding:12px"><b>Battle map</b><br><span style="font-weight:400">Squares, walls and doors, moves that follow the rules.</span></button><button type="button" id="wkW" style="text-align:left;padding:12px"><b>Overworld map</b><br><span style="font-weight:400">Paint lands and seas, roads and rivers, towns and landmarks, and plan the party’s travel.</span></button><button type="button" id="wkT" style="text-align:left;padding:12px"><b>A ready-made layout</b><br><span style="font-weight:400">A town, tavern, shop, house, casino, dungeon room, cave or clearing, ready to use.</span></button><button type="button" class="ghost" id="wkN">Cancel</button></div>`);
  $('#wkN').onclick=closeSheet;$('#wkT').onclick=()=>{closeSheet();mpTplSheet('','tavern',null)};$('#wkB').onclick=()=>{closeSheet();mpSettings(mpNew({name:'Map '+(C.maps.length+1)}),true)};$('#wkW').onclick=()=>{closeSheet();wdSettings(wdNew({name:'Overworld'}),true)}}
-function mpBack(M){const w=C.maps&&C.maps.find(x=>x.id!==M.id&&((x.marks||[]).some(m=>m.link===M.id)||(x.areas||[]).some(a=>a.link===M.id)||(x.props||[]).some(p=>p.link===M.id)));return w?`<button type="button" class="sm" data-a="wdGo" data-v="${esc(w.id)}">↩ ${esc(w.name)}</button>`:''}
+function mpBack(M){const w=C.maps&&C.maps.find(x=>x.id!==M.id&&((x.marks||[]).some(m=>m.link===M.id)||(x.areas||[]).some(a=>a.link===M.id)||(x.props||[]).some(p=>p.link===M.id)));return w?`<button type="button" class="sm" data-a="wdGo" data-v="${esc(w.id)}">↩ ${esc(w.name)}</button>`+(UI.mode==='dm'&&M.kind!=='world'&&(M.tokens||[]).some(t=>t.pid)?`<button type="button" class="sm" data-a="mpLeave">↩ Leave with the party</button>`:''):''}
 function wdAfter(){const Wr=$('#wdWrap');if(!Wr)return;const M=mpMap();if(!M||M.kind!=='world')return;const W=wdFix(M),u=wdU(),dm=UI.mode==='dm';
  const pk=$('#mpPick');if(pk)pk.onchange=()=>{C.mapAt=pk.value;u.wsel=null;const u0=mpUI();u0.sel=u0.psel=null;save();mpSend(mpCur());render()};
  if(UI.wdScroll){Wr.scrollLeft=UI.wdScroll[0];Wr.scrollTop=UI.wdScroll[1];UI.wdScroll=null}
@@ -3612,6 +3627,83 @@ function mpTplSheet(name,guess,done){const g=guess||'tavern';
  <div class="row" style="margin-top:10px"><button type="button" class="grow ghost" id="tpNo">Cancel</button></div>`);
  $('#tpNo').onclick=closeSheet;
  $('#bsBody').querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>{const M=mpTplBuild(b.dataset.tp,$('#tpN').value.trim()||name||'New map');C.maps.push(M);closeSheet();if(done)done(M);C.mapAt=M.id;const u=mpUI();u.sel=u.psel=null;u.wsel=null;UI.mpScroll=null;UI.wdScroll=null;save();mpSend(M);render();toast('Made “'+esc(M.name)+'”. The way back is the ↩ button at the top.')})}
+// ---------- battle mode on the map: who is fighting, initiative, rounds, turns and each one's action, bonus action and reaction ----------
+function mpFightOn(M){return!!(M&&M.fight&&M.fight.on)}
+function mpIsTurn(M,t){if(!mpFightOn(M))return true;const n=mpNow();return!!(n&&t&&t.ref===n.id)}
+function mpFightSheet(M){const sides=[['pc','Party'],['ally','On our side'],['foe','Enemy'],['out','Not fighting']],cur=new Set(C.combat&&C.combat.map===M.id?C.combat.list.map(e=>e.id):[]);
+ if(!M.tokens.length){toast('Put some characters and creatures on the map first (＋ Add).');return}
+ sheet(`<h2 id="bsT">Start a battle</h2><p class="note" style="margin-top:0">Who is in it, and whose side are they on?</p><div style="display:grid;gap:6px;max-height:52vh;overflow:auto">${M.tokens.map(t=>`<label class="row" style="gap:8px;align-items:center"><span style="flex:1"><b>${esc(t.name||'?')}</b>${t.hidden?' <span class="mute">(hidden)</span>':''}</span><select data-fs="${esc(t.id)}" aria-label="Side for ${esc(t.name||'')}">${sides.map(([k,n])=>`<option value="${k}" ${(t.side===k||(k==='out'&&false))?'selected':''}>${n}</option>`).join('')}</select></label>`).join('')}</div>
+ <label style="display:block;margin-top:10px"><input type="checkbox" id="fsRoll" checked> Roll initiative for everyone now</label>
+ <div class="row" style="margin-top:12px"><button type="button" class="pri grow" id="fsGo">⚔ Start</button><button type="button" class="grow" id="fsNo">Cancel</button></div>`);
+ $('#fsNo').onclick=closeSheet;$('#fsGo').onclick=()=>{const pick=[];$('#bsBody').querySelectorAll('[data-fs]').forEach(s=>{const t=M.tokens.find(x=>x.id===s.dataset.fs);if(!t)return;if(s.value==='out'){t.ref=null;return}t.side=s.value;pick.push(t)});
+  if(!pick.length){toast('Nobody is fighting.');return}const roll=$('#fsRoll').checked;closeSheet();mpFightStart(M,pick,roll)}}
+function mpFightStart(M,pick,roll){C.combat=C.combat||{round:1,turn:0,list:[]};C.combat.list=[];C.combat.round=1;C.combat.turn=0;C.combat.title=M.name;C.combat.map=M.id;
+ M.tokens.forEach(t=>{t.ref=null;t.used=0;t.dash=0;t.act={}});
+ pick.forEach(t=>{const p=t.pid&&C.players.find(x=>x.id===t.pid),m=t.mid&&C.monsters.find(x=>x.id===t.mid);let en;
+  if(p)en={id:nid('e'),name:p.name||t.name,ref:p.id,kind:'pc',init:null,conds:[],custom:[]};
+  else{const hp=+t.hp||(m?+m.hp:0)||10;en={id:nid('e'),name:t.name,ref:m?m.id:null,kind:'monster',init:null,hp,maxHp:+t.mhp||hp,ac:m?m.ac:12,conds:[],custom:clone(m&&m.custom||[])}}
+  if(roll){const I=info(en);en.init=rndC(20)+(I.dex||0)}C.combat.list.push(en);t.ref=en.id});
+ M.fight={on:1};M.tk='';mpTurn(M);save();mpChanged(M);const n=mpNow();render();toast(`The battle begins. ${n?'First: <b>'+esc(n.name)+'</b>.':''}`)}
+function mpFightStep(M,d){const L=order();if(!L.length)return;let t=(C.combat.turn||0)+d;if(t>=L.length){t=0;C.combat.round=(C.combat.round||1)+1}if(t<0){if((C.combat.round||1)>1){C.combat.round--;t=L.length-1}else t=0}C.combat.turn=t;save();mpTurn(M);const n=mpNow();if(n)toast(`Round ${C.combat.round}: <b>${esc(n.name)}</b>'s turn.`)}
+function mpJoin(M,t){if(!mpFightOn(M)||t.ref&&C.combat.list.some(e=>e.id===t.ref))return;const p=t.pid&&C.players.find(x=>x.id===t.pid),m=t.mid&&C.monsters.find(x=>x.id===t.mid),hp=+t.hp||(m?+m.hp:0)||10;
+ const en=p?{id:nid('e'),name:p.name,ref:p.id,kind:'pc',init:null,conds:[],custom:[]}:{id:nid('e'),name:t.name,ref:m?m.id:null,kind:'monster',init:null,hp,maxHp:hp,ac:m?m.ac:12,conds:[],custom:[]};
+ const cur=mpNow();en.init=rndC(20)+(info(en).dex||0);C.combat.list.push(en);t.ref=en.id;t.act={};if(cur){const L=order();C.combat.turn=Math.max(0,L.findIndex(e=>e.id===cur.id))}save();mpChanged(M);toast(esc(t.name)+' joins the battle (initiative '+en.init+').')}
+function mpUse(t,k){if(!t)return;t.act=t.act||{};t.act[k]=1}
+function mpSpellSlot(name){const f=mpSpell(name);return f&&/bonus/i.test(f.time||'')?'b':f&&/reaction/i.test(f.time||'')?'r':'a'}
+// the bar above the map: round, turn order, and the DM's buttons
+function mpFightBar(M){if(M.kind!=='battle')return'';const dm=UI.mode==='dm',B=(a,v,n,on,ex)=>`<button type="button" class="sm${on?' pri':''}" data-a="${a}"${v!=null?` data-v="${esc(String(v))}"`:''}${ex||''}>${n}</button>`;
+ if(!mpFightOn(M))return dm?'':'';
+ let L,round,now;if(dm){L=order().map(e=>{const t=M.tokens.find(x=>x.ref===e.id);return{id:e.id,n:e.name,h:t&&t.hidden,side:t?t.side:(e.kind==='pc'?'pc':'foe'),init:e.init}});round=C.combat.round||1;now=(mpNow()||{}).id}else{L=(M.order||[]);round=M.round||1;now=M.now}
+ const chip=e=>`<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:.85em;background:${e.id===now?'#f6d34a':'rgba(0,0,0,.08)'};color:${e.id===now?'#2a1d10':'inherit'};border:2px solid ${e.side==='foe'?'#c23a2a':e.side==='ally'?'#3f7a3a':'#2f6a90'};${e.h?'opacity:.55':''}">${e.init!=null&&dm?`<small>${e.init}</small>`:''}${esc(e.n)}</span>`;
+ const me=!dm&&M.tokens.find(t=>t.ref===now&&mpMine(t));
+ return `<div class="pane" style="padding:8px 10px;margin-bottom:8px;border-left:4px solid #c23a2a"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><b>⚔ Round ${round}</b>${L.map(chip).join('')}</div>
+ <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">${dm?B('mpFPrev',null,'◀ Back')+B('mpFNext',null,'Next turn ▶',1)+B('mpFEnd',null,'End battle'):me?`<b>It's your turn.</b>${B('mpAskEnd',me.id,'End my turn',1)}`:`<span class="mute">Waiting for ${esc((L.find(e=>e.id===now)||{}).n||'the next turn')}.</span>`}</div></div>`}
+// action, bonus action, reaction for the selected token while a battle is on
+function mpEcoRow(M,t,dm){if(!mpFightOn(M)||!t||!t.ref)return'';const a=t.act||{},turn=mpIsTurn(M,t),B=(x,v,n,on)=>`<button type="button" class="sm${on?' pri':''}" data-a="${x}" data-v="${v}" aria-pressed="${!!on}">${n}</button>`,
+ chip=(k,n)=>dm?B('mpEco',k,(a[k]?'✓ ':'○ ')+n,!a[k]):`<span style="padding:3px 8px;border-radius:999px;font-size:.85em;background:${a[k]?'rgba(0,0,0,.08)':'#f6d34a'};color:${a[k]?'inherit':'#2a1d10'}">${a[k]?'✓ ':'○ '}${n}</span>`;
+ const acts=['Dodge','Disengage','Help','Hide','Ready','Search'];
+ return `<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px"><span class="mute">${turn?'This turn:':'Not their turn ·'}</span>${chip('a','Action')}${chip('b','Bonus action')}${chip('r','Reaction')}${(turn||dm)&&!a.a&&(dm||mpMine(t))?`<select data-a2="mpDo" aria-label="Use the action for"><option value="">Use the action…</option>${acts.map(x=>`<option>${x}</option>`).join('')}</select>`:''}</div>`}
+// ---------- going into and out of linked maps with the party ----------
+function mpUp(M){return C.maps&&C.maps.find(x=>x.id!==M.id&&((x.marks||[]).some(m=>m.link===M.id)||(x.areas||[]).some(a=>a.link===M.id)||(x.props||[]).some(p=>p.link===M.id)))}
+function mpEntrance(M){if(M.kind==='world')return null;const W=M.walls||{};for(const k in W){const v=W[k];if(!(v==='d'||v==='o'||v==='l'))continue;const[t,xy]=k.split(':'),[x,y]=xy.split(',').map(Number);
+  if(t==='h'&&y===M.rows)return{x,y:M.rows-1};if(t==='h'&&y===0)return{x,y:0};if(t==='v'&&x===0)return{x:0,y};if(t==='v'&&x===M.cols)return{x:M.cols-1,y}}
+ return{x:Math.floor(M.cols/2),y:M.rows-1}}
+function mpSpot(M,at,sz){const E=mpEff(M),c=[];for(let x=0;x<M.cols;x++)for(let y=0;y<M.rows;y++)c.push([Math.hypot(x-at.x,y-at.y),x,y]);c.sort((a,b)=>a[0]-b[0]);
+ for(const[,x,y]of c)if(mpFits(M,x,y,sz||1,E)&&!mpAt(M,x,y,sz||1).length)return{x,y};return null}
+function mpPcToken(M,p,at){let t=M.tokens.find(x=>x.pid===p.id);const s=mpSpot(M,at,1);if(!s)return null;
+ if(t){t.x=s.x;t.y=s.y}else{t={id:'t'+Date.now().toString(36)+Math.floor(Math.random()*9999),pid:p.id,name:p.name||'Hero',side:'pc',icon:p.token||CTTokens.pick({name:p.name,species:p.species,cls:(p.classes&&p.classes[0]||{}).name}),sz:1,own:p.player||'',x:s.x,y:s.y,used:0};M.tokens.push(t)}
+ t.used=0;t.dash=0;return t}
+// where the way in sits on the map above: under a building, or at a place on the overworld
+function mpExitAt(P,M){const pr=(P.props||[]).find(p=>p.link===M.id);if(pr){const[w,h]=mpPDim(pr);return{x:Math.max(0,Math.min(P.cols-1,Math.floor(pr.x+w/2))),y:Math.max(0,Math.min(P.rows-1,Math.ceil(pr.y+h)))}}
+ const mk=(P.marks||[]).find(m=>m.link===M.id);if(mk)return{wx:mk.x,wy:mk.y+30};const ar=(P.areas||[]).find(a=>a.link===M.id);if(ar){const c=wdCentre(ar.p);return{wx:Math.round(c[0]),wy:Math.round(c[1])}}return null}
+function mpMoveParty(from,to,pids,src){const moved=[];pids.forEach(pid=>{const p=C.players.find(x=>x.id===pid);if(!p)return;
+  if(to.kind==='world'){moved.push(p.name)}else{const at=src&&src.back?src.back:mpEntrance(to),t=mpPcToken(to,p,at);if(t)moved.push(p.name)}
+  if(from.kind!=='world')from.tokens=from.tokens.filter(t=>t.pid!==pid)});
+ if(to.kind==='world'&&src&&src.back&&src.back.wx!=null)to.party={x:src.back.wx,y:src.back.wy};
+ return moved}
+function mpWhoSheet(title,text,list,goLabel,go){sheet(`<h2 id="bsT">${esc(title)}</h2><p class="note" style="margin-top:0">${text}</p><div style="display:grid;gap:6px;max-height:46vh;overflow:auto">${list.map(([id,n,on])=>`<label><input type="checkbox" data-who="${esc(id)}" ${on?'checked':''}> ${esc(n)}</label>`).join('')||'<span class="mute">No characters yet. Make them in Party.</span>'}</div>
+ <div class="row" style="margin-top:12px;flex-wrap:wrap"><button type="button" class="pri grow" id="whGo">${goLabel}</button><button type="button" class="grow" id="whLook">Just open it</button><button type="button" class="grow ghost" id="whNo">Cancel</button></div>`);
+ $('#whNo').onclick=closeSheet;$('#whLook').onclick=()=>{closeSheet();go(null)};$('#whGo').onclick=()=>{const ids=[...$('#bsBody').querySelectorAll('[data-who]')].filter(x=>x.checked).map(x=>x.dataset.who);closeSheet();go(ids)}}
+function mpOpen(id){C.mapAt=id;const u=mpUI();u.sel=u.psel=null;try{wdU().wsel=null}catch(e){}UI.mpScroll=null;UI.wdScroll=null;save();mpSend(mpCur());render()}
+function mpEnter(M,toId){const T=C.maps.find(x=>x.id===toId);if(!T)return;const on=new Set(M.kind==='world'?C.players.map(p=>p.id):M.tokens.filter(t=>t.pid).map(t=>t.pid));
+ mpWhoSheet('Open '+T.name,'Take characters in with you? They are placed at the way in'+(T.kind==='world'?'':' (the door, or the edge of the map)')+'.',C.players.map(p=>[p.id,p.name||'Hero',on.has(p.id)]),'Take them in',ids=>{
+  if(ids&&ids.length){const moved=mpMoveParty(M,T,ids,null);if(M.kind!=='world')mpChanged(M);toast(moved.length?esc(moved.join(', '))+' went into '+esc(T.name)+'.':'There was no room to place them.')}mpOpen(T.id)})}
+function mpLeave(M){const P=mpUp(M);if(!P)return;const here=M.tokens.filter(t=>t.pid);
+ mpWhoSheet('Back to '+P.name,'Who leaves with you? They come out by '+esc(M.name)+'.',here.map(t=>[t.pid,t.name,true]),'Leave with them',ids=>{
+  if(ids&&ids.length){const ex=mpExitAt(P,M),moved=mpMoveParty(M,P,ids,{back:ex||(P.kind==='world'?null:mpEntrance(P))});mpChanged(M);toast(esc(moved.join(', '))+' left '+esc(M.name)+'.')}mpOpen(P.id)})}
+// players ask: go in, leave, end their turn, or use their action
+function mpAsk(M,o){const T=TB();M.asks=M.asks||[];M.asks.push(Object.assign({id:'q'+Date.now().toString(36),by:TUID||'',who:T?String(T.name||'').slice(0,40):'',status:'ask',at:Date.now()},o));mpChanged(M)}
+function mpAskApply(M,q,ok){q.status=ok?'done':'no';const t=M.tokens.find(x=>x.id===q.tok);
+ if(ok&&t){if(q.kind==='end'){if(mpIsTurn(M,t))mpFightStep(M,1)}
+  else if(q.kind==='do'){mpUse(t,'a');toast(esc(t.name)+' takes the '+esc(q.v)+' action.')}
+  else if(q.kind==='in'&&t.pid){const pr=M.props.find(p=>p.id===q.v),T=pr&&C.maps.find(x=>x.id===pr.link);if(T){mpMoveParty(M,T,[t.pid],null);toast(esc(t.name)+' went into '+esc(T.name)+'. Open it to play there.')}}
+  else if(q.kind==='out'&&t.pid){const P=mpUp(M);if(P){const ex=mpExitAt(P,M);mpMoveParty(M,P,[t.pid],{back:ex||(P.kind==='world'?null:mpEntrance(P))});toast(esc(t.name)+' went back to '+esc(P.name)+'.')}}}
+ M.asks=(M.asks||[]).filter(x=>x.status==='ask'||Date.now()-(x.at||0)<60000).slice(-20);save();mpChanged(M)}
+function mpAskText(M,q){const t=M.tokens.find(x=>x.id===q.tok),n=t?t.name:'their character';if(q.kind==='in'){const pr=M.props.find(p=>p.id===q.v),T=pr&&C.maps&&C.maps.find(x=>x.id===pr.link);return `${esc(n)} wants to go into <b>${esc(T?T.name:(CTProps.get(pr&&pr.k)||{}).n||'the building')}</b>`}
+ if(q.kind==='out'){const P=mpUp(M);return `${esc(n)} wants to go back to <b>${esc(P?P.name:'the map above')}</b>`}if(q.kind==='do')return `${esc(n)} wants to take the <b>${esc(q.v||'')}</b> action`;if(q.kind==='end')return `${esc(n)} is done with their turn`;return esc(n)+' '+esc(q.kind)}
+// a building beside the token that leads somewhere
+function mpDoorBy(M,t){return(M.props||[]).find(p=>{if(!p.link)return false;const[w,h]=mpPDim(p);return t.x+(t.sz||1)>=p.x-1&&t.x<=p.x+w&&t.y+(t.sz||1)>=p.y-1&&t.y<=p.y+h})}
+
 function vShare(){const T=TB(),dm=UI.mode==='dm',S=UI.tbs||(UI.tbs={k:'note'});
  if(tbP2P()&&!window.RTCPeerConnection)return `<h2 class="sect">Share</h2><div class="pane" style="padding:14px"><p style="margin-top:0">This browser cannot connect to other devices. Open the app in Claude, or in a current browser.</p></div>`;
  if(!T)return `<h2 class="sect">Share</h2><div class="cols"><div>${dm?pane('tbstart','Start a table',`<p style="margin-top:0">Make a table code and give it to your players. They join with it from their own device, and you can send each other notes, docs, character sheets and PDFs.</p><label class="f">Your name at the table<input id="tbName" value="DM" aria-label="Your name at the table"></label><button type="button" class="pri" style="width:100%;margin-top:10px" data-a="tbStart">Start a table</button>`):''}
