@@ -195,10 +195,14 @@
   if (!(str >= 0 && str <= 100)) str = 45;
   var PAUSE_MAX = 200;       // ms the finger may rest before lifting and still coast
   var LOOK = 260;            // ms before the finger stopped that count towards its speed
-  var MIN_V = 0.25;          // px/ms: slower than this is a drag, not a swipe
+  // What counts as a flick is the same at every strength (strength only sets how far it glides): the finger must travel
+  // a real distance at a real speed, so a small nudge or a slow drag never sends the screen flying.
+  var MIN_V = 0.6;           // px/ms at its fastest
+  var MIN_TRAVEL = (window.PPTouch && PPTouch.SWIPE_MIN) || 40;   // px the finger moved in all
+  var DEAD_V = 0.3;          // px/ms taken off the speed, so a just-fast-enough flick glides only a little
   // strength 0..100: how long the glide lasts (time constant) and how much of the swipe's speed it starts with
-  function tau(){ return 260 + str * 13; }            // 260 ms .. 1560 ms
-  function boost(){ return 0.9 + str * 0.005; }       // 0.9x .. 1.4x
+  function tau(){ return 260 + str * 9; }             // 260 ms .. 1160 ms
+  function boost(){ return 0.9 + str * 0.0035; }      // 0.9x .. 1.25x
 
   var samples = [], startTop = 0, scroller = null, coast = null, multi = false;
   function scrollable(el){
@@ -240,12 +244,12 @@
     for (var i = s.length - 1; i > 0; i--){ if (Math.abs(s[i][2] - s[i - 1][2]) > 1.5){ lastMove = s[i][0]; break; } }
     var pause = now - lastMove;
     if (pause > PAUSE_MAX) return;                             // held still: meant to stop here
-    // the fastest stretch (about 40 ms long) in the moments before it stopped
+    // the fastest stretch (at least 60 ms long, so one jumpy touch reading is not a flick) in the moments before it stopped
     var best = 0, from = lastMove - LOOK;
     for (var a = 0; a < s.length; a++){
       if (s[a][0] < from || s[a][0] > lastMove) continue;
       for (var b = a + 1; b < s.length && s[b][0] <= lastMove; b++){
-        var dt = s[b][0] - s[a][0]; if (dt < 30) continue;
+        var dt = s[b][0] - s[a][0]; if (dt < 60) continue;
         var dx = s[b][1] - s[a][1], dy = s[b][2] - s[a][2];
         if (Math.abs(dx) > Math.abs(dy) * 1.2) break;          // sideways: leave it to whatever swipes sideways
         var v = dy / dt; if (Math.abs(v) > Math.abs(best)) best = v;
@@ -254,7 +258,8 @@
     }
     // it must go the same way the list moved
     var dir = el.scrollTop - startTop; if (!best || (best > 0) === (dir > 0) || Math.abs(best) < MIN_V) return;
-    var v0 = -best * boost() * (1 - 0.35 * pause / PAUSE_MAX); // a longer rest before lifting keeps a bit less speed
+    if (Math.abs(s[s.length - 1][2] - s[0][2]) < MIN_TRAVEL) return;   // a short nudge, not a swipe
+    var v0 = -Math.sign(best) * (Math.abs(best) - DEAD_V) * boost() * (1 - 0.35 * pause / PAUSE_MAX); // a longer rest before lifting keeps a bit less speed
     v0 = Math.max(-8, Math.min(8, v0));
     glide(el, v0);
   }, { capture: true, passive: true });
@@ -263,16 +268,20 @@
   function glide(el, v){
     stop();
     // hold the list still for Android's own fling (if it started one), and move it from here
-    var c = coast = { el: el, ov: el.style.overflowY, raf: 0 }, last = performance.now(), T = tau(), pos = el.scrollTop;
+    var c = coast = { el: el, ov: el.style.overflowY, raf: 0 }, last = performance.now(), T = tau(), carry = 0;
     el.style.overflowY = 'hidden';
     var step = function(now){
       if (coast !== c) return;
-      if (Math.abs(el.scrollTop - pos) > 3){ stop(); return; }   // something else moved the list (a page switch): let go
       var dt = Math.min(34, now - last); last = now;
-      var max = el.scrollHeight - el.clientHeight;
-      pos += v * dt; v *= Math.exp(-dt / T);
-      if (pos <= 0 || pos >= max){ pos = Math.max(0, Math.min(max, pos)); el.scrollTop = pos; stop(); return; }
-      el.scrollTop = pos;
+      // Move on from where the list is now, not from where the glide left it: a long song list lays out its rows as they
+      // come near the screen, and the browser nudges the scroll position each time to keep things in place. Taking that
+      // nudge as "someone else moved the list" used to stop the glide dead, over and over. carry keeps the part of a pixel
+      // the list could not move yet, so a slow end still creeps on smoothly.
+      var max = el.scrollHeight - el.clientHeight, from = el.scrollTop, want = from + v * dt + carry;
+      v *= Math.exp(-dt / T);
+      if (want <= 0 || want >= max){ el.scrollTop = Math.max(0, Math.min(max, want)); stop(); return; }
+      el.scrollTop = want; carry = want - el.scrollTop;
+      if (Math.abs(carry) > 2){ stop(); return; }                // the list would not move (it hit something): let go
       if (Math.abs(v) < 0.02){ stop(); return; }
       c.raf = requestAnimationFrame(step);
     };
