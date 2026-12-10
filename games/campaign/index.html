@@ -3007,7 +3007,7 @@ function mpAfter(){const W=$('#mpWrap');if(!W)return;const u=mpUI(),M=mpMap(),dm
   g.innerHTML=mpShapeCells(u.bsh,st.a,st.b).map(([x,y])=>`<rect x="${(x-o)*z}" y="${(y-o)*z}" width="${n*z}" height="${n*z}" fill="#f6d34a" fill-opacity=".4" stroke="#f6d34a" stroke-opacity=".8"/>`).join('')};
  W.onpointerdown=e=>{if(e.button>0)return;if(e.isPrimary){pts.clear();st=null}try{W.setPointerCapture(e.pointerId)}catch(_){}pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pts.size===2){if(st&&st.el)st.el.removeAttribute('transform');if(st&&st.m==='paint')mpChanged(M);const[a,b]=[...pts.values()],R0=W.getBoundingClientRect();
-   st={m:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,c:{x:W.scrollLeft+(a.x+b.x)/2-R0.left,y:W.scrollTop+(a.y+b.y)/2-R0.top},z0:u.z,sl:[W.scrollLeft,W.scrollTop],R0};return}
+   svg().style.willChange='transform';st={m:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,c:{x:W.scrollLeft+(a.x+b.x)/2-R0.left,y:W.scrollTop+(a.y+b.y)/2-R0.top},z0:u.z,sl:[W.scrollLeft,W.scrollTop],R0};return}
   if(pts.size>2)return;const P=pos(e),cx=Math.floor(P.x),cy=Math.floor(P.y),b={x0:e.clientX,y0:e.clientY,P,cx,cy,sl:[W.scrollLeft,W.scrollTop]};
   if(dm&&paintT.includes(u.tool)&&!u.place){if(cx<0||cy<0||cx>=M.cols||cy>=M.rows)return;if(u.bsh&&u.bsh!=='free'){st=Object.assign(b,{m:'shape',a:{x:cx,y:cy},b:{x:cx,y:cy}});mpShapeShow(st);return}st=Object.assign(b,{m:'paint',last:cx+','+cy});mpPaint(M,cx,cy);board();return}
   if(dm&&u.tool==='walls'&&!u.place){st=Object.assign(b,{m:'wall?',v0:{x:Math.round(P.x),y:Math.round(P.y)}});return}
@@ -3031,7 +3031,7 @@ function mpAfter(){const W=$('#mpWrap');if(!W)return;const u=mpUI(),M=mpMap(),dm
    st.line.setAttribute('x1',st.v0.x*z);st.line.setAttribute('y1',st.v0.y*z);st.line.setAttribute('x2',v1.x*z);st.line.setAttribute('y2',v1.y*z);return}
   if(st.m==='paint'){const P=pos(e),x=Math.floor(P.x),y=Math.floor(P.y);if(x<0||y<0||x>=M.cols||y>=M.rows||st.last===x+','+y)return;st.last=x+','+y;mpPaint(M,x,y);board()}};
  const end=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(!st)return;const S=st;
-  if(S.m==='pinch'){if(pts.size)return;st=null;const k=S.k||1,z1=Math.round(S.z0*k);u.z=z1;const kk=z1/S.z0;UI.mpScroll=[S.c.x*kk-(S.mx??(S.c.x-S.sl[0])),S.c.y*kk-(S.my??(S.c.y-S.sl[1]))];render();return}
+  if(S.m==='pinch'){if(pts.size)return;st=null;const k=S.k||1,z1=Math.round(S.z0*k);u.z=z1;const kk=z1/S.z0;const sx=S.c.x*kk-(S.mx??(S.c.x-S.sl[0])),sy=S.c.y*kk-(S.my??(S.c.y-S.sl[1]));if(kk===1){const g=svg();g.style.transform='';g.style.willChange='';return}W.innerHTML=mpBoard(M);W.scrollLeft=Math.max(0,sx);W.scrollTop=Math.max(0,sy);return}
   if(pts.size)return;st=null;const dx=e.clientX-S.x0,dy=e.clientY-S.y0,z=u.z;
   if(S.m==='pan')return;
   if(S.m==='paint'){mpChanged(M);redraw();return}
@@ -3301,7 +3301,20 @@ const WD_LINE={road:'Road',trail:'Trail',river:'River',border:'Border'};
 const WD_BR=[['S',24],['M',60],['L',130],['XL',260],['XXL',560]];
 const WD_SIZE=[[2000,'Normal'],[4000,'Large (a country)'],[6000,'Huge (a continent)']];
 const WD_PACE={fast:['Fast',4],normal:['Normal',3],slow:['Slow',2]};
-let WD_DEFS='';
+let WD_DEFS='',WD_GRAIN='';
+
+// the wobble map for rough coastlines, made once per map size: a picture instead of live noise
+const WD_WOB={};function wdWob(W){const k=W.w+'x'+W.h;if(WD_WOB[k]!==undefined)return WD_WOB[k];let url='';try{const S=4,cw=Math.ceil(W.w/S),ch=Math.ceil(W.h/S),c=document.createElement('canvas');c.width=cw;c.height=ch;const x=c.getContext('2d'),im=x.createImageData(cw,ch);
+ const oct=[[33/S,.62],[16/S,.38]].map(([cell,a])=>{const gw=Math.ceil(cw/cell)+2,gh=Math.ceil(ch/cell)+2,r=new Float32Array(gw*gh),g=new Float32Array(gw*gh);for(let i=0;i<r.length;i++){r[i]=Math.random();g[i]=Math.random()}return{cell,a,gw,r,g}});
+ const sm=t=>t*t*(3-2*t);
+ for(let Y=0;Y<ch;Y++)for(let X=0;X<cw;X++){let R=0,G=0;for(const o of oct){const fx=X/o.cell,fy=Y/o.cell,x0=Math.floor(fx),y0=Math.floor(fy),tx=sm(fx-x0),ty=sm(fy-y0),i0=y0*o.gw+x0,i1=i0+o.gw;
+   R+=o.a*((o.r[i0]*(1-tx)+o.r[i0+1]*tx)*(1-ty)+(o.r[i1]*(1-tx)+o.r[i1+1]*tx)*ty);G+=o.a*((o.g[i0]*(1-tx)+o.g[i0+1]*tx)*(1-ty)+(o.g[i1]*(1-tx)+o.g[i1+1]*tx)*ty)}
+  const i=(Y*cw+X)*4;im.data[i]=R*255;im.data[i+1]=G*255;im.data[i+2]=128;im.data[i+3]=255}
+ x.putImageData(im,0,0);url=c.toDataURL('image/png')}catch(e){}return WD_WOB[k]=url}
+function wdGrain(){if(WD_GRAIN)return WD_GRAIN;let url='';try{const N=160,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d'),im=x.createImageData(N,N),G=40,g=[];for(let i=0;i<G*G;i++)g.push(Math.random());
+ const lo=(X,Y)=>{const fx=X*G/N,fy=Y*G/N,x0=Math.floor(fx),y0=Math.floor(fy),tx=fx-x0,ty=fy-y0,v=(a,b)=>g[((b%G+G)%G)*G+((a%G+G)%G)];return(v(x0,y0)*(1-tx)+v(x0+1,y0)*tx)*(1-ty)+(v(x0,y0+1)*(1-tx)+v(x0+1,y0+1)*tx)*ty};
+ for(let Y=0;Y<N;Y++)for(let X=0;X<N;X++){const n=Math.random()*.6+lo(X,Y)*.4,a=Math.max(0,Math.min(1,.36*n-.08)),i=(Y*N+X)*4;im.data[i]=89;im.data[i+1]=69;im.data[i+2]=41;im.data[i+3]=Math.round(a*255)}x.putImageData(im,0,0);url=c.toDataURL('image/png')}catch(e){}
+ WD_GRAIN=url?`<pattern id="wdGrainP" width="160" height="160" patternUnits="userSpaceOnUse"><image href="${url}" width="160" height="160"/></pattern>`:'<pattern id="wdGrainP" width="1" height="1"></pattern>';return WD_GRAIN}
 function wdNew(o){return mpFixMap(Object.assign({id:'m'+Date.now().toString(36),name:'Overworld',kind:'world',w:2000,h:1300,mi:200,base:'grass',bg:'',bgO:1,paint:[],lines:[],marks:[],labels:[],party:null,trail:[],days:0,cols:1,rows:1,ft:1,unit:'mi'},o||{}))}
 function wdFix(W){['paint','lines','marks','labels','trail','areas','fog'].forEach(k=>{if(!Array.isArray(W[k]))W[k]=[]});if(!W.grid)W.grid='none';if(!W.gmi)W.gmi=Math.max(1,Math.round(W.mi/20));if(!W.w)W.w=2000;if(!W.h)W.h=1300;if(!W.mi)W.mi=200;if(!W.base)W.base='grass';if(W.bgO==null)W.bgO=1;return W}
 function wdU(){const u=mpUI();if(!u.wt)Object.assign(u,{wt:'move',wb:'forest',wbr:1,wl:'road',ws:9,wcat:'Places',wz:0,wsel:null,wroute:[],wpace:'normal',wundo:[]});return u}
@@ -3360,7 +3373,7 @@ function wdAreaSvg(a,on,dm){const c=a.c||'#9b2a22',d=wdAreaPath(a),m=wdCentre(a.
 function wdFogOf(W,o,h){if(o.p)return{h,f:1,p:o.p.map(q=>q.slice())};const s=(o.s||1)*1.15;return{h,w:Math.round(Math.max(wdBr(wdU()),230*s)),p:[[o.x,Math.round(o.y-40*s)]]}}
 function wdFogSvg(W,dm){if(!W.fogAll&&!W.fog.length)return'';let m=W.fogAll?`<rect width="${W.w}" height="${W.h}" fill="#fff"/>`:'';
  W.fog.forEach(f=>m+=f.f?`<path d="${wdAreaPath(f)}" fill="${f.h?'#fff':'#000'}" stroke="${f.h?'#fff':'#000'}" stroke-width="${Math.round(W.w/250)}" stroke-linejoin="round"/>`:wdClip(W,f.c,`<path d="${wdPath(f.p)}" fill="none" stroke="${f.h?'#fff':'#000'}" stroke-width="${f.w}" stroke-linecap="round" stroke-linejoin="round"/>`));
- return `<defs><filter id="wdFogB" filterUnits="userSpaceOnUse" x="-60" y="-60" width="${W.w+120}" height="${W.h+120}"><feGaussianBlur stdDeviation="${Math.round(W.w/220)}"/></filter><mask id="wdFogM" maskUnits="userSpaceOnUse" x="0" y="0" width="${W.w}" height="${W.h}"><g filter="url(#wdFogB)">${m}</g></mask></defs><g mask="url(#wdFogM)" style="pointer-events:${dm?'none':'all'}" opacity="${dm?.35:1}"><rect width="${W.w}" height="${W.h}" fill="#dccfa8"/><rect width="${W.w}" height="${W.h}" fill="url(#wdt-parch)"/><rect width="${W.w}" height="${W.h}" filter="url(#wdPaper)" opacity=".7"/></g>`}
+ return `<defs><filter id="wdFogB" filterUnits="userSpaceOnUse" x="-60" y="-60" width="${W.w+120}" height="${W.h+120}"><feGaussianBlur stdDeviation="${Math.round(W.w/220)}"/></filter><mask id="wdFogM" maskUnits="userSpaceOnUse" x="0" y="0" width="${W.w}" height="${W.h}"><g filter="url(#wdFogB)">${m}</g></mask></defs><g mask="url(#wdFogM)" style="pointer-events:${dm?'none':'all'}" opacity="${dm?.35:1}"><rect width="${W.w}" height="${W.h}" fill="#dccfa8"/><rect width="${W.w}" height="${W.h}" fill="url(#wdt-parch)"/><rect width="${W.w}" height="${W.h}" fill="url(#wdGrainP)" opacity=".7"/></g>`}
 function wdReachSvg(W,u){if(!u.wreach||!W.party)return'';const f=u.wrough?.5:1,mi=WD_PACE[u.wpace][1]*f*8*u.wreach,r=mi*W.w/W.mi,p=W.party,k=Math.max(1,W.w/2000);
  return `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#f6d34a" fill-opacity=".1" stroke="#7a5a10" stroke-width="${3*k}" stroke-dasharray="${14*k} ${9*k}"/><text x="${p.x}" y="${p.y-r-8*k}" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="${22*k}" fill="#2a1d10" stroke="#fff6d8" stroke-width="${4*k}" paint-order="stroke">${u.wreach} ${u.wreach===1?'day':'days'} · ${Math.round(mi)} miles</text>`}
 // alternates: a version of an overworld (like the Mirrored Plane) that shows everything on the original, kept in step, plus its own extra things
@@ -3393,7 +3406,7 @@ function wdClipRow(W,u){const A=wdAllAreas(W),c=u.wclip||{},m=c.m||'',B=(a,v,n,o
  return `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px;align-items:center"><span class="mute">Brush stays</span>${B('wdClipM','','anywhere',!m)}${B('wdClipM','in','inside areas',m==='in')}${B('wdClipM','out','outside areas',m==='out')}</div>`
   +(m?`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px;align-items:center">${A.map((a,i)=>B('wdClipA',a.id,esc(a.n||'Area '+(i+1)),(c.ids||[]).includes(a.id))).join('')}<span class="mute">${(c.ids||[]).length?'':'Pick one or more areas.'}</span></div>`:'')}
 function wdBoard(W){WD_CN=0;const OB=wdSync(W),L0=OB?wdLayers(W,OB):null,u=wdU(),z=wdZ(W),dm=UI.mode==='dm',P=wdPaint(L0?{w:W.w,h:W.h,paint:L0.paint.concat(W.paint)}:W),sel=u.wsel||{};if(!WD_DEFS)WD_DEFS=CTWorld.defs();const b=wdBiome(W.base);
- let g=`<svg viewBox="0 0 ${W.w} ${W.h}" width="${Math.round(W.w*z)}" height="${Math.round(W.h*z)}" style="display:block;touch-action:none;background:#e9dcb8" xmlns="http://www.w3.org/2000/svg"><defs>${WD_DEFS}${P.defs}<filter id="wdRough" filterUnits="userSpaceOnUse" x="-60" y="-60" width="${W.w+120}" height="${W.h+120}"><feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="22" xChannelSelector="R" yChannelSelector="G"/><feGaussianBlur stdDeviation="1.3"/></filter></defs>`;
+ let g=`<svg viewBox="0 0 ${W.w} ${W.h}" width="${Math.round(W.w*z)}" height="${Math.round(W.h*z)}" style="display:block;touch-action:none;background:#e9dcb8" xmlns="http://www.w3.org/2000/svg"><defs>${WD_DEFS}${wdGrain()}${P.defs}<filter id="wdRough" filterUnits="userSpaceOnUse" x="-60" y="-60" width="${W.w+120}" height="${W.h+120}">${wdWob(W)?`<feImage href="${wdWob(W)}" x="0" y="0" width="${W.w}" height="${W.h}" preserveAspectRatio="none" result="wob"/>`:'<feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="2" seed="4" result="wob"/>'}<feDisplacementMap in="SourceGraphic" in2="wob" scale="${wdWob(W)?44:22}" xChannelSelector="R" yChannelSelector="G"/></filter></defs>`;
  g+=W.bg?`<image href="${W.bg}" width="${W.w}" height="${W.h}" preserveAspectRatio="none" opacity="${W.bgO}"/>`:`<rect width="${W.w}" height="${W.h}" fill="${b.c}"/><rect width="${W.w}" height="${W.h}" fill="url(#wdt-${b.k})"/>`;
  g+=`<g filter="url(#wdRough)">${P.out}</g>`;
  if(W.tint)g+=`<rect width="${W.w}" height="${W.h}" fill="${esc(W.tint)}" opacity=".5" style="mix-blend-mode:color;pointer-events:none"/><rect width="${W.w}" height="${W.h}" fill="${esc(W.tint)}" opacity=".12" style="pointer-events:none"/>`;
@@ -3407,7 +3420,7 @@ function wdBoard(W){WD_CN=0;const OB=wdSync(W),L0=OB?wdLayers(W,OB):null,u=wdU()
  g+=W.labels.map(l=>wdLabelSvg(l,sel.t==='l'&&sel.id===l.id)).join('');
  g+=W.marks.slice().sort((a,b)=>a.y-b.y).map(m=>wdMarkSvg(m,sel.t==='m'&&sel.id===m.id)).join('');
  g+=wdFogSvg(W,dm)+wdParty(W)+wdReachSvg(W,u)+wdRouteSvg(W,u.wroute||[])+wdCompass(W)+wdScale(W);
- g+=`<rect width="${W.w}" height="${W.h}" filter="url(#wdPaper)" style="pointer-events:none" opacity=".55"/><rect width="${W.w}" height="${W.h}" fill="url(#wdVig)" style="pointer-events:none"/><rect width="${W.w}" height="${W.h}" fill="none" stroke="#3b2a1c" stroke-width="8"/><g id="wdLive" style="pointer-events:none"></g></svg>`;
+ g+=`<rect width="${W.w}" height="${W.h}" fill="url(#wdGrainP)" style="pointer-events:none" opacity=".55"/><rect width="${W.w}" height="${W.h}" fill="url(#wdVig)" style="pointer-events:none"/><rect width="${W.w}" height="${W.h}" fill="none" stroke="#3b2a1c" stroke-width="8"/><g id="wdLive" style="pointer-events:none"></g></svg>`;
  return g}
 function wdRouteInfo(W,u){const r=u.wroute||[];if(r.length<2)return `<span class="mute">Tap the map to plan a route, point by point.</span>`;const mi=wdMi(W,wdLen(r)),f=u.wrough?.5:1;
  const t=k=>{const h=mi/(WD_PACE[k][1]*f);return h<8?`${Math.round(h*10)/10} hours`:`${Math.round(h/8*10)/10} days`};
@@ -3517,7 +3530,7 @@ function wdAfter(){const Wr=$('#wdWrap');if(!Wr)return;const M=mpMap();if(!M||M.
  const redraw=()=>{UI.wdScroll=[Wr.scrollLeft,Wr.scrollTop];render()};
  const pts=new Map();let st=null;
  Wr.onpointerdown=e=>{if(e.isPrimary){pts.clear();st=null}pts.set(e.pointerId,{x:e.clientX,y:e.clientY});try{Wr.setPointerCapture(e.pointerId)}catch(_){}
-  if(pts.size===2){const l=$('#wdLive');if(l)l.innerHTML='';if(st&&st.el)st.el.removeAttribute('transform');const a=[...pts.values()];st={k:'pinch',d0:Math.max(10,Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)),z0:wdZ(W),mx:(a[0].x+a[1].x)/2,my:(a[0].y+a[1].y)/2,sl:Wr.scrollLeft,st:Wr.scrollTop};return}
+  if(pts.size===2){const l=$('#wdLive');if(l)l.innerHTML='';if(st&&st.el)st.el.removeAttribute('transform');const a=[...pts.values()];const R0=Wr.getBoundingClientRect(),s0=svg();s0.style.transformOrigin='0 0';s0.style.willChange='transform';st={k:'pinch',d0:Math.max(10,Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)),z0:wdZ(W),mx:(a[0].x+a[1].x)/2,my:(a[0].y+a[1].y)/2,sl:Wr.scrollLeft,st:Wr.scrollTop,R0,k1:1};return}
   if(pts.size>2)return;
   const t=e.target,c=s=>t.closest?t.closest(s):null,wm=c('[data-wm]'),wl=c('[data-wl]'),wb=c('[data-wlab]'),wp=c('[data-wp]'),wa=!wm&&!wb&&!wp&&c('[data-wa]');
   st={k:'tap',x0:e.clientX,y0:e.clientY,sl:Wr.scrollLeft,st:Wr.scrollTop,p0:pos(e),moved:0,wm:wm&&wm.dataset.wm,wl:wl&&wl.dataset.wl,wlab:wb&&wb.dataset.wlab,wp:!!wp,wa:wa&&wa.dataset.wa};
@@ -3525,15 +3538,15 @@ function wdAfter(){const Wr=$('#wdWrap');if(!Wr)return;const M=mpMap();if(!M||M.
   else if(dm&&u.wt==='move'&&!u.wplace&&(st.wm||st.wlab||st.wp||st.wa)){st.k='drag';st.el=wm||wb||wp||wa}
   e.preventDefault()};
  Wr.onpointermove=e=>{if(!pts.has(e.pointerId)||!st)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(st.k==='pinch'){if(pts.size<2)return;const a=[...pts.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),nz=wdCZ(W,st.z0*d/st.d0),s=svg(),r=Wr.getBoundingClientRect(),ox=st.mx-r.left,oy=st.my-r.top;
-   s.setAttribute('width',Math.round(W.w*nz));s.setAttribute('height',Math.round(W.h*nz));Wr.scrollLeft=(st.sl+ox)*nz/st.z0-ox;Wr.scrollTop=(st.st+oy)*nz/st.z0-oy;u.wz=nz;return}
+  if(st.k==='pinch'){if(pts.size<2)return;const a=[...pts.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),nz=wdCZ(W,st.z0*d/st.d0),k=nz/st.z0,ox=st.mx-st.R0.left,oy=st.my-st.R0.top,mx=(a[0].x+a[1].x)/2-st.R0.left,my=(a[0].y+a[1].y)/2-st.R0.top;
+   st.k1=k;st.nz=nz;st.ox=(st.sl+ox)*k-mx;st.oy=(st.st+oy)*k-my;svg().style.transform=`translate(${st.sl-st.ox}px,${st.st-st.oy}px) scale(${k})`;return}
   const dx=e.clientX-st.x0,dy=e.clientY-st.y0;if(Math.hypot(dx,dy)>8)st.moved=1;
   if(st.k==='draw'&&st.sh!=='free'){st.pts=wdShapePts(st.sh,st.a,wdR(W,pos(e)));if(st.sh!=='line'){st.pts.f=1}wdLive(W,st);return}
   if(st.k==='draw'){const p=wdR(W,pos(e)),l=st.pts[st.pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])>=(u.wt==='line'||u.wt==='area'?8*W.w/2000:Math.max(5,wdBr(u)/6))){st.pts.push(p);wdLive(W,st)}return}
   if(st.k==='drag'){if(st.moved){const p=pos(e);st.el.setAttribute('transform',`translate(${p[0]-st.p0[0]} ${p[1]-st.p0[1]})`)}return}
   if(st.moved){Wr.scrollLeft=st.sl-dx;Wr.scrollTop=st.st-dy}};
  const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(!st)return;
-  if(st.k==='pinch'){if(!pts.size){st=null;redraw()}return}
+  if(st.k==='pinch'){if(!pts.size){const s=st;st=null;if(s.nz){u.wz=s.nz;Wr.innerHTML=wdBoard(W);Wr.scrollLeft=Math.max(0,s.ox);Wr.scrollTop=Math.max(0,s.oy)}else{const g=svg();if(g){g.style.transform='';g.style.willChange=''}}}return}
   const s=st;st=null;
   if(s.k==='draw'&&s.sh!=='free'){const P=s.pts,big=P.length>1&&Math.hypot(...[0,1].map(i=>Math.max(...P.map(q=>q[i]))-Math.min(...P.map(q=>q[i]))))>=12*W.w/2000;if(!big){board();return}
    const fill=s.sh!=='line',cl=wdClipNow(W,u),pts=P.map(q=>q.slice());
