@@ -340,6 +340,7 @@
   document.head.appendChild(css);
 
   var pending = new Set(), raf = 0;
+  var seen = window.IntersectionObserver ? new IntersectionObserver(function(es){ es.forEach(function(e){ if (e.isIntersecting){ seen.unobserve(e.target); queue(e.target); } }); }, { rootMargin: '300px' }) : null;
   function ROWS(box){ return box.classList.contains('track-thumb') || (box.classList.contains('ph-thumb') && !!box.closest('.ph-trk')); }
   // Bars: many covers come as a wide picture with the square art in the middle and solid or blurred bars down the
   // sides (or top and bottom), so the file's own shape is not the picture's. Auto finds the real picture inside them
@@ -450,7 +451,7 @@
       // player)? The second keeps that size as its slot, and the picture sits in it, centred, in its own shape, so the
       // text beside it still lines up row after row.
       var p = box.parentElement, bw = box.offsetWidth, bh = box.offsetHeight, pw = p ? p.clientWidth : 0;
-      if (!bw || !bh) return;                                // not laid out yet: the next look will do it
+      if (!bw || !bh){ if (seen) seen.observe(box); return; }   // not laid out yet (a row off screen): look again when it comes into view
       if (pw && bw >= pw * 0.9) box.classList.add('th-w');
       else { box.classList.add('th-h'); box.dataset.thSlot = bw + 'x' + bh; }
     }

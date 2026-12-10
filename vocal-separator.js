@@ -124,7 +124,7 @@
   const cpuOnly = new Set((() => { try { return JSON.parse(localStorage.getItem('ppvCpuOnly') || '[]'); } catch (e) { return []; } })());   // models whose NNAPI output came back NaN: always CPU
   const markCpu = key => { cpuOnly.add(key); try { localStorage.setItem('ppvCpuOnly', JSON.stringify([...cpuOnly])); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
   const hasBad = d => { if (!d || !d.length) return true; const st = Math.max(1, (d.length / 512) | 0); for (let i = 0; i < d.length; i += st) if (!Number.isFinite(d[i])) return true; return !Number.isFinite(d[d.length - 1]); };
-  const wantNnapi = key => { if (cpuOnly.has(key) || /^demucs/.test(key) || /^(tgh_|tg_hinst$|tg_hvoice$|tg_hgenre$|tg_effnet$|tg_effstyle$|tg_mn10$|ww_)/.test(key)) return false;   // tagger models stay on CPU: NNAPI fp16 blurs the embedding and the in-graph log-mel, so every score came out weak
+  const wantNnapi = key => { if (cpuOnly.has(key) || /^demucs/.test(key) || /^(tgh_|tg_hinst$|tg_hvoice$|tg_hgenre$|tg_effnet$|tg_effstyle$|tg_mn10$|tg_beat$|ww_)/.test(key)) return false;   // tagger models stay on CPU: NNAPI fp16 blurs the embedding and the in-graph log-mel, so every score came out weak
      try { return localStorage.getItem('ppvNnapi') !== '0'; } catch (e) { return true; } };
   const b64Memo = new WeakMap();
   async function nativeSession(key) {
@@ -207,7 +207,11 @@
       }
     }
   }
-  const tick = () => new Promise(r => setTimeout(r));
+  // A yield to the page between steps. Not setTimeout: with the app in the background Android slows timers to one a
+  // second, and after a few minutes to one a minute, which made background tagging crawl. A message is not slowed.
+  const tickCh = new MessageChannel(), tickQ = [];
+  tickCh.port1.onmessage = () => { const r = tickQ.shift(); if (r) r(); };
+  const tick = () => new Promise(r => { tickQ.push(r); tickCh.port2.postMessage(0); });
 
   // ---------- pacing: rest when the phone is hot ----------
   // Call after a unit of heavy work (a batch, a slice, a track). Sleeps a share of that unit's own time when the phone is warm.
@@ -223,7 +227,18 @@
       else if (per > b * 1.6) f = Math.max(f, Math.min(1, (per / b - 1.6) / 1.4));
     }
     const ms = Math.min(8000, workMs * f);
-    if (ms > 20) await new Promise(r => setTimeout(r, ms));
+    if (ms > 20) await sleepMs(ms);
+  }
+  // A rest that keeps its length with the app in the background: the page's own timers are slowed to once a minute
+  // there, a worker's are not. Falls back to setTimeout if a worker cannot start.
+  let sleepW = null, sleepN = 0; const sleepCb = new Map();
+  function sleepMs(ms){
+    return new Promise(r => {
+      try {
+        if (!sleepW){ sleepW = new Worker(URL.createObjectURL(new Blob(['onmessage=e=>setTimeout(()=>postMessage(e.data[0]),e.data[1])'], { type: 'text/javascript' }))); sleepW.onmessage = e => { const f = sleepCb.get(e.data); sleepCb.delete(e.data); if (f) f(); }; }
+        const id = ++sleepN; sleepCb.set(id, r); sleepW.postMessage([id, ms]);
+      } catch (e) { setTimeout(r, ms); }
+    });
   }
 
   // 2:1 decimation 32 kHz -> 16 kHz with a 63-tap half-band low-pass (only 33 taps are non-zero), so ONE decode feeds both taggers.
@@ -1084,6 +1099,8 @@
     tg_hvoice: HFM + 'swillsoftware/describesong-tagger/resolve/main/head-voice.onnx',
     tg_mel: HFM + 'swillsoftware/describesong-tagger/resolve/main/melbank_96x257.npy',
     tg_mn10: HFM + 'minhducjp/webdonhac-models/resolve/main/mn10_as.onnx',
+    // Beat This! small (CPJKU, MIT), converted to ONNX for a fixed 30 s window: beats, downbeats, tempo, metre (11 MB)
+    tg_beat: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/beat_this_small.onnx',
     tg_hgenre: 'genre_discogs400-discogs-effnet-1.onnx',                // looked up in your HF_BASE repo first; Essentia is the fallback (TAG_FALLBACK)
     // Public fallback for the Styles section: MTG/Essentia's unmodified Discogs-EffNet ONNX (also outputs the 400 Discogs style activations).
     tg_effstyle: HFM + 'Heyian/discogs-effnet-onnx/resolve/main/discogs-effnet-bsdynamic-1.onnx'
@@ -1155,6 +1172,7 @@
   // (class names); two-class ones fall back to the names below.
   const EXTRA_HEADS = [
     ['theme', 'mtg_jamendo_moodtheme', 'Mood/theme', 'multi', 'theme', null],
+    ['jgenre', 'mtg_jamendo_genre', 'Genre (Jamendo)', 'multi', 'theme', null],   // 87 genres in everyday names
     ['gender', 'gender', 'Voice', 'class', 'gender', ['female', 'male']],
     ['tone', 'nsynth_bright_dark', 'Tone', 'class', 'timbre', ['bright', 'dark']],
     ['approachable', 'approachability_2c', 'Approachable', 'binary', 'feel', ['not_approachable', 'approachable']],
@@ -1558,6 +1576,82 @@
     return f;
   }
 
+  // Beat This! input: torchaudio MelSpectrogram(22050 Hz, n_fft 1024, hop 441 = 50 frames/s, 30..11000 Hz, 128 slaney mels,
+  // magnitude, normalised by the window) then log(1 + 1000 x). x: mono Float32Array at 22050 Hz. Returns [frames x 128].
+  function beatMel(x) {
+    const N = 1024, H = 441, M = 128, SR = 22050, half = N / 2, nF = 1 + Math.floor(x.length / H);
+    const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    const norm = 1 / Math.sqrt(N);                                   // torchaudio normalized="frame_length"
+    // slaney mel scale, no area normalisation (torchaudio's default norm=None)
+    const hz2m = f => f < 1000 ? f / (200 / 3) : 15 + Math.log(f / 1000) / (Math.log(6.4) / 27);
+    const m2hz = m => m < 15 ? m * 200 / 3 : 1000 * Math.exp((m - 15) * Math.log(6.4) / 27);
+    const m0 = hz2m(30), m1 = hz2m(11000), pts = []; for (let i = 0; i < M + 2; i++) pts.push(m2hz(m0 + (m1 - m0) * i / (M + 1)));
+    const fb = []; for (let m = 0; m < M; m++) { const lo = pts[m], c = pts[m + 1], hi = pts[m + 2], row = new Float32Array(half + 1);
+      let a = -1, z = -1; for (let k = 0; k <= half; k++) { const f = k * SR / N; row[k] = Math.max(0, Math.min((f - lo) / (c - lo), (hi - f) / (hi - c))); if (row[k] > 0){ if (a < 0) a = k; z = k; } }
+      fb.push({ row, a: Math.max(0, a), z }); }
+    const rev = new Uint32Array(N); for (let i = 0, b = Math.log2(N); i < N; i++) { let r = 0; for (let j = 0; j < b; j++) r |= ((i >> j) & 1) << (b - 1 - j); rev[i] = r; }
+    const cs = new Float32Array(half), sn = new Float32Array(half); for (let i = 0; i < half; i++) { cs[i] = Math.cos(2 * Math.PI * i / N); sn[i] = -Math.sin(2 * Math.PI * i / N); }
+    const re = new Float32Array(N), im = new Float32Array(N), mag = new Float32Array(half + 1), out = new Float32Array(nF * M), L = x.length;
+    const at = i => { if (i < 0) i = -i; if (i >= L) i = 2 * (L - 1) - i; return x[Math.max(0, Math.min(L - 1, i))]; };   // reflect padding (center=True)
+    for (let f = 0; f < nF; f++) {
+      const s0 = f * H - half;
+      for (let i = 0; i < N; i++) { re[rev[i]] = at(s0 + i) * win[i]; im[rev[i]] = 0; }
+      for (let size = 2; size <= N; size <<= 1) { const hs = size >> 1, st = N / size;
+        for (let i = 0; i < N; i += size) for (let j = 0; j < hs; j++) { const k = j * st, a = i + j, b = a + hs, tr = re[b] * cs[k] - im[b] * sn[k], ti = re[b] * sn[k] + im[b] * cs[k]; re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti; } }
+      for (let k = 0; k <= half; k++) mag[k] = Math.sqrt(re[k] * re[k] + im[k] * im[k]) * norm;
+      for (let m = 0; m < M; m++) { const { row, a, z } = fb[m]; let s = 0; for (let k = a; k <= z; k++) s += row[k] * mag[k]; out[f * M + m] = Math.log1p(1000 * s); }
+    }
+    return { data: out, frames: nF };
+  }
+
+  // 32 kHz -> 22050 Hz (Beat This! hears 22050 Hz): a short windowed-sinc low-pass at 10.5 kHz, read at the new rate
+  function to22k(x) {
+    // 32000/22050 = 640/441: only 441 different filter shapes, worked out once
+    const P = 441, Q = 640, K = 8, fc = 10500 / 32000, n = Math.floor(x.length * P / Q), out = new Float32Array(n);
+    if (!to22k.f) { to22k.f = []; for (let ph = 0; ph < P; ph++) { const fr = (ph * Q % P) / P, w = new Float32Array(2 * K); let ws = 0;
+      for (let k = -K + 1; k <= K; k++) { const tt = k - fr, v = (0.5 + 0.5 * Math.cos(Math.PI * tt / K)) * (tt ? Math.sin(2 * Math.PI * fc * tt) / (Math.PI * tt) : 2 * fc); w[k + K - 1] = v; ws += v; }
+      for (let k = 0; k < 2 * K; k++) w[k] /= ws; to22k.f.push(w); } }
+    const L = x.length;
+    for (let i = 0; i < n; i++) {
+      const c0 = Math.floor(i * Q / P), w = to22k.f[i % P]; let s = 0;
+      for (let k = 0; k < 2 * K; k++) { const j = c0 + k - K + 1; if (j >= 0 && j < L) s += x[j] * w[k]; }
+      out[i] = s;
+    }
+    return out;
+  }
+  // Beats from Beat This!: the model reads 1500 frames (30 s) at a time; longer stretches go in overlapping windows, each
+  // frame taken from a window where it is not at the edge. A beat is a frame above 0 that is the highest within 3 frames.
+  async function beatsOf(sess, mel, t0) {
+    const T = mel.frames, W = 1500, B = 6, beat = new Float32Array(T), down = new Float32Array(T), done = new Uint8Array(T);
+    const starts = []; if (T <= W) starts.push(0); else { for (let s = 0; s + W < T; s += W - 2 * B) starts.push(s); starts.push(T - W); }
+    for (let ci = 0; ci < starts.length; ci++) {
+      const s = starts[ci], X = new Float32Array(W * 128); X.set(mel.data.subarray(s * 128, Math.min(T, s + W) * 128));
+      const o = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', X, [1, W, 128]) });
+      const names = Object.keys(o), bo = o.beat || o[names[0]], dw = o.downbeat || o[names[1]];
+      const lo = ci ? B : 0, hi = ci === starts.length - 1 ? W : W - B;
+      for (let i = lo; i < hi && s + i < T; i++) if (!done[s + i]) { beat[s + i] = bo.data[i]; down[s + i] = dw.data[i]; done[s + i] = 1; }
+      await tick();
+    }
+    const peaks = a => { const out = []; for (let i = 0; i < a.length; i++) { if (a[i] <= 0) continue; let top = true; for (let k = Math.max(0, i - 3); k <= Math.min(a.length - 1, i + 3); k++) if (a[k] > a[i]) { top = false; break; } if (top && (!out.length || i - out[out.length - 1] > 1)) out.push(i); } return out; };
+    const bs = peaks(beat).map(i => t0 + i / 50), ds = peaks(down).map(i => t0 + i / 50);
+    return { beats: bs, downs: ds };
+  }
+  // Tempo, metre and how steady the beat is, from the beat times
+  function beatFacts(bt) {
+    const b = bt.beats; if (b.length < 8) return null;
+    const iv = []; for (let i = 1; i < b.length; i++) iv.push(b[i] - b[i - 1]);
+    const med = iv.slice().sort((x, y) => x - y)[iv.length >> 1];
+    const good = iv.filter(v => Math.abs(v - med) < med * 0.3), mean = good.reduce((s, v) => s + v, 0) / (good.length || 1);
+    const sd = Math.sqrt(good.reduce((s, v) => s + (v - mean) * (v - mean), 0) / (good.length || 1));
+    const bpm = Math.round(60 / mean);
+    // beats in a bar: how many beats fall between one downbeat and the next (most common count)
+    const cnt = {}; for (let i = 1; i < bt.downs.length; i++) { const n = b.filter(x => x >= bt.downs[i - 1] - 0.05 && x < bt.downs[i] - 0.05).length; if (n >= 2 && n <= 7) cnt[n] = (cnt[n] || 0) + 1; }
+    const meter = +Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])[0] || null;
+    const sdq = Math.sqrt(Math.max(0, sd * sd - 2 * 0.02 * 0.02 / 12));       // less the wobble of beat times rounded to 20 ms frames
+    const steady = Math.round(100 * Math.max(0, 1 - (sdq / mean) / 0.06));    // 0 loose .. 100 machine-tight
+    return { bpm, meter, steady, n: b.length };
+  }
+
   // ---------- The tagger ----------
   // opt.deep  : scan the whole track (default = the middle ~2 minutes). Also gives "first vocals at".
   // opt.cache : object that keeps ONNX sessions alive between tracks (batch mode).
@@ -1569,6 +1663,9 @@
     const TF = ['tg_effnet', 'tg_hinst', 'tg_hvoice', 'tg_mel', 'tg_mn10'];
     for (let i = 0; i < TF.length; i++) { await ensureTagFile(TF[i], status, low, (g, t) => P(0.1 * (i + (t ? g / t : 0.5)) / TF.length)); P(0.1 * (i + 1) / TF.length); await tick(); }
     let hasGenre = true; try { await ensureTagFile('tg_hgenre', status, low); } catch (e) { hasGenre = false; }
+    let hasBeat = (() => { try { return localStorage.getItem('ppvBeat') === '1'; } catch (e) { return false; } })();   // Beat This! is a switch: it adds time
+    if (hasBeat) try { await ensureTagFile('tg_beat', status, low); } catch (e) { hasBeat = false; r.errors.push('Beats: the Beat This! model could not be downloaded (' + e.message + ')'); }
+    let beatX = null, beatT0 = 0;
     let hasStyleNet = false;
     if (!hasGenre) { try { await ensureTagFile('tg_effstyle', status, low); hasStyleNet = true; } catch (e) { r.errors.push('Styles model download failed: ' + e.message); } }
     let heads = await loadHeads(status, low, moodsOn(), f => P(0.10 + 0.10 * f));
@@ -1587,6 +1684,9 @@
       tagWins = audiosetWindows(full);                            // cut out now, so the long array can go
       const SEC = 140 * 16000, n16 = full.length >> 1, mid = !opt.deep && n16 > SEC; let off = 0;
       if (mid) off = (n16 - SEC) >> 1;                            // the middle ~2 minutes is plenty
+      if (hasBeat) { try {                                          // quick: one 30 s window from the middle is enough for tempo, metre and steadiness
+        const W32 = 30 * 32000, a0 = opt.deep || full.length <= W32 ? 0 : (full.length - W32) >> 1, a1 = opt.deep ? full.length : Math.min(full.length, a0 + W32);
+        beatT0 = a0 / 32000; beatX = to22k(full.subarray(a0, a1)); } catch (e) { beatX = null; } }
       let x = down2(full, off * 2, mid ? SEC : n16); full = null;
       const whole = !!opt.deep || r.dur <= 142;
       status('Finding the key…'); await tick();
@@ -1596,7 +1696,7 @@
       const nF = mel.length / 96;
       try { const t = tempoFromMel(mel, nF); if (t) { r.bpm = t.bpm; r.bpmConf = t.conf; } } catch (e) { r.errors.push('Tempo: ' + e.message); }
       try { const sh = shiftsFromMel(mel, nF, mid ? off / 16000 : 0, r.bpm); if (sh) { r.shifts = sh.list; r.shiftSpan = [sh.from, sh.to]; } } catch (e) { r.errors.push('Shifts: ' + e.message); }
-      const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1, take = Math.min(nP, opt.deep ? 400 : 128);
+      const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1, take = Math.min(nP, opt.deep ? 400 : 64);   // quick: 64 patches spread over the middle 2 minutes, one model run
       const idx = Array.from({ length: take }, (_, i) => Math.floor(i * nP / take));
       // Loudness of each patch (mean log-mel). Near-silent patches (intros, fades, gaps) say nothing about genre or mood,
       // and averaging them in pulled every score towards "unsure". They still count for the vocal timeline.
@@ -1623,13 +1723,16 @@
         if (sess.__rows) {                                               // so feed it one patch at a time to get a real answer per patch
           try {
             const em = E.data; let outd = null;
-            for (let i = 0; i < cnt; i++) {
+            // one call per patch is slow (each crosses to Android and back): ask about every few patches, and let the
+            // ones between share the nearest answer (they are a second apart and sound alike)
+            const stepR = Math.max(1, Math.ceil(cnt / 16));
+            for (let i = 0; i < cnt; i += stepR) {
               const row = em.slice(i * 1280, (i + 1) * 1280); let oi;
               if (!sess.__rep) { try { oi = await run1(new ort.Tensor('float32', row, [1, 1280])); } catch (e1) { if (i) throw e1; sess.__rep = 1; } }
               if (sess.__rep) { const rep = new Float32Array(64 * 1280); for (let k = 0; k < 64; k++) rep.set(row, k * 1280); oi = await run1(new ort.Tensor('float32', rep, [64, 1280])); }
               n = (oi.dims && oi.dims[oi.dims.length - 1]) || oi.data.length;
               if (!outd) outd = new Float32Array(cnt * n);
-              outd.set(oi.data.subarray(0, n), i * n);
+              for (let j = i; j < Math.min(cnt, i + stepR); j++) outd.set(oi.data.subarray(0, n), j * n);
             }
             o = { data: outd, dims: [cnt, n] }; per = true; note = (note || 'batch-folding model') + ', run one patch at a time';
           } catch (e) { sess.__rows = 0; sess.__broke = 1; if (!o) o = await run1(E); note = (note || '') + ', one row for the whole batch'; per = false; }
@@ -1722,6 +1825,15 @@
     finally { own.forEach(s => s.release && s.release()); own.length = 0; }
     // 2) AudioSet tagger
     try {
+      if (beatX) {                                                   // Beat This!: beats and downbeats, so tempo, metre and steadiness
+        try {
+          status('Finding the beat…'); await tick();
+          const bm = beatMel(beatX); beatX = null;
+          const bt = await beatsOf(await S('tg_beat'), bm, beatT0), bf = beatFacts(bt);
+          if (bf) { r.bpmOld = r.bpm; r.bpm = bf.bpm; r.bpmConf = 1; r.meter = bf.meter; r.beatSteady = bf.steady; r.beatSrc = 'Beat This!'; }
+        } catch (e) { r.errors.push('Beats: ' + e.message); }
+        beatX = null;
+      }
       status('Listening (2 of 2)…');
       const wins = tagWins || audiosetWindows(await decodeMono(url, 32000)); tagWins = null;   // normally already cut out during the first pass
       const W = wins.length ? wins[0].length : 160000, nW = wins.length, probs = new Float32Array(527), per = [];
@@ -2024,6 +2136,8 @@
     if (r.voice != null) c.v = Math.round(r.voice * 100);
     if (r.music != null) c.mu = Math.round(r.music * 100);
     if (r.bpm) c.bpm = r.bpm;
+    if (r.meter) c.mt = r.meter;
+    if (r.beatSteady != null) c.bs = r.beatSteady;
     if (r.key) { c.key = r.key; c.ck = r.camelot; }
     if (r.shifts && r.shifts.length) { c.sh = r.shifts; c.shs = r.shiftSpan; }
     { const cs = compactStruct(r); if (cs) Object.assign(c, cs); }
@@ -2073,6 +2187,23 @@
     const gp = (c.gp || [])[0]; if (gp && gp[1] >= 20 && PARENT_EQ[gp[0]]) return PARENT_EQ[gp[0]];
     const gn = (c.gn || [])[0]; if (gn && AS_EQ[gn[0]]) return AS_EQ[gn[0]];
     return null;
+  }
+  // Arousal (calm 0 .. intense 100) and valence (dark 0 .. bright 100), from the mood heads, tempo, key and tone the
+  // tagger already gives. One number each, so a song sits somewhere on two scales instead of in one box.
+  function avOf(c) {
+    const h = c.hd || {}, g = (k, d) => h[k] != null ? h[k] : d, cl = x => Math.max(0, Math.min(100, Math.round(x)));
+    let a = 50 + ((g('party', 50) - 50) * 0.9 + (g('aggressive', 40) - 40) * 0.8 + (g('danceable', 50) - 50) * 0.5 - (g('relaxed', 50) - 50) * 0.9) / 3.1 * 1.05;
+    if (c.bpm) a += Math.max(-12, Math.min(12, (c.bpm - 110) / 4));
+    let v = 50 + (g('happy', 50) - g('sad', 50)) * 0.4;
+    if (c.key) v += /minor/i.test(c.key) ? -6 : 6;
+    const tn = ((c.hm || {}).tone || [])[0]; if (tn && tn[1] >= 60) v += tn[0] === 'bright' ? 5 : -5;
+    return { a: cl(a), v: cl(v) };
+  }
+  function avWords(c) {
+    const { a, v } = avOf(c);
+    const aw = a < 30 ? 'calm' : a < 45 ? 'laid-back' : a < 60 ? 'steady' : a < 75 ? 'energetic' : 'intense';
+    const vw = v < 30 ? 'dark' : v < 45 ? 'moody' : v < 60 ? '' : v < 75 ? 'warm' : 'bright';
+    return { a, v, aw, vw };
   }
   function vibes(c) {
     const h = c.hd || {}, md = {}, gn = {}; (c.md || []).forEach(x => md[x[0]] = x[1]); (c.gn || []).forEach(x => gn[x[0]] = x[1]);
@@ -3404,7 +3535,9 @@
     const INSTN = { acousticguitar: 'acoustic guitar', electricguitar: 'electric guitar', classicalguitar: 'classical guitar', acousticbassguitar: 'acoustic bass', electricpiano: 'electric piano', drummachine: 'drum machine', pipeorgan: 'pipe organ', doublebass: 'double bass' };
     if (c.mu != null && c.mu < 30) { const q = 'Mostly speech or non-musical sound (' + c.mu + '% music).'; return { line: q, hint: q }; }
     const bpm = c.bpm, tempo = !bpm ? '' : bpm < 70 ? 'slow' : bpm < 100 ? 'mid-tempo' : bpm < 128 ? 'upbeat' : 'fast';
-    const genres = ((c.st && c.st.length ? c.st : c.gn) || []).slice(0, 2).map(v => nm(v[0]));
+    const JGN = { acidjazz: 'acid jazz', alternativerock: 'alternative rock', bluesrock: 'blues rock', bossanova: 'bossa nova', classicrock: 'classic rock', darkambient: 'dark ambient', deephouse: 'deep house', drumnbass: "drum 'n' bass", easylistening: 'easy listening', electropop: 'electropop', hardrock: 'hard rock', hiphop: 'hip-hop', instrumentalpop: 'instrumental pop', instrumentalrock: 'instrumental rock', jazzfusion: 'jazz fusion', newage: 'new age', newwave: 'new wave', popfolk: 'pop folk', poprock: 'pop rock', postrock: 'post-rock', punkrock: 'punk rock', rnb: 'R&B', rocknroll: "rock 'n' roll", singersongwriter: 'singer-songwriter', synthpop: 'synth-pop', triphop: 'trip-hop', worldfusion: 'world fusion', edm: 'EDM', idm: 'IDM' };
+    const jg = ((c.hm || {}).jgenre || []).map(v => JGN[v[0]] || String(v[0]));   // Jamendo's everyday genre names read better than Discogs' fine styles
+    const genres = jg.length ? jg.slice(0, 2) : ((c.st && c.st.length ? c.st : c.gn) || []).slice(0, 2).map(v => nm(v[0]));
     const feel = Object.entries(c.hd || {}).filter(e => e[1] >= 50 && ['happy', 'sad', 'relaxed', 'aggressive', 'party', 'danceable'].includes(e[0])).sort((u, v) => v[1] - u[1]).slice(0, 3).map(e => e[0]);
     const moods = feel.length ? feel : (c.md || []).slice(0, 2).map(v => nm(v[0]));
     const inst = (c.in || []).filter(v => v[0] !== 'voice').slice(0, 3).map(v => INSTN[v[0]] || v[0]);
@@ -3412,7 +3545,10 @@
     let head = [tempo, genres.join(' / '), kind === 'video' ? 'video soundtrack' : 'track'].filter(Boolean).join(' '); head = head.charAt(0).toUpperCase() + head.slice(1);
     const tail = [bpm ? 'about ' + bpm + ' BPM' : '', c.key ? 'key of ' + c.key : '', voc].filter(Boolean);
     let line = head + (tail.length ? ', ' + tail.join(', ') : '') + '.';
+    { const mt = c.mt && c.mt !== 4 ? 'In ' + c.mt + '/4 time' : '', st = c.bs == null ? '' : c.bs >= 85 ? 'a tight, steady beat' : c.bs < 45 ? 'a loose, human beat' : '';
+      if (mt || st) line += ' ' + (mt && st ? mt + ', with ' + st : mt || st.charAt(0).toUpperCase() + st.slice(1)) + '.'; }
     if (moods.length) line += ' Feels ' + andJoin(moods) + '.';
+    if (c.hd && Object.keys(c.hd).length){ const w = avWords(c); line += ' ' + w.aw.charAt(0).toUpperCase() + w.aw.slice(1) + (w.vw ? ' and ' + w.vw : '') + ' (energy ' + w.a + '/100, brightness ' + w.v + '/100).'; }
     if (inst.length) line += ' Instruments heard: ' + inst.join(', ') + '.';
     { const ss = structSentence(c); if (ss) line += ' ' + ss; }
     return { line, hint: line };
@@ -3772,6 +3908,7 @@
     d1.innerHTML = '<summary>Library tools (tags)</summary>' +
       '<div id="ppv-count" class="ppv-note"></div>' +
       '<label class="ppv-c"><input type="checkbox" id="ppv-deep"> Scan the whole track (slower, finds first vocals)</label>' +
+      '<label class="ppv-c"><input type="checkbox" id="ppv-beat"> Precise beats with Beat This! (tempo, time signature, how steady the beat is; slower)</label>' +
       '<label class="ppv-c"><input type="checkbox" id="ppv-moods"> Mood &amp; theme models (13 tiny files, ~6 MB, downloaded once)</label>' +
       '<label class="ppv-c"><input type="checkbox" id="ppv-aeq"> Auto-EQ from genre when tagging</label>' +
       '<label class="ppv-c"><input type="checkbox" id="ppv-askip"> Skip long intros (needs whole-track tags)</label>' +
@@ -3787,6 +3924,7 @@
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-surp"> Assemble surprise playlists</label>' +
       '<select id="ppv-surpev"><option value="6">New surprise every 6 hours</option><option value="24">New surprise every day</option><option value="72">New surprise every 3 days</option><option value="168">New surprise every week</option></select>' +
       '<select id="ppv-surpmax"><option value="3">Keep the newest 3</option><option value="5">Keep the newest 5</option><option value="10">Keep the newest 10</option></select>' +
+      '<div class="ppv-note" style="margin-top:6px">How adventurous: <b>Stay close</b> to what you have been playing, or <b>surprise me</b></div><input type="range" id="ppv-surpadv" min="0" max="100" step="5" style="width:100%">' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-surptab"> Show surprise playlists in the Playlists tab</label>' +
       '<div class="ppv-note">Off = library playlist selector only. Tap Keep on the reveal to stop one from being replaced.</div>' +
       '<button id="ppv-surpnow" class="ppv-sec">Surprise me now</button><div id="ppv-bgst" class="ppv-note"></div></details>' +
@@ -3863,6 +4001,7 @@
     const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
     let isBusy = false;
     const busy = on => { isBusy = on; document.querySelectorAll('#ppv-panel button, .ppv-scope button').forEach(b => { if (!b.dataset.keep && !b.classList.contains('ppv-x')) b.disabled = on; }); };
+    { const bb = $('#ppv-beat'); if (bb) { bb.checked = localStorage.getItem('ppvBeat') === '1'; bb.onchange = () => { try { localStorage.setItem('ppvBeat', bb.checked ? '1' : '0'); } catch (e) {} }; } }
     const deep = $('#ppv-deep'), aeq = $('#ppv-aeq'), ask = $('#ppv-askip'), lib = $('#ppv-lib'), cnt = $('#ppv-count');
     const mo = $('#ppv-moods'); mo.checked = moodsOn(); mo.onchange = () => ls('ppvMoods', mo.checked ? '1' : '0');
     deep.checked = ls('ppvDeep') === '1'; aeq.checked = ls('ppvAutoEq') === '1'; ask.checked = ls('ppvAutoSkip') === '1';
@@ -4022,6 +4161,95 @@
     const rnd = n => Math.floor(Math.random() * n);
     const shuf = arr => { const x = arr.slice(); for (let i = x.length - 1; i > 0; i--) { const j = rnd(i + 1); const v = x[i]; x[i] = x[j]; x[j] = v; } return x; };
     const VIBE_NAMES = { chill: 'Slow-down hour', party: 'Pre-game', workout: 'Second wind', happy: 'Good-mood grab bag', sad: 'Rainy window', focus: 'Deep focus', sleep: 'Wind down', acoustic: 'Unplugged', instr: 'No words needed' };
+    // ---------- listening profile: what you have been playing lately ----------
+    // Every few seconds the playing song is noted; when it changes, the one before counts as played through (weight 1,
+    // more for a full listen) or skipped (a short listen counts against it). Kept: the last 60, in 'ppvProf'.
+    // From the tags of those songs the profile is: genre mix, tempo, energy, mood and vocals, with recent songs counting most.
+    const PROF_KEY = 'ppvProf';
+    const profLoad = () => { try { return JSON.parse(ls(PROF_KEY)) || []; } catch (e) { return []; } };
+    let profCur = null;
+    setInterval(() => {
+      const t = cur(), playing = (document.querySelector('#play-btn') || {}).getAttribute && document.querySelector('#play-btn').getAttribute('aria-label') === 'Pause';
+      const id = t && !t.stem ? String(t.dbId) : null;
+      if (profCur && profCur.id !== id){
+        const sec = profCur.sec, dur = profCur.dur || 0, frac = dur ? sec / dur : 0;
+        let w = 0; if (sec >= 30 || frac >= 0.5) w = frac >= 0.85 ? 1.3 : 1; else if (sec >= 4 && sec < 25) w = -0.6;   // a skip
+        if (w){ const l = profLoad(); l.push({ id: profCur.id, w, at: Date.now() }); ls(PROF_KEY, JSON.stringify(l.slice(-60))); }
+        profCur = null;
+      }
+      if (id && !profCur) profCur = { id, sec: 0, dur: t.duration || 0 };
+      if (profCur && playing) profCur.sec += 5;
+    }, 5000);
+    // energy 0..100 from the mood heads and tempo
+    const energyOf = c => avOf(c).a;                                   // energy = arousal (see avOf)
+    const genresOf = c => { const o = {}, jg = (c.hm || {}).jgenre; (jg && jg.length ? jg : c.gp && c.gp.length ? c.gp : c.gn || []).forEach(x => o[x[0]] = x[1]); return o; };
+    // tempo apart, counting double and half time as the same speed: 0 same, 1 far
+    function tempoGap(a, b){ if (!a || !b) return 0.4; let r = Math.abs(Math.log2(a / b)); r = Math.min(r, Math.abs(r - 1)); return Math.min(1, r / 0.25); }
+    // harmonic keys (Camelot wheel): 0 same or a neighbour, 1 far
+    function keyGap(a, b){
+      const m = x => x && /^(\d+)([AB])$/.exec(x); const p = m(a), q = m(b); if (!p || !q) return 0.5;
+      const d = Math.min((+p[1] - +q[1] + 12) % 12, (+q[1] - +p[1] + 12) % 12);
+      return p[2] === q[2] ? (d <= 1 ? 0 : Math.min(1, d / 3)) : (d === 0 ? 0.1 : Math.min(1, 0.4 + d / 3));
+    }
+    function profile(tg){
+      const l = profLoad(), now = Date.now(), P = { g: {}, bpm: 0, e: 0, v: 0, wsum: 0, ids: new Set(), last: null, n: 0 };
+      let bw = 0;
+      l.forEach(x => {
+        const c = tg[x.id], age = (now - x.at) / 3600000; if (!c) return;
+        const w = x.w * Math.exp(-age / 6) * (age < 24 ? 1 : 0.3);           // recent songs count most
+        if (x.w > 0){ P.ids.add(x.id); P.last = x.id; P.n++; }
+        if (w <= 0) return;
+        const g = genresOf(c); Object.keys(g).forEach(k => P.g[k] = (P.g[k] || 0) + w * g[k]);
+        if (c.bpm){ P.bpm += w * c.bpm; bw += w; }
+        P.e += w * energyOf(c); P.v += w * (c.v != null ? c.v : 50); P.wsum += w;
+      });
+      if (!P.wsum) return null;
+      P.bpm = bw ? P.bpm / bw : 0; P.e /= P.wsum; P.v /= P.wsum;
+      const gt = Object.values(P.g).reduce((s, x) => s + x, 0) || 1; Object.keys(P.g).forEach(k => P.g[k] /= gt);
+      P.lastC = P.last ? tg[P.last] : null;
+      return P;
+    }
+    // how far a song is from the profile (0 = right in it)
+    function gapTo(P, c){
+      const g = genresOf(c), gt = Object.values(g).reduce((s, x) => s + x, 0) || 1; let ov = 0; Object.keys(g).forEach(k => ov += Math.min(g[k] / gt, P.g[k] || 0));
+      return (1 - ov) * 0.4 + tempoGap(P.bpm, c.bpm) * 0.2 + Math.abs(energyOf(c) - P.e) / 100 * 0.3 + Math.abs((c.v != null ? c.v : 50) - P.v) / 100 * 0.1;
+    }
+    const pairGap = (a, b) => gapTo({ g: (() => { const g = genresOf(a), t2 = Object.values(g).reduce((s, x) => s + x, 0) || 1, o = {}; Object.keys(g).forEach(k => o[k] = g[k] / t2); return o; })(), bpm: a.bpm, e: energyOf(a), v: a.v != null ? a.v : 50 }, b) * 0.85 + keyGap(a.ck, b.ck) * 0.15;
+    // the themes that start from what you are listening to
+    function profileThemes(tagged, P){
+      const out = [], adv = parseInt(ls('ppvSurpAdv') || '35', 10) / 100, plays = (() => { try { return (JSON.parse(localStorage.getItem('pppSaveV1')) || {}).trackPlays || {}; } catch (e) { return {}; } })();
+      const pool = tagged.filter(o => !P.ids.has(String(o.t.dbId))).map(o => ({ ...o, gap: gapTo(P, o.c), e: energyOf(o.c) })).sort((x, y) => x.gap - y.gap);
+      if (pool.length < 10) return out;
+      // how far from the profile to start, from the adventure slider: the nearest songs, or further out
+      const near = (list, n) => { const k = Math.floor(Math.max(0, list.length - n) * adv * 0.6); return list.slice(k, k + Math.round(n * 1.4)); };
+      const ids = m => m.map(o => o.t.dbId), pick = (m, n) => shuf(m).slice(0, n);
+      const add = (key, name, m, min = 8) => { if (m.length >= min) out.push({ key, name, ids: ids(m), w: 3 }); };
+      const topG = Object.keys(P.g).sort((a, b) => P.g[b] - P.g[a])[0];
+      add('p:vibe', 'Keep the vibe', pick(near(pool, 12), 12));
+      if (topG){ const nd = pool.filter(o => !(genresOf(o.c)[topG]) && Math.abs(o.e - P.e) < 15); add('p:next', 'Next door to ' + topG, pick(near(nd, 16), 16)); }
+      const close = near(pool, 30);
+      add('p:lift', 'Lift', close.filter(o => o.e >= P.e - 5).sort((a, b) => a.e - b.e).slice(0, 16));
+      add('p:down', 'Come down', close.filter(o => o.e <= P.e + 5).sort((a, b) => b.e - a.e).slice(0, 16));
+      if (P.bpm){ const gr = pool.filter(o => tempoGap(P.bpm, o.c.bpm) < 0.3); add('p:groove', 'Same groove (' + Math.round(P.bpm) + ' BPM)', pick(near(gr, 16), 16)); }
+      { // smooth journey: every song close to the one before it
+        let at = P.lastC || pool[0].c; const left = close.slice(), chain = [];
+        while (chain.length < 16 && left.length){ let bi = 0, bg = 9; left.forEach((o, i) => { const g = pairGap(at, o.c); if (g < bg){ bg = g; bi = i; } }); const o = left.splice(bi, 1)[0]; chain.push(o); at = o.c; }
+        add('p:journey', 'Smooth journey', chain);
+      }
+      if (P.lastC && P.lastC.ck){ const km = pool.filter(o => keyGap(P.lastC.ck, o.c.ck) <= 0.1); add('p:key', 'Key mates', pick(near(km, 16), 16)); }
+      const old = pool.filter(o => { const p = plays[o.t.dbId]; return p && p.count >= 3 && Date.now() - (p.lastPlayed || 0) > 21 * 864e5; });
+      add('p:forgot', 'Forgotten favourites', pick(near(old, 16), 16), 6);
+      const deep = pool.filter(o => { const p = plays[o.t.dbId]; return !p || p.count <= 1; });
+      add('p:deep', 'Deep cuts', pick(near(deep, 16), 16));
+      { const hr = new Date().getHours(), want = hr < 6 ? 20 : hr < 10 ? 55 : hr < 17 ? 60 : hr < 21 ? 55 : 30, nm = hr < 6 ? 'Small hours' : hr < 10 ? 'Morning lift' : hr < 17 ? 'Afternoon run' : hr < 21 ? 'Evening mix' : 'Late night';
+        add('p:time', nm, pick(close.filter(o => Math.abs(o.e - want) < 20), 16)); }
+      { const lt = P.last && tagged.find(o => String(o.t.dbId) === P.last), ar = lt && lt.t.artist;
+        if (ar && !/^(unknown artist|video)$/i.test(ar)){ const own = tagged.filter(o => o.t.artist === ar), others = pool.filter(o => o.t.artist !== ar).slice(0, 10); add('p:artist', ar + ' and friends', shuf(own).slice(0, 8).concat(others), 6); } }
+      add('p:inst', 'Instrumental stretch', pick(near(pool.filter(o => o.c.v != null && o.c.v < 40), 14), 14), 6);
+      add('p:vox', 'Sing-along', pick(near(pool.filter(o => o.c.v != null && o.c.v >= 70), 16), 16));
+      { const tw = pool.filter(o => o.gap > 0.35 && o.gap < 0.55); add('p:twist', 'A little twist', pick(tw, 14)); }
+      return out;
+    }
     async function buildSurprise() {
       const a = A(), tg = loadTags(), tr = a.tracks();
       const tagged = tr.map((t, i) => ({ t, i, c: tg[t.dbId] })).filter(o => o.c && !o.t.stem);
@@ -4041,10 +4269,12 @@
         const l = [o.t.dbId].concat(order.map(i => tr[i]).filter(t => t && !t.stem).slice(0, 19).map(t => t.dbId));
         if (l.length >= 8) themes.push({ key: 's:' + o.t.dbId, name: 'More like ' + o.t.title, ids: l });
       } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      // when you have been listening lately, the surprise starts from that (most of the time)
+      try { const P = profile(tg); if (P && P.n >= 3){ const pt = profileThemes(tagged, P); if (pt.length && Math.random() < 0.85) themes.length = 0; themes.push(...pt); } } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
       if (!themes.length) return null;
       let recent = []; try { recent = JSON.parse(ls('ppvSurpRecent')) || []; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
       const pool = themes.filter(t => !recent.includes(t.key)), th = (pool.length ? pool : themes)[rnd((pool.length ? pool : themes).length)];
-      recent.push(th.key); ls('ppvSurpRecent', JSON.stringify(recent.slice(-8)));
+      recent.push(th.key); ls('ppvSurpRecent', JSON.stringify(recent.slice(-10)));
       return th;
     }
     function toast(pl, n) {
@@ -4084,7 +4314,7 @@
     };
     $('#ppv-lmixblk').onclick = () => { const t = cur(); if (!t || !window.__ppLiveMixes) { h.status('Play or pick a track first.'); return; } window.__ppLiveMixes.block(t.dbId); h.status('\u201c' + t.title + '\u201d is blocked from auto mixes.'); lmxList(); };
     setTimeout(lmxList, 1500);
-    [['ppv-bgidle', 'ppvBgIdle', '5'], ['ppv-surpev', 'ppvSurpEv', '24'], ['ppv-surpmax', 'ppvSurpMax', '5']].forEach(([id, k, def]) => {
+    [['ppv-bgidle', 'ppvBgIdle', '5'], ['ppv-surpev', 'ppvSurpEv', '24'], ['ppv-surpmax', 'ppvSurpMax', '5'], ['ppv-surpadv', 'ppvSurpAdv', '35']].forEach(([id, k, def]) => {
       const el = $('#' + id); el.value = ls(k) || def; el.onchange = () => ls(k, el.value);
     });
     if (!navigator.getBattery) $('#ppv-bgchl').style.display = 'none';
@@ -4117,7 +4347,7 @@
           if (!t) break;
           const lv = h.LV(); if (!lv && !bgCache) bgCache = {}; const tb0 = performance.now();
           setBg('Background: tagging ' + t.title + ' (' + list.filter(x => !tg[x.dbId] && !bgFailed.has(x.dbId)).length + ' left)\u2026');
-          try { const r = await tagTrack(t.url, () => {}, lv, { deep: deep.checked, cache: lv ? null : bgCache, rest: 0.3 }); if (!r.emb && !r.genre) throw new Error('nothing detected'); await persistTags(t.dbId, r, aeq.checked); }
+          try { const r = await tagTrack(t.url, () => {}, lv, { deep: deep.checked, cache: lv ? null : bgCache, rest: 0.1 }); if (!r.emb && !r.genre) throw new Error('nothing detected'); await persistTags(t.dbId, r, aeq.checked); }
           catch (e) { console.warn('background tag failed', t.title, e); bgFailed.add(t.dbId); }
           try { refreshCount(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
           await tick(); await ease(performance.now() - tb0, 0.3, 'bg');   // background work is deliberately gentle
