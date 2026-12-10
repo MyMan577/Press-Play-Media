@@ -3289,9 +3289,18 @@ function wdPath(p){if(!p||!p.length)return'';if(p.length===1)return`M${p[0][0]} 
 function wdLen(p){let d=0;for(let i=1;i<p.length;i++)d+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return d}
 function wdMi(W,d){return d*W.mi/W.w}
 function wdBiome(k){return CTWorld.biomes.find(b=>b.k===k)||CTWorld.biomes[0]}
-function wdStroke(s){const b=wdBiome(s.b),a=`d="${wdPath(s.p)}" fill="none" stroke-width="${s.w}" stroke-linecap="round" stroke-linejoin="round"`;return`<path ${a} stroke="${b.c}"/><path ${a} stroke="url(#wdt-${b.k})"/>`}
+// shapes: drag corner to corner for a rectangle or an oval, or start to end for a straight line
+const WD_SH={free:'Free hand',line:'Straight',rect:'Rectangle',oval:'Oval'};
+function wdShapes(u){return u.wt==='line'?['free','line']:u.wt==='area'||(u.wt==='fog'&&u.wfs==='border')?['free','rect','oval']:['free','line','rect','oval']}
+function wdShape(u){const l=wdShapes(u),k=u.wsh||'free';return l.includes(k)?k:'free'}
+function wdShapePts(k,a,b){const x0=Math.min(a[0],b[0]),x1=Math.max(a[0],b[0]),y0=Math.min(a[1],b[1]),y1=Math.max(a[1],b[1]);
+ if(k==='line')return[a,b];if(k==='rect')return[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+ const cx=(x0+x1)/2,cy=(y0+y1)/2,rx=(x1-x0)/2,ry=(y1-y0)/2,o=[];for(let i=0;i<40;i++){const t=i/40*Math.PI*2;o.push([Math.round(cx+rx*Math.cos(t)),Math.round(cy+ry*Math.sin(t))])}return o}
+function wdPoly(p){return'M'+p.map(q=>q[0]+' '+q[1]).join('L')+'Z'}
+function wdShapeRow(u){const k=wdShape(u);return `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px;align-items:center"><span class="mute">Shape</span>${wdShapes(u).map(x=>`<button type="button" class="sm${k===x?' pri':''}" data-a="wdShape" data-v="${x}" aria-pressed="${k===x}">${WD_SH[x]}</button>`).join('')}</div>`}
+function wdStroke(s){if(s.f){const b=wdBiome(s.b),d=wdAreaPath(s);return`<path d="${d}" fill="${b.c}"/><path d="${d}" fill="url(#wdt-${b.k})"/>`}const b=wdBiome(s.b),a=`d="${wdPath(s.p)}" fill="none" stroke-width="${s.w}" stroke-linecap="round" stroke-linejoin="round"`;return`<path ${a} stroke="${b.c}"/><path ${a} stroke="url(#wdt-${b.k})"/>`}
 function wdPaint(W){let out='',defs='',n=0;const L=W.paint;
- for(let i=0;i<L.length;i++){if(L[i].b!=='erase'){out+=wdClip(W,L[i].c,wdStroke(L[i]));continue}let m='';while(i<L.length&&L[i].b==='erase'){m+=wdClip(W,L[i].c,`<path d="${wdPath(L[i].p)}" fill="none" stroke="#000" stroke-width="${L[i].w}" stroke-linecap="round" stroke-linejoin="round"/>`);i++}i--;
+ for(let i=0;i<L.length;i++){if(L[i].b!=='erase'){out+=wdClip(W,L[i].c,wdStroke(L[i]));continue}let m='';while(i<L.length&&L[i].b==='erase'){m+=wdClip(W,L[i].c,L[i].f?`<path d="${wdAreaPath(L[i])}" fill="#000"/>`:`<path d="${wdPath(L[i].p)}" fill="none" stroke="#000" stroke-width="${L[i].w}" stroke-linecap="round" stroke-linejoin="round"/>`);i++}i--;
   const id='wdE'+(n++);defs+=`<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W.w}" height="${W.h}"><rect width="${W.w}" height="${W.h}" fill="#fff"/>${m}</mask>`;out=`<g mask="url(#${id})">${out}</g>`}
  return{defs,out}}
 function wdLineSvg(l,i,dm,on){const d=wdPath(l.p),P=(c,w,ex)=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${ex||''}/>`;
@@ -3319,7 +3328,7 @@ function wdGridSvg(W){if(W.grid==='none'||!W.gmi)return'';const c=W.gmi*W.w/W.mi
  if(W.grid==='hex'){const r=c/Math.sqrt(3),w=c;pat=`<pattern id="wdGrid" width="${w}" height="${3*r}" patternUnits="userSpaceOnUse"><path d="M0 ${r/2}L${w/2} 0L${w} ${r/2}V${1.5*r}L${w/2} ${2*r}L0 ${1.5*r}ZM${w/2} ${2*r}V${3*r}" fill="none" stroke="#2a1d10" stroke-width="${sw}" stroke-opacity=".35"/></pattern>`}
  else pat=`<pattern id="wdGrid" width="${c}" height="${c}" patternUnits="userSpaceOnUse"><path d="M${c} 0H0V${c}" fill="none" stroke="#2a1d10" stroke-width="${sw}" stroke-opacity=".35"/></pattern>`;
  return `<defs>${pat}</defs><rect width="${W.w}" height="${W.h}" fill="url(#wdGrid)" style="pointer-events:none"/>`}
-function wdAreaPath(a){return wdPath(a.p.concat([a.p[0]]))+'Z'}
+function wdAreaPath(a){return a.s?wdPoly(a.p):wdPath(a.p.concat([a.p[0]]))+'Z'}
 function wdCentre(p){let x=0,y=0;p.forEach(q=>{x+=q[0];y+=q[1]});return[x/p.length,y/p.length]}
 function wdAreaSvg(a,on,dm){const c=a.c||'#9b2a22',d=wdAreaPath(a),m=wdCentre(a.p),k=Math.max(1,wdLen(a.p)/1200);
  return `<g data-wa="${esc(a.id)}"${a.hidden?' opacity=".55"':''}><path d="${d}" fill="${c}" fill-opacity="${on?.28:.14}" stroke="${on?'#f6d34a':c}" stroke-width="${on?8:5}" stroke-dasharray="18 8" stroke-linejoin="round" stroke-opacity=".85"/>${a.n?`<text x="${m[0]}" y="${m[1]}" text-anchor="middle" dominant-baseline="middle" font-family="Georgia,serif" font-style="italic" font-size="${Math.round(30*k)}" letter-spacing="${Math.round(7*k)}" fill="${c}" stroke="#f4ead0" stroke-width="${Math.round(5*k)}" paint-order="stroke" style="pointer-events:none">${esc(String(a.n).toUpperCase())}</text>`:''}${a.link?`<circle cx="${m[0]}" cy="${m[1]+34*k}" r="${11*k}" fill="#2f6a90" stroke="#f4ead0" stroke-width="2"/><path d="M${m[0]-5*k} ${m[1]+34*k}h${10*k}m${-4*k} ${-4*k}l${4*k} ${4*k}l${-4*k} ${4*k}" stroke="#fff" stroke-width="2.4" fill="none"/>`:''}</g>`}
@@ -3386,13 +3395,13 @@ function wdView(W){wdFix(W);const dm=UI.mode==='dm',u=wdU(),sel=u.wsel||{},OB=dm
   top+=row(`<span class="mute">Versions:</span>${[root].concat(alts).map(m=>B('wdGo',m.id,esc(m.name),m.id===W.id)).join('')}${B('wdAlt',null,'＋ Alternate')}${OB?`<span class="mute" style="font-size:.85em">You see “${esc(root.name)}” here too. What you add stays on this alternate.</span>`:''}`);
   top+=row([['move','Move'],['paint','Paint land'],['erase','Erase paint'],['line','Roads & rivers'],['stamp','Places'],['area','Areas'],['label','Labels'],['fog','Unexplored'],['route','Travel']].map(([k,n])=>B('wdTool',k,n,u.wt===k)).join('')+(u.wundo.length?B('wdUndo',null,'Undo'):''));
   const br=()=>`<span class="mute">Brush</span>${WD_BR.map(([n],i)=>B('wdBr',i,n,u.wbr===i)).join('')}`;
-  if(u.wt==='paint')top+=row(CTWorld.biomes.map(b=>`<button type="button" class="sm${u.wb===b.k?' pri':''}" data-a="wdBiome" data-v="${b.k}" style="display:flex;align-items:center;gap:5px"><span style="width:16px;height:16px;border-radius:4px;background:${b.c};box-shadow:inset 0 0 0 1px rgba(0,0,0,.3)"></span>${b.n}</button>`).join(''))+row(br()+B('wdBase',null,'Fill the whole map'))+wdClipRow(W,u);
-  if(u.wt==='erase')top+=row(br()+'<span class="mute">Drag over painted land to rub it out.</span>'+B('wdClearPaint',null,'Clear all paint'))+wdClipRow(W,u);
-  if(u.wt==='line')top+=row(Object.keys(WD_LINE).map(k=>B('wdLine',k,WD_LINE[k],u.wl===k)).join('')+'<span class="mute">Drag to draw it.</span>');
+  if(u.wt==='paint')top+=row(CTWorld.biomes.map(b=>`<button type="button" class="sm${u.wb===b.k?' pri':''}" data-a="wdBiome" data-v="${b.k}" style="display:flex;align-items:center;gap:5px"><span style="width:16px;height:16px;border-radius:4px;background:${b.c};box-shadow:inset 0 0 0 1px rgba(0,0,0,.3)"></span>${b.n}</button>`).join(''))+row(br()+B('wdBase',null,'Fill the whole map'))+wdShapeRow(u)+wdClipRow(W,u);
+  if(u.wt==='erase')top+=row(br()+'<span class="mute">Drag over painted land to rub it out.</span>'+B('wdClearPaint',null,'Clear all paint'))+wdShapeRow(u)+wdClipRow(W,u);
+  if(u.wt==='line')top+=row(Object.keys(WD_LINE).map(k=>B('wdLine',k,WD_LINE[k],u.wl===k)).join('')+'<span class="mute">Drag to draw it.</span>')+wdShapeRow(u);
   if(u.wt==='stamp'){const cats=[...new Set(CTWorld.stamps.map(s=>s.cat))];top+=row(cats.map(c=>B('wdCat',c,c,u.wcat===c)).join(''))+`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;max-height:190px;overflow:auto;margin-bottom:6px">${CTWorld.stamps.map((s,i)=>s.cat!==u.wcat?'':`<button type="button" class="${u.ws===i?'pri':'ghost'}" data-a="wdStamp" data-v="${i}" style="padding:4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;line-height:1.1"><svg viewBox="0 0 100 100" width="48" height="48" style="background:#e9dcb8;border-radius:6px">${CTWorld.svg(s.k)}</svg>${esc(s.n)}</button>`).join('')}</div><p class="mute" style="margin:0 0 6px">Tap the map to put it there. Pick Move to drag, resize, name or link it.</p>`}
   if(u.wt==='label')top+=row('<span class="mute">Tap the map where the words should go.</span>');
-  if(u.wt==='area')top+=row('<span class="mute">Draw a loop around an area (a kingdom, a region, a town and its lands). Then name it and link it to its own map.</span>');
-  if(u.wt==='fog'){const fs=u.wfs||'brush';top+=row(B('wdFogMode',1,'Hide land',u.wfog)+B('wdFogMode',0,'Reveal land',!u.wfog)+B('wdFogAll',1,'Cover everything')+B('wdFogAll',0,'Clear it all'))+row([['brush','Brush'],['border','Draw a border'],['tap','Tap an area or place']].map(([k,n])=>B('wdFogShape',k,n,fs===k)).join('')+(fs==='brush'?br():''))+(fs==='brush'?wdClipRow(W,u):'')+row(`<span class="mute">${fs==='border'?`Draw a loop anywhere, across areas too: everything inside is ${u.wfog?'hidden':'revealed'}.`:fs==='tap'?`Tap one of your areas to ${u.wfog?'hide':'reveal'} all of it, or a place to ${u.wfog?'hide':'reveal'} the land around it.`:'Drag to paint it on.'} Players only see what you reveal; you see it faintly.</span>`)}
+  if(u.wt==='area')top+=wdShapeRow(u)+row('<span class="mute">Draw a loop around an area (a kingdom, a region, a town and its lands). Then name it and link it to its own map.</span>');
+  if(u.wt==='fog'){const fs=u.wfs||'brush';top+=row(B('wdFogMode',1,'Hide land',u.wfog)+B('wdFogMode',0,'Reveal land',!u.wfog)+B('wdFogAll',1,'Cover everything')+B('wdFogAll',0,'Clear it all'))+row([['brush','Brush'],['border','Draw a border'],['tap','Tap an area or place']].map(([k,n])=>B('wdFogShape',k,n,fs===k)).join('')+(fs==='brush'?br():''))+(fs!=='tap'?wdShapeRow(u):'')+(fs==='brush'?wdClipRow(W,u):'')+row(`<span class="mute">${fs==='border'?`Draw a loop anywhere, across areas too: everything inside is ${u.wfog?'hidden':'revealed'}.`:fs==='tap'?`Tap one of your areas to ${u.wfog?'hide':'reveal'} all of it, or a place to ${u.wfog?'hide':'reveal'} the land around it.`:'Drag to paint it on.'} Players only see what you reveal; you see it faintly.</span>`)}
   if(u.wt==='move')top+=row(`${B('wdParty',null,W.party?'Move the party marker':'Place the party',u.wplace==='party')}<span class="mute">${u.wplace==='party'?'Tap the map where the party is.':'Drag a place, label or the party to move it. Drag empty land to scroll; pinch to zoom.'}</span>`)}
  else top+=row(B('wdTool','move','Look',u.wt==='move')+B('wdTool','route','Plan travel',u.wt==='route'));
  if(u.wt==='route')top+=`<div class="pane" style="padding:8px 10px;margin-bottom:6px"><div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px">${Object.keys(WD_PACE).map(k=>B('wdPace',k,WD_PACE[k][0]+' pace',u.wpace===k)).join('')}${B('wdRough',null,'Rough ground (half speed)',u.wrough)}${u.wroute.length?B('wdRBack',null,'Undo point')+B('wdRClear',null,'Clear'):''}${dm&&u.wroute.length>1?B('wdGoParty',null,'Move the party along it',1):''}</div>${W.party?`<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px"><span class="mute">How far they can get:</span>${[0,1,3,7,14].map(d=>B('wdReach',d,d?d+(d===1?' day':' days'):'Off',(u.wreach||0)===d)).join('')}</div>`:''}${wdRouteInfo(W,u)}</div>`;
@@ -3411,7 +3420,7 @@ function wdView(W){wdFix(W);const dm=UI.mode==='dm',u=wdU(),sel=u.wsel||{},OB=dm
  ${info?`<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px">${info}</div>`:`<p class="mute" style="margin:8px 0 0">${dm?'':'Tap a place to read about it. Pinch to zoom.'}</p>`}</div>`}
 function wdPush(W){const u=wdU();u.wundo.push(JSON.stringify({paint:W.paint,lines:W.lines,marks:W.marks,labels:W.labels,party:W.party,trail:W.trail,days:W.days,areas:W.areas,fog:W.fog,fogAll:W.fogAll||0}));if(u.wundo.length>30)u.wundo.shift()}
 function wdLive(W,st){const l=$('#wdLive');if(!l)return;const u=wdU(),d=wdPath(st.pts);if(['paint','erase','fog'].includes(u.wt)&&!(u.wt==='fog'&&u.wfs==='border')){const c=wdClipNow(W,u);if(c){wdLive0(W,st,l,u,d);l.innerHTML=wdClip(W,c,l.innerHTML,'wdCL');return}}wdLive0(W,st,l,u,d)}
-function wdLive0(W,st,l,u,d){
+function wdLive0(W,st,l,u,d){if(st.pts.f){const P=wdPoly(st.pts),col=u.wt==='paint'?wdBiome(u.wb).c:u.wt==='area'?'#9b2a22':u.wt==='erase'?'#fff':u.wfog?'#dccfa8':'#fff';l.innerHTML=`<path d="${P}" fill="${col}" fill-opacity="${u.wt==='paint'?.85:.45}" stroke="#7a5a10" stroke-width="${Math.round(W.w/500)}" stroke-dasharray="12 8"/>`;return}
  l.innerHTML=u.wt==='area'?`<path d="${d}" fill="#9b2a22" fill-opacity=".12" stroke="#9b2a22" stroke-width="5" stroke-dasharray="18 8"/>`:u.wt==='fog'&&u.wfs==='border'?`<path d="${d}Z" fill="${u.wfog?'#dccfa8':'#fff'}" fill-opacity=".45" stroke="#7a5a10" stroke-width="${Math.round(W.w/400)}" stroke-dasharray="12 8"/>`:u.wt==='fog'?`<path d="${d}" fill="none" stroke="${u.wfog?'#dccfa8':'#fff'}" stroke-opacity=".6" stroke-width="${wdBr(u)}" stroke-linecap="round" stroke-linejoin="round"/>`:u.wt==='line'?wdLineSvg({t:u.wl,p:st.pts},0,0):u.wt==='erase'?`<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="${wdBr(u)}" stroke-linecap="round" stroke-linejoin="round"/>`:wdStroke({b:u.wb,w:wdBr(u),p:st.pts})}
 function wdTap(W,s){const u=wdU(),dm=UI.mode==='dm',p=wdR(W,s.p0);
  if(dm&&u.wplace==='party'){wdPush(W);W.party={x:p[0],y:p[1]};u.wplace=null;u.wsel={t:'p'};mpChanged(W);return 1}
@@ -3487,19 +3496,27 @@ function wdAfter(){const Wr=$('#wdWrap');if(!Wr)return;const M=mpMap();if(!M||M.
   if(pts.size>2)return;
   const t=e.target,c=s=>t.closest?t.closest(s):null,wm=c('[data-wm]'),wl=c('[data-wl]'),wb=c('[data-wlab]'),wp=c('[data-wp]'),wa=!wm&&!wb&&!wp&&c('[data-wa]');
   st={k:'tap',x0:e.clientX,y0:e.clientY,sl:Wr.scrollLeft,st:Wr.scrollTop,p0:pos(e),moved:0,wm:wm&&wm.dataset.wm,wl:wl&&wl.dataset.wl,wlab:wb&&wb.dataset.wlab,wp:!!wp,wa:wa&&wa.dataset.wa};
-  if(dm&&['paint','erase','line','area','fog'].includes(u.wt)&&!(u.wt==='fog'&&u.wfs==='tap')){st.k='draw';st.pts=[wdR(W,st.p0)];wdLive(W,st)}
+  if(dm&&['paint','erase','line','area','fog'].includes(u.wt)&&!(u.wt==='fog'&&u.wfs==='tap')){st.k='draw';st.pts=[wdR(W,st.p0)];st.sh=wdShape(u);st.a=st.pts[0];wdLive(W,st)}
   else if(dm&&u.wt==='move'&&!u.wplace&&(st.wm||st.wlab||st.wp||st.wa)){st.k='drag';st.el=wm||wb||wp||wa}
   e.preventDefault()};
  Wr.onpointermove=e=>{if(!pts.has(e.pointerId)||!st)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(st.k==='pinch'){if(pts.size<2)return;const a=[...pts.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),nz=wdCZ(W,st.z0*d/st.d0),s=svg(),r=Wr.getBoundingClientRect(),ox=st.mx-r.left,oy=st.my-r.top;
    s.setAttribute('width',Math.round(W.w*nz));s.setAttribute('height',Math.round(W.h*nz));Wr.scrollLeft=(st.sl+ox)*nz/st.z0-ox;Wr.scrollTop=(st.st+oy)*nz/st.z0-oy;u.wz=nz;return}
   const dx=e.clientX-st.x0,dy=e.clientY-st.y0;if(Math.hypot(dx,dy)>8)st.moved=1;
+  if(st.k==='draw'&&st.sh!=='free'){st.pts=wdShapePts(st.sh,st.a,wdR(W,pos(e)));if(st.sh!=='line'){st.pts.f=1}wdLive(W,st);return}
   if(st.k==='draw'){const p=wdR(W,pos(e)),l=st.pts[st.pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])>=(u.wt==='line'||u.wt==='area'?8*W.w/2000:Math.max(5,wdBr(u)/6))){st.pts.push(p);wdLive(W,st)}return}
   if(st.k==='drag'){if(st.moved){const p=pos(e);st.el.setAttribute('transform',`translate(${p[0]-st.p0[0]} ${p[1]-st.p0[1]})`)}return}
   if(st.moved){Wr.scrollLeft=st.sl-dx;Wr.scrollTop=st.st-dy}};
  const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(!st)return;
   if(st.k==='pinch'){if(!pts.size){st=null;redraw()}return}
   const s=st;st=null;
+  if(s.k==='draw'&&s.sh!=='free'){const P=s.pts,big=P.length>1&&Math.hypot(...[0,1].map(i=>Math.max(...P.map(q=>q[i]))-Math.min(...P.map(q=>q[i]))))>=12*W.w/2000;if(!big){board();return}
+   const fill=s.sh!=='line',cl=wdClipNow(W,u),pts=P.map(q=>q.slice());
+   if(u.wt==='area'){wdPush(W);const a={id:'a'+Date.now().toString(36),n:'',p:pts,s:1,c:WD_AC[W.areas.length%WD_AC.length]};W.areas.push(a);u.wsel={t:'a',id:a.id};mpChanged(W);redraw();wdAreaSheet(W,a);return}
+   wdPush(W);if(u.wt==='line')W.lines.push({t:u.wl,p:pts});
+   else if(u.wt==='fog')W.fog.push(Object.assign(fill?{h:u.wfog?1:0,f:1,s:1,p:pts}:{h:u.wfog?1:0,w:wdBr(u),p:pts},cl&&u.wfs!=='border'?{c:cl}:{}));
+   else W.paint.push(Object.assign(fill?{b:u.wt==='erase'?'erase':u.wb,f:1,s:1,p:pts}:{b:u.wt==='erase'?'erase':u.wb,w:wdBr(u),p:pts},cl?{c:cl}:{}));
+   mpChanged(W);board();return}
   if(s.k==='draw'&&u.wt==='area'){if(s.pts.length<4||wdLen(s.pts)<60){board();return}wdPush(W);const a={id:'a'+Date.now().toString(36),n:'',p:s.pts,c:WD_AC[W.areas.length%WD_AC.length]};W.areas.push(a);u.wsel={t:'a',id:a.id};mpChanged(W);redraw();wdAreaSheet(W,a);return}
   if(s.k==='draw'&&u.wt==='fog'&&u.wfs==='border'){if(s.pts.length<4){board();return}wdPush(W);W.fog.push({h:u.wfog?1:0,f:1,p:s.pts});mpChanged(W);board();return}
   if(s.k==='draw'&&u.wt==='fog'){wdPush(W);W.fog.push(Object.assign({h:u.wfog?1:0,w:wdBr(u),p:s.pts},wdClipNow(W,u)?{c:wdClipNow(W,u)}:{}));mpChanged(W);board();return}
@@ -3531,6 +3548,7 @@ async function wdAct(a,v,b){const M=mpMap(),u=wdU(),dm=UI.mode==='dm',Wr=$('#wdW
  case'wdGoParty':{if(!dm||u.wroute.length<2)return 1;const r=u.wroute,mi=wdMi(W,wdLen(r)),hrs=mi/(WD_PACE[u.wpace][1]*(u.wrough?.5:1));wdPush(W);W.trail.push(r.slice());const l=r[r.length-1];W.party={x:l[0],y:l[1]};W.days=Math.round(((W.days||0)+hrs/8)*10)/10;u.wroute=[];mpChanged(W);toast(`The party travels ${Math.round(mi*10)/10} miles (${hrs<8?Math.round(hrs*10)/10+' hours':Math.round(hrs/8*10)/10+' days'}).`);return 1}
  case'wdFogMode':u.wfog=+v;return 1;
  case'wdFogAll':if(+v){wdPush(W);W.fogAll=1;W.fog=[];u.wfog=0}else{if(!await ask('Clear all the unexplored cover?','Players will see the whole map. You can undo this.'))return 1;wdPush(W);W.fogAll=0;W.fog=[]}mpChanged(W);return 1;
+ case'wdShape':u.wsh=v;return 1;
  case'wdClipM':u.wclip=Object.assign({ids:[]},u.wclip,{m:v});return 1;
  case'wdClipA':{const c=u.wclip||(u.wclip={m:'in',ids:[]});c.ids=c.ids||[];c.ids=c.ids.includes(v)?c.ids.filter(x=>x!==v):c.ids.concat([v]);return 1}
  case'wdFogShape':u.wfs=v;return 1;
