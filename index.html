@@ -2585,6 +2585,11 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
   #batch-cover-menu button:active, #thumb-ask-menu button:active, #batch-pl-menu button:active{ filter:brightness(1.2); }
   #batch-cover-menu .bcm-cancel, #thumb-ask-menu .bcm-cancel, #batch-pl-menu .bcm-cancel{ text-align:center; color:var(--text-dim); }
   #batch-pl-menu .bcm-danger{ color:var(--danger,#e0667a); }
+  #batch-cover-menu .bcm-sub{ font-size:12.5px; color:var(--text-dim); margin:-4px 2px 2px; }
+  #batch-cover-menu .bcm-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:8px; }
+  #batch-cover-menu .bcm-grid button{ padding:6px; display:flex; flex-direction:column; gap:5px; align-items:stretch; text-align:center; }
+  #batch-cover-menu .bcm-grid img{ width:100%; aspect-ratio:1; object-fit:cover; border-radius:calc(8px*var(--ui-round,1)); background:var(--bg-elev); display:block; }
+  #batch-cover-menu .bcm-grid span{ font-size:11.5px; line-height:1.2; color:var(--text-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   /* Settings > Playlists: select several */
   .pl-manager-selbar{ display:flex; align-items:center; gap:8px; margin:0 0 8px; font-size:12.5px; color:var(--text-dim); }
   .pl-manager-selbar span{ flex:1; }
@@ -22902,21 +22907,78 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     showToast('New cover set for ' + n + (n === 1 ? ' song.' : ' songs.'));
   });
   function closeBatchCoverMenu(){ const m = document.getElementById('batch-cover-menu'); if (m) m.remove(); }
+  // The cover a song shows: its own picture, or the frame made for a video. null when it has none.
+  const coverSrcOf = t => (window.__ppThumbSrc ? window.__ppThumbSrc(t) : t.artUrl) || null;
+  async function coverBlobOf(t){ const src = coverSrcOf(t); if (!src) return null; try { const r = await fetch(src); return r.ok ? await r.blob() : null; } catch (e){ return null; } }
+  const coverExt = b => /png/.test(b.type) ? 'png' : /webp/.test(b.type) ? 'webp' : /gif/.test(b.type) ? 'gif' : 'jpg';
+  const coverName = t => (String(t.title || 'cover').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'cover');
+  // Saves the covers: one picture as it is, several in one zip (one file per song, named after it)
+  async function saveCoversOf(list){
+    const have = list.filter(t => coverSrcOf(t));
+    if (!have.length){ showToast('None of these have a cover.'); return; }
+    try {
+      if (have.length === 1){
+        const b = await coverBlobOf(have[0]); if (!b){ showToast('Could not read that cover.'); return; }
+        await window.ppSaveBlob(b, coverName(have[0]) + '.' + coverExt(b)); showToast('Cover saved.'); return;
+      }
+      showToast('Packing ' + have.length + ' covers…');
+      const zip = createStoreZip(), used = new Set(); let n = 0;
+      for (const t of have){
+        const b = await coverBlobOf(t); if (!b) continue;
+        let base = coverName(t), name = base + '.' + coverExt(b), k = 2;
+        while (used.has(name.toLowerCase())) name = base + ' (' + (k++) + ').' + coverExt(b);
+        used.add(name.toLowerCase()); await zip.add(name, b); n++;
+      }
+      if (!n){ showToast('Could not read those covers.'); return; }
+      await window.ppSaveBlob(zip.finish(), 'Covers (' + n + ').zip');
+      showToast(n + ' covers saved in one zip.');
+    } catch (e){ if (!(e && /cancel|abort/i.test(e.message || ''))) showToast('Could not save the covers.'); }
+  }
+  // Pick one of the selected songs; its cover goes on all of them
+  function openCoverFromSongPicker(list){
+    closeBatchCoverMenu();
+    const have = list.filter(t => coverSrcOf(t));
+    const o = document.createElement('div'); o.id = 'batch-cover-menu';
+    const sheet = o.appendChild(document.createElement('div')); sheet.className = 'bcm-sheet';
+    const h = sheet.appendChild(document.createElement('div')); h.className = 'bcm-title'; h.textContent = 'Use whose cover for all ' + list.length + '?';
+    const sub = sheet.appendChild(document.createElement('div')); sub.className = 'bcm-sub'; sub.textContent = 'Tap a cover. It goes on every selected song.';
+    const grid = sheet.appendChild(document.createElement('div')); grid.className = 'bcm-grid';
+    have.slice(0, 120).forEach(t => {
+      const b = grid.appendChild(document.createElement('button')); b.type = 'button'; b.title = t.title || '';
+      const img = b.appendChild(document.createElement('img')); img.alt = ''; img.decoding = 'async'; img.loading = 'lazy'; img.src = coverSrcOf(t);
+      b.appendChild(document.createElement('span')).textContent = t.title || 'Untitled';
+      b.onclick = async () => {
+        const blob = await coverBlobOf(t); if (!blob){ showToast('Could not read that cover.'); return; }
+        closeBatchCoverMenu();
+        const others = list.filter(x => x !== t || !t.artDbId);   // the song it came from keeps its own copy
+        setCoverForTracks(others, blob);
+        showToast('“' + (t.title || 'That song') + '” cover set on ' + list.length + (list.length === 1 ? ' song.' : ' songs.'));
+      };
+    });
+    const back = sheet.appendChild(document.createElement('button')); back.type = 'button'; back.className = 'bcm-cancel'; back.textContent = 'Back';
+    back.onclick = () => openBatchCoverMenu(list);
+    o.addEventListener('click', e => { if (e.target === o) closeBatchCoverMenu(); });
+    document.body.appendChild(o);
+  }
   function openBatchCoverMenu(list){
     closeBatchCoverMenu();
     if (!list.length) return;
-    const n = list.length, withCover = list.filter(t => t.artDbId).length;
+    const n = list.length, withCover = list.filter(t => t.artDbId).length, shown = list.filter(t => coverSrcOf(t)).length;
     const o = document.createElement('div'); o.id = 'batch-cover-menu';
     o.innerHTML = '<div class="bcm-sheet"><div class="bcm-title">Cover for ' + n + (n === 1 ? ' song' : ' songs') + '</div>' +
       '<button type="button" data-bc="pick">🖼️ ' + (n === 1 ? 'Choose a picture' : 'Choose one picture for all of them') + '</button>' +
+      (n > 1 && shown ? '<button type="button" data-bc="song">🎵 Use one of these songs’ covers for all</button>' : '') +
+      (shown ? '<button type="button" data-bc="save">💾 Save ' + (shown === 1 ? 'the cover' : 'their covers (' + shown + ', as one zip)') + '</button>' : '') +
       (withCover ? '<button type="button" data-bc="clear">Remove their custom covers (' + withCover + ')</button>' : '') +
       '<button type="button" data-bc="cancel" class="bcm-cancel">Cancel</button></div>';
     o.addEventListener('click', (e) => {
       const b = e.target.closest('[data-bc]');
       if (e.target === o || (b && b.dataset.bc === 'cancel')){ closeBatchCoverMenu(); return; }
       if (!b) return;
+      if (b.dataset.bc === 'song'){ openCoverFromSongPicker(list); return; }
       closeBatchCoverMenu();
       if (b.dataset.bc === 'pick'){ batchCoverList = list.slice(); batchCoverInput.click(); }
+      else if (b.dataset.bc === 'save') saveCoversOf(list);
       else if (b.dataset.bc === 'clear'){
         const had = list.filter(t => t.artDbId);
         clearCoverForTracks(had);
@@ -35283,31 +35345,61 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
 })();
 </script>
 <script id="pp-snapshot">
-/* Press Play addon: save the current video frame as a PNG (button next to PiP, or press S) */
+/* Press Play addon: save the current video frame as a PNG (button next to PiP, or press S).
+   It saves what you see: zoomed in, panned, cropped by Fill or a forced ratio, or partly off screen, only the visible
+   part of the picture is kept, and black bars around it are left out. */
 (function(){
   const V=document.getElementById('video-el'), pip=document.getElementById('pip-btn');
   if(!V) return;
   const toast=m=>{try{window.ppToast(m);}catch(e){}};
+  const title=()=>((document.getElementById('np-title')||{}).textContent||'snapshot').replace(/[^\w\- ]+/g,'').trim().slice(0,60)||'snapshot';
+  const isect=(a,b)=>{const l=Math.max(a.left,b.left),t=Math.max(a.top,b.top),r=Math.min(a.right,b.right),bt=Math.min(a.bottom,b.bottom);return r-l>1&&bt-t>1?{left:l,top:t,right:r,bottom:bt,width:r-l,height:bt-t}:null;};
+  // Where the picture is on screen (CSS px), and which part of it can be seen. The <video> element carries the zoom,
+  // pan and ratio scaling as its transform, so its rect is the scaled box; object-fit places the picture in that box.
+  function visiblePicture(){
+    const wrap=V.parentElement||V, B=V.getBoundingClientRect(), W=wrap.getBoundingClientRect();
+    const vw=V.videoWidth||0, vh=V.videoHeight||0;
+    const fit=(getComputedStyle(wrap).getPropertyValue('--vfit')||getComputedStyle(V).objectFit||'contain').trim();
+    let C={left:B.left,top:B.top,width:B.width,height:B.height};
+    if(vw&&vh&&fit!=='fill'){
+      const s=fit==='cover'?Math.max(B.width/vw,B.height/vh):Math.min(B.width/vw,B.height/vh), w=vw*s, h=vh*s;
+      C={left:B.left+(B.width-w)/2,top:B.top+(B.height-h)/2,width:w,height:h};
+    }
+    C.right=C.left+C.width; C.bottom=C.top+C.height;
+    const view={left:0,top:0,right:window.innerWidth,bottom:window.innerHeight};
+    let R=isect(C,B); R=R&&isect(R,W); R=R&&isect(R,view);
+    return R?{C,R,W}:null;
+  }
+  const save=(c)=>c.toBlob(b=>{ if(!b){toast('Snapshot failed.');return;} window.ppSaveBlob(b, title()+' '+Math.floor(V.currentTime)+'s.png'); toast('Snapshot saved'); },'image/png');
+  async function snapNative(){
+    const vp=visiblePicture(); if(!vp){toast('No picture on screen.');return;}
+    const blob=await PPNative.snapshot(), bmp=await createImageBitmap(blob);
+    // the native copy is the whole video box (the container), in device pixels
+    const kx=bmp.width/vp.W.width, ky=bmp.height/vp.W.height, R=vp.R;
+    const sx=Math.round((R.left-vp.W.left)*kx), sy=Math.round((R.top-vp.W.top)*ky), sw=Math.round(R.width*kx), sh=Math.round(R.height*ky);
+    const c=document.createElement('canvas'); c.width=Math.max(1,sw); c.height=Math.max(1,sh);
+    c.getContext('2d').drawImage(bmp,sx,sy,sw,sh,0,0,c.width,c.height); try{bmp.close();}catch(e){}
+    save(c);
+  }
+  function snapWeb(){
+    const vp=visiblePicture(); if(!vp){toast('No picture on screen.');return;}
+    const {C,R}=vp, vw=V.videoWidth, vh=V.videoHeight;
+    // the visible part, in the video's own pixels
+    const sx=(R.left-C.left)/C.width*vw, sy=(R.top-C.top)/C.height*vh, sw=R.width/C.width*vw, sh=R.height/C.height*vh;
+    // keep the shape it has on screen (a stretched or forced-ratio picture stays that shape) at full detail
+    const k=Math.max(sw/R.width, sh/R.height);
+    const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(R.width*k)); c.height=Math.max(1,Math.round(R.height*k));
+    const x=c.getContext('2d'), f=getComputedStyle(V).filter;
+    if(f&&f!=='none'){try{x.filter=f;}catch(e){ if (typeof ppCaught === "function") ppCaught(e); }}
+    x.drawImage(V,sx,sy,sw,sh,0,0,c.width,c.height);
+    save(c);
+  }
   function snap(){
     if(!V.currentSrc||!V.videoWidth){toast('Play a video to save a snapshot.');return;}
-    if(window.PPNative&&PPNative.videoActive()){
-      const t0=((document.getElementById('np-title')||{}).textContent||'snapshot').replace(/[^\w\- ]+/g,'').trim().slice(0,60)||'snapshot';
-      PPNative.snapshot().then(b=>{window.ppSaveBlob(b, t0+' '+Math.floor(V.currentTime)+'s.png'); toast('Snapshot saved');}).catch(()=>toast('Snapshot failed.'));
-      return;
-    }
-    try{
-      const c=document.createElement('canvas'); c.width=V.videoWidth; c.height=V.videoHeight;
-      const x=c.getContext('2d'), f=getComputedStyle(V).filter;
-      if(f&&f!=='none'){try{x.filter=f;}catch(e){ if (typeof ppCaught === "function") ppCaught(e); }}
-      x.drawImage(V,0,0,c.width,c.height);
-      const t=((document.getElementById('np-title')||{}).textContent||'snapshot').replace(/[^\w\- ]+/g,'').trim().slice(0,60)||'snapshot';
-      c.toBlob(b=>{
-        if(!b){toast('Snapshot failed.');return;}
-        window.ppSaveBlob(b, t+' '+Math.floor(V.currentTime)+'s.png');
-        toast('Snapshot saved');
-      },'image/png');
-    }catch(e){toast('This video source blocks snapshots.');}
+    if(window.PPNative&&PPNative.videoActive()){ snapNative().catch(()=>toast('Snapshot failed.')); return; }
+    try{ snapWeb(); }catch(e){toast('This video source blocks snapshots.');}
   }
+  window.ppVisiblePicture=visiblePicture;   // for tests
   if(pip&&pip.parentNode){
     const b=pip.cloneNode(false); b.id='snap-btn'; b.type='button'; b.title='Save snapshot (S)'; b.setAttribute('aria-label','Save snapshot');
     b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
