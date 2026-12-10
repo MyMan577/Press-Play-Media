@@ -2940,7 +2940,7 @@ function vMap(){const dm=UI.mode==='dm',T=TB(),M=mpMap(),u=mpUI();if(!SRD)loadSR
  const tinfo=sel?(()=>{const b=mpBudget(sel),sp=mpSpeed(sel),stop=!area&&mpConds(sel).some(c=>MP_STOP.test(c)),s=M.sugg[sel.id],me=mpMine(sel);
   return `<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px"><b>${esc(sel.name||'Token')}</b><span class="mute">${area?'Travel freely':stop?'Cannot move (condition)':`${Math.max(0,b)} of ${sp*(sel.dash?2:1)} ft left · speed ${sp} ft`}</span>${s&&!dm?`<span class="mute">· Waiting for the DM (${mpUnits(M,s.cost||0)})</span>${B('mpNo',sel.id,'Cancel')}`:''}
   ${me?B('mpCast',null,'Cast a spell',0)+B('mpWeap',null,'Attack',0):''}${me&&!area?B('mpDash',null,'Dash',sel.dash):''}${me&&u.undo.length?B('mpUndo',null,'Undo'):''}${dm?B('mpEdit',sel.id,'Edit')+B('mpHide',null,'Hidden',sel.hidden)+B('mpFree',null,'Free move',u.free)+`<button type="button" class="sm ghost" data-a="mpDel">Remove</button>`:''}</div>`})()
-  :psel&&dm?`<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px"><b>${esc((CTProps.get(psel.k)||{}).n||'Prop')}</b>${B('mpRotBy',-15,'⟲ 15°')}${B('mpRotBy',15,'⟳ 15°')}${B('mpRot',null,'Turn 90°')}${B('mpPSize',-1,'Smaller')}${B('mpPSize',1,'Bigger')}<span class="mute">${Math.round((+psel.s||1)*100)}%</span>${[[0,'Walk over'],[2,'Difficult'],[1,'Blocks']].map(([v,n])=>B('mpPB',v,n,mpPBlock(psel)===v)).join('')}${B('mpPHide',null,'Hidden',psel.hidden)}<button type="button" class="sm ghost" data-a="mpPDel">Remove</button><span class="mute">Drag it to move it.</span></div>`
+  :psel&&dm?`<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px"><b>${esc((CTProps.get(psel.k)||{}).n||'Prop')}</b>${B('mpRotBy',-15,'⟲ 15°')}${B('mpRotBy',15,'⟳ 15°')}${B('mpRot',null,'Turn 90°')}${B('mpPSize',-1,'Smaller')}${B('mpPSize',1,'Bigger')}<span class="mute">${Math.round((+psel.s||1)*100)}%</span>${[[0,'Walk over'],[2,'Difficult'],[1,'Blocks']].map(([v,n])=>B('mpPB',v,n,mpPBlock(psel)===v)).join('')}${B('mpPHide',null,'Hidden',psel.hidden)}${psel.link&&C.maps.some(m=>m.id===psel.link)?B('wdGo',psel.link,'Open its map',1):B('mpPMake',null,'Make its map')}<button type="button" class="sm ghost" data-a="mpPDel">Remove</button><span class="mute">Drag it to move it.</span></div>`
   :`<p class="mute" style="margin:8px 0 0">${dm?(u.tool==='move'?'Drag a token or prop to move it. Drag empty ground to scroll; pinch to zoom.':u.tool==='prop'?'Tap the map to place the prop.':'Drag across the map to paint.'):M.direct?'Drag your token where it should go. Pinch to zoom.':'Drag your token where you want to go. Your DM approves the move. Pinch to zoom.'}</p>`;
  return `<h2 class="sect">${esc(M.name||'Map')}</h2><div class="pane" style="padding:10px">${top}${mpPlaceBar()}${mpAimBar(M)}${req}${sug}
  <div class="row" style="gap:6px;margin-bottom:6px;align-items:center;flex-wrap:wrap">${B('mpZoom',-1,'−',0,' aria-label="Zoom out"')}${B('mpZoom',1,'+',0,' aria-label="Zoom in"')}<span class="mute">${area?'Area map':'Battle map'} · each square ${mpUnits(M,M.ft||5)}${now&&!area?` · Turn: <b>${esc(now.name)}</b>${dm?`, round ${C.combat.round||1}`:''}`:''}</span></div>
@@ -3123,6 +3123,7 @@ async function mpAct(a,v,b){const M=mpMap(),u=mpUI(),sel=M.tokens&&M.tokens.find
  switch(a){
  case'mpTool':u.tool=v;if(v!=='move'){u.sel=null;u.psel=null}return 1;
  case'mpBrush':u.brush=+v;return 1;
+ case'mpPMake':{if(!dm||!psel)return 1;const nm=(CTProps.get(psel.k)||{}).n||'Building';mpTplSheet(nm,mpTplGuess(psel.k),M2=>{psel.link=M2.id});return 0}
  case'mpShape':u.bsh=v;return 1;
  case'mpGround':u.ground=v;return 1;
  case'mpBase':M.ground=u.ground;M.gr={};mpChanged(M);return 1;
@@ -3400,7 +3401,7 @@ function wdView(W){wdFix(W);const dm=UI.mode==='dm',u=wdU(),sel=u.wsel||{},OB=dm
  const B=(a,v,n,on,ex)=>`<button type="button" class="sm${on?' pri':''}" data-a="${a}"${v!=null?` data-v="${esc(String(v))}"`:''} aria-pressed="${!!on}"${ex||''}>${n}</button>`;
  if(!dm&&!['move','route'].includes(u.wt))u.wt='move';
  let top='';const row=s=>`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px;align-items:center">${s}</div>`;
- if(dm){top+=row(`<select id="mpPick" aria-label="Map">${C.maps.map(m=>`<option value="${esc(m.id)}" ${m.id===W.id?'selected':''}>${m.of?'↳ ':''}${esc(m.name)}</option>`).join('')}</select>${B('mpSet',null,'Map settings')}${B('mpNew',null,'New map')}<span class="mute" style="font-size:.85em">Players see the map that is open here.</span>`);
+ if(dm){top+=row(`<select id="mpPick" aria-label="Map">${C.maps.map(m=>`<option value="${esc(m.id)}" ${m.id===W.id?'selected':''}>${m.of?'↳ ':''}${esc(m.name)}</option>`).join('')}</select>${B('mpSet',null,'Map settings')}${B('mpNew',null,'New map')}${mpBack(W)}<span class="mute" style="font-size:.85em">Players see the map that is open here.</span>`);
   top+=row(`<span class="mute">Versions:</span>${[root].concat(alts).map(m=>B('wdGo',m.id,esc(m.name),m.id===W.id)).join('')}${B('wdAlt',null,'＋ Alternate')}${OB?`<span class="mute" style="font-size:.85em">You see “${esc(root.name)}” here too. What you add stays on this alternate.</span>`:''}`);
   top+=row([['move','Move'],['paint','Paint land'],['erase','Erase paint'],['line','Roads & rivers'],['stamp','Places'],['area','Areas'],['label','Labels'],['fog','Unexplored'],['route','Travel']].map(([k,n])=>B('wdTool',k,n,u.wt===k)).join('')+(u.wundo.length?B('wdUndo',null,'Undo'):''));
   const br=()=>`<span class="mute">Brush</span>${WD_BR.map(([n],i)=>B('wdBr',i,n,u.wbr===i)).join('')}`;
@@ -3417,8 +3418,8 @@ function wdView(W){wdFix(W);const dm=UI.mode==='dm',u=wdU(),sel=u.wsel||{},OB=dm
  const mk=sel.t==='m'&&W.marks.find(m=>m.id===sel.id),lb=sel.t==='l'&&W.labels.find(l=>l.id===sel.id),ln=sel.t==='ln'&&W.lines[sel.id],ar=sel.t==='a'&&W.areas.find(a=>a.id===sel.id);
  let info='';
  const fogB=W.fogAll||W.fog.length?B('wdFogIt',0,'Reveal it')+B('wdFogIt',1,'Hide it'):'';
- if(dm&&ar)info=`<b>${esc(ar.n||'Area')}</b>${fogB}${B('wdEdit',null,'Name, notes, link')}${B('wdHide',null,'Hidden',ar.hidden)}${ar.link&&C.maps.some(m=>m.id===ar.link)?B('wdGo',ar.link,'Open its map',1):''}<button type="button" class="sm ghost" data-a="wdDel">Remove</button><span class="mute">Drag it to move it.</span>`;else
- if(dm&&mk)info=`<b>${esc(mk.n||(CTWorld.stamps.find(s=>s.k===mk.k)||{}).n||'Place')}</b>${fogB}${B('wdEdit',null,'Name, notes, link')}${B('wdSize',-1,'Smaller')}${B('wdSize',1,'Bigger')}${B('wdHide',null,'Hidden',mk.hidden)}${mk.link&&C.maps.some(m=>m.id===mk.link)?B('wdGo',mk.link,'Open its map',1):''}<button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
+ if(dm&&ar)info=`<b>${esc(ar.n||'Area')}</b>${fogB}${B('wdEdit',null,'Name, notes, link')}${B('wdHide',null,'Hidden',ar.hidden)}${ar.link&&C.maps.some(m=>m.id===ar.link)?B('wdGo',ar.link,'Open its map',1):B('wdMake',null,'Make its map',1)}<button type="button" class="sm ghost" data-a="wdDel">Remove</button><span class="mute">Drag it to move it.</span>`;else
+ if(dm&&mk)info=`<b>${esc(mk.n||(CTWorld.stamps.find(s=>s.k===mk.k)||{}).n||'Place')}</b>${fogB}${B('wdEdit',null,'Name, notes, link')}${B('wdSize',-1,'Smaller')}${B('wdSize',1,'Bigger')}${B('wdHide',null,'Hidden',mk.hidden)}${mk.link&&C.maps.some(m=>m.id===mk.link)?B('wdGo',mk.link,'Open its map',1):B('wdMake',null,'Make its map',1)}<button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
  else if(dm&&lb)info=`<b>${esc(lb.t)}</b>${B('wdEdit',null,'Edit')}${B('wdSize',-1,'Smaller')}${B('wdSize',1,'Bigger')}${B('wdHide',null,'Hidden',lb.hidden)}<button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
  else if(dm&&ln)info=`<b>${WD_LINE[ln.t]||'Line'}</b> <span class="mute">${Math.round(wdMi(W,wdLen(ln.p))*10)/10} miles</span><button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
  else if(dm&&sel.t==='p'&&W.party)info=`<b>The party</b>${W.trail.length?B('wdTrailClear',null,'Clear the trail'):''}<button type="button" class="sm ghost" data-a="wdDel">Remove</button>`;
@@ -3490,9 +3491,9 @@ function wdSettings(W,isNew){wdFix(W);let img=W.bg,ar=W.h/W.w;
   if(W.h!==oh){const k=W.h/oh;const sy=p=>[p[0],Math.round(p[1]*k)];W.paint.forEach(s=>s.p=s.p.map(sy));W.lines.forEach(s=>s.p=s.p.map(sy));W.trail=W.trail.map(t=>t.map(sy));W.marks.forEach(m=>m.y=Math.round(m.y*k));W.labels.forEach(l=>l.y=Math.round(l.y*k));if(W.party)W.party.y=Math.round(W.party.y*k)}
   const u=wdU();u.wz=0;u.wzw=null;if(isNew){C.maps.push(W);C.mapAt=W.id}closeSheet();mpChanged(W);render()};
  const d=$('#wsDel');if(d)d.onclick=async()=>{closeSheet();if(!await ask('Delete this map?','“'+W.name+'” and everything on it is removed.'+(C.maps.some(m=>m.of===W.id)?' Its alternates keep everything and become maps of their own.':'')))return;C.maps.filter(m=>m.of===W.id).forEach(wdBake);C.maps=C.maps.filter(m=>m!==W);C.mapAt=C.maps[0].id;save();mpSend(mpCur());render()}}
-function wdKind(){sheet(`<h2 id="bsT">New map</h2><div style="display:grid;gap:8px"><button type="button" class="pri" id="wkB" style="text-align:left;padding:12px"><b>Battle map</b><br><span style="font-weight:400">Squares, walls and doors, moves that follow the rules.</span></button><button type="button" id="wkW" style="text-align:left;padding:12px"><b>Overworld map</b><br><span style="font-weight:400">Paint lands and seas, roads and rivers, towns and landmarks, and plan the party’s travel.</span></button><button type="button" class="ghost" id="wkN">Cancel</button></div>`);
- $('#wkN').onclick=closeSheet;$('#wkB').onclick=()=>{closeSheet();mpSettings(mpNew({name:'Map '+(C.maps.length+1)}),true)};$('#wkW').onclick=()=>{closeSheet();wdSettings(wdNew({name:'Overworld'}),true)}}
-function mpBack(M){const w=C.maps&&C.maps.find(x=>x.kind==='world'&&(x.marks||[]).some(m=>m.link===M.id));return w?`<button type="button" class="sm" data-a="wdGo" data-v="${esc(w.id)}">↩ ${esc(w.name)}</button>`:''}
+function wdKind(){sheet(`<h2 id="bsT">New map</h2><div style="display:grid;gap:8px"><button type="button" class="pri" id="wkB" style="text-align:left;padding:12px"><b>Battle map</b><br><span style="font-weight:400">Squares, walls and doors, moves that follow the rules.</span></button><button type="button" id="wkW" style="text-align:left;padding:12px"><b>Overworld map</b><br><span style="font-weight:400">Paint lands and seas, roads and rivers, towns and landmarks, and plan the party’s travel.</span></button><button type="button" id="wkT" style="text-align:left;padding:12px"><b>A ready-made layout</b><br><span style="font-weight:400">A town, tavern, shop, house, casino, dungeon room, cave or clearing, ready to use.</span></button><button type="button" class="ghost" id="wkN">Cancel</button></div>`);
+ $('#wkN').onclick=closeSheet;$('#wkT').onclick=()=>{closeSheet();mpTplSheet('','tavern',null)};$('#wkB').onclick=()=>{closeSheet();mpSettings(mpNew({name:'Map '+(C.maps.length+1)}),true)};$('#wkW').onclick=()=>{closeSheet();wdSettings(wdNew({name:'Overworld'}),true)}}
+function mpBack(M){const w=C.maps&&C.maps.find(x=>x.id!==M.id&&((x.marks||[]).some(m=>m.link===M.id)||(x.areas||[]).some(a=>a.link===M.id)||(x.props||[]).some(p=>p.link===M.id)));return w?`<button type="button" class="sm" data-a="wdGo" data-v="${esc(w.id)}">↩ ${esc(w.name)}</button>`:''}
 function wdAfter(){const Wr=$('#wdWrap');if(!Wr)return;const M=mpMap();if(!M||M.kind!=='world')return;const W=wdFix(M),u=wdU(),dm=UI.mode==='dm';
  const pk=$('#mpPick');if(pk)pk.onchange=()=>{C.mapAt=pk.value;u.wsel=null;const u0=mpUI();u0.sel=u0.psel=null;save();mpSend(mpCur());render()};
  if(UI.wdScroll){Wr.scrollLeft=UI.wdScroll[0];Wr.scrollTop=UI.wdScroll[1];UI.wdScroll=null}
@@ -3557,6 +3558,7 @@ async function wdAct(a,v,b){const M=mpMap(),u=wdU(),dm=UI.mode==='dm',Wr=$('#wdW
  case'wdGoParty':{if(!dm||u.wroute.length<2)return 1;const r=u.wroute,mi=wdMi(W,wdLen(r)),hrs=mi/(WD_PACE[u.wpace][1]*(u.wrough?.5:1));wdPush(W);W.trail.push(r.slice());const l=r[r.length-1];W.party={x:l[0],y:l[1]};W.days=Math.round(((W.days||0)+hrs/8)*10)/10;u.wroute=[];mpChanged(W);toast(`The party travels ${Math.round(mi*10)/10} miles (${hrs<8?Math.round(hrs*10)/10+' hours':Math.round(hrs/8*10)/10+' days'}).`);return 1}
  case'wdFogMode':u.wfog=+v;return 1;
  case'wdFogAll':if(+v){wdPush(W);W.fogAll=1;W.fog=[];u.wfog=0}else{if(!await ask('Clear all the unexplored cover?','Players will see the whole map. You can undo this.'))return 1;wdPush(W);W.fogAll=0;W.fog=[]}mpChanged(W);return 1;
+ case'wdMake':{const o=mk||(sel.t==='a'&&W.areas.find(a=>a.id===sel.id));if(!o||!dm)return 1;const nm=o.n||(o.p?'Area':(CTWorld.stamps.find(x=>x.k===o.k)||{}).n||'Place');mpTplSheet(nm,o.p?mpTplGuess(nm.toLowerCase()+' town'):mpTplGuess(o.k+' '+nm.toLowerCase()),M2=>{o.link=M2.id});return 0}
  case'wdShape':u.wsh=v;return 1;
  case'wdClipM':u.wclip=Object.assign({ids:[]},u.wclip,{m:v});return 1;
  case'wdClipA':{const c=u.wclip||(u.wclip={m:'in',ids:[]});c.ids=c.ids||[];c.ids=c.ids.includes(v)?c.ids.filter(x=>x!==v):c.ids.concat([v]);return 1}
@@ -3571,6 +3573,45 @@ async function wdAct(a,v,b){const M=mpMap(),u=wdU(),dm=UI.mode==='dm',Wr=$('#wdW
  case'wdHide':{const o=mk||lb||(sel.t==='a'&&W.areas.find(a=>a.id===sel.id));if(!o)return 1;wdPush(W);o.hidden=o.hidden?0:1;mpChanged(W);return 1}
  case'wdDel':wdPush(W);if(mk)W.marks=W.marks.filter(m=>m!==mk);else if(lb)W.labels=W.labels.filter(l=>l!==lb);else if(sel.t==='ln')W.lines.splice(sel.id,1);else if(sel.t==='p')W.party=null;else if(sel.t==='a')W.areas=W.areas.filter(a=>a.id!==sel.id);u.wsel=null;mpChanged(W);return 1}
  return 0}
+// ready-made maps: a town, a tavern, a shop and more, made in one tap from a place on another map and linked to it
+function mpTplBuild(k,name){let pid=0;const P=(kk,x,y,r,s)=>({id:'p'+Date.now().toString(36)+(pid++),k:kk,x,y,r:r||0,s:s||1}),
+ room=(M,door)=>{M.walls=M.walls||{};for(let x=0;x<M.cols;x++){M.walls['h:'+x+',0']=1;M.walls['h:'+x+','+M.rows]=1}for(let y=0;y<M.rows;y++){M.walls['v:0,'+y]=1;M.walls['v:'+M.cols+','+y]=1}if(door!=null)M.walls['h:'+door+','+M.rows]='d'};
+ let M;
+ switch(k){
+ case'tavern':M=mpNew({name,cols:14,rows:10,ground:'wood'});room(M,7);
+  M.props.push(P('bar',2,1),P('bar',5,1),P('barrel',1,1),P('barrel',1,2),P('barrel',9,1),P('stairs',12,1),P('rug',5,4),P('brazier',12,6),
+   P('table',3,5),P('chair',2,5),P('chair',4,5),P('table',9,5),P('chair',8,5),P('chair',10,5),P('longtable',4,7),P('stool',4,8),P('stool',5,8),P('table',11,8),P('chair',12,8),P('sign',7,9));break;
+ case'shop':M=mpNew({name,cols:10,rows:8,ground:'wood'});room(M,5);
+  M.props.push(P('bookshelf',1,0),P('scrollrack',4,0),P('bookshelf',7,0),P('bar',3,3),P('chest',7,3),P('crate',1,5),P('crate',1,6),P('barrel',8,6),P('rug',4,5),P('stool',4,2));break;
+ case'house':M=mpNew({name,cols:10,rows:8,ground:'wood'});room(M,3);for(let y=0;y<8;y++)M.walls['v:6,'+y]=1;M.walls['v:6,5']='d';
+  M.props.push(P('bed',8,1),P('chest',7,4),P('table',2,2),P('chair',1,2),P('chair',3,2),P('rug',2,4),P('barrel',1,6),P('bookshelf',3,0),P('brazier',5,0));break;
+ case'casino':M=mpNew({name,cols:16,rows:12,ground:'carpet'});room(M,8);
+  M.props.push(P('roulette',2,2),P('roulette',6,2),P('cardtable',10,2),P('cardtable',2,7),P('wheel',6,7),P('slots',13,1),P('slots',13,3),P('slots',13,5),P('bar',11,9),P('barrel',15,9),P('stool',11,8),P('stool',12,8),P('banner',0,0),P('banner',15,0),P('sign',8,11));break;
+ case'room':M=mpNew({name,cols:14,rows:10,ground:'stone'});room(M,7);
+  M.props.push(P('pillar',3,3),P('pillar',10,3),P('pillar',3,6),P('pillar',10,6),P('altar',6,1),P('brazier',5,1),P('brazier',8,1),P('chest',12,8),P('bones',2,8),P('rubblepile',11,1),P('torch',0,4),P('torch',13,4));break;
+ case'cave':{M=mpNew({name,cols:16,rows:12,ground:'dirt'});const R=(()=>{let s=7;return()=>(s=(s*16807)%2147483647)/2147483647})();
+  for(let x=0;x<16;x++)for(let y=0;y<12;y++){const e=Math.min(x,y,15-x,11-y);if(e===0||(e===1&&R()<.55)||(e===2&&R()<.15))M.cells[x+','+y]='wall'}delete M.cells['7,11'];delete M.cells['8,11'];delete M.cells['7,10'];delete M.cells['8,10'];
+  M.props.push(P('boulder',5,4),P('rock',10,3),P('mushrooms',3,7),P('mushrooms',12,8),P('pond',9,6),P('bones',6,8),P('campfire',4,5));break}
+ case'clearing':M=mpNew({name,cols:16,rows:12,ground:'grass'});
+  M.props.push(P('tree',0,0),P('tree',3,0),P('pine',7,0),P('tree',12,0),P('tree',14,2),P('tree',0,5),P('pine',1,9),P('tree',13,9),P('bush',5,10),P('rock',10,10),P('log',6,6),P('campfire',8,5),P('tent',10,4),P('flowers',4,4));
+  for(let x=0;x<16;x++)M.gr[x+','+(x%3?11:10)]='dirt';break;
+ case'town':M=mpNew({name,kind:'area',cols:30,rows:20,ft:25,unit:'ft',ground:'grass'});
+  for(let x=0;x<30;x++){M.gr[x+',9']='cobble';M.gr[x+',10']='cobble'}for(let y=0;y<20;y++){M.gr['14,'+y]='cobble';M.gr['15,'+y]='cobble'}
+  for(let x=12;x<18;x++)for(let y=7;y<13;y++)M.gr[x+','+y]='cobble';
+  M.props.push(P('fountain',14,9),P('inn',5,4),P('shop',18,6),P('house',2,12),P('house',7,13),P('house',19,13),P('house',24,4),P('house',24,13),P('stall',11,6),P('stall',17,12),P('well',12,13),P('tree',0,0),P('tree',27,0),P('tree',0,17),P('tree',27,17),P('pine',10,2),P('fence',20,17),P('fence',22,17),P('cart',10,14),P('sign',16,8));break;
+ case'world':M=wdNew({name,mi:6});break;
+ default:M=mpNew({name})}
+ M.name=name;return mpFixMap(M)}
+const MP_TPL=[['town','Town or village','Streets, a square and houses. Squares of 25 ft.'],['tavern','Tavern or inn','Bar, tables, barrels and stairs, walls and a door.'],['shop','Shop','Counter, shelves and stock.'],['house','House','Two rooms with a bed, table and hearth.'],
+ ['casino','Casino or gambling den','Roulette, card tables, slots and a bar.'],['room','Dungeon or temple room','Pillars, an altar and braziers.'],['cave','Cave','Rough rock walls, boulders and a pool.'],['clearing','Outdoor clearing','Trees, a camp and a trail.'],['world','Small overworld','Paint it, add places and plan travel.'],['blank','Empty battle map','Start from nothing.']];
+function mpTplGuess(k){k=String(k||'');return/town|village|city|port/.test(k)?'town':/tavern|inn/.test(k)?'tavern':/foxhole|casino/.test(k)?'casino':/shop|stall|kiosk/.test(k)?'shop':/house/.test(k)?'house':/cave|mine/.test(k)?'cave':/castle|temple|ruins|tower|stones|room|dome/.test(k)?'room':/tree|pine|wood|camp|beach|clearing/.test(k)?'clearing':'tavern'}
+// done(map) runs after the new map is in C.maps
+function mpTplSheet(name,guess,done){const g=guess||'tavern';
+ sheet(`<h2 id="bsT">Make its map</h2><label>Name <input id="tpN" value="${esc(name||'')}" maxlength="50"></label><p class="mute" style="margin:8px 0 6px">Pick a ready-made layout. You can change everything after.</p>
+ <div style="display:grid;gap:6px">${MP_TPL.map(([k,n,d])=>`<button type="button" class="${k===g?'pri':''}" data-tp="${k}" style="text-align:left;padding:9px 12px"><b>${n}</b>${k===g?' <span style="font-weight:400">(suggested)</span>':''}<br><span style="font-weight:400;font-size:.9em">${d}</span></button>`).join('')}</div>
+ <div class="row" style="margin-top:10px"><button type="button" class="grow ghost" id="tpNo">Cancel</button></div>`);
+ $('#tpNo').onclick=closeSheet;
+ $('#bsBody').querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>{const M=mpTplBuild(b.dataset.tp,$('#tpN').value.trim()||name||'New map');C.maps.push(M);closeSheet();if(done)done(M);C.mapAt=M.id;const u=mpUI();u.sel=u.psel=null;u.wsel=null;UI.mpScroll=null;UI.wdScroll=null;save();mpSend(M);render();toast('Made “'+esc(M.name)+'”. The way back is the ↩ button at the top.')})}
 function vShare(){const T=TB(),dm=UI.mode==='dm',S=UI.tbs||(UI.tbs={k:'note'});
  if(tbP2P()&&!window.RTCPeerConnection)return `<h2 class="sect">Share</h2><div class="pane" style="padding:14px"><p style="margin-top:0">This browser cannot connect to other devices. Open the app in Claude, or in a current browser.</p></div>`;
  if(!T)return `<h2 class="sect">Share</h2><div class="cols"><div>${dm?pane('tbstart','Start a table',`<p style="margin-top:0">Make a table code and give it to your players. They join with it from their own device, and you can send each other notes, docs, character sheets and PDFs.</p><label class="f">Your name at the table<input id="tbName" value="DM" aria-label="Your name at the table"></label><button type="button" class="pri" style="width:100%;margin-top:10px" data-a="tbStart">Start a table</button>`):''}
