@@ -34,6 +34,9 @@
     // Same network and same speed as demucs4, weights stored in half precision: half the download (output within 43-70 dB of the full file).
     demucs4s:  { label: 'Best · 4 stems, smaller download (166 MB)', kind: 'demucs', file: 'https://huggingface.co/adowu/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
     demucs6:   { label: '6 stems + guitar/piano (~316 MB)', kind: 'demucs', file: 'htdemucs_6s.onnx', sources: ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'] },
+    // BS-RoFormer SW (jarredou, CC BY-NC-SA 4.0): 6 stems, rewritten for the Snapdragon NPU (tools/npu/rofo_export.py); the file is built
+    // and published with the NPU version (npu-prebuilt-5). STFT, masks and iSTFT run in Java (StemNative.rofo).
+    rofo6:     { label: '6 stems, cleanest · BS-RoFormer SW (~360 MB + 640 MB NPU version, app only)', kind: 'rofo', nativeOnly: true, file: 'https://github.com/MyMan577/Terrifying-Press/releases/download/npu-prebuilt-5/bsrofo_sw.onnx', sources: ['bass', 'drums', 'other', 'vocals', 'guitar', 'piano'] },
     // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): small 4-stem models; the STFT runs in Java, the network on the NPU (SCNet Large's LSTMs on the CPU).
     // On the S24 Ultra they are not faster than Demucs on the NPU and usually not cleaner, so they are not offered as the quick pick.
     scnet:     { label: 'Small 4 stems · SCNet (~13 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
@@ -76,12 +79,12 @@
     { name: 'Max', info: 'Medium, plus longer pauses and keeping the screen awake. Slowest, safest.', blob: true, lean: true, pause: [250, 400], skip: true, ye: 64, wake: true }
   ];
   // Custom level (option 4): the person picks each setting. Stored as JSON under ppvCustom.
-  const CUSTOM_DEFAULT = { threads: 0, rest: 0, lean: false, skip: true, smooth: false, wake: false, blob: false, spin: false };
+  const CUSTOM_DEFAULT = { threads: 0, rest: 0, lean: false, skip: true, smooth: false, wake: false, blob: false, spin: false, less: false, burst: false, pipe: false };
   const customLoad = () => { try { return Object.assign({}, CUSTOM_DEFAULT, JSON.parse(localStorage.getItem('ppvCustom') || '{}')); } catch (e) { return Object.assign({}, CUSTOM_DEFAULT); } };
   const customLevel = () => {
     const c = customLoad(), d = Math.max(0, Math.min(1, (+c.rest || 0) / 100));     // rest = % of each chunk's working time spent idle
     return { name: 'Custom', custom: true, info: 'Custom mix. Pick each setting below.', blob: !!c.blob, lean: !!c.lean, skip: !!c.skip, ye: c.smooth ? 64 : 0, wake: !!c.wake,
-      threads: Math.max(0, +c.threads || 0), spin: !!c.spin, duty: d, pause: [Math.round(500 * d), Math.round(800 * d)] };   // native sleeps via duty, the web path via the pause values (ms)
+      threads: Math.max(0, +c.threads || 0), spin: !!c.spin, less: !!c.less, burst: !!c.burst, pipe: !!c.pipe, duty: d, pause: [Math.round(500 * d), Math.round(800 * d)] };   // native sleeps via duty, the web path via the pause values (ms)
   };
 
   // ---------- native ONNX bridge (Android app only; the web version is unchanged) ----------
@@ -1057,13 +1060,14 @@
     const accKey = 'ppvAccel2_' + id, remembered = ls0(accKey);
     // A model that already lost or gave NaN stays on CPU. Demucs and the multi-model sets keep their verdict on the Java side
     // (per model file), so the page's old 'cpu' note does not block them: Demucs now tries the Snapdragon NPU once.
-    const ownVerdict = /^demucs/.test(id) || m.kind === 'multi' || m.kind === 'scnet';
+    const ownVerdict = /^demucs/.test(id) || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo';
     const useNn = opts.nnapi !== false && (opts.retry || !cpuOnly.has(id)) && (ownVerdict || opts.retry || remembered !== 'cpu');   // retry: the page's own CPU marks are ignored too
     // tune (optional checkbox): race the NPU/NNAPI against the CPU once per model per phone (verdict remembered natively). Off: the NPU is
     // used straight away, and only a crash or NaN output moves that model to the CPU (also remembered).
     // fast: no optimization level picked, so run flat out (spinning pool, big-model memory arena, less Demucs overlap, rest only at critical heat).
     const base = { tune: !!opts.tune, retry: !!opts.retry, fast: !opts.lv, input: saved.path, stems: W, nnapi: useNn, duty: opts.lv ? (opts.lv.custom ? opts.lv.duty : ({ Light: 0, Medium: 0.2, Max: 0.5 }[opts.lv.name] || 0)) : 0,
-      threads: opts.lv && opts.lv.custom ? opts.lv.threads : 0, spin: !!(opts.lv && opts.lv.custom && opts.lv.spin), lean: !!(opts.lv && opts.lv.custom && opts.lv.lean) };
+      threads: opts.lv && opts.lv.custom ? opts.lv.threads : 0, spin: !!(opts.lv && opts.lv.custom && opts.lv.spin), lean: !!(opts.lv && opts.lv.custom && opts.lv.lean),
+      less: !!(opts.lv && opts.lv.custom && opts.lv.less), burst: !!(opts.lv && opts.lv.custom && opts.lv.burst), pipe: !!(opts.lv && opts.lv.custom && opts.lv.pipe) };
     let out;
     try {
       status('Loading models…');
@@ -1077,6 +1081,7 @@
         }
       } else if (m.kind === 'demucs') out = await NP.separate(Object.assign({ kind: 'demucs', model: id, sources: m.sources }, base));
       else if (m.kind === 'scnet') out = await NP.separate(Object.assign({ kind: 'scnet', model: id }, base));
+      else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, base));
       else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'demucs'
           ? { kind: 'demucs', model: p.key, sources: p.sources, stems: p.stems }
           : { kind: 'mdx', model: p.key, stem: p.stem, nfft: p.nfft, dimF: p.dimF, dimT: p.dimT || 256, comp: p.comp }) }, base));
@@ -1136,7 +1141,7 @@
     const W = hid ? wanted.concat('Vocals') : wanted;
     const mkEnc = n => n === 'Vocals' && hid ? { push() {}, finish() { return null; } } : makeEncoder(mkGate(n));
     if (m.kind === 'spleeter' && NATIVE && !pcm) return nativeSpleeter(opts.track, wanted, opts, status, onProgress);
-    if ((m.kind === 'sp4' || m.kind === 'mdx' || m.kind === 'demucs' || m.kind === 'multi' || m.kind === 'scnet') && NATIVE && !pcm) return nativeStems(m, id, opts.track, wanted, opts, status, onProgress);
+    if ((m.kind === 'sp4' || m.kind === 'mdx' || m.kind === 'demucs' || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo') && NATIVE && !pcm) return nativeStems(m, id, opts.track, wanted, opts, status, onProgress);
     if (m.kind === 'spleeter') {
       status('Loading models…');
       const sess = { vocals: await makeSession('sp_vocals', false, opts.lv), accomp: await makeSession('sp_accomp', false, opts.lv) };
@@ -1167,7 +1172,7 @@
         return Object.fromEntries(outs.map((o, k) => [o.name, enc[k].finish()]).filter(q => q[1]));   // already {blob, ext}
       } finally { sess.forEach(x => x.release && x.release()); }
     }
-    if (m.kind === 'multi' || m.kind === 'scnet') throw new Error('This model set runs in the Android app only.');
+    if (m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo') throw new Error('This model set runs in the Android app only.');
     if (m.kind === 'mdx') {
       status('Loading model…');
       const sess = await makeSession(id, opts.gpu, opts.lv);
@@ -10595,7 +10600,11 @@
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-smooth"> Keep the app responsive while processing</label>' +
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-wake"> Keep the screen awake</label>' +
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-blob"> Low-RAM model download</label>' +
-      '<label id="ppv-c-spinl" class="ppv-c" style="display:none;margin-top:6px"><input type="checkbox" id="ppv-c-spin"> Keep threads busy between steps (faster, hotter, uses more battery)</label></div>' +
+      '<label id="ppv-c-spinl" class="ppv-c" style="display:none;margin-top:6px"><input type="checkbox" id="ppv-c-spin"> Keep threads busy between steps (faster, hotter, uses more battery)</label>' +
+      '<div id="ppv-c-npu" style="display:none"><div style="margin-top:10px;opacity:.8">Speed-ups (app)</div>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-less"> Less overlap between pieces (BS-RoFormer ~1.8x, SCNet ~1.5x, Demucs ~1.15x faster; a faint seam is possible on long held notes)</label>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-burst"> NPU burst mode (top NPU speed; hotter, may slow down on long songs when the phone heats up)</label>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-pipe"> Prepare the next piece while the NPU works (BS-RoFormer; a little faster, same result)</label></div></div>' +
       '<div id="ppv-stems"></div>' +
       '<div style="margin-top:8px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><div style="opacity:.6;font-size:11px;margin-top:4px">Silences leftover noise between sung lines, soft piano or drums in a solo included. That sound goes to the instrumental.</div>' +
       '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AIs check the Vocals stem)</label><div style="opacity:.6;font-size:11px;margin-top:4px">After the split, three taggers listen to the Vocals stem 2 seconds at a time and say voice or instrument. Parts with no voice (solos, synths) move to Instrumental / Other, and you are told what was moved. Parts they are unsure about are listed for you to hear and keep or cut, and so are parts that sound like a cut part elsewhere in the song (repeats of the same solo or synth line) or a cut part that sounds like the singing.</div>' +
@@ -10746,12 +10755,12 @@
     qsel.value = ls('ppvQuality') || '1'; qsel.onchange = () => ls('ppvQuality', qsel.value);
     lsel.onchange = () => { ls('ppvLevel', lsel.value); syncCust(); showLv(); refresh(); };
     // ---- Custom level controls (stored as JSON under ppvCustom) ----
-    const cEl = { th: $('#ppv-c-th'), rest: $('#ppv-c-rest'), rv: $('#ppv-c-rv'), lean: $('#ppv-c-lean'), skip: $('#ppv-c-skip'), smooth: $('#ppv-c-smooth'), wake: $('#ppv-c-wake'), blob: $('#ppv-c-blob'), spin: $('#ppv-c-spin') };
-    const cRead = () => ({ threads: +cEl.th.value, rest: +cEl.rest.value, lean: cEl.lean.checked, skip: cEl.skip.checked, smooth: cEl.smooth.checked, wake: cEl.wake.checked, blob: cEl.blob.checked, spin: cEl.spin.checked });
+    const cEl = { th: $('#ppv-c-th'), rest: $('#ppv-c-rest'), rv: $('#ppv-c-rv'), lean: $('#ppv-c-lean'), skip: $('#ppv-c-skip'), smooth: $('#ppv-c-smooth'), wake: $('#ppv-c-wake'), blob: $('#ppv-c-blob'), spin: $('#ppv-c-spin'), less: $('#ppv-c-less'), burst: $('#ppv-c-burst'), pipe: $('#ppv-c-pipe') };
+    const cRead = () => ({ threads: +cEl.th.value, rest: +cEl.rest.value, lean: cEl.lean.checked, skip: cEl.skip.checked, smooth: cEl.smooth.checked, wake: cEl.wake.checked, blob: cEl.blob.checked, spin: cEl.spin.checked, less: cEl.less.checked, burst: cEl.burst.checked, pipe: cEl.pipe.checked });
     const cSave = () => { cEl.rv.textContent = cEl.rest.value; ls('ppvCustom', JSON.stringify(cRead())); showLv(); };
     function syncCust() { $('#ppv-cust').style.display = +lsel.value === 4 ? 'block' : 'none'; }
-    { const c = customLoad(); cEl.th.value = String(c.threads); cEl.rest.value = c.rest; cEl.rv.textContent = c.rest; cEl.lean.checked = !!c.lean; cEl.skip.checked = !!c.skip; cEl.smooth.checked = !!c.smooth; cEl.wake.checked = !!c.wake; cEl.blob.checked = !!c.blob; cEl.spin.checked = !!c.spin;
-      if (NATIVE) $('#ppv-c-spinl').style.display = 'block';
+    { const c = customLoad(); cEl.th.value = String(c.threads); cEl.rest.value = c.rest; cEl.rv.textContent = c.rest; cEl.lean.checked = !!c.lean; cEl.skip.checked = !!c.skip; cEl.smooth.checked = !!c.smooth; cEl.wake.checked = !!c.wake; cEl.blob.checked = !!c.blob; cEl.spin.checked = !!c.spin; cEl.less.checked = !!c.less; cEl.burst.checked = !!c.burst; cEl.pipe.checked = !!c.pipe;
+      if (NATIVE) { $('#ppv-c-spinl').style.display = 'block'; $('#ppv-c-npu').style.display = 'block'; }
       $('#ppv-c-thn').textContent = 'This phone reports ' + (navigator.hardwareConcurrency || '?') + ' cores. Auto uses the fast ones only (max 4). More threads is not always faster.';
       Object.values(cEl).forEach(e => { e.onchange = cSave; }); cEl.rest.oninput = cSave; syncCust(); showLv(); }
     const picked = () => [...p.querySelectorAll('#ppv-stems input:checked')].map(i => i.value);
@@ -10790,6 +10799,7 @@
       mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick, 4 separate small models', con: '2021 quality, more bleed', use: 'Older. Demucs is cleaner.' },
       mdx4_a:     { g: 1, n: 'MDX-Net A, 4 stems', sz: '119 MB', pro: 'longer context than B, a bit smoother', con: '2021 quality, slower than B', use: 'Older. Use Demucs.' },
       spleeter5:  { g: 2, n: 'Spleeter 5 stems', sz: '~100 MB', rec: 'quick piano', pro: 'separate piano, much quicker than Demucs', con: 'more bleed, no guitar, new and untested', use: 'Quick piano stem. App only.' },
+      rofo6:      { g: 2, n: 'BS-RoFormer SW', sz: '360 MB + 640 MB NPU', pro: 'cleanest 6 stems here, much better piano and guitar than Demucs, runs on the Snapdragon NPU', con: 'big download, new (first NPU run on your phone)', use: 'Try it first for piano, guitar or a clean full split.' },
       demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', rec: 'piano and guitar', pro: 'piano and guitar, cleaner than Spleeter', con: 'those two stems are weaker, big download', use: 'Pick it only when you need piano or guitar.' },
       hyb4_fast:  { g: 3, n: 'Voc FT + MDX-Net B', sz: '148 MB', pro: 'clean vocals plus quick stems', con: 'drums and bass are 2021 quality', use: 'For 4 stems, Demucs is cleaner.' },
       hyb4:       { g: 3, n: 'Kim Vocal 2 + Demucs', sz: '380 MB', pro: 'best vocals and best bass together', con: 'slowest, biggest', use: 'When quality matters more than time.' },
@@ -10897,7 +10907,7 @@
           return pd.length ? pd : [[-10, -9]];
         };
         status('Decoding audio…');
-        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
+        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
         const mask = null, nmask = null, wantJ = agree.checked && !want.includes('Vocals') ? want.concat('Vocals') : want;
         const res = await run(id, pcm, pcm ? wantJ : want, { judge: agree.checked && !pcm ? (u => { judgedNative = true; return judge(u); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
         pcm = null;
