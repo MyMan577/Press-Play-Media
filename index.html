@@ -11436,6 +11436,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       rememberPlaybackPosition,
       playbackPositionSaveIntervalMs
     };
+    // While a song shows its own settings ("Override for this song", "Remember for this song"), the saved "all songs" values are
+    // the ones parked aside, not the song's: each override layer puts its parked values back here (14, 29).
+    (window.__ppSettingsPatch || []).forEach(f => { try { f(settings); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } });
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch(e){ /* storage full or unavailable */ }
   }
   function loadSettings(){
@@ -16229,7 +16232,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         refreshEqSlidersUI();
         updateEqPresetHighlight();
         if (names[idx] !== 'flat' && !eqEnabled) setEqEnabled(true); else applyEqAll();
-        saveSettings();
+        commitEqState();   // to this song's own EQ when it has one, else to all songs (saveSettings alone kept neither)
       } },
     frameBack:     { label: 'Step back one frame', run: () => stepFrame(-1) },
     frameFwd:      { label: 'Step forward one frame', run: () => stepFrame(1) },
@@ -18884,6 +18887,13 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     songSoundBase = b;
     try { if (b) localStorage.setItem('ppSongSoundBase', JSON.stringify(b)); else localStorage.removeItem('ppSongSoundBase'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
   }
+  // The saved "all songs" speed and reverb stay the parked ones while a remembered song plays (it used to save the song's own
+  // speed as everyone's, so after a restart every song played at it).
+  (window.__ppSettingsPatch = window.__ppSettingsPatch || []).push(st => {
+    if (!songSoundBase) return;
+    if (typeof songSoundBase.s === 'number') st.playbackSpeed = songSoundBase.s;
+    if (typeof songSoundBase.r === 'number') st.reverbMix = songSoundBase.r;
+  });
   function songSoundNow(){ return { s: playbackSpeed, f: pitchFollowsSpeed, r: Math.round(reverbMix * 100) / 100, p: pitchSemis }; }
   function songSoundApply(o){
     if (!o) return;
@@ -19702,6 +19712,18 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       saveSettings();
     }
   }
+
+  // EQ, boost and visualizer sensitivity of a song with its own: saved from the live values (also when the song is left and when
+  // the app goes to the background), so a change made outside their menus is kept too.
+  function ppTrackOvCapture(t){
+    if (!t || t.dbId == null) return;
+    if (trackEqOverrideActive){ const o = getSavedTrackEqOverride(t.dbId), v = { gains: eqGains.slice(), enabled: eqEnabled }; if (JSON.stringify(o) !== JSON.stringify(v)) saveTrackEqOverride(t.dbId, v); }
+    if (trackBoostOverrideActive && getSavedTrackBoost(t.dbId) !== trackBoost) saveTrackBoostOverride(t.dbId, trackBoost);
+    if (trackVizSensOverrideActive && getSavedTrackVizSens(t.dbId) !== vizSensitivity) saveTrackVizSensOverride(t.dbId, vizSensitivity);
+  }
+  const ppTrackOvNow = () => { if (currentIndex !== -1) ppTrackOvCapture(tracks[currentIndex]); };
+  window.addEventListener('pagehide', ppTrackOvNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) ppTrackOvNow(); });
 
   function refreshEqPowerUI(){
     eqPowerBtn.textContent = eqEnabled ? 'On' : 'Off';
@@ -23783,6 +23805,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     document.title = `${t.title} · Player`;
     requestAnimationFrame(() => setupMarquee(npTitle));
 
+    // The song being left keeps what was changed while it played, from anywhere (menus, gestures, widgets, Bloopy), like the other overrides.
+    if (_prevTrack && _prevTrack !== t) try { ppTrackOvCapture(_prevTrack); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     // Reset per-track extras, then restore anything saved for this track.
     abLoop = getSavedABLoop(t.dbId) || { a: null, b: null };
     const savedBoost = getSavedTrackBoost(t.dbId);
@@ -29378,7 +29402,7 @@ async function ppMp4Chapters(blob){
     if (tracks[currentIndex] === track) ppLoadLyricsFor(track);
   }
 
-  // ---------- Override for this song (filters, visualizer, motion smoothing, picture enhance, FX, video fit) ----------
+  // ---------- Override for this song (filters, visualizer, motion smoothing, picture enhance, FX, subtitle look, video fit) ----------
   // One shared layer for every menu that can keep its own settings per song. (EQ, volume boost and visualizer
   // sensitivity have their own older switches; speed, pitch and reverb have "Remember for this song".)
   // Each group knows how to read its current settings (get) and put a saved copy back (set). Ticking "Override for this
@@ -29442,6 +29466,19 @@ async function ppMp4Chapters(blob){
         refreshFxUI(); applyFxAll();
       }
     },
+    subs: {   // subtitle size, spot, colour, font and style (the timing offset is already kept per video)
+      host: 'subtitle-dropdown', where: 'start', label: 'Override subtitle look for this video', videoOnly: true,
+      get: () => ({ z: subtitleSize, p: subtitlePos, x: subtitleX, y: subtitleY, c: subtitleColor, f: subtitleFont, st: Object.assign({}, subtitleStyle) }),
+      set: (v) => {
+        subtitleSize = v.z;
+        subtitleOverlay.classList.remove('size-s', 'size-l');
+        if (subtitleSize === 's' || subtitleSize === 'l') subtitleOverlay.classList.add('size-' + subtitleSize);
+        subtitleSizeRow.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.size === subtitleSize));
+        subtitlePos = v.p; subtitleX = v.x; subtitleY = v.y; applySubtitlePos();
+        applySubtitleColor(v.c); applySubtitleFont(v.f);
+        Object.assign(subtitleStyle, v.st || {}); applySubtitleStyle();
+      }
+    },
     view: {
       host: 'view-autoreset', where: 'after-label', label: 'Override fit & zoom for this video', videoOnly: true,
       get: () => ({ f: viewFitIdx, z: viewZoomIdx }),
@@ -29452,6 +29489,15 @@ async function ppMp4Chapters(blob){
   try { songOv = JSON.parse(localStorage.getItem(SONG_OV_KEY) || '{}') || {}; } catch (e){ songOv = {}; }
   try { songOvBase = JSON.parse(localStorage.getItem(SONG_OV_BASE_KEY) || '{}') || {}; } catch (e){ songOvBase = {}; }
   const songOvSave = () => { try { localStorage.setItem(SONG_OV_KEY, JSON.stringify(songOv)); localStorage.setItem(SONG_OV_BASE_KEY, JSON.stringify(songOvBase)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+  // The saved "all songs" filters and FX stay the parked ones while a song shows its own (the settings save used to write the
+  // song's values as everyone's, so after a restart every song had them).
+  (window.__ppSettingsPatch = window.__ppSettingsPatch || []).push(st => {
+    const f = songOvBase.filters, x = songOvBase.fx;
+    if (f){ st.activeFilter = f.f; st.filterStrength = f.s; st.duotoneDark = f.dd; st.duotoneLight = f.dl; st.sharpenAmount = f.sh; st.clarityAmount = f.cl; st.autoLevelsOn = !!f.al; }
+    const u = songOvBase.subs;
+    if (u){ st.subtitleSize = u.z; st.subtitlePos = u.p; st.subtitleX = u.x; st.subtitleY = u.y; st.subtitleColor = u.c; st.subtitleFont = u.f; st.subtitleStyle = u.st; }
+    if (x){ st.bassBoost = x.b; st.filterAmount = x.f; st.distortionAmount = x.d; st.bitcrushAmount = x.c; st.echoMix = x.e; st.tremoloAmount = x.t; }
+  });
   const songOvSafeSet = (g, v) => { try { songOvGroups[g].set(v); } catch (e){ console.warn('[song override]', g, e); } };
   function songOvActive(g){ const t = songOvTrack; return !!(t && songOv[t.dbId] && songOv[t.dbId][g]); }
   // Keep what was changed while this song played.
@@ -29499,7 +29545,7 @@ async function ppMp4Chapters(blob){
     songOvSave();
     songOvPaint();
   }
-  function songOvName(g){ return { filters: 'filters', viz: 'visualizer style', memc: 'motion smoothing', enhance: 'picture enhance', fx: 'FX', view: 'fit & zoom' }[g] || 'settings'; }
+  function songOvName(g){ return { filters: 'filters', viz: 'visualizer style', memc: 'motion smoothing', enhance: 'picture enhance', fx: 'FX', subs: 'subtitle look', view: 'fit & zoom' }[g] || 'settings'; }
   const songOvBoxes = {};
   function songOvPaint(){
     const t = songOvTrack;
