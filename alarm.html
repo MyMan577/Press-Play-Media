@@ -8702,7 +8702,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     'set-top': [
       ['set-level', 'Level', '#sidebar-pane-settings > #ppxp-badge-slot'], ['sg-play', 'Playback', SGS('play')], ['sg-lib', 'Library & playlists', SGS('lib')],
       ['sg-look', 'Appearance & layout', SGS('look'), E], ['sg-data', 'Backup & storage', SGS('data')], ['sg-dl', 'Downloads', SGS('dl')],
-      ['sg-fun', 'Rewards & games', SGS('fun')], ['sg-credits', 'Credits', SGS('credits')], ['set-smart', 'Smart playlists', '#sidebar-pane-settings > #ppv-smartset']],
+      ['sg-fun', 'Rewards & games', SGS('fun')], ['sg-credits', 'Credits', SGS('credits'), E], ['set-smart', 'Smart playlists', '#sidebar-pane-settings > #ppv-smartset']],
     'pend-top': [
       ['pd-head', 'Header', PG + ' > .ppp-h'], ['pd-sw', 'Alarms / Pomodoro switch', PG + ' > .ppd-sw', E],
       ['pa-list', 'Your alarms', PG + ' .ppd-body > .ppa', E], ['pa-ring', 'Ringing screen (alarms)', PG + ' .ppd-body > .prs-card'],
@@ -8731,7 +8731,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function secLabel(el){ var t = el && el.querySelector('.settings-section-label, .settings-row-title'); return t ? t.textContent.replace(/\s+/g, ' ').trim() : 'Settings section'; }
   function partKnown(src, key){ return src === 'sec' ? !!key : !!partDef(src, key); }
   function partLabel(src, key){ return src === 'sec' ? secLabel(secEl(key)) : partName(src, key); }
-  function partEssential(src, key){ if (src === 'sec'){ var e = secEl(key); return !!e && e.id === 'pw-customize-section'; } var d = partDef(src, key); return !!(d && d[3]); }
+  // Customize and Credits (the licences require the credits to stay available) can be moved but never removed.
+  function partEssential(src, key){ if (src === 'sec'){ var e = secEl(key); return !!e && (e.id === 'pw-customize-section' || e.id === 'credits-section'); } var d = partDef(src, key); return !!(d && d[3]); }
   // where a part is now: the zone holding it (its own screen when nothing else does)
   function partWhere(src, key){ var z = null; Object.keys(L.zones).forEach(function(zn){ (L.zones[zn] || []).forEach(function(x){ if (x && x.type === 'part' && x.o && x.o.key === key && (x.o.src || zn) === src && (x.o.src && x.o.src !== zn)) z = zn; }); }); return z; }
   function zoneLabel(z){ return z === 'home' ? 'Home' : z === 'playlists' ? 'Playlists' : z === 'library' ? 'Library' : z === 'set-top' ? 'Settings' : z === 'pend-top' ? 'Pendulum' : z.indexOf('page:') === 0 ? ((pageById(z.slice(5)) || {}).name || 'Page') : z; }
@@ -8850,7 +8851,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     sec: { session:'settings', sel:'#pp-sg-root .pp-sg-card > .settings-section', what:'section',
       id: function(el){ var S = window.__ppSettings, k = S && S.key(el); return k ? 'sec:' + k : null; },
       name: function(el){ var t = el.querySelector('.settings-section-label, .settings-row-title'); return t ? t.textContent.replace(/\s+/g, ' ').trim() : 'Section'; },
-      essential: function(el){ return el.id === 'pw-customize-section'; },
+      essential: function(el){ return el.id === 'pw-customize-section' || el.id === 'credits-section'; },
       hidden: function(id){ return sArr().hide.indexOf(id.slice(4)) >= 0; },
       setHidden: function(id, on){ var a = sArr(), k = id.slice(4); a.hide = a.hide.filter(function(x){ return x !== k; }); if (on) a.hide.push(k); sArrSave(a); },
       move: function(el, tgt, after){
