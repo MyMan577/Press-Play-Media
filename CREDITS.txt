@@ -207,6 +207,16 @@ AI on your phone: the models
     Licence: MIT. Trained on MUSDB18-HQ, which is licensed for educational use.
     https://github.com/starrytong/SCNet
 
+* BS-RoFormer SW (6-stem model: bass, drums, other, vocals, guitar, piano)
+    By: checkpoint "BS-Rofo-SW-Fixed" released by jarredou (mirrored by enerjazzer; weights as safetensors by Ryan5453, unblend);
+        BS-RoFormer architecture by Wei-Tsung Lu, Ju-Chiang Wang, Qiuqiang Kong and Yun-Ning Hung (ByteDance, ICASSP 2024);
+        code by Phil Wang (lucidrains/BS-RoFormer) and Roman Solovyev (ZFTurbo, Music-Source-Separation-Training)
+    Why: The cleanest 6-stem split in the app, rewritten here (tools/npu/rofo_export.py) to run on the phone's NPU.
+    Licence: Model: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
+        Code: MIT.
+    https://huggingface.co/jarredou/BS-ROFO-SW-Fixed
+    https://github.com/ZFTurbo/Music-Source-Separation-Training
+
 * Discogs-EffNet, genre (Discogs 400, MTG-Jamendo genre) and mood models
     By: Music Technology Group, Universitat Pompeu Fabra (Essentia)
     Why: Tags songs with genre and mood for smart playlists and summaries.
@@ -549,7 +559,7 @@ Used by: Capacitor (Copyright (c) 2017-present Drifty Co.), ONNX Runtime
 Distil-Whisper (Hugging Face), Moonshine (Useful Sensors), Demucs (Copyright
 (c) Meta Platforms, Inc. and affiliates), Spleeter (Copyright (c) 2019-present
 Deezer), Ultimate Vocal Remover (Copyright (c) 2022 Anjok07), MDX-Net
-(Copyright (c) 2021 KUIELab), SCNet (Copyright (c) 2024 starrytong), Phi-4-mini (Copyright (c) Microsoft
+(Copyright (c) 2021 KUIELab), SCNet (Copyright (c) 2024 starrytong), BS-RoFormer (Copyright (c) 2023 Phil Wang), Music-Source-Separation-Training (Copyright (c) 2024 Roman Solovyev (ZFTurbo)), Phi-4-mini (Copyright (c) Microsoft
 Corporation), EfficientAT
 (Florian Schmid), JSZip (Copyright (c) 2009-2016 Stuart Knightley, David
 Duponchel, Franz Buchinger, Antonio Afonso), mp4-muxer (Copyright (c) 2023

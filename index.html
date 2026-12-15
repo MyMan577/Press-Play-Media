@@ -37865,9 +37865,27 @@ label.pp-row > .pp-row-t{ flex:1 1 auto; min-width:0; text-align:left; }
   };
   // The backdrop sits right under the open sheet, in the same parent, so it is never drawn over a sheet that lives in a
   // layer of its own (the player's menus are inside the player's layer).
+  // A sheet's own z-index only counts inside its layer: the player's menus sit in the player's layer (z-index 70), under the
+  // playback bar's, which then covered their lower part. While a sheet is open, every layer around it is lifted to the top
+  // (and put back when it closes).
+  var lifted = [], liftedFor = null;
+  var lift = function(el){
+    if (el === liftedFor) return;                       // writing z-index wakes the watcher below: only when the open sheet changes
+    lifted.forEach(function(x){ x[0].style.zIndex = x[1]; }); lifted = []; liftedFor = el;
+    for (var a = el && el.parentElement; a && a !== document.body; a = a.parentElement) {
+      var c = getComputedStyle(a);
+      // a positioned layer with a z-index, or a fixed / sticky one (always a layer of its own, even with no z-index)
+      if (c.position !== 'static' && (c.zIndex !== 'auto' || c.position === 'fixed' || c.position === 'sticky')) { lifted.push([a, a.style.zIndex]); a.style.zIndex = '99994'; }
+    }
+  };
   var syncScrim = function(){ var el = phone() && openSheet(), on = !!el;
     if (el && el.parentNode && scrim.nextSibling !== el) el.parentNode.insertBefore(scrim, el);
-    scrim.classList.toggle('on', on); document.documentElement.classList.toggle('pp-sheet-open', on); };
+    lift(on ? el : null);
+    scrim.classList.toggle('on', on); document.documentElement.classList.toggle('pp-sheet-open', on);
+    // A menu can finish hiding after the last change the watcher saw (it closes on its own, or fades): while one is open,
+    // look again a few times a second so the backdrop and the lifted layers never stay behind.
+    clearTimeout(recheck); if (on) recheck = setTimeout(syncScrim, 250); };
+  var recheck = 0;
   scrim.addEventListener('click', function(e){ e.stopPropagation(); closeSheet(openSheet()); setTimeout(syncScrim, 50); });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && scrim.classList.contains('on')) { closeSheet(openSheet()); setTimeout(syncScrim, 50); } });
 
@@ -37917,7 +37935,7 @@ label.pp-row > .pp-row-t{ flex:1 1 auto; min-width:0; text-align:left; }
     var kids = Array.prototype.slice.call(root.children);
     var panes = kids.filter(function(k){ return k.tagName === 'DETAILS'; });
     if (!panes.length) return;
-    root.setAttribute('data-pp-tabbed', '1');
+    if (root.getAttribute('data-pp-tabbed') !== '1') root.setAttribute('data-pp-tabbed', '1');
     var bar = root.querySelector(':scope > .pp-tabs');
     if (!bar) { bar = document.createElement('div'); bar.className = 'pp-tabs'; bar.setAttribute('role', 'tablist'); }
     // where the bar goes: after the title row (sheet) or the card's summary (section)
@@ -37927,15 +37945,15 @@ label.pp-row > .pp-row-t{ flex:1 1 auto; min-width:0; text-align:left; }
     kids.forEach(function(k){ if (always(k)) { k.removeAttribute('data-pp-pane'); return; } if (k.tagName !== 'DETAILS') k.setAttribute('data-pp-pane', '0'); });
     var names = [TAB_MAIN[host.id] || 'Main'];
     panes.forEach(function(d, i){
-      d.setAttribute('data-pp-pane', String(i + 1)); d.open = true;
+      d.setAttribute('data-pp-pane', String(i + 1)); if (!d.open) d.open = true;   // only when shut: even an unchanged write wakes the watcher below, which ran this again every frame
       var s = d.querySelector(':scope > summary'); names.push(tabLabel(s && s.textContent));
       if (!d.ppTabHooked) { d.ppTabHooked = true; d.addEventListener('toggle', function(){ if (!d.open && d.hasAttribute('data-pp-pane')) d.open = true; }); }
     });
     var key = 'ppTab:' + host.id, cur = Math.min(+(ls(key) || 0), names.length - 1);
     var show = function(n){
-      cur = n; ls(key, String(n));
+      if (ls(key) !== String(n)) ls(key, String(n)); cur = n;
       Array.prototype.forEach.call(root.children, function(k){ if (k.hasAttribute('data-pp-pane')) k.classList.toggle('pp-pane-on', +k.getAttribute('data-pp-pane') === n); });
-      Array.prototype.forEach.call(bar.children, function(b, i){ b.classList.toggle('on', i === n); b.setAttribute('aria-selected', i === n ? 'true' : 'false'); });
+      Array.prototype.forEach.call(bar.children, function(b, i){ b.classList.toggle('on', i === n); if (b.getAttribute('aria-selected') !== (i === n ? 'true' : 'false')) b.setAttribute('aria-selected', i === n ? 'true' : 'false'); });
     };
     if (bar.ppNames !== names.join('|')) {
       bar.ppNames = names.join('|'); bar.innerHTML = '';
