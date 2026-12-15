@@ -17,6 +17,7 @@
   const MODELS = {
     spleeter2: { label: 'Fast · 2 stems (~80 MB)', kind: 'spleeter', files: { vocals: 'spleeter-vocals.onnx', accomp: 'spleeter-accompaniment.onnx' }, sources: [] },
     spleeter4: { label: 'Spleeter · 4 stems (~79 MB)', kind: 'sp4', files: { vocals: 'vocals.fp16.onnx', drums: 'drums.fp16.onnx', bass: 'bass.fp16.onnx', other: 'other.fp16.onnx' }, sources: ['vocals', 'drums', 'bass', 'other'] },
+    spleeter5: { label: 'Spleeter · 5 stems with piano (~100 MB, app only)', kind: 'sp4', five: true, nativeOnly: true, files: { all: 'https://huggingface.co/PaulChana/divider-models/resolve/main/spleeter_5stems/spleeter_5stems.onnx' }, sources: ['vocals', 'piano', 'drums', 'bass', 'other'] },
     // Middle tier: MDX-Net with 2048 bins, about 3x faster than Voc_FT on CPU, far cleaner than Spleeter.
     mdx_lite:  { label: 'Balanced vocals · MDX-Net Lite (~30 MB)', kind: 'mdx', file: UVR + 'UVR_MDXNET_1_9703.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 2048, comp: 1.03 },
     mdx_kara:  { label: 'Karaoke · lead vocal only, keeps backing vocals (~30 MB)', kind: 'mdx', file: UVR + 'UVR_MDXNET_KARA.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 2048, comp: 1.035 },
@@ -24,8 +25,19 @@
     // More 2-stem UVR models. swap: the model outputs the instrumental, so the vocals are what is left.
     mdx_kim2:  { label: 'Clearest vocals · Kim Vocal 2 (~64 MB, app only)', kind: 'mdx', file: UVR + 'Kim_Vocal_2.onnx', nativeOnly: true, sources: [], nfft: 7680, dimF: 3072, comp: 1.009 },
     mdx_insthq:{ label: 'Cleanest instrumental · MDX Inst HQ 3 (~64 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET-Inst_HQ_3.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 3072, comp: 1.022, swap: true },
+    mdx_insthq5:{ label: 'Newest instrumental · MDX Inst HQ 5 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET-Inst_HQ_5.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.01, swap: true },
+    mdx_insthq4:{ label: 'Clean instrumental · MDX Inst HQ 4 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET-Inst_HQ_4.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.01, swap: true },
+    mdx_kiminst:{ label: 'Clean instrumental · Kim Inst (~67 MB, app only)', kind: 'mdx', file: UVR + 'Kim_Inst.onnx', nativeOnly: true, sources: [], nfft: 7680, dimF: 3072, comp: 1.02, swap: true },
+    // Crowd HQ 1: Instrumental = the recording with the crowd taken out, Vocals = the crowd that was removed.
+    mdx_crowd: { label: 'Remove crowd noise · Crowd HQ 1 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET_Crowd_HQ_1.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.0, swap: true },
     demucs4:   { label: 'Best · 4 stems (316 MB)', kind: 'demucs', file: 'htdemucs.onnx',    sources: ['drums', 'bass', 'other', 'vocals'] },
+    // Same network and same speed as demucs4, weights stored in half precision: half the download (output within 43-70 dB of the full file).
+    demucs4s:  { label: 'Best · 4 stems, smaller download (166 MB)', kind: 'demucs', file: 'https://huggingface.co/adowu/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
     demucs6:   { label: '6 stems + guitar/piano (~316 MB)', kind: 'demucs', file: 'htdemucs_6s.onnx', sources: ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'] },
+    // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): small 4-stem models; the STFT runs in Java, the network on the NPU (SCNet Large's LSTMs on the CPU).
+    // On the S24 Ultra they are not faster than Demucs on the NPU and usually not cleaner, so they are not offered as the quick pick.
+    scnet:     { label: 'Small 4 stems · SCNet (~13 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
+    scnet_l:   { label: '4 stems · SCNet Large (~45 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet-large/resolve/95f22d9e68f6cab78aef358f1a0de248d4edf805/scnet-large.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
     // ---- Multi-stem sets (Android app): several models run one after another, each gives its own stems. ----
     // kuielab: the MDX-Net models that won the 2021 Music Demixing Challenge (one small model per stem; A has longer chunks).
     // Hybrids: the vocals come from a dedicated vocal model, drums/bass/other(/guitar/piano) from a 4- or 6-stem model.
@@ -79,7 +91,7 @@
   if (NATIVE) {
     // The separator only needs ort.Tensor from ORT; the real inference happens natively.
     if (!window.ort) window.ort = { Tensor: class { constructor(type, data, dims) { this.type = type; this.data = data; this.dims = dims; } } };
-    NP.addListener('download', e => { if (curStatus) curStatus('Downloading ' + e.id.replace(/^sp4?_/, '') + ' ' + e.percent + '%'); });
+    NP.addListener('download', e => { if (curStatus) curStatus('Downloading ' + e.id.replace(/^sp[45]?_/, '') + ' ' + e.percent + '%'); });
   }
   const toB64Slow = f32 => {
     const u = new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength); let s = '';
@@ -166,7 +178,7 @@
   const idbPut = async (k, v) => { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); };
   const idbDel = async k => { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').delete(k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); };
   // [storage key, file name] pairs a model needs
-  const parts = id => { const m = MODELS[id]; return m.kind === 'spleeter' ? Object.entries(m.files).map(([k, f]) => ['sp_' + k, f]) : m.kind === 'sp4' ? Object.entries(m.files).map(([k, f]) => ['sp4_' + k, f]) : m.kind === 'multi' ? m.passes.map(p => [p.key, p.file]) : [[id, m.file]]; };
+  const parts = id => { const m = MODELS[id]; return m.kind === 'spleeter' ? Object.entries(m.files).map(([k, f]) => ['sp_' + k, f]) : m.kind === 'sp4' ? Object.entries(m.files).map(([k, f]) => [(m.five ? 'sp5_' : 'sp4_') + k, f]) : m.kind === 'multi' ? m.passes.map(p => [p.key, p.file]) : [[id, m.file]]; };
   const legacyKey = k => k.replace('sp_', '');                      // v1 stored spleeter files as 'vocals'/'accomp'
   const getPart = async k => { const v = (await idbGet(k)) || (k.startsWith('sp_') ? await idbGet(legacyKey(k)) : null); return v instanceof Blob ? v.arrayBuffer() : v; };
 
@@ -387,9 +399,31 @@
   // Mutes the gaps between sung lines. Follows the vocal level, compares it with a slowly decaying recent peak,
   // and fades the stem down while it stays far below that peak. Keeps its state across chunks; edits chunks in place.
   const GATES = [null, { thr: 0.02, floor: 0.1 }, { thr: 0.05, floor: 0.03 }, { thr: 0.1, floor: 0 }];   // Gentle, Normal, Strong
+  // Where the Vocals stem is really sung, for the app's native engines (which cannot run makeGate on a stream). Loudness is read in 50 ms
+  // blocks and compared with the stem's own loud level (95th percentile of the whole song, so a long solo does not lower the bar the way
+  // makeGate's slowly fading peak does). Blocks above the level's threshold are sung; gaps up to 0.6 s join; each span starts 0.15 s early and
+  // ends 0.3 s late. Returns [[start, end], ...] in seconds, or [[-10, -9]] (mute everything) when the stem is silent.
+  function gateSpans(x, sr, level) {
+    const g = GATES[level]; if (!g || !x || !x.length) return null;
+    const B = Math.max(1, Math.round(0.05 * sr)), n = Math.ceil(x.length / B), rms = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const a = i * B, b = Math.min(x.length, a + B); let q = 0; for (let j = a; j < b; j++) q += x[j] * x[j]; rms[i] = Math.sqrt(q / Math.max(1, b - a)); }
+    const ref = Array.from(rms).sort((p, q) => p - q)[Math.floor(n * 0.95)] || 0;
+    if (ref < 2e-4) return [[-10, -9]];
+    const thr = g.thr * ref, out = [];
+    for (let i = 0; i < n;) {
+      if (rms[i] < thr) { i++; continue; }
+      let j = i, gap = 0, end = i + 1;
+      while (j < n && gap <= 12) { if (rms[j] >= thr) { end = j + 1; gap = 0; } else gap++; j++; }   // 12 blocks = 0.6 s
+      const a = Math.max(0, i * 0.05 - 0.15), b = end * 0.05 + 0.3, l = out[out.length - 1];
+      if (l && a <= l[1]) l[1] = Math.max(l[1], b); else out.push([a, b]);
+      i = end;
+    }
+    return out.length ? out : [[-10, -9]];
+  }
+  const intersectSpans = (A, B) => { const o = []; let i = 0, j = 0; while (i < A.length && j < B.length) { const a = Math.max(A[i][0], B[j][0]), b = Math.min(A[i][1], B[j][1]); if (b > a) o.push([a, b]); if (A[i][1] < B[j][1]) i++; else j++; } return o.length ? o : [[-10, -9]]; };
   function makeGate(level) {
     const g = GATES[level]; if (!g) return null;
-    const k = ms => 1 - Math.exp(-1 / (ms / 1000 * SR)), kEnvA = k(1), kEnvR = k(50), kGainA = k(4), kGainR = k(120), refDecay = Math.pow(0.5, 1 / (15 * SR)), holdN = Math.round(0.15 * SR);
+    const k = ms => 1 - Math.exp(-1 / (ms / 1000 * SR)), kEnvA = k(1), kEnvR = k(50), kGainA = k(4), kGainR = k(120), refDecay = Math.pow(0.5, 1 / (60 * SR)), holdN = Math.round(0.15 * SR);
     let env = 0, ref = 0, gain = 1, hold = 0;
     return {
       process(Lc, Rc) {
@@ -576,10 +610,11 @@
   }
   function encode(ch) { const e = makeEncoder(); e.push(ch[0], ch[1]); return e.finish(); }
   // The Android engines hand back 16-bit WAV (about 10 MB a minute). This turns it into a 192 kbps MP3 like the in-page
-  // engines make (about 1.4 MB a minute), in slices so the page stays responsive. null: not a 16-bit PCM WAV, or no encoder.
-  async function wavToMp3(blob, onFrac) {
-    if (!window.lamejs || !blob) return null;
-    const buf = await blob.arrayBuffer(), dv = new DataView(buf), len = buf.byteLength;
+  // engines make (about 1.4 MB a minute). null: not a 16-bit PCM WAV, or no encoder.
+  // The encoder is pure JS and slow, so it runs in background threads (several stems at once) and the page stays smooth.
+  // wavMp3Core is also the worker's code (sent as text), so it must use nothing from this file.
+  async function wavMp3Core(buf, onFrac, yieldFn) {
+    const dv = new DataView(buf), len = buf.byteLength;
     const str = o => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
     if (len < 44 || str(0) !== 'RIFF' || str(8) !== 'WAVE') return null;
     let p = 12, fmt = null, data = null;
@@ -592,7 +627,7 @@
     if (!fmt || !data || fmt.tag !== 1 || fmt.bits !== 16 || fmt.ch < 1 || fmt.ch > 2) return null;
     const ch = fmt.ch, frames = Math.floor(data.len / (2 * ch));
     const pcm = data.off % 2 ? new Int16Array(buf.slice(data.off, data.off + frames * ch * 2)) : new Int16Array(buf, data.off, frames * ch);
-    const enc = new lamejs.Mp3Encoder(ch, fmt.sr, 192), out = [], B = 1152 * 64;
+    const enc = new lamejs.Mp3Encoder(ch, fmt.sr, 192), out = [], B = yieldFn ? 1152 * 16 : 1152 * 64;
     const L = new Int16Array(B), R = ch === 2 ? new Int16Array(B) : null;
     for (let i = 0, k = 0; i < frames; i += B, k++) {
       const n = Math.min(B, frames - i);
@@ -600,11 +635,60 @@
       else L.set(pcm.subarray(i, i + n));
       const b = enc.encodeBuffer(L.subarray(0, n), R ? R.subarray(0, n) : undefined);
       if (b.length) out.push(new Uint8Array(b));
-      if (k % 4 === 3) { onFrac && onFrac(i / frames); await tick(); }
+      if (k % 4 === 3 && onFrac) onFrac(i / frames);
+      if (yieldFn) await yieldFn();
     }
     const f = enc.flush(); if (f.length) out.push(new Uint8Array(f));
-    onFrac && onFrac(1);
+    if (onFrac) onFrac(1);
     return new Blob(out, { type: 'audio/mpeg' });
+  }
+  // Worker pool: up to 3 threads (fewer on small phones), kept while busy and closed a little after the last job.
+  let mp3Pool = null;
+  function mp3Workers() {
+    if (mp3Pool !== null) return mp3Pool;
+    mp3Pool = false;
+    try {
+      if (typeof Worker === 'undefined') return false;
+      const lame = new URL('./lame.min.js', document.baseURI).href;
+      const src = 'importScripts(' + JSON.stringify(lame) + ');const core=' + wavMp3Core.toString() + ';\n' +
+        'onmessage=async e=>{const d=e.data;try{const b=await core(await d.blob.arrayBuffer(),f=>postMessage({id:d.id,f:f}));postMessage({id:d.id,b:b,done:1})}catch(x){postMessage({id:d.id,err:String(x&&x.message||x),done:1})}};';
+      mp3Pool = { url: URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), idle: [], busy: 0, wait: [], n: 0, timer: 0,
+        max: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)) };
+    } catch (e) { console.warn('MP3 worker unavailable', e); mp3Pool = false; }
+    return mp3Pool;
+  }
+  function wavToMp3Worker(blob, onFrac) {
+    const P = mp3Workers(); if (!P) return Promise.reject(new Error('no MP3 worker'));
+    return new Promise((resolve, reject) => {
+      const start = () => {
+        clearTimeout(P.timer);
+        let w; try { w = P.idle.pop() || new Worker(P.url); } catch (e) { mp3Pool = false; next(); reject(e); return; }
+        const id = ++P.n; P.busy++;
+        const end = ok => {
+          w.onmessage = w.onerror = null; P.busy--;
+          if (ok) P.idle.push(w); else { w.terminate(); mp3Pool = false; }    // a broken worker: the rest use the main thread
+          next();
+        };
+        w.onmessage = e => {
+          const d = e.data; if (!d || d.id !== id) return;
+          if (!d.done) { if (onFrac) onFrac(d.f); return; }
+          end(true); if (d.err) reject(new Error(d.err)); else resolve(d.b || null);
+        };
+        w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); end(false); reject(new Error((e && e.message) || 'MP3 worker failed')); };
+        w.postMessage({ id, blob });
+      };
+      const next = () => {
+        const nx = P.wait.shift(); if (nx) { nx(); return; }
+        if (!P.busy) P.timer = setTimeout(() => { if (!P.busy) { P.idle.forEach(x => x.terminate()); P.idle = []; } }, 20000);
+      };
+      if (P.busy < P.max) start(); else P.wait.push(start);
+    });
+  }
+  async function wavToMp3(blob, onFrac) {
+    if (!window.lamejs || !blob) return null;
+    try { return await wavToMp3Worker(blob, onFrac); }
+    catch (e) { console.warn('MP3 worker failed, encoding on the page', e); }
+    return wavMp3Core(await blob.arrayBuffer(), onFrac, tick);
   }
   function addSplit(files, info) {        // split tracks: kept out of "All tracks", grouped under "Split tracks"
     const A = window.__ppApi;
@@ -934,6 +1018,19 @@
     try { status('Muting non-vocal parts…'); await NP.maskStems({ vocals, extras: extras.filter(Boolean), spans: nm.spans, floor: nm.floor, fade: nm.fade }); return ''; }
     catch (e) { console.warn('native subtitle mute failed', e); return ' Subtitle mute failed (' + errText(e) + '), so the stems were left as they came out.'; }
   }
+  // "Mute vocal gaps" for the native engines: finds where the finished Vocals stem is really sung and mutes the rest (the removed sound
+  // goes to the Instrumental/Other stems), by the same Java mute the checker uses. Joins spans the checker or subtitles already set.
+  async function nativeGate(nm, vocals, level, status) {
+    if (!nm || !vocals || !(+level > 0)) return '';
+    try {
+      status('Finding the gaps between vocals…');
+      const gs = gateSpans(await decodeMono(window.Capacitor.convertFileSrc(vocals), 16000), 16000, +level);
+      if (!gs) return '';
+      nm.spans = nm.spans ? intersectSpans(nm.spans, gs) : gs;
+      const f = GATES[+level].floor; nm.floor = nm.floor == null ? f : Math.min(nm.floor, f); nm.fade = nm.fade || 0.1;
+      return '';
+    } catch (e) { console.warn('vocal gap mute failed', e); return ' Mute vocal gaps failed (' + errText(e) + '), so the stems were left as they came out.'; }
+  }
   // Length of a track in seconds without decoding it (0 if the WebView can't tell).
   function mediaDur(url) {
     return new Promise(res => {
@@ -955,41 +1052,44 @@
     let loadLbl = 'Loading models…', running = false; const lt0 = Date.now();
     const ltick = setInterval(() => { if (!running) status(loadLbl + ' ' + Math.round((Date.now() - lt0) / 1000) + ' s'); }, 1000);
     const h = await NP.addListener('progress', e => { if (e && e.note) { loadLbl = e.note; running = false; status(e.note); return; } running = true; onProgress(e.fraction); status('Separating… ' + Math.round(e.fraction * 100) + '%'); });
-    const nm = opts.nmask || (opts.judge ? {} : null), hid = !!nm && !wanted.includes('Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
+    const nm = opts.nmask || (opts.judge || +opts.gate > 0 ? {} : null), hid = !!nm && !wanted.includes('Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
     const W = hid ? wanted.concat('Vocals') : wanted;                 // vocals are needed to put the removed sound back
     const accKey = 'ppvAccel2_' + id, remembered = ls0(accKey);
     // A model that already lost or gave NaN stays on CPU. Demucs and the multi-model sets keep their verdict on the Java side
     // (per model file), so the page's old 'cpu' note does not block them: Demucs now tries the Snapdragon NPU once.
-    const ownVerdict = /^demucs/.test(id) || m.kind === 'multi';
-    const useNn = opts.nnapi !== false && !cpuOnly.has(id) && (ownVerdict || remembered !== 'cpu');
+    const ownVerdict = /^demucs/.test(id) || m.kind === 'multi' || m.kind === 'scnet';
+    const useNn = opts.nnapi !== false && (opts.retry || !cpuOnly.has(id)) && (ownVerdict || opts.retry || remembered !== 'cpu');   // retry: the page's own CPU marks are ignored too
     // tune (optional checkbox): race the NPU/NNAPI against the CPU once per model per phone (verdict remembered natively). Off: the NPU is
     // used straight away, and only a crash or NaN output moves that model to the CPU (also remembered).
     // fast: no optimization level picked, so run flat out (spinning pool, big-model memory arena, less Demucs overlap, rest only at critical heat).
-    const base = { tune: !!opts.tune, fast: !opts.lv, input: saved.path, stems: W, nnapi: useNn, duty: opts.lv ? (opts.lv.custom ? opts.lv.duty : ({ Light: 0, Medium: 0.2, Max: 0.5 }[opts.lv.name] || 0)) : 0,
+    const base = { tune: !!opts.tune, retry: !!opts.retry, fast: !opts.lv, input: saved.path, stems: W, nnapi: useNn, duty: opts.lv ? (opts.lv.custom ? opts.lv.duty : ({ Light: 0, Medium: 0.2, Max: 0.5 }[opts.lv.name] || 0)) : 0,
       threads: opts.lv && opts.lv.custom ? opts.lv.threads : 0, spin: !!(opts.lv && opts.lv.custom && opts.lv.spin), lean: !!(opts.lv && opts.lv.custom && opts.lv.lean) };
     let out;
     try {
       status('Loading models…');
       if (m.kind === 'sp4') {
-        try { out = await NP.separate(Object.assign({ kind: 'sp4', prefix: 'sp4_' }, base)); }
+        try { out = await NP.separate(Object.assign({ kind: m.five ? 'sp5' : 'sp4', prefix: m.five ? 'sp5_' : 'sp4_' }, base)); }
         catch (e) {                                                   // half precision rejected: use the full precision files
-          if (!/Could not load model/.test(errText(e))) throw e;
+          if (m.five || !/Could not load model/.test(errText(e))) throw e;
           for (const n of ['vocals', 'drums', 'bass', 'other']) if (!(await NP.exists({ id: 'sp4f_' + n })).ready) await nativeFetch('sp4f_' + n, n + '.onnx', status);
           status('Loading models…');
           out = await NP.separate(Object.assign({ kind: 'sp4', prefix: 'sp4f_' }, base));
         }
       } else if (m.kind === 'demucs') out = await NP.separate(Object.assign({ kind: 'demucs', model: id, sources: m.sources }, base));
+      else if (m.kind === 'scnet') out = await NP.separate(Object.assign({ kind: 'scnet', model: id }, base));
       else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'demucs'
           ? { kind: 'demucs', model: p.key, sources: p.sources, stems: p.stems }
           : { kind: 'mdx', model: p.key, stem: p.stem, nfft: p.nfft, dimF: p.dimF, dimT: p.dimT || 256, comp: p.comp }) }, base));
       else out = await NP.separate(Object.assign({ kind: 'mdx', model: id, nfft: m.nfft, dimF: m.dimF, dimT: m.dimT || 256, comp: m.comp, swap: !!m.swap }, base));
     } finally { h.remove(); clearInterval(ltick); }
     window.__ppLastSep = ' (' + Math.round(out.seconds) + ' s on ' + out.accel + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
+    if (out.npuNote && window.ppToast) window.ppToast('Ran on the CPU, not the NPU: ' + out.npuNote);   // an issue worth knowing about
     try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     if (opts.judge && out.files.Vocals) {                              // after the split: the taggers judge the finished Vocals stem
       try { const sp = await opts.judge(window.Capacitor.convertFileSrc(out.files.Vocals)); if (sp) { nm.spans = sp; nm.floor = 0; nm.fade = MASKS[3].fade; } }
       catch (e) { console.warn('vocal check failed', e); window.__ppLastSep += ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
     }
+    if (nm && out.files.Vocals) window.__ppLastSep += await nativeGate(nm, out.files.Vocals, opts.gate, status);
     if (nm) {
       if (nm.spans) window.__ppLastSep += await nativeMask(nm, out.files.Vocals, ['Instrumental', 'Other'].map(n => out.files[n]), status);
       if (hid) { NP.deleteFiles({ paths: [out.files.Vocals] }).catch(() => {}); delete out.files.Vocals; }
@@ -1019,7 +1119,7 @@
     try { out = await SS.separate({ input: saved.path, sharp: opts.strength, nnapi: opts.nnapi !== false && ls0('ppvAccel_spleeter2') !== 'cpu' && !cpuOnly.has('spleeter2'), tune: false }); try { localStorage.setItem('ppvAccel_spleeter2', /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
     finally { h.remove(); }
     window.__ppLastSep = ' (' + Math.round(out.seconds) + ' s on ' + out.accel + ')';
-    if (opts.nmask) window.__ppLastSep += await nativeMask(opts.nmask, out.vocals, [out.instrumental], status);
+    { const gm = opts.nmask || (+opts.gate > 0 ? {} : null); if (gm) { window.__ppLastSep += await nativeGate(gm, out.vocals, opts.gate, status); if (gm.spans) window.__ppLastSep += await nativeMask(gm, out.vocals, [out.instrumental], status); } }
     const grab = async p => new Blob([await (await fetch(window.Capacitor.convertFileSrc(p))).arrayBuffer()], { type: 'audio/wav' });
     const res = {};
     if (wanted.includes('Vocals')) res.Vocals = opts.pathOnly ? { path: out.vocals, ext: 'wav' } : { blob: await grab(out.vocals), ext: 'wav' };
@@ -1036,7 +1136,7 @@
     const W = hid ? wanted.concat('Vocals') : wanted;
     const mkEnc = n => n === 'Vocals' && hid ? { push() {}, finish() { return null; } } : makeEncoder(mkGate(n));
     if (m.kind === 'spleeter' && NATIVE && !pcm) return nativeSpleeter(opts.track, wanted, opts, status, onProgress);
-    if ((m.kind === 'sp4' || m.kind === 'mdx' || m.kind === 'demucs' || m.kind === 'multi') && NATIVE && !pcm) return nativeStems(m, id, opts.track, wanted, opts, status, onProgress);
+    if ((m.kind === 'sp4' || m.kind === 'mdx' || m.kind === 'demucs' || m.kind === 'multi' || m.kind === 'scnet') && NATIVE && !pcm) return nativeStems(m, id, opts.track, wanted, opts, status, onProgress);
     if (m.kind === 'spleeter') {
       status('Loading models…');
       const sess = { vocals: await makeSession('sp_vocals', false, opts.lv), accomp: await makeSession('sp_accomp', false, opts.lv) };
@@ -1067,7 +1167,7 @@
         return Object.fromEntries(outs.map((o, k) => [o.name, enc[k].finish()]).filter(q => q[1]));   // already {blob, ext}
       } finally { sess.forEach(x => x.release && x.release()); }
     }
-    if (m.kind === 'multi') throw new Error('This model set runs in the Android app only.');
+    if (m.kind === 'multi' || m.kind === 'scnet') throw new Error('This model set runs in the Android app only.');
     if (m.kind === 'mdx') {
       status('Loading model…');
       const sess = await makeSession(id, opts.gpu, opts.lv);
@@ -1973,7 +2073,9 @@
     for (let s = 0; s < nS; s++) {
       let at = -1;
       for (const p of [s, s - 1]) if (p >= 0 && p < nP && cls[p] !== 'q' && (at < 0 || R[cls[p]] > R[cls[at]] || (cls[p] === cls[at] && yes[p] > yes[at]))) at = p;
-      if (at < 0) { st[s] = 'k'; vs[s] = nJ; dk[s] = true; continue; }
+      // Nothing in this second is loud enough to judge (below 1% of the loud vocals, about -40 dB): it holds no singing, only the faint
+      // piano or drums that bleed into the stem during a solo. It used to be kept; it is cut now, and the sound goes to the instrumental.
+      if (at < 0) { st[s] = 'c'; vs[s] = 0; dk[s] = false; lab[s] = 'very quiet'; continue; }
       atS[s] = at; st[s] = cls[at]; vs[s] = loud[at] ? Math.min(nJ, yes[at]) : 0; ws[s] = why[at];
       dk[s] = lean[at] ? lean[at] > 0 : yes[at] * 2 > nJ;
       if (st[s] === 'c') lab[s] = nm(at);
@@ -2038,10 +2140,10 @@
     status('Checking the Vocals stem: reading the sound…'); await tick();
     const mel = await effnetMel(x16, parseNpy(await getPart('tg_mel'))), nF = mel.length / 96;
     const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1;
-    // which patches have sound in them (the same rule as the word vote: 12% of a loud patch); quieter ones down to 4% get a fingerprint only
+    // which patches have sound in them (2% of a loud patch, about -34 dB: soft piano or drums count); quieter ones down to 1% get a fingerprint only
     const rms = new Float32Array(nP);
     for (let i = 0; i < nP; i++) { const a = Math.floor(i * HOP * 16000), b = Math.min(x16.length, a + 32768); let s = 0; for (let j = a; j < b; j++) s += x16[j] * x16[j]; rms[i] = Math.sqrt(s / Math.max(1, b - a)); }
-    const ref = Array.from(rms).sort((p, q) => p - q)[Math.floor(nP * 0.95)] || 0, thr = Math.max(1e-3, ref * 0.12), thrQ = Math.max(1e-3, ref * 0.04);
+    const ref = Array.from(rms).sort((p, q) => p - q)[Math.floor(nP * 0.95)] || 0, thr = Math.max(5e-4, ref * 0.02), thrQ = Math.max(2.5e-4, ref * 0.01);   // 2% of a loud patch (-34 dB) is judged: it used to be 12%, and quieter piano or drums in the stem was never voted on and was kept unseen
     const loud = Array.from(rms, v => v >= thr), idx = [], aud = []; rms.forEach((v, i) => { if (v >= thr) idx.push(i); if (v >= thrQ) aud.push(i); });
     const yes = new Uint8Array(nP), what = new Array(nP).fill(''), near = new Float32Array(nP), feat = new Array(nP).fill(null);
     let nJ = 0, note = '';
@@ -2312,6 +2414,7 @@
   const WH = {
     base_en: ['Xenova/whisper-base.en', 'English Base (~75 MB, recommended)', { en: 1, gpuDec: 'fp32' }],
     parakeet: ['Xenova/whisper-base.en', 'English Parakeet TDT (~650 MB, best accuracy, app only)', { en: 1, pk: 1, big: 650, noGpu: 1 }],
+    qwen: ['Xenova/whisper-base', 'Qwen3-ASR 0.6B (~2.5 GB, needs lots of RAM, experimental, app only)', { qw: 1, big: 2500, noGpu: 1 }],
     distil_en: ['onnx-community/distil-small.en', 'English Distil-Small (~170 MB, near Small accuracy, 2x faster)', { en: 1 }],
     small_en: ['Xenova/whisper-small.en', 'English Small (~250 MB, most accurate, slow)', { en: 1 }],
     tiny_en: ['Xenova/whisper-tiny.en', 'English Tiny (~40 MB, fastest)', { en: 1, gpuDec: 'fp32' }],
@@ -2324,7 +2427,7 @@
   };
   const whEn = k => !!(WH[k] && WH[k][2] && WH[k][2].en);
   const whPk = k => !!(WH[k] && WH[k][2] && WH[k][2].pk);
-  const whOk = k => !!WH[k] && (!whPk(k) || NATIVE);   // Parakeet only exists in the app
+  const whOk = k => !!WH[k] && ((!whPk(k) && !WH[k][2]?.qw) || NATIVE);   // Parakeet only exists in the app
   const LANGS = [['', 'Auto-detect'], ['english', 'English'], ['spanish', 'Spanish'], ['french', 'French'], ['german', 'German'], ['italian', 'Italian'], ['portuguese', 'Portuguese'], ['dutch', 'Dutch'], ['russian', 'Russian'], ['polish', 'Polish'], ['turkish', 'Turkish'], ['arabic', 'Arabic'], ['hindi', 'Hindi'], ['japanese', 'Japanese'], ['korean', 'Korean'], ['chinese', 'Chinese'], ['indonesian', 'Indonesian'], ['swedish', 'Swedish'], ['ukrainian', 'Ukrainian']];
   let tfMod = null, asr = null, asrId = '';
   // Optional: run Whisper on the phone's GPU (WebGPU). Off unless ticked in the Whisper panel; any failure drops back to the CPU for the rest of the session.
@@ -2539,6 +2642,27 @@
       if ((/[.!?]["')\]]?$/.test(w.text) && len >= 24) || (/[,;:]$/.test(w.text) && len >= 60)) flush();
     }
     flush(); return cues;
+  }
+  // ---------- Qwen3-ASR 0.6B (Android app, QwenNative.java). No word times: each cue is one short piece, cut at its quietest point. ----------
+  const QW_FILES = ['encoder_conv.onnx', 'encoder_conv.onnx.data', 'encoder_transformer.onnx', 'encoder_transformer.onnx.data',
+    'decoder_init.int8.onnx', 'decoder_step.int8.onnx', 'embed_tokens.bin', 'tokenizer.json'];
+  async function qwenCues(x, regs, status) {
+    for (const f of QW_FILES) if (!(await NP.exists({ id: 'qw/' + f })).ready) { status('Downloading ' + f + '…'); await nativeFetch('qw/' + f, HF_BASE + f, status); }
+    const cues = [], total = regs.reduce((n, r) => n + r[1] - r[0], 0) || 1; let done = 0;
+    const quietest = (a, b) => {
+      let best = b, low = Infinity;
+      for (let t = a; t < b; t += 0.05) { let e = 0; for (let i = Math.floor(t * 16000), n = i + 800; i < n && i < x.length; i++) e += x[i] * x[i]; if (e < low) { low = e; best = t + 0.025; } }
+      return best;
+    };
+    for (const [ra, rb] of regs) for (let q = ra; q < rb - 0.2;) {
+      const end = rb - q <= 10 ? rb : quietest(q + 5, q + 10);
+      status('Transcribing with Qwen… ' + Math.round(done / total * 100) + '%'); await tick();
+      const s = Math.floor(q * 16000), e = Math.min(x.length, Math.floor(end * 16000));
+      const r = await NP.qwenRun({ mel: await toB64(whMel(x, s, e, 128)), len: Math.max(8, Math.floor((e - s) / 160)) });
+      if (r.text) cues.push({ start: q, end, text: r.text });
+      done += end - q; q = end;
+    }
+    return cues;
   }
   async function parakeetNative(x, regs, o, status) { return pkCues(await parakeetWords(x, regs, o, status)); }
   async function parakeetWords(x, regs, o, status) {   // every heard word with its start and end: [{ s, e, text }]
@@ -3030,6 +3154,14 @@
     // compared, the repeated lines (choruses) are voted on, and the other wordings are kept as alternatives for the editor's Repeats tab.
     const regs = speechRegions(x, 16000);
     window.__ppvRep = null;
+    if (WH[o.size] && WH[o.size][2] && WH[o.size][2].qw) {
+      try {
+        if (!NATIVE) throw new Error('Qwen only runs in the Android app');
+        return await rpFinish([cleanCues(await qwenCues(x, regs, status), dur, x)], x);
+      }
+      catch (e) { console.warn('Qwen failed', e); status('Qwen failed: ' + errText(e) + ' Using Base instead…'); o = Object.assign({}, o, { size: 'base' }); }
+      finally { if (NATIVE) NP.qwenUnload().catch(() => {}); }
+    }
     if (whPk(o.size)) {
       try {
         if (!NATIVE) throw new Error('Parakeet only runs in the Android app');
@@ -4275,6 +4407,15 @@
       let recent = []; try { recent = JSON.parse(ls('ppvSurpRecent')) || []; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
       const pool = themes.filter(t => !recent.includes(t.key)), th = (pool.length ? pool : themes)[rnd((pool.length ? pool : themes).length)];
       recent.push(th.key); ls('ppvSurpRecent', JSON.stringify(recent.slice(-10)));
+      // Optionally mix in split tracks of the kinds the user ticked, taken from songs already in this playlist (about one in five).
+      try {
+        const kinds = (ls('ppvSurpKinds') || 'instrumental,vocals').split(',');
+        if (ls('ppvSurpStems') === '1') {
+          const have = new Set(th.ids.map(String)), cand = tr.filter(t => t.stem && t.dbId != null && have.has(String(t.stemOf)) &&
+            kinds.includes(((t.title || '').match(/\(([^)]+)\)\s*$/) || [])[1] && (t.title.match(/\(([^)]+)\)\s*$/)[1] || '').toLowerCase().trim()));
+          shuf(cand).slice(0, Math.max(1, Math.round(th.ids.length / 5))).forEach(t => th.ids.splice(1 + rnd(th.ids.length), 0, t.dbId));
+        }
+      } catch (e) { if (typeof ppCaught === 'function') ppCaught(e); }
       return th;
     }
     function toast(pl, n) {
@@ -5649,6 +5790,14 @@
       qwen15lm:  { id: 'litert-community/Qwen2.5-1.5B-Instruct', label: 'Qwen2.5 1.5B (LiteRT-LM, app only, ~1.6 GB)', mb: 1600, lm: true, lid: 'lm_qwen15_q8', url: 'https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm' },
       qwen15i4:  { id: 'leuconoe/litert-lm-unity-quantized', label: 'Qwen2.5 1.5B 4-bit (LiteRT-LM, app only, ~790 MB, community build)', mb: 790, lm: true, lid: 'lm_qwen15_i4', url: 'https://huggingface.co/leuconoe/litert-lm-unity-quantized/resolve/main/qwen2.5-1.5b-instruct/Qwen2.5-1.5B-Instruct_wi4b64_ekv4096.litertlm' },
       qwen05i4:  { id: 'leuconoe/litert-lm-unity-quantized', label: 'Qwen2.5 0.5B 4-bit (LiteRT-LM, app only, ~265 MB, community build, short memory)', mb: 265, lm: true, lid: 'lm_qwen05_i4', url: 'https://huggingface.co/leuconoe/litert-lm-unity-quantized/resolve/main/qwen2.5-0.5b-instruct/Qwen2.5-0.5B-Instruct_wi4b64_ekv1280.litertlm' },
+      // Qwen3 / Qwen3.5 (Apache-2.0). think: they may print <think>...</think> first; it is switched off with /no_think and cut from the reply either way.
+      qwen3_4b: { id: 'litert-community/Qwen3-4B-Instruct-2507', label: 'Qwen3 4B Instruct (LiteRT-LM, app only, ~2.7 GB, smartest non-Gemma, strong phone)', mb: 2660, lm: true, lid: 'lm_qwen3_4b', url: 'https://huggingface.co/litert-community/Qwen3-4B-Instruct-2507/resolve/5862a95566351c2b2350bdc5503e03ee91e9999a/qwen3_4b_instruct_2507_mixed_int4.litertlm' },
+      qwen35_4b: { id: 'litert-community/Qwen3.5-4B', label: 'Qwen3.5 4B (LiteRT-LM, app only, ~2.8 GB, newest, strong phone)', mb: 2755, lm: true, think: true, lid: 'lm_qwen35_4b', url: 'https://huggingface.co/litert-community/Qwen3.5-4B/resolve/fbb2224ddec0ae5e4c834547c2e2fc326736477a/Qwen3.5-4B_mixed_int4.litertlm' },
+      qwen3_17: { id: 'litert-community/Qwen3-1.7B', label: 'Qwen3 1.7B 4-bit (LiteRT-LM, app only, ~980 MB, fast and good)', mb: 980, lm: true, think: true, lid: 'lm_qwen3_17', url: 'https://huggingface.co/litert-community/Qwen3-1.7B/resolve/3e71fdc616e563401dead2e0992fbf39c79390f6/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm' },
+      qwen35_08: { id: 'litert-community/Qwen3.5-0.8B', label: 'Qwen3.5 0.8B (LiteRT-LM, app only, ~490 MB, fast)', mb: 490, lm: true, think: true, lid: 'lm_qwen35_08', url: 'https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/3c9bcc8abb15bb26e89ed2b046b9cc800a606760/Qwen3.5-0.8B_mixed48_h1024.litertlm' },
+      qwen3_06: { id: 'litert-community/Qwen3-0.6B', label: 'Qwen3 0.6B 4-bit (LiteRT-LM, app only, ~345 MB, tiny and quick)', mb: 345, lm: true, think: true, lid: 'lm_qwen3_06', url: 'https://huggingface.co/litert-community/Qwen3-0.6B/resolve/8d42ab5f1db14cad987fac57aeb17d070f9e180d/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm' },
+      // Ministral 3 3B (Mistral, Apache-2.0): the file's graph was rewritten for the phone GPU on 2026-10-06 (revision pinned to it); the app tries the GPU first, the CPU if that fails.
+      ministral3: { id: 'litert-community/Ministral-3-3B-Instruct-2512', label: 'Ministral 3 3B (LiteRT-LM, GPU, app only, ~2.3 GB, strong phone)', mb: 2340, lm: true, lid: 'lm_ministral3', url: 'https://huggingface.co/litert-community/Ministral-3-3B-Instruct-2512/resolve/4a82790a583e38c8101b7632aafa0ab84a7dea7d/Ministral-3-3B-Instruct-2512_q4_block32_ekv4096.litertlm' },
       smol135: { id: 'HuggingFaceTB/SmolLM2-135M-Instruct', label: 'SmolLM2 135M (tiny, ~150 MB, the old one)', mb: 150, file: 'onnx/model_quantized.onnx', eos: ['<|im_end|>'], lid: 'llm_smollm2' }
     };
     window.__ppvChatModels = CHAT_MODELS;   // read by Settings, Downloads
@@ -6414,19 +6563,23 @@
       await NP.lmLoad({ id: m.lid, gpu: lsGet('ppvLmGpu') !== '0' });   // phone GPU by default: several times faster; the app falls back to the CPU if it can't
       const g = async (msgs, opts) => {
         opts = opts || {};
-        const sys = msgs.length && msgs[0].role === 'system' ? String(msgs[0].content) : '';
+        const sys = (m.think ? '/no_think\n' : '') + (msgs.length && msgs[0].role === 'system' ? String(msgs[0].content) : '');
         const rest = msgs.filter(x => x.role !== 'system'), last = rest.pop();
         const history = rest.map(x => ({ role: x.role === 'assistant' ? 'assistant' : 'user', text: String(x.content) }));
         const cb = opts.streamer && opts.streamer.callback_function, greedy = opts.do_sample === false;
-        let lmAcc = '', lmStopped = false;
+        let lmAcc = '', lmStopped = false, lmRaw = '', lmShown = '';
+        const unthink = t => t.replace(/<think>[\s\S]*?<\/think>\s*/g, '').replace(/<think>[\s\S]*$/, '');   // reasoning blocks never reach the chat
         const h = await NP.addListener('lmText', e => {
-          if (!e || !e.text) return; if (cb) cb(e.text);
-          if (opts.ppStop && !lmStopped) { lmAcc += e.text; if (opts.ppStop(lmAcc)) { lmStopped = true; NP.lmCancel().catch(() => {}); } }   // long enough: stop now
+          if (!e || !e.text) return;
+          let piece = e.text;
+          if (m.think) { lmRaw += e.text; let vis = unthink(lmRaw); const pt = vis.match(/<(t(h(i(n(k)?)?)?)?)?$/); if (pt) vis = vis.slice(0, pt.index); piece = vis.slice(lmShown.length); lmShown = vis; if (!piece) return; }
+          if (cb) cb(piece);
+          if (opts.ppStop && !lmStopped) { lmAcc += piece; if (opts.ppStop(lmAcc)) { lmStopped = true; NP.lmCancel().catch(() => {}); } }   // long enough: stop now
         });
         let out;
         try { out = await NP.lmChat({ system: sys, history, user: last ? String(last.content) : '', maxNew: opts.max_new_tokens || 60, temp: greedy ? 0 : (opts.temperature == null ? 0.5 : opts.temperature), topK: greedy ? 1 : (opts.top_k || 40), topP: opts.top_p == null ? 0.9 : opts.top_p, rep: opts.repetition_penalty || 1.1 }); }
         finally { h.remove(); }
-        const text = String((out && out.text) || '').trim();
+        const text = (m.think ? unthink(String((out && out.text) || '')) : String((out && out.text) || '')).trim();
         return [{ generated_text: msgs.concat([{ role: 'assistant', content: text }]) }];
       };
       g.lm = true;
@@ -7325,6 +7478,11 @@
         return { cmd: 'sleep timer ' + Math.max(1, Math.round(/^h/.test(m[2]) ? n * 60 : n)) + ' minutes' };
       }
       if ((m = s.match(/^(?:i (?:want|wanna|would like|'?d like|feel like)(?: to)? (?:hear|listen to)|let'?s (?:hear|listen to)|i'?m in the mood for|play me)\s+(.+)$/))) return { cmd: 'play ' + m[1] };
+      // "Get me some upbeat swing. From Atlus Sound Team" / "find me songs by X" / "can you put on something chill" -> play
+      { const s2 = s.replace(/[.!?,;]+\s+(?=(?:by|from)\b)/g, ' ').replace(/[.!?]+$/, '').replace(/^(?:(?:hey|ok(?:ay)?|yo|bloopy|please|can you|could you|would you|will you)[ ,]+)+/, '').replace(/\s+please$/, '');
+        if ((m = s2.match(/^(?:get|give|find|fetch|grab|throw on|put on|bring)(?: me| us)?\s+((?:some|a few|a couple of|a bit of|any|something|more)\b.+|.+?\b(?:songs?|music|tunes|tracks|stuff|something)\b.*|.+?\s(?:by|from)\s.+)$/))
+          && !/\b(?:lyrics?|summary|stats?|playlists?|queue|tags?|stems?|info|details|bpm|tempo|key)\b/.test(m[1]) && !/\s(?:next|after this(?: one| song)?)$/.test(m[1])) return { cmd: 'play ' + m[1] };
+        if ((m = s2.match(/^(?:i (?:want|need)|i'?d like)\s+((?:some|a few|something)\b.+|.+?\s(?:by|from)\s.+)$/))) return { cmd: 'play ' + m[1] }; }
       if ((m = s.match(/\b(?:music|something|songs?|tunes|a playlist) (?:for|to) (study\w*|focus\w*|work ?out|working out|exercis\w*|running|sleep\w*|relax\w*|unwind\w*|party\w*|danc\w*|cook\w*|clean\w*|driv\w*)\b/))) {
         const w = m[1], id = /study|focus/.test(w) ? 'focus' : /work ?out|exercis|running/.test(w) ? 'workout' : /sleep/.test(w) ? 'sleep' : /relax|unwind/.test(w) ? 'chill' : /party|danc/.test(w) ? 'party' : 'happy';
         return { cmd: /playlist/.test(m[0]) ? 'make a ' + id + ' playlist' : 'play something ' + id };
@@ -7789,12 +7947,62 @@
         if (!hit || !el) return say('I can switch these on or off: background tagging, surprise playlists, split-song sections, live smart playlists.');
         el.checked = tg[0].toLowerCase() === 'on'; el.dispatchEvent(new Event('change', { bubbles: true })); return done(hit[2] + ' ' + (el.checked ? 'on' : 'off') + '.');
       }
+      const t0q = t;
+      // ---- the queue: "add jazz and swing to my queue", "queue songs by X", "play Hello next", "make a queue of upbeat swing by X" ----
+      // pickFor: one request -> track indexes. Understands "this artist", "this genre", "<style> by|from <artist>", artists, titles, moods and genres (from the tags).
+      const pickFor = raw => {
+        const tr = A.tracks(), real = i => tr[i] && !tr[i].stem, c = cur(), tgc = c ? loadTags()[c.dbId] : null;
+        let x = String(raw).toLowerCase().replace(/[.!?]+$/, '').replace(/^(?:(?:some|any|a few|more|all|the|my|me)\s+)+/, '').trim();
+        if (c && c.artist) x = x.replace(/\b(?:this|that|the same|the current) (?:artist|band|singer)\b/g, 'by ' + c.artist);
+        if (/\b(?:this|that|the same|the current) (?:genre|style|kind of music)\b/.test(x)) { const g = tgc && (tgc.gn || [])[0]; if (!g) return { err: c ? 'This song has no genre tag yet. Say “tag this song” first.' : 'Play a song first, so I know which genre you mean.' }; x = x.replace(/\b(?:this|that|the same|the current) (?:genre|style|kind of music)\b/g, String(g[0]).toLowerCase()); }
+        x = x.replace(/\b(?:songs?|music|tracks?|tunes|stuff)\s+(?=by\b|from\b)/g, '').replace(/^(?:songs?|music|tracks?|tunes)\s+(?:of|with)\s+/, '').replace(/\s+/g, ' ').trim();
+        let am = x.match(/^(.*?)\s*\b(?:by|from)\s+(.+)$/), ar = null;
+        if (am) {                                                         // "by X of jazz" / "by X in this style": the artist, then more style words
+          const bits = am[2].split(/\s+(?:of|in|with|that are|that is|which are)\s+/); ar = mBestArtist(bits[0], 0.7) || mBestArtist(am[2], 0.7);
+          if (ar && bits.length > 1 && mBestArtist(bits[0], 0.7)) am = [am[0], (am[1] + ' ' + bits.slice(1).join(' ')).trim(), bits[0]];
+        }
+        if (am && !ar) return { err: 'I cannot find an artist called “' + am[2] + '” in your library.' };
+        const style = ar ? am[1] : x, pool = ar ? ar.idxs.filter(real) : tr.map((t, i) => i).filter(real);
+        if (ar && !wordsOf(style).length) return { idxs: shuffleIn(pool.slice()), label: 'songs by ' + ar.name };
+        if (!ar) { const h = resolveMusic(x); if (h && h.kind === 'artist') return { idxs: shuffleIn(h.a.idxs.filter(real)), label: 'songs by ' + h.a.name }; if (h && h.kind === 'song') return { idxs: [h.idx], label: '“' + tr[h.idx].title + '”' }; }
+        // several styles ("jazz and swing", "jazz, funk"): any of them
+        const parts = style.split(/\s*(?:,|\band\b|\bor\b|&|\+)\s*/).map(q => wordsOf(q).filter(w => !['some', 'any', 'more', 'genres', 'genre', 'kind', 'style', 'styles'].includes(w))).filter(w => w.length);
+        const inPool = new Set(pool), seen = new Set(), out = [];
+        parts.forEach(ws => findTracks(ws).forEach(i => { if (inPool.has(i) && !seen.has(i)) { seen.add(i); out.push(i); } }));
+        const sty = parts.map(w => w.join(' ')).join(' / '), lbl = sty + (ar ? ' by ' + ar.name : '');
+        if (!out.length) return { err: 'Nothing in your library is tagged ' + (lbl || '“' + raw + '”') + '.' + (tagStats().left > 0 ? ' Tagging more tracks helps me find styles.' : '') };
+        return { idxs: shuffleIn(out), label: sty + ' songs' + (ar ? ' by ' + ar.name : '') };
+      };
+      { let qm = null, next = false, fresh = false; const t = t0q.replace(/^(?:(?:hey|ok(?:ay)?|bloopy|please|can you|could you|would you|will you)[ ,]+)+/i, '').replace(/[.!?]+$/, '');
+        if ((qm = t.match(/^(?:make|create|build|start|give me|set up)(?: me)? (?:a |my |the )?(?:new )?queue (?:of|with|from|for|full of)\s+(.+)$/i)) || (qm = t.match(/^(?:replace|fill) (?:my |the )?queue with\s+(.+)$/i))) fresh = true;
+        else if ((qm = t.match(/^(?:add|put|throw|stick|queue)\s+(.+?)\s+(?:to|in|into|on|onto|at the end of) (?:my |the )?(?:queue|up next)(?: list)?$/i)) || (qm = t.match(/^queue\s+(?!up\b)(.+)$/i))) next = false;
+        else if ((qm = t.match(/^(?:play|queue|add|put)\s+(.+?)\s+(?:next|after this(?: one| song)?|right after this)$/i))) next = true;
+        if (qm) {
+          const r = pickFor(qm[1]); if (r.err) return say(r.err);
+          const q = r.idxs.slice(0, 50), tr = A.tracks();
+          if (fresh || A.currentIndex() < 0 || !window.__ppQueue) { A.play(q[0], q); return done('Playing a queue of ' + q.length + ' ' + r.label + ', starting with ' + tr[q[0]].title + '.'); }
+          const n = window.__ppQueue.add(q.filter(i => i !== A.currentIndex()), next);
+          return n ? done((next ? 'Up next: ' : 'Added to your queue: ') + (n === 1 ? tr[q[0]].title : n + ' ' + r.label) + '.') : say('Those are already playing.');
+        }
+      }
       // play something
       if ((m = t.match(/^(?:play|put on|queue up|start playing)\s+(.+)$/i))) {
         const ws = wordsOf(m[1]), tr = A.tracks();
         if (!ws.length || ws.every(w => ['random', 'anything', 'everything', 'all', 'shuffle', 'shuffled'].includes(w))) {
           const q = shuffleIn(tr.map((x, i) => i).filter(i => !tr[i].stem)); if (!q.length) return say('Your library is empty.'); A.play(q[0], q); return done('Playing a shuffled mix.');
         }
+        // "<style words> by|from <artist>": the artist's songs that fit the words, else all of the artist's songs
+        { const sm = m[1].trim().replace(/[.!?]+$/, '').match(/^(.+?)\s+(?:by|from)\s+(.+)$/i), dw = sm ? wordsOf(sm[1]).filter(w => !['some', 'any', 'more', 'few', 'couple', 'bit', 'stuff', 'hits'].includes(w)) : [];
+          const ar = sm && dw.length && !mBestSongs(sm[1]).some(x => x[1] >= 0.86) ? mBestArtist(sm[2], 0.7) : null;
+          if (sm && dw.length && !ar && !resolveMusic(m[1])) return say('I cannot find an artist called \u201c' + sm[2] + '\u201d in your library.');
+          if (ar) {
+            const pool = ar.idxs.filter(i => !tr[i].stem), fit = new Set(findTracks(dw)), hit = pool.filter(i => fit.has(i));
+            const any = dw.map(w => [w, pool.filter(i => findTracks([w]).includes(i))]).filter(x => x[1].length).sort((a, b) => b[1].length - a[1].length)[0];
+            const q = shuffleIn(hit.length ? hit : any ? any[1] : pool.slice()), lbl = hit.length ? dw.join(' ') : any ? any[0] : '';
+            A.play(q[0], q);
+            return done(lbl ? 'Playing ' + q.length + ' ' + lbl + ' song' + (q.length === 1 ? '' : 's') + ' by ' + ar.name + ': ' + tr[q[0]].title + '.' + (hit.length ? '' : ' (Nothing matched all of \u201c' + sm[1].trim() + '\u201d.)')
+              : 'None of ' + ar.name + '\u2019s songs are tagged \u201c' + sm[1].trim() + '\u201d, so here are all ' + q.length + ', shuffled: ' + tr[q[0]].title + '.' + (tagStats().left > 0 ? ' Tagging your library helps me match styles.' : ''));
+          } }
         if (!ws.every(w => VIBEW.has(w))) {                             // names, not moods: artist / title / playlist, typo-tolerant
           const hit = resolveMusic(m[1]);
           if (hit && hit.kind === 'artist') { const q = shuffleIn(hit.a.idxs.filter(i => !tr[i].stem)); A.play(q[0], q); return done('Playing ' + q.length + ' song' + (q.length === 1 ? '' : 's') + ' by ' + hit.a.name + (q.length > 1 ? ', shuffled' : '') + ': ' + tr[q[0]].title + '.'); }
@@ -10137,7 +10345,7 @@
       const A = window.__ppApi, t = A && A.tracks()[A.currentIndex()], ST = CHAT_STYLES[chatStyleKey()], LN = CHAT_LENS[chatLenKey()];
       return 'You are Bloopy, a small bouncy ball who lives in a music player.' + ST.intro + blSkinNote() + selfCtx() + (compact || !ST.persona ? '' : PERSONA) +
         ' Reply to exactly what the user just said, ' + (ST.bul ? LN.bul : LN.say) + '. Answer their question or react to their statement first. Do not repeat yourself or earlier replies. Stay on their topic. ' + ST.fmt +
-        ' You cannot press buttons yourself. When an ACTION RESULT line appears below, the app already did it for the user: confirm it in one short sentence, and never say you did something that is not listed there. If they want something else done, tell them what to type, such as play something chill, or say help. You are not a doctor, lawyer or counselor. If someone sounds distressed, be kind and suggest talking to someone they trust.' +
+        ' You cannot press buttons yourself. When an ACTION RESULT line appears below, the app already did it for the user: confirm it in one short sentence, and never say you did something that is not listed there. Never say music is playing, loading or coming up unless an ACTION DONE line says so, and never say you cannot find an artist or song unless a lookup line below says it was not found. If they want something else done, tell them what to type, such as play something chill, or say help. You are not a doctor, lawyer or counselor. If someone sounds distressed, be kind and suggest talking to someone they trust.' +
         (musicMode ? '' : topicsCtx()) + nowCtx() + (musicMode ? musicCtx() + musicRules : '') + (found ? ' LOOKED UP OR DONE JUST NOW in the user\'s player (real data and ACTION RESULTs, answer from it; if it says nothing was found, say you could not find it and never invent songs): ' + found.replace(/\n/g, ' | ') : '');
     };
     // ---------- Lookup tools: the model decides what to look up, the app runs it, the model answers from the result ----------
@@ -10178,7 +10386,7 @@
       5: { name: 'library_search', what: 'your tagged songs', run: (arg, text) => {
         const A = window.__ppApi, tr = A.tracks(), S = tagStats(); if (!S.tagged.length) return 'no songs are tagged yet, so moods and genres are unknown';
         let ws = vibeWordsOf(arg || ''); if (!ws.length) ws = vibeWordsOf(text);
-        if (!ws.length) return 'no recognised mood, genre, instrument or tempo word in the request';
+        if (!ws.length) { const gw = wordsOf(arg || '').filter(w => w.length > 2); const r0 = gw.length ? findTracks(gw).slice(0, 6) : []; return r0.length ? gw.join(' ') + ' songs: ' + r0.map(i => lkLine(tr[i])).join('; ') : 'no tagged songs match ' + (gw.join(' ') || 'that'); }
         const r = findVibe(ws, /\b(or|either)\b/i.test(text)).slice(0, 6);
         return r.length ? ws.join(' ') + ' songs: ' + r.map(i => lkLine(tr[i])).join('; ') : 'no tagged songs are ' + ws.join(' '); } },
       6: { name: 'top_played', what: 'your listening stats', run: (arg, text) => {
@@ -10213,6 +10421,7 @@
         if (alb) { const al = ctxAlbum(list[0]); ctxCandidates(list[0]).filter(x => al.includes(x)).slice(0, 3).forEach(push); }
         const use = list.slice(0, 4), al0 = alb ? ctxAlbum(use[0]) : [];
         return (al0.length > 1 ? 'album "' + use[0].album + '" track order: ' + al0.slice(0, 14).map(x => x.title).join(', ') + '\n' : '') + ctxBriefs(use.slice().reverse(), null, Math.floor(LK[15].cap() / 3) - (al0.length > 1 ? 70 : 0)).replace(/\n\n/g, '\n'); } },
+      16: { name: 'queue', what: 'your queue', run: arg => arg ? lkAct(arg) : 'ACTION NOT DONE: nothing to queue' },
       14: { name: 'undo', what: 'the undo history', run: arg => { const a = String(arg || 'undo').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim(); return /^undo( all| everything| \d{1,2})?$/.test(a) ? lkAct(a) : lkAct('undo'); } }
     };
     // Which lookup does a message need? Plain keyword rules, no AI call: nothing to wait for, nothing for a small model to get wrong.
@@ -10220,6 +10429,14 @@
     const lkKeywords = text => {
       const t = String(text), low = t.toLowerCase(), plans = [], add = (id, arg) => { if (!plans.some(p => p.id === id)) plans.push({ id, arg: String(arg || '').trim().slice(0, 60) }); };
       const after = re => { const m = t.match(re); return m ? m[1].replace(/^["'“‘]+|["'”’.!?]+$/g, '').trim() : ''; };
+      // Queue requests ("add jazz to my queue", "make a queue of X by Y", "play Hello next") -> the queue command, as typed
+      if (/^(?:(?:make|create|build|start|give me|set up)(?: me)? (?:a |my |the )?(?:new )?queue (?:of|with|from|for|full of)|(?:replace|fill) (?:my |the )?queue with) |^(?:add|put|throw|stick|queue) .+ (?:to|in|into|on|onto|at the end of) (?:my |the )?(?:queue|up next)|^queue (?!up\b)|^(?:play|queue|add|put) .+ (?:next|after this(?: one| song)?)$/.test(low.replace(/^(?:(?:hey|ok(?:ay)?|bloopy|please|can you|could you|would you|will you)[ ,]+)+/, '').replace(/[.!?]+$/, ''))) { plans.push({ id: 16, arg: t.replace(/^(?:(?:hey|ok(?:ay)?|bloopy|please|can you|could you|would you|will you)[ ,]+)+/i, '').replace(/[.!?]+$/, '').slice(0, 160) }); return plans; }
+      // Asking for music ("play ...", "get me some upbeat swing from X", "I want to hear ...") -> really play it, so the AI never pretends.
+      { let pq = ''; try { const ip = interpret(t); if (ip && !ip.q && /^play /.test(ip.cmd)) pq = ip.cmd.slice(5); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        if (!pq) { const pm = low.replace(/[.!?]+$/, '').match(/^(?:(?:hey|ok(?:ay)?|bloopy|please|can you|could you|would you|will you)[ ,]+)*(?:play|put on|queue(?: up)?|start playing)\s+(.+)$/); if (pm) pq = pm[1]; }
+        const nx = pq.match(/^(?:the )?(next|previous|last)(?: one| song| track)?$/); if (nx) { plans.push({ id: 11, arg: nx[1] === 'next' ? 'next' : 'previous' }); return plans; }
+        if (/^(?:it|this|that)(?: one| song| track)?(?: again)?$/.test(pq)) pq = '';
+        if (pq) { plans.push({ id: 10, arg: pq.trim().slice(0, 80) }); return plans; } }
       // Meaning and links between songs: the saved summary plus lyrics, for the songs named, the current one, or its album.
       { let nm = 0; try { nm = (blNamed(t) || []).length; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
         const here = /\b(this|that|it|current|playing) ?(song|track|one|album)?\b/.test(low), mean = /\b(about|mean(s|t|ing)?|story|theme|message|summar\w+|interpret\w*|explain)\b/.test(low), link = /\b(relate[sd]?|related|connect\w*|compar\w+|sequel|prequel|differen\w+|in common|versus|vs|fit(s)? (in|into)|same story)\b/.test(low), alb = /\b(albums?|ep|lp|mixtape|soundtrack)\b/.test(low);
@@ -10229,8 +10446,8 @@
       if (/\bplaylists?\b/.test(low) && !plans.some(p => p.id === 9)) add(8, after(/\b(?:in|on|from|of|called|named) (?:my |the )?(.{2,40}?) playlist\b/i) || after(/\bplaylist (?:called|named) (.+)$/i));
       if (/\b(most played|listen(ed)? (to )?(the )?most|top (songs?|tracks?|artists?)|favou?rite (songs?|tracks?|artists?)|play counts?|how (often|many times)|play history|my stats)\b/.test(low)) add(6, /artist/.test(low) ? 'artist' : 'song');
       if (/\bhow many (songs?|tracks?|videos?|playlists?|are tagged|have been tagged)\b|\b(library|collection) (size|stats)\b|\bhow big is (my|the) (library|collection)\b/.test(low)) add(7, '');
-      try { const ws = vibeWordsOf(t); if (ws.length && /\b(songs?|tracks?|music|anything|something|any|got|have|find|show|which|playlist)\b/.test(low)) add(5, ws.join(' ')); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-      if (/\b(do i have|have i got|got any|is there|are there|find|search( for)?|look(ing)? for)\b/.test(low) && !plans.some(p => p.id === 7)) add(2, after(/\b(?:by|called|named) (.+)$/i) || after(/\b(?:do i have|have i got|got any|find|search for|look for) (?:any |some |a |the |songs? |tracks? )*(?:by |called |named )?(.+)$/i));
+      try { const ws = vibeWordsOf(t); if (ws.length && /\b(songs?|tracks?|music|tunes|anything|something|some|any|got|have|find|show|which|playlist|want|need|hear|listen)\b/.test(low)) add(5, ws.join(' ')); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      if (/\b(do i have|have i got|got any|is there|are there|find|search( for)?|look(ing)? for)\b/.test(low) && !plans.some(p => p.id === 7)) add(2, after(/\b(?:by|from|called|named) (.+)$/i) || after(/\b(?:do i have|have i got|got any|find|search for|look for) (?:any |some |a |the |songs? |tracks? )*(?:by |called |named )?(.+)$/i));
       if (/\b(tempo|bpm|key|genre|mood|how fast|who (sings|sang|is the artist|made)|tell me about|info(rmation)? (on|about))\b/.test(low) && (/\b(this|that|it|current|playing)\b/.test(low) || (() => { try { return (blNamed(t) || []).length > 0; } catch (e) { return false; } })())) add(3, '');
       return plans;
     };
@@ -10239,7 +10456,7 @@
       'Examples:\nfind the lyrics for me -> 1\nI love this song -> 0\ndo I have anything by Drake -> 2: Drake\nwhat is this song about -> 15\nwhat are the words to this -> 4\nhow does Hello connect to Skyfall -> 15: Hello, Skyfall\nhow does this fit in the album -> 15: album\nany sad songs? -> 5: sad\nwhat do I listen to most -> 6: song\nhow many songs do I have -> 7\nwhat is in my gym playlist -> 8: gym\nwhat playlists do I have -> 8\nis this song in a playlist -> 9\nplay Hello by Adele -> 10: Hello by Adele\nplay something chill -> 10: something chill\npause the music -> 11: pause\nturn it up -> 11: volume up\nmake me a playlist of sad songs -> 12: sad songs\ntag this song -> 13\nundo that -> 14: undo\nundo everything -> 14: undo all\nhow are you -> 0';
     const lkParse = r => { const m = String(r || '').match(/(\d{1,2})\s*(?:[:\-\u2013]\s*)?([^\n]*)/); if (!m) return null; return { id: +m[1], arg: m[2].replace(/->.*$/, '').replace(/^["'\u201c\u2018]+|["'\u201d\u2019.!?]+$/g, '').trim().slice(0, 60) }; };
     // Library / player words: only messages with one of these can need a lookup. Small talk skips the planner entirely.
-    const LK_TOPIC = /\b(songs?|tracks?|music|playlists?|albums?|artists?|bands?|singers?|lyrics?|library|collection|listen\w*|play\w*|tagged|tags?|genre|mood|tempo|bpm|key|favou?rite|most|top|recent\w*|have i|do i have|got any|find|search|this one|it about)\b/i;
+    const LK_TOPIC = /\b(songs?|tracks?|music|tunes|jams|bangers|beats|hear|put on|queue|get me|give me|playlists?|albums?|artists?|bands?|singers?|lyrics?|library|collection|listen\w*|play\w*|tagged|tags?|genre|mood|tempo|bpm|key|favou?rite|most|top|recent\w*|have i|do i have|got any|find|search|this one|it about)\b/i;
     async function lookup(g, text, status) {
       const done = [], seen = new Set();
       // 1) Plain keyword rules: no AI call, nothing to wait for.
@@ -10380,19 +10597,23 @@
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-blob"> Low-RAM model download</label>' +
       '<label id="ppv-c-spinl" class="ppv-c" style="display:none;margin-top:6px"><input type="checkbox" id="ppv-c-spin"> Keep threads busy between steps (faster, hotter, uses more battery)</label></div>' +
       '<div id="ppv-stems"></div>' +
-      '<div style="margin-top:8px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><div style="opacity:.6;font-size:11px;margin-top:4px">Silences leftover noise between sung lines. Vocals stem only.</div>' +
+      '<div style="margin-top:8px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><div style="opacity:.6;font-size:11px;margin-top:4px">Silences leftover noise between sung lines, soft piano or drums in a solo included. That sound goes to the instrumental.</div>' +
       '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AIs check the Vocals stem)</label><div style="opacity:.6;font-size:11px;margin-top:4px">After the split, three taggers listen to the Vocals stem 2 seconds at a time and say voice or instrument. Parts with no voice (solos, synths) move to Instrumental / Other, and you are told what was moved. Parts they are unsure about are listed for you to hear and keep or cut, and so are parts that sound like a cut part elsewhere in the song (repeats of the same solo or synth line) or a cut part that sounds like the singing.</div>' +
       '<div id="ppv-spl" style="margin-top:8px">Strength: <span id="ppv-sv">1</span><input id="ppv-sl" type="range" min="1" max="4" step="0.5" value="1" style="width:100%"><div style="opacity:.6;font-size:11px">Higher = less bleed, more watery artifacts</div><div style="margin-top:8px">Quality</div><select id="ppv-q"><option value="0">Standard</option><option value="1">Better (smooth seams, ~1.3x time)</option><option value="2">Best (+ averaged 2nd pass, ~2.7x time)</option></select></div>' +
-      '<label id="ppv-gpu" class="ppv-c" style="display:none;margin-top:8px"><input type="checkbox" id="ppv-gpuc"> Use GPU (faster, experimental)</label>' +
       '<label id="ppv-nn" class="ppv-c" style="display:none;margin-top:8px"><input type="checkbox" id="ppv-nnc"> Phone GPU/NPU (experimental). Demucs: Snapdragon NPU only, CPU on other phones</label>' +
       '<label id="ppv-tn" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-tnc"> Speed test NPU vs CPU on first use (slower first split, then keeps the faster one)</label>' +
-      '<label id=\"ppv-vidl\" class=\"ppv-c\" style=\"display:block;margin-top:8px\"><input type=\"checkbox\" id=\"ppv-vid\"> Keep the original video (video tracks only)</label><div class=\"ppv-note\">Saves each stem as a video with its sound replaced. Takes the video\u2019s full length per stem, keep the screen on.</div>' +
+      '<label id="ppv-rt" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-rtc"> Retry the NPU every time (ignore remembered CPU choices, for Demucs, SCNet and the rest)</label>' +
+      '<label id=\"ppv-vidl\" class=\"ppv-c\" style=\"display:block;margin-top:8px\"><input type=\"checkbox\" id=\"ppv-vid\"> Keep the original video (videos, and songs converted from video)</label><div class=\"ppv-note\">Saves each stem as a video with its sound replaced. Takes the video\u2019s full length per stem, keep the screen on.</div>' +
       '<details><summary>Where split tracks go</summary><div class="ppv-note">Split tracks never count as new library tracks. They are all kept together under \u201cSplit tracks\u201d in the library\u2019s view selector.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-mkpl"> Also make a playlist for each split song</label>' +
       '<label id="ppv-tabl" class="ppv-c" style="display:block"><input type="checkbox" id="ppv-pltab"> Show those playlists in the Playlists tab</label>' +
       '<div class="ppv-note">Off = they only appear in the library\u2019s playlist selector.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-sect"> Give each split song its own section</label>' +
-      '<div class="ppv-note">In \u201cSplit tracks\u201d, each song gets a collapsible section with all its stems.</div></details>' +
+      '<div class="ppv-note">In \u201cSplit tracks\u201d, each song gets a collapsible section with all its stems.</div>' +
+      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-splpl"> Show split tracks as a playlist (Playlists tab)</label>' +
+      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-surpst"> Mix some split tracks into surprises</label>' +
+      '<div class="ppv-note">Which ones: <label class="ppv-c"><input type="checkbox" class="ppv-sk" value="instrumental"> Instrumental</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="vocals"> Vocals</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="drums"> Drums</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="bass"> Bass</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="other"> Other</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="piano"> Piano</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="guitar"> Guitar</label></div>' +
+      '</details>' +
       '<div id="ppv-sst" style="margin-top:8px;opacity:.8">Ready</div><div id="ppv-bar"><i></i></div><button id="ppv-go">Split current track</button><button id="ppv-del" class="ppv-sec">Free up space (delete this model)</button>';
     document.body.appendChild(p);
     const mas = mascot(p);
@@ -10489,18 +10710,28 @@
     };
     if (!place()) { let n = 0; const iv = setInterval(() => { if (place() || ++n > 40) clearInterval(iv); }, 250); }
     setInterval(() => { if (!document.hidden) place(); }, 2000);
-    const $ = s => p.querySelector(s), st = $('#ppv-sst'), bar = $('#ppv-bar i'), go = $('#ppv-go'), sel = $('#ppv-model'), sl = $('#ppv-sl'), sv = $('#ppv-sv'), gpu = $('#ppv-gpuc'), lsel = $('#ppv-lvl'), lvi = $('#ppv-lvi'), qsel = $('#ppv-q'), gsel = $('#ppv-gate'), agree = $('#ppv-agree');
+    const $ = s => p.querySelector(s), st = $('#ppv-sst'), bar = $('#ppv-bar i'), go = $('#ppv-go'), sel = $('#ppv-model'), sl = $('#ppv-sl'), sv = $('#ppv-sv'), lsel = $('#ppv-lvl'), lvi = $('#ppv-lvi'), qsel = $('#ppv-q'), gsel = $('#ppv-gate'), agree = $('#ppv-agree');
     const LV = () => +lsel.value === 4 ? customLevel() : LEVELS[+lsel.value] || null, showLv = () => { const l = LV(); lvi.textContent = !l ? 'No limits. Fastest, but can crash weak phones.' : l.custom ? 'Custom: ' + (l.threads ? l.threads + ' thread' + (l.threads > 1 ? 's' : '') : 'auto threads') + ', ' + Math.round(l.duty * 100) + '% rest.' : l.info; };
     let holdUntil = 0;                                                // keep "Done"/"Error" visible instead of being wiped by "Ready" a split second later
     const status = t => { st.textContent = t; document.querySelectorAll('.ppv-stx').forEach(e => { e.textContent = t; }); if (/^(Done|Error)/.test(t)) holdUntil = Date.now() + 5000; mas.react(t); }, ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
     const nnc = $('#ppv-nnc'); if (NATIVE) { $('#ppv-nn').style.display = 'block'; nnc.checked = ls('ppvNnapi') !== '0'; nnc.onchange = () => { ls('ppvNnapi', nnc.checked ? '1' : '0'); syncTn(); }; }
-    const tnc = $('#ppv-tnc'), syncTn = () => { $('#ppv-tn').style.opacity = nnc.checked ? 1 : .4; tnc.disabled = !nnc.checked; };
+    const tnc = $('#ppv-tnc'), rtc = $('#ppv-rtc'), syncTn = () => { $('#ppv-tn').style.opacity = nnc.checked ? 1 : .4; tnc.disabled = !nnc.checked; $('#ppv-rt').style.opacity = nnc.checked ? 1 : .4; rtc.disabled = !nnc.checked; };
     if (NATIVE) { $('#ppv-tn').style.display = 'block'; tnc.checked = ls('ppvTune') === '1'; tnc.onchange = () => ls('ppvTune', tnc.checked ? '1' : '0'); syncTn(); }
+    if (NATIVE) {   // turning it on also forgets what was remembered so far (native verdicts and the page's own CPU marks)
+      $('#ppv-rt').style.display = 'block'; rtc.checked = ls('ppvRetry') === '1';
+      rtc.onchange = () => { ls('ppvRetry', rtc.checked ? '1' : '0'); if (rtc.checked) { try { NP.clearTune(); Object.keys(localStorage).filter(k => /^ppvAccel2?_/.test(k) || k === 'ppvCpuOnly').forEach(k => localStorage.removeItem(k)); cpuOnly.clear(); } catch (e) { if (typeof ppCaught === 'function') ppCaught(e); } } };
+      syncTn();
+    }
     const savedModel = ls('ppvModel'); if (savedModel && MODELS[savedModel] && (NATIVE || !MODELS[savedModel].nativeOnly)) sel.value = savedModel;
     if (ls('ppvStrength')) { sl.value = ls('ppvStrength'); sv.textContent = sl.value; }
-    lsel.value = ls('ppvLevel') || (ls('ppvLow') === '0' ? '0' : '2'); showLv(); gpu.checked = ls('ppvGpu') === '1'; if (navigator.gpu) $('#ppv-gpu').style.display = 'block';
+    lsel.value = ls('ppvLevel') || (ls('ppvLow') === '0' ? '0' : '2'); showLv();
     sl.oninput = () => { sv.textContent = sl.value; ls('ppvStrength', sl.value); };
-    gpu.onchange = () => ls('ppvGpu', gpu.checked ? '1' : '0');
+    { const sp = $('#ppv-splpl'); sp.checked = localStorage.getItem('ppSplitPl') === '1';
+      sp.onchange = () => { localStorage.setItem('ppSplitPl', sp.checked ? '1' : '0'); window.__ppApi.syncSplitPlaylist(); };
+      const st = $('#ppv-surpst'); st.checked = ls('ppvSurpStems') === '1'; st.onchange = () => ls('ppvSurpStems', st.checked ? '1' : '0');
+      const kb = [...document.querySelectorAll('.ppv-sk')], cur = (ls('ppvSurpKinds') || 'instrumental,vocals').split(',');
+      kb.forEach(c => { c.checked = cur.includes(c.value); c.onchange = () => ls('ppvSurpKinds', kb.filter(x => x.checked).map(x => x.value).join(',') || '-'); });
+      setTimeout(() => { try { window.__ppApi.syncSplitPlaylist(); } catch (e) {} }, 4000); }
     const mkpl = $('#ppv-mkpl'), pltab = $('#ppv-pltab');
     const syncPl = () => { pltab.disabled = !mkpl.checked; $('#ppv-tabl').style.opacity = mkpl.checked ? 1 : .5; };
     mkpl.checked = ls('ppvMkPl') === '1'; pltab.checked = ls('ppvPlTab') === '1'; syncPl();
@@ -10526,22 +10757,87 @@
     const picked = () => [...p.querySelectorAll('#ppv-stems input:checked')].map(i => i.value);
     async function refresh() {
       const lo = !!LV();
+      if (window.__ppvSyncModelList) window.__ppvSyncModelList();   // the list follows the (hidden) select
       const id = sel.value, saved = (ls('ppvStems_' + id) || 'Vocals,Instrumental').split(',');
       $('#ppv-stems').innerHTML = stemNames(id).map(n => '<label class="ppv-c"><input type="checkbox" value="' + n + '"' + (saved.includes(n) ? ' checked' : '') + '> ' + n + '</label>').join('');
       $('#ppv-stems').querySelectorAll('input').forEach(i => i.onchange = () => ls('ppvStems_' + id, picked().join(',')));
       $('#ppv-spl').style.display = MODELS[id].kind === 'spleeter' ? 'block' : 'none';
-      const noGpu = MODELS[id].kind === 'spleeter' || MODELS[id].kind === 'sp4'; $('#ppv-gpu').style.opacity = lo || noGpu ? .4 : 1; gpu.disabled = lo || noGpu;
       const have = await haveModel(id); $('#ppv-del').style.display = have ? 'block' : 'none';
       if (!go.disabled && Date.now() > holdUntil) status(have ? 'Ready' : 'Model not downloaded yet (one time).');
     }
     $('#ppv-x').onclick = () => { p.style.display = 'none'; };
     sel.onchange = () => { ls('ppvModel', sel.value); refresh(); };
+
+    // ---- Model list: a compact list in place of the plain drop-down, with a one-line verdict for each model. The <select> stays (hidden)
+    // as the one source of truth, so everything that reads sel.value keeps working. Quality numbers are MUSDB18 SDR in dB from the
+    // models' own cards (higher is better); the rest is rough guidance, not a measurement made in this app.
+    const MODEL_INFO = {
+      spleeter2:  { g: 0, n: 'Spleeter 2 stems', sz: '80 MB', pro: 'fastest, tiny, also runs in the browser', con: 'bleed, muddy vocals', use: 'Only if speed is all that matters. In the app, Inst HQ 5 is smaller and much cleaner.' },
+      mdx_insthq5:{ g: 0, n: 'Inst HQ 5', sz: '59 MB', rec: 'instrumentals', pro: 'newest of its family, small, clean instrumental and vocals', con: '2 stems only', use: 'Use over Inst HQ 3 and 4 (older). First choice for karaoke tracks and acapellas.' },
+      mdx_insthq4:{ g: 0, n: 'Inst HQ 4', sz: '59 MB', pro: 'clean instrumental', con: 'superseded by HQ 5', use: 'Skip it: HQ 5 is the same size and newer.' },
+      mdx_insthq: { g: 0, n: 'Inst HQ 3', sz: '64 MB', pro: 'clean instrumental', con: 'oldest of the HQ line, bigger', use: 'Skip it: HQ 5 is smaller and newer.' },
+      mdx_kiminst:{ g: 0, n: 'Kim Inst', sz: '67 MB', pro: 'clean instrumental, different character', con: 'bigger than HQ 5', use: 'Try it if HQ 5 leaves artifacts on a song. Otherwise HQ 5.' },
+      mdx_kim2:   { g: 0, n: 'Kim Vocal 2', sz: '64 MB', rec: 'vocals', pro: 'clearest vocals', con: 'slower than Lite, instrumental less clean', use: 'Best for an acapella. For the instrumental use Inst HQ 5.' },
+      mdx_voc:    { g: 0, n: 'Voc FT', sz: '67 MB', pro: 'clean vocals, also in the browser', con: 'older than Kim Vocal 2', use: 'Use over Lite for quality; Kim Vocal 2 (app) is clearer.' },
+      mdx_lite:   { g: 0, n: 'MDX Lite', sz: '30 MB', pro: 'tiny, balanced', con: 'softer, older', use: 'Smallest decent model. Inst HQ 5 is cleaner for about twice the size.' },
+      mdx_kara:   { g: 0, n: 'Karaoke (lead only)', sz: '30 MB', pro: 'removes the lead, keeps backing vocals', con: 'only for karaoke', use: 'Use it for karaoke with harmonies; otherwise Inst HQ 5.' },
+      mdx_crowd:  { g: 0, n: 'Crowd HQ 1', sz: '59 MB', pro: 'removes audience noise from live recordings', con: 'live recordings only', use: 'Special use. The Vocals stem is the crowd that was removed.' },
+      scnet_l:    { g: 1, n: 'SCNet Large', sz: '45 MB', pro: 'small download', con: 'not faster than Demucs on the NPU (its LSTM layers run on the CPU), usually not cleaner than Demucs, no piano or guitar', use: 'Demucs is the better pick. SCNet Large only if storage is tight.' },
+      scnet:      { g: 1, n: 'SCNet', sz: '13 MB', pro: 'tiny download', con: 'weaker than Demucs and SCNet Large, not much faster', use: 'Only if storage is very tight.' },
+      demucs4s:   { g: 1, n: 'Demucs 4 stems, small', sz: '166 MB', rec: '4 stems', pro: 'best 4 stems here, best bass, runs on the Snapdragon NPU, same quality as the big file', con: 'bigger download', use: 'Use over the 316 MB file: identical output, half the download.' },
+      demucs4:    { g: 1, n: 'Demucs 4 stems', sz: '316 MB', pro: 'proven, best bass', con: 'biggest download', use: 'Skip it: the small Demucs gives the same result.' },
+      spleeter4:  { g: 1, n: 'Spleeter 4 stems', sz: '79 MB', pro: 'quick, runs in the browser', con: 'watery, lots of bleed', use: 'Older. In the app Demucs is much cleaner.' },
+      mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick, 4 separate small models', con: '2021 quality, more bleed', use: 'Older. Demucs is cleaner.' },
+      mdx4_a:     { g: 1, n: 'MDX-Net A, 4 stems', sz: '119 MB', pro: 'longer context than B, a bit smoother', con: '2021 quality, slower than B', use: 'Older. Use Demucs.' },
+      spleeter5:  { g: 2, n: 'Spleeter 5 stems', sz: '~100 MB', rec: 'quick piano', pro: 'separate piano, much quicker than Demucs', con: 'more bleed, no guitar, new and untested', use: 'Quick piano stem. App only.' },
+      demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', rec: 'piano and guitar', pro: 'piano and guitar, cleaner than Spleeter', con: 'those two stems are weaker, big download', use: 'Pick it only when you need piano or guitar.' },
+      hyb4_fast:  { g: 3, n: 'Voc FT + MDX-Net B', sz: '148 MB', pro: 'clean vocals plus quick stems', con: 'drums and bass are 2021 quality', use: 'For 4 stems, Demucs is cleaner.' },
+      hyb4:       { g: 3, n: 'Kim Vocal 2 + Demucs', sz: '380 MB', pro: 'best vocals and best bass together', con: 'slowest, biggest', use: 'When quality matters more than time.' },
+      hyb6:       { g: 3, n: 'Kim Vocal 2 + Demucs 6', sz: '380 MB', pro: 'best vocals plus piano and guitar', con: 'slowest, biggest', use: 'When you need piano or guitar and clean vocals.' }
+    };
+    const MODEL_GROUPS = ['Vocals and instrumental (2 stems)', '4 stems (drums, bass, other, vocals)', 'Piano and more stems', 'Best vocals + stems (two models, slow)'];
+    (function modelList() {
+      if (!document.getElementById('ppv-ml-css')) {
+        const c = document.createElement('style'); c.id = 'ppv-ml-css';
+        c.textContent = '#ppv-ml{max-height:44vh;overflow:auto;margin:8px -2px 0;padding:0 2px;-webkit-overflow-scrolling:touch}' +
+          '#ppv-ml .ml-h{margin:10px 0 4px;font:700 10.5px Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim,#8b8c93)}#ppv-ml .ml-h:first-child{margin-top:0}' +
+          '#ppv-ml .ml-i{display:block;margin:0 0 5px;padding:8px 10px;border:1px solid var(--line,#2b2d35);border-radius:12px;background:transparent;color:var(--text,#e8e8ea);cursor:pointer;text-align:left;font:12px/1.35 Inter,system-ui,sans-serif}' +
+          '#ppv-ml .ml-i.on{border-color:var(--accent,#6ee7d0);background:color-mix(in srgb,var(--accent,#6ee7d0) 10%,transparent)}' +
+          '#ppv-ml .ml-t{display:flex;align-items:center;gap:6px}#ppv-ml .ml-t b{font-size:13px;font-weight:650;flex:1;min-width:0}' +
+          '#ppv-ml .ml-sz{font-size:11px;color:var(--text-dim,#8b8c93);font-variant-numeric:tabular-nums}' +
+          '#ppv-ml .ml-rec{font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--accent,#6ee7d0);color:#06231d}' +
+          '#ppv-ml .ml-p{margin-top:2px}#ppv-ml .ml-p span{color:var(--accent,#6ee7d0)}#ppv-ml .ml-p em{font-style:normal;color:#f08a8d}' +
+          '#ppv-ml .ml-u{margin-top:2px;color:var(--text-dim,#8b8c93);font-size:11.5px}';
+        document.head.appendChild(c);
+      }
+      const box = document.createElement('div'); box.id = 'ppv-ml'; box.setAttribute('role', 'radiogroup');
+      const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      const ids = [...sel.options].map(o => o.value);
+      let html = '';
+      MODEL_GROUPS.forEach((gn, g) => {
+        const rows = ids.filter(id => (MODEL_INFO[id] ? MODEL_INFO[id].g : 0) === g);
+        if (!rows.length) return;
+        html += '<div class="ml-h">' + gn + '</div>' + rows.map(id => {
+          const m = MODEL_INFO[id] || { n: MODELS[id].label, sz: '', pro: '', con: '', use: '' };
+          return '<div class="ml-i" role="radio" tabindex="0" data-m="' + id + '"><div class="ml-t"><b>' + esc(m.n) + '</b>' + (m.rec ? '<span class="ml-rec">★ ' + esc(m.rec) + '</span>' : '') + '<span class="ml-sz">' + esc(m.sz) + '</span></div>' +
+            (m.pro || m.con ? '<div class="ml-p"><span>+ ' + esc(m.pro) + '</span> &nbsp;<em>− ' + esc(m.con) + '</em></div>' : '') + (m.use ? '<div class="ml-u">' + esc(m.use) + '</div>' : '') + '</div>';
+        }).join('');
+      });
+      box.innerHTML = html;
+      const pick = id => { if (sel.value === id) return; sel.value = id; sel.onchange && sel.onchange(); };
+      box.addEventListener('click', e => { const r = e.target.closest('.ml-i'); if (r) pick(r.dataset.m); });
+      box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('ml-i')) { e.preventDefault(); pick(e.target.dataset.m); } });
+      sel.style.display = 'none'; sel.insertAdjacentElement('afterend', box);
+      window.__ppvSyncModelList = () => { box.querySelectorAll('.ml-i').forEach(r => { const on = r.dataset.m === sel.value; r.classList.toggle('on', on); r.setAttribute('aria-checked', on ? 'true' : 'false'); }); };
+      window.__ppvSyncModelList();
+      const cur = box.querySelector('.ml-i.on'); if (cur) setTimeout(() => { try { cur.scrollIntoView({ block: 'nearest' }); } catch (e) {} }, 0);
+    })();
     b.onclick = () => { p.style.display = p.style.display === 'block' ? 'none' : 'block'; if (p.style.display === 'block') { mas.opened(); document.getElementById('ppv-mfloat').style.display = 'none'; } refresh(); };
     $('#ppv-del').onclick = async () => { await deleteModel(sel.value); status('Deleted.'); refresh(); };
     let splitting = false;
     async function splitTrack(t) {
       if (splitting || heavyJob) { status('Already splitting or transcribing. Wait for it to finish.'); return; }   // two runs at once is a sure way to run out of memory
-      splitting = true; heavyJob = true; go.disabled = true; bar.style.width = '0'; let wl = null;
+      splitting = true; heavyJob = true; go.disabled = true; go.style.display = 'none'; bar.style.width = '0'; let wl = null;
       if (NATIVE) NP.keepAlive({ on: true }).catch(() => {});
       try {
         if (LV() && LV().wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
@@ -10551,10 +10847,44 @@
         await downloadModel(id, status, !!(LV() && LV().blob));
         let maskNote = '', judgedNative = false;
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
+        // Skeptic: the taggers say "this is sung", but singing needs words. A transcriber listens to the Vocals stem, and any stretch of
+        // 3 s or more the taggers kept that has no clear words (at least two real words in a line) is taken out of "keep" and handed to
+        // you, set to Cut: humming, held notes, a soft instrument that fooled the taggers. If the transcriber cannot run, nothing changes.
+        const skeptic = async j => {
+          let cues = null, label = 'Whisper Base';
+          try {
+            let pk = false; try { pk = NATIVE && (await NP.exists({ id: PK_FILES[0][0] })).ready && (await NP.exists({ id: PK_FILES[1][0] })).ready; } catch (e) {}
+            if (pk) label = 'Parakeet';
+            status('Listening for clear words (' + label + ')…');
+            cues = await transcribeRun(t, { size: pk ? 'parakeet' : 'base_en', lang: '', task: 'transcribe', clean: true, acc: 0, strength: +sl.value, lv: LV(), x: j.x16 }, status);
+          } catch (e) { console.warn('word check failed', e); j.note = ((j.note || '') + ' The word check could not run (' + errText(e) + ').').trim(); }
+          finally { if (asr) { try { await asr.dispose(); } catch (e) {} asr = null; asrId = ''; } }
+          if (!cues) return;
+          const JUNK = /^(thank you|thanks for watching|thanks|you|bye|okay|oh|ah|mm+|hmm+|la+|ooh+|woo+)\W*$/i, spans = [];
+          for (const c of cues) {
+            const txt = String(c.text || '').trim(); if (!txt || JUNK.test(txt)) continue;
+            if ((txt.match(/\p{L}{2,}/gu) || []).length < 2) continue;      // not two real words
+            const e = c.end > c.start ? c.end : c.start + sungSecs(txt);
+            spans.push([c.start - 0.5, e + 0.5]);
+          }
+          const words = (a, b) => spans.some(w => w[0] < b && w[1] > a);
+          const keep = [], moved = []; let secs = 0;
+          for (const [a, b] of j.keep) {
+            const segs = []; let cur = null;                                   // 1 s steps, joined into runs with words / without
+            for (let q = a; q < b; q += 1) { const e = Math.min(b, q + 1), w = words(q, e); if (cur && cur.w === w) cur.e = e; else { cur = { s: q, e, w }; segs.push(cur); } }
+            for (const g of segs) {
+              if (g.w || g.e - g.s < 3) keep.push([g.s, g.e]);                 // words, or a short gap between lines (a breath, a held note)
+              else { moved.push({ a: g.s, b: g.e, v: j.nJ, d: [false], why: 'sounds sung, but no clear words' }); secs += g.e - g.s; }
+            }
+          }
+          j.keep = mergeSpans(keep); j.unsure = j.unsure.concat(moved).sort((p, q) => p.a - q.a);
+          if (secs) j.note = ((j.note || '') + ' ' + Math.round(secs) + ' second' + (Math.round(secs) === 1 ? '' : 's') + ' sounded sung but had no clear words, so ' + (moved.length > 1 ? 'they were' : 'it was') + ' listed for you, set to Cut.').trim();
+        };
         // After the split: taggers judge the Vocals stem; unsure parts go to you. Returns padded keep spans.
         const judge = async url => {
           status('Checking the Vocals stem…');
           const j = await judgeStem(await decodeMono(url, 32000), status, LV());
+          await skeptic(j);
           const ref = { cut: [], left: j.unsure, note: j.note ? ' ' + j.note : '' }; let kept = [];   // unsure parts go straight to you (transcriber referees were too slow)
           const msgs = [];
           if (j.cut.length) msgs.push('The taggers heard no voice in ' + j.cut.length + ' part' + (j.cut.length > 1 ? 's' : '') + ' of the Vocals stem, so ' + (j.cut.length > 1 ? 'they were' : 'it was') + ' moved out: ' + j.cut.map(c => fmt(c.a) + '–' + fmt(c.b) + ' (' + c.what + ')').join(', ') + '.');
@@ -10567,9 +10897,9 @@
           return pd.length ? pd : [[-10, -9]];
         };
         status('Decoding audio…');
-        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
+        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
         const mask = null, nmask = null, wantJ = agree.checked && !want.includes('Vocals') ? want.concat('Vocals') : want;
-        const res = await run(id, pcm, pcm ? wantJ : want, { judge: agree.checked && !pcm ? (u => { judgedNative = true; return judge(u); }) : null, strength: +sl.value, gpu: gpu.checked && !LV(), lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
+        const res = await run(id, pcm, pcm ? wantJ : want, { judge: agree.checked && !pcm ? (u => { judgedNative = true; return judge(u); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
         pcm = null;
         if (agree.checked && !judgedNative && res.Vocals) {               // in-page engines: judge the finished Vocals, then move the cut parts
           const toUrl = e => URL.createObjectURL(e.blob || encode(e).blob);
@@ -10583,15 +10913,21 @@
           if (!want.includes('Vocals')) delete res.Vocals;
         }
         const files = []; let vidFail = 0;
-        for (const n of want) {                                          // encode one at a time, free each stem after
-          status('Encoding ' + n + '…'); await tick();
-          let e = res[n].blob ? res[n] : encode(res[n]); delete res[n];
-          if (e.ext === 'wav') {                                          // the Android engines' WAV: about 7x smaller as MP3
-            try { const mp = await wavToMp3(e.blob, f => status('Encoding ' + n + '… ' + Math.round(f * 100) + '%')); if (mp) e = { blob: mp, ext: 'mp3' }; }
-            catch (err) { console.warn('WAV to MP3 failed, keeping the WAV:', err); }
-          }
+        // The Android engines' WAV is about 7x smaller as MP3. All stems start encoding at once, in background threads.
+        const encd = {}, frac = {}; let lastPct = -1, muxing = false;
+        const encStatus = () => { const k = Object.keys(frac); if (!k.length || muxing) return; const p = Math.round(k.reduce((a, q) => a + frac[q], 0) / k.length * 100); if (p !== lastPct) { lastPct = p; status('Encoding ' + (k.length > 1 ? k.length + ' stems' : k[0]) + '… ' + p + '%'); } };
+        status('Encoding…'); await tick();
+        for (const n of want) {
+          const e = res[n].blob ? res[n] : encode(res[n]); delete res[n];
+          if (e.ext !== 'wav') { encd[n] = Promise.resolve(e); continue; }
+          frac[n] = 0;
+          encd[n] = wavToMp3(e.blob, f => { frac[n] = f; encStatus(); }).then(mp => mp ? { blob: mp, ext: 'mp3' } : e, err => { console.warn('WAV to MP3 failed, keeping the WAV:', err); return e; });
+        }
+        for (const n of want) {
+          const e = await encd[n]; delete encd[n];
           let blob = e.blob, ext = e.ext;
-          if (vid.checked && t.kind === 'video') {
+          if (vid.checked && (t.kind === 'video' || t.convertedFromVideo)) {   // a song turned into audio with To MP3 still holds its video
+            muxing = true;
             try { blob = await muxVideo(t.url, e.blob, f => status('Adding video to ' + n + '… ' + Math.round(f * 100) + '%')); ext = blob.type.includes('mp4') ? 'mp4' : 'webm'; }
             catch (err) { console.error(err); vidFail++; blob = e.blob; ext = e.ext; }
           }
@@ -10600,10 +10936,10 @@
         videoBlobCache = null; videoBlobFor = null;
         addSplit(files, { srcId: t.dbId, srcTitle: t.title, makePlaylist: mkpl.checked, showInTab: mkpl.checked && pltab.checked });
         status('Done. Added ' + files.length + ' split track' + (files.length > 1 ? 's' : '') + ' to Split tracks' + (mkpl.checked ? ' + a playlist.' : '.') + (window.__ppLastSep || '') + maskNote + (vidFail ? ' ' + vidFail + ' stem' + (vidFail > 1 ? 's' : '') + ' saved as audio only (video failed).' : ''));
-      } catch (e) { console.error(e); status('Error: ' + errText(e)); }
+      } catch (e) { console.error(e); status('Error: ' + errText(e)); if (window.ppToast) window.ppToast('Splitting failed: ' + errText(e)); }
       if (NATIVE) NP.keepAlive({ on: false }).catch(() => {});
       wl && wl.release().catch(() => {});
-      splitting = false; heavyJob = false; go.disabled = false; refresh();
+      splitting = false; heavyJob = false; go.disabled = false; go.style.display = ''; refresh();
     }
     // The person judges the parts the AIs disagree on. Each row plays the Vocals stem for that part, with Keep or Cut.
     // A part that is partly singing and partly noise can be fine-tuned: it opens as a strip of short blocks (1 s, or 0.5 s
@@ -10632,6 +10968,8 @@
       '.ppv-rv .rv-foot .rv-done{margin-left:auto!important;border:0!important;background:var(--accent,#6ee7d0)!important;color:#06231d!important;padding:0 22px!important}';
     function reviewClips(clips, x, nJ, cutMsg) {
       return new Promise(done => {
+        const pauseSong = () => { try { const A = window.__ppApi; A && A.pause && A.pause(); } catch (e) {} };
+        pauseSong();   // the song would play over the clips
         if (!document.getElementById('ppv-rv-css')) { const c = document.createElement('style'); c.id = 'ppv-rv-css'; c.textContent = RV_CSS; document.head.appendChild(c); }
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
         const fmt1 = s0 => { const m = Math.floor(s0 / 60), r = s0 - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(r % 1 ? 1 : 0); };
@@ -10650,10 +10988,13 @@
           raf = requestAnimationFrame(tickHead);
         };
         const play = i => {
-          if (playing === i) return stop(); stop();
+          if (playing === i) return stop(); stop(); pauseSong();
           ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
           const c = clips[i], a = Math.max(0, Math.floor((c.a - PAD) * 16000)), b = Math.min(x.length, Math.ceil((c.b + PAD) * 16000));
-          if (b <= a) return; const buf = ctx.createBuffer(1, b - a, 16000); buf.getChannelData(0).set(x.subarray(a, b));
+          if (b <= a) return; const buf = ctx.createBuffer(1, b - a, 16000), ch = buf.getChannelData(0); ch.set(x.subarray(a, b));
+          // quiet parts (soft piano, a faint voice) were too quiet to judge: bring each clip's peak up to 0.8 (at most 40x, so near-silence is not blasted)
+          let pk = 0; for (let q = 0; q < ch.length; q++) { const v = Math.abs(ch[q]); if (v > pk) pk = v; }
+          if (pk > 1e-5) { const g = Math.min(40, 0.8 / pk); if (g > 1.05) for (let q = 0; q < ch.length; q++) ch[q] *= g; }
           off = a / 16000 - (c.a - PAD);   // the lead-in is shorter at the very start of the song
           src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.onended = () => { if (playing === i) { src = null; playing = -1; cancelAnimationFrame(raf); draw(); } };
           ctx.resume && ctx.resume(); t0 = ctx.currentTime; src.start(); playing = i; draw(); tickHead();
@@ -10664,7 +11005,9 @@
           C.forEach(k => { for (let i = 0; i < k.n;) { if (!k.keep[i]) { i++; continue; } let j = i; while (j < k.n && k.keep[j]) j++; out.push([k.c.a + i * k.B, k.c.a + j * k.B]); i = j; } });
           done(out);
         };
+        const scrollParent = el => { for (let e = el.parentElement; e; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) return e; } return null; };
         function draw() {
+          const l0 = box.querySelector('.rv-list'), sc0 = l0 ? l0.scrollTop : 0, par = box.isConnected ? scrollParent(box) : null, ps = par ? par.scrollTop : 0;
           const nMix = C.filter(k => state(k) === 'mix').length;
           box.innerHTML = (cutMsg ? '<div class="rv-msg">' + cutMsg + '</div>' : '') +
             '<div class="rv-head">' + clips.length + ' part' + (clips.length > 1 ? 's' : '') + ' to check: the taggers were not sure, or the part sounds like one they cut (or like the singing). Each starts on the AIs\' best guess. Play each one and keep what is singing. Nothing is cut until you press Done.</div>' +
@@ -10682,6 +11025,7 @@
                 '</div>';
             }).join('') + '</div>' +
             '<div class="rv-foot"><button type="button" data-all="1">Keep all</button><button type="button" data-all="0">Cut all</button><button type="button" class="rv-done" data-done="1">Done</button></div>';
+          const l1 = box.querySelector('.rv-list'); if (l1) l1.scrollTop = sc0; if (par) par.scrollTop = ps;   // a click must not throw you back to the top
           if (playing >= 0) { const cur = box.querySelector('.rv-row[data-i="' + playing + '"]'); cur && cur.scrollIntoView({ block: 'nearest' }); }
         }
         box.addEventListener('click', e => {

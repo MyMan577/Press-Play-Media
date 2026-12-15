@@ -113,6 +113,13 @@ AI on your phone: the engines
     Licence: MIT
     https://onnxruntime.ai
 
+* Qualcomm AI Runtime (QNN, QAIRT 2.33)
+    By: Qualcomm Technologies
+    Why: Runs models on the Snapdragon NPU through ONNX Runtime. Its SDK also compiles the ready-made NPU versions of
+         Demucs and SCNet the app downloads on Snapdragon 8 Gen 3 phones, so they skip the long on-phone compile.
+    Licence: Qualcomm's own licence for the AI Runtime SDK (proprietary; the runtime libraries may be shipped in apps)
+    https://www.qualcomm.com/developer/software/qualcomm-ai-engine-direct-sdk
+
 * Transformers.js
     By: Hugging Face
     Why: Runs Whisper, Moonshine, the MiniLM embeddings and small chat models inside the app.
@@ -177,7 +184,7 @@ AI on your phone: the models
     Licence: MIT
     https://github.com/deezer/spleeter
 
-* UVR-MDX-NET models (Voc_FT, MDX-Net 1, Karaoke, Inst HQ 3, Kim Vocal 2)
+* UVR-MDX-NET models (Voc_FT, MDX-Net 1, Karaoke, Inst HQ 3, 4 and 5, Kim Vocal 2, Kim Inst, Crowd HQ 1)
     By: The Ultimate Vocal Remover project (Anjok07, aufr33, Kimberley Jensen and others)
     Why: High-quality vocal / instrumental splitting, and the vocals in the hybrid multi-stem sets.
     Licence: MIT (Ultimate Vocal Remover)
@@ -188,6 +195,17 @@ AI on your phone: the models
     Why: The quick 4-stem sets (vocals, drums, bass, other).
     Licence: MIT
     https://github.com/kuielab/mdx-net
+
+* Demucs, half-precision file (htdemucs fp16 weights)
+    By: Meta (Demucs, MIT); ONNX export by adowu
+    Why: The same Best 4-stem model with half the download.
+    https://huggingface.co/adowu/htdemucs-onnx
+
+* SCNet (SCNet and SCNet-large stem models)
+    By: Weinan Tong et al. (starrytong/SCNet, ICASSP 2024); checkpoints as released by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); ONNX int8 export by audiojs
+    Why: Fast, good 4-stem split (vocals, drums, bass, other), run on the phone's NPU when that is quicker.
+    Licence: MIT. Trained on MUSDB18-HQ, which is licensed for educational use.
+    https://github.com/starrytong/SCNet
 
 * Discogs-EffNet, genre (Discogs 400, MTG-Jamendo genre) and mood models
     By: Music Technology Group, Universitat Pompeu Fabra (Essentia)
@@ -237,6 +255,18 @@ AI on your phone: the models
     Why: Smaller chat models for Bloopy.
     Licence: Apache 2.0
     https://github.com/QwenLM/Qwen2.5
+
+* Ministral 3 3B
+    By: Mistral AI; LiteRT-LM build by the LiteRT community (Google)
+    Why: Another chat model for Bloopy, run on the phone GPU.
+    Licence: Apache 2.0
+    https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512
+
+* Qwen3 and Qwen3.5 (0.6B, 0.8B, 1.7B, 4B, 4B Instruct 2507)
+    By: The Qwen team, Alibaba Cloud; LiteRT-LM builds by the LiteRT community (Google)
+    Why: Faster and smarter chat models for Bloopy.
+    Licence: Apache 2.0
+    https://huggingface.co/Qwen
 
 * Gemma 3 1B
     By: Google DeepMind; LiteRT version by the litert-community on Hugging Face
@@ -519,7 +549,7 @@ Used by: Capacitor (Copyright (c) 2017-present Drifty Co.), ONNX Runtime
 Distil-Whisper (Hugging Face), Moonshine (Useful Sensors), Demucs (Copyright
 (c) Meta Platforms, Inc. and affiliates), Spleeter (Copyright (c) 2019-present
 Deezer), Ultimate Vocal Remover (Copyright (c) 2022 Anjok07), MDX-Net
-(Copyright (c) 2021 KUIELab), Phi-4-mini (Copyright (c) Microsoft
+(Copyright (c) 2021 KUIELab), SCNet (Copyright (c) 2024 starrytong), Phi-4-mini (Copyright (c) Microsoft
 Corporation), EfficientAT
 (Florian Schmid), JSZip (Copyright (c) 2009-2016 Stuart Knightley, David
 Duponchel, Franz Buchinger, Antonio Afonso), mp4-muxer (Copyright (c) 2023
@@ -606,7 +636,7 @@ Apache License 2.0
 ===========================================================================
 
 Used by: AndroidX and Media3, Kotlin, Transformers.js, LiteRT-LM, kokoro-js
-and Kokoro-82M, all-MiniLM-L6-v2, Qwen2.5, openWakeWord (code), jsQR, PDF.js, Firebase JS SDK, Gradle,
+and Kokoro-82M, all-MiniLM-L6-v2, Qwen2.5, Qwen3, Ministral 3, openWakeWord (code), jsQR, PDF.js, Firebase JS SDK, Gradle,
 the Android Gradle plugin, and the Coming Soon font.
 
                                  Apache License
