@@ -451,6 +451,29 @@
   // the song playing in the app, for games that follow its beat: its saved tempo and key (from the
   // song tagger, if it has been tagged) and how loud its low end is right now
   var songTags = { id:null, bpm:0, key:'', at:0 };
+  // The song's beats, found by the beat-tracking AI (the one Stem Jam uses) the first time a game asks for them, in
+  // the background, and kept for the last 40 songs. null until they are ready (or if they cannot be found).
+  var beatMem = {}, beatBusy = null, BEAT_KEY = 'ppSongBeatsV1';
+  function beatStore(){ try { return JSON.parse(localStorage.getItem(BEAT_KEY)) || {}; } catch(e){ return {}; } }
+  function songBeats(t){
+    var id = String(t.dbId);
+    if (beatMem[id] !== undefined) return beatMem[id];
+    var st = beatStore();
+    if (st[id]) { beatMem[id] = st[id].b; return beatMem[id]; }
+    var AI = window.__ppRhythmAI;
+    if (!AI || !AI.beats || !t.url || beatBusy) return null;
+    beatBusy = id;
+    AI.beats(t.url).then(function(r){
+      var b = (r && r.beats || []).map(function(x){ return Math.round(x * 1000) / 1000; });
+      beatMem[id] = b.length >= 8 ? b : false;
+      if (b.length >= 8) {
+        var s2 = beatStore(); s2[id] = { b:b, at:Date.now() };
+        var ids = Object.keys(s2).sort(function(x, y){ return s2[y].at - s2[x].at; }); ids.slice(40).forEach(function(k){ delete s2[k]; });
+        try { localStorage.setItem(BEAT_KEY, JSON.stringify(s2)); } catch(e){}
+      }
+    }).catch(function(e){ console.warn('song beats', e); beatMem[id] = false; }).then(function(){ beatBusy = null; });
+    return null;
+  }
   var hub = window.__ppHub = {
     song: function(g){
       var a = window.__ppApi, t = null;
@@ -464,7 +487,8 @@
         songTags = { id:t.dbId, bpm:(c && c.bpm) || 0, key:(c && c.key) || '', at:now };
       }
       var bass = window.__ppBassLevel ? window.__ppBassLevel() : -1;
-      return { playing:playing, id:t.dbId, title:t.title || '', bpm:songTags.bpm, key:songTags.key, bass:bass };
+      var pos = window.__ppSongPos ? window.__ppSongPos() : -1;
+      return { playing:playing, id:t.dbId, title:t.title || '', bpm:songTags.bpm, key:songTags.key, bass:bass, pos:pos, beats:songBeats(t) };
     },
     sessionStart: function(g){
       if (sess) hub.sessionEnd();

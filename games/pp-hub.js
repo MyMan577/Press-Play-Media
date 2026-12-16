@@ -31,7 +31,8 @@
     take: function(kind){ return +call('take', [kind], 0) || 0; },
     // what the player's equipped Playground charms do in this game: 'score' and 'coins' multiply (1 if none), everything else adds (0 if none)
     charm: function(kind){ var d = (kind === 'score' || kind === 'coins') ? 1 : 0, v = +call('charm', [kind], d); return isFinite(v) ? v : d; },
-    // the song playing in the app: { playing, id, title, bpm (0 if not tagged), key, bass (low-end level, -1 if unknown) }
+    // the song playing in the app: { playing, id, title, bpm (0 if not tagged), key, bass (low-end level, -1 if unknown),
+    // pos (seconds into the song, -1 if unknown), beats (the song's beat times in seconds, null until the AI has found them) }
     song: function(){ return call('song', [], null); },
     // how many of a boost are waiting, without using them
     peek: function(kind){ return +call('peek', [kind], 0) || 0; },

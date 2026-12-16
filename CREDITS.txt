@@ -73,6 +73,12 @@ Playing music and video
     Licence: LGPL 2.1 or later. libVLC bundles many other open-source libraries (among them FFmpeg, libass, libsmb2, libdsm, libupnp, live555, libmicrodns, libbluray, libdvdread, TagLib, libxml2, FreeType, HarfBuzz, Opus, Vorbis, FLAC), each under its own licence (LGPL, GPL, BSD, MIT, zlib and others). Their full list and texts are in VLC's source. The source code of the libVLC build used is available from VideoLAN at https://code.videolan.org/videolan/vlc-android and as the libvlc-all package on Maven Central.
     https://www.videolan.org
 
+* Material Design icons
+    By: Google
+    Why: The buttons of the VLC player (play, skip, audio track, subtitles, picture size, brightness, volume and others) and of the home screen widgets (shuffle, resume, random, sleep, library, queue).
+    Licence: Apache 2.0
+    https://fonts.google.com/icons
+
 * lamejs (LAME MP3 encoder in JavaScript)
     By: Zhuker, on LAME by the LAME project
     Why: Turns songs, stems and videos into MP3 files.
@@ -184,9 +190,9 @@ AI on your phone: the models
     Licence: MIT
     https://github.com/deezer/spleeter
 
-* UVR-MDX-NET models (Voc_FT, MDX-Net 1, Karaoke, Inst HQ 3, 4 and 5, Kim Vocal 2, Kim Inst, Crowd HQ 1)
-    By: The Ultimate Vocal Remover project (Anjok07, aufr33, Kimberley Jensen and others)
-    Why: High-quality vocal / instrumental splitting, and the vocals in the hybrid multi-stem sets.
+* UVR-MDX-NET models (Voc_FT, MDX-Net 1, Karaoke 1 and 2, Inst HQ 3, 4 and 5, Kim Vocal 2, Kim Inst, Crowd HQ 1, Reverb HQ)
+    By: The Ultimate Vocal Remover project (Anjok07, aufr33, Kimberley Jensen, FoxJoy and others)
+    Why: High-quality vocal / instrumental splitting, karaoke, crowd and reverb removal, and the vocals in the hybrid multi-stem sets.
     Licence: MIT (Ultimate Vocal Remover)
     https://github.com/Anjok07/ultimatevocalremovergui
 
@@ -200,6 +206,73 @@ AI on your phone: the models
     By: Meta (Demucs, MIT); ONNX export by adowu
     Why: The same Best 4-stem model with half the download.
     https://huggingface.co/adowu/htdemucs-onnx
+
+* Demucs FT (htdemucs_ft: four fine-tuned Demucs models, one per stem)
+    By: Meta (Demucs, MIT); ONNX export by StemSplitio
+    Why: The slow, best-quality Demucs 4-stem set.
+    Licence: MIT
+    https://huggingface.co/StemSplitio/htdemucs-ft-onnx
+
+* DrumSep v2 (splits drums into kick, snare, cymbals and toms)
+    By: inagoy (drumsep, a Hybrid Demucs fine-tune); v2 fine-tune by Gridshift Studio; 10-second fp16 re-export by Acapellas;
+        Hybrid Demucs by Meta (Alexandre Defossez)
+    Why: The Drum kit set: drum parts for drummers and remixes.
+    Licence: MIT. The training audio's rights are not documented by the authors.
+    https://github.com/inagoy/drumsep
+    https://huggingface.co/gridshiftstudio/drumsep-onnx
+    https://huggingface.co/Acapellas/drumsep-v2-onnx
+
+* Mel-Band RoFormer vocals (Kim)
+    By: Kimberley Jensen (KimberleyJSN/melbandroformer); Mel-Band RoFormer architecture by Ju-Chiang Wang, Wei-Tsung Lu and Minz Won
+        (ByteDance); code by Phil Wang (lucidrains) and Roman Solovyev (ZFTurbo, Music-Source-Separation-Training)
+    Why: The cleanest vocal / instrumental split, exported for the app by tools/npu/rofo_export.py.
+    Licence: MIT
+    https://huggingface.co/KimberleyJSN/melbandroformer
+
+* BS-RoFormer karaoke and Mel-Band RoFormer dereverb (anvuew)
+    By: anvuew (karaoke dataset by becruily; the dereverb model is fine-tuned from Kim's Mel-Band RoFormer)
+    Why: Karaoke (lead vocal only) and reverb removal, exported for the app by tools/npu/rofo_export.py. The converted files are
+        published on this project's "rofo-cpu-1" release; the original checkpoints are at the addresses below.
+    Licence: GPL-3.0 (https://www.gnu.org/licenses/gpl-3.0.html)
+    https://huggingface.co/anvuew/karaoke_bs_roformer
+    https://huggingface.co/anvuew/dereverb_mel_band_roformer
+
+* BS-RoFormer ViperX 1297 (vocals), Mel-Band RoFormer crowd and Mel-Band RoFormer denoise
+    By: viperx (BS-RoFormer 1297); aufr33 and viperx (crowd); aufr33 (denoise); shared through Ultimate Vocal Remover and
+        Music-Source-Separation-Training (the crowd weights re-uploaded by oulianov, the denoise weights by poiqazwsx)
+    Why: A second very clean vocal model, and crowd and noise removal, exported for the app by tools/npu/rofo_export.py. The
+        converted files are published on this project's "rofo-cpu-1" release; the original checkpoints are at the addresses below.
+    Licence: none stated by the authors; released freely for use with UVR and Music-Source-Separation-Training.
+    https://github.com/TRvlvr/model_repo/releases/tag/all_public_uvr_models
+    https://huggingface.co/oulianov/mel_band_roformer_crowd_aufr33_viperx
+    https://huggingface.co/poiqazwsx/melband-roformer-denoise
+    https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v.1.0.4
+
+* MDX23C InstVoc HQ (vocals / instrumental)
+    By: Anjok07 and aufr33 (Ultimate Vocal Remover); TFC-TDF-Net v3 architecture by Minseok Kim, Jun Hyung Lee and Soonyoung Jung
+        (KUIELab, Sound Demixing Challenge 2023); training code by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training)
+    Why: Clean vocals and instrumental, quicker than the RoFormers. Rewritten for the app's MDX-Net path by tools/npu/mdx23c_export.py
+        and published on this project's "rofo-cpu-1" release.
+    Licence: MIT (Ultimate Vocal Remover)
+    https://github.com/TRvlvr/model_repo/releases/tag/all_public_uvr_models
+    https://github.com/kuielab/sdx23
+
+* BS-RoFormer male / female chorus
+    By: Sucial (fine-tuned from BS-RoFormer ViperX 1297 on the opencpop and M4Singer datasets)
+    Why: Splits a vocal into its male and female voices, exported for the app by tools/npu/rofo_export.py (published on
+        "rofo-cpu-1").
+    Licence: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
+    https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer
+
+* UVR VR models: De-Echo Normal and Aggressive, DeEcho-DeReverb, BVE (lead / backing vocals)
+    By: FoxJoy (De-Echo, DeEcho-DeReverb), aufr33 and the Ultimate Vocal Remover project (BVE); VR architecture by tsurumeso
+        (vocal-remover); ONNX files by LeeAeron
+    Why: Echo and reverb removal and splitting lead from backing vocals. UVR's band pipeline is rewritten in Java
+        (StemNative.vr) around the ONNX mask networks.
+    Licence: MIT (Ultimate Vocal Remover, vocal-remover; the ONNX files are published under MIT)
+    https://github.com/Anjok07/ultimatevocalremovergui
+    https://github.com/tsurumeso/vocal-remover
+    https://huggingface.co/LeeAeron/uvr_vr
 
 * SCNet (SCNet and SCNet-large stem models)
     By: Weinan Tong et al. (starrytong/SCNet, ICASSP 2024); checkpoints as released by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); ONNX int8 export by audiojs
@@ -235,6 +308,21 @@ AI on your phone: the models
     Converted to ONNX for the app (fixed 30-second window).
     Licence: MIT
     https://github.com/CPJKU/beat_this
+
+* ADTOF Frame_RNN (drum transcription)
+    By: Mickaël Zehren, Marco Alunno and Paolo Bientinesi. ONNX conversion by the Silly MIDI Tools project (thebluescreen).
+    Why: Stem Jam's drum game: finds every kick, snare, hi-hat, tom and cymbal hit in a song, to make the notes you play.
+    "High-Quality and Reproducible Automatic Drum Transcription from Crowdsourced Data", Signals 2023.
+    Licence: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
+    https://github.com/MZehren/ADTOF
+    https://huggingface.co/thebluescreen/adtof-drums-onnx
+
+* SwiftF0 (pitch detection)
+    By: Lars Nieradzik
+    Why: Stem Jam's vocal game: follows the singer's pitch in the Vocals stem, to place the notes you play.
+    Changed for the app: its pitch range is fixed to the model's full range, and its two outputs are joined into one.
+    Licence: MIT
+    https://github.com/lars76/swift-f0
 
 * all-MiniLM-L6-v2
     By: The sentence-transformers project (Nils Reimers and others), on MiniLM by Microsoft
@@ -1554,6 +1642,9 @@ Library.
 ===========================================================================
 GNU General Public License 3.0 (referenced by the LGPL 3.0)
 ===========================================================================
+
+Used by: the BS-RoFormer karaoke and Mel-Band RoFormer dereverb models by anvuew (see Part 1), which Press Play
+downloads as separate files and does not change other than converting them to ONNX (tools/npu/rofo_export.py).
 
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007

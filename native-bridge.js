@@ -33,11 +33,13 @@
     N.mirror = N.decorateAnalyser = N.setVizTrim = N.queueNext = N.queueNav = N.nowPlaying = N.updateMeta = N.setFxProvider = N.companionFx = N.setVideoFilterCss = N.screenOn = N.scheduleRect = N.resync = N.enterPip = function () {};
     N.boot = function () { return Promise.resolve(); };
     N.pushCatalog = N.migrateAll = function () {};
+    N.widgetData = function () { return Promise.resolve({ want: false }); };
     N.snapshot = function () { return Promise.reject(new Error('not native')); };
     N.sameUri = function () { return false; };
     N.canNative = function () { return false; };
     N.expectAdvance = function () {};
     N.crossfade = function () { return Promise.resolve(false); };
+    N.setAB = function () { return false; };
     N.cancelCrossfade = function () {};
     N.sleep = function () { return false; };
     N.jobs = { run: function (title, fn) { return fn(function () {}); } };
@@ -213,6 +215,18 @@
     if (cur && cur.active) { cur.advancedUri = uri; cur.adopting = true; }
   };
   N.active = function () { return !!(cur && cur.active); };
+  // A-B loop: the native player makes the jump back to A itself (it keeps running while Android holds this page).
+  // o: { aMs, bMs, preMs, gapMs, count, done, finished }, or null for no loop. False: not playing natively, the page loops.
+  N.setAB = function (o) {
+    var S = cur;
+    if (!S || !S.active || !Player.setAB) return false;
+    var id = S.loadId;
+    (S.loading || Promise.resolve()).then(function () {
+      if (cur !== S || !S.active || id !== S.loadId || !S.uri) return;
+      return Player.setAB(o ? Object.assign({ on: true, uri: S.uri }, o) : { on: false });
+    }).catch(function () {});
+    return true;
+  };
   N.videoActive = function () { return !!(cur && cur.active && cur.kind === 'video'); };
   /** The native video's frame rate (0 if unknown), for exact frame stepping. */
   N.videoFps = function () { return N.videoActive() && cur.fps > 0 ? cur.fps : 0; };
@@ -517,6 +531,10 @@
       if (!N.hooks.syncTo) return;
       Player.getState().then(function (s) { if (s && !s.alarm && s.uri) N.hooks.syncTo(s.uri); }).catch(function () {});
     });
+    Player.addListener('ab', function (e) {
+      var S = cur; if (!S || !S.active || !S.uri || !sameUri(e.uri, S.uri)) return;
+      if (N.hooks.ab) N.hooks.ab(e);
+    });
     Player.addListener('diag', function (d) { if (N.hooks.toast) N.hooks.toast(d.msg, 'error'); });
     Player.addListener('notice', function (d) { if (N.hooks.toast) N.hooks.toast(d.msg); });
     // The file opened, but a stream in it has no decoder here (e.g. a DTS soundtrack): the page may hand it to VLC.
@@ -540,6 +558,8 @@
       Lib.addListener('mediaChanged', function () { if (N.hooks.mediaChanged) N.hooks.mediaChanged(); });
       Lib.addListener('scanProgress', function (e) { if (N.hooks.scanProgress) N.hooks.scanProgress(e); });
       Lib.addListener('voiceSearch', function (e) { if (N.hooks.voiceSearch) N.hooks.voiceSearch(e.query || ''); });
+      Lib.addListener('appAction', function (e) { if (e && e.name && N.hooks.appAction) N.hooks.appAction(e.name); });
+      Lib.addListener('widgetWant', function () { if (N.hooks.widgetWant) N.hooks.widgetWant(); });
       Lib.addListener('openUris', function (e) { if (N.hooks.entries) N.hooks.entries(e.entries || [], 'open'); });
     }
     document.addEventListener('visibilitychange', function () { if (!document.hidden) N.resync(); syncViz(); syncFxTimer(); });
@@ -909,6 +929,11 @@
   };
 
   // ---------- library catalog for Android Auto / Assistant / car kits ----------
+  // What the phone's Up Next, Playlists, Sleep Timer and Streak widgets show (pp-widgets.js). Resolves {want}.
+  N.widgetData = function (json) {
+    if (!Lib || !Lib.setWidgetData) return Promise.resolve({ want: false });
+    return Lib.setWidgetData({ json: json });
+  };
   N.pushCatalog = function (items, playlists) { call(function () { return Player.setCatalog({ items: items, playlists: playlists }); }); };
   // Move every legacy IndexedDB track onto disk so the whole library is playable/browsable natively.
   N.migrateAll = async function (tracks) {
@@ -927,6 +952,7 @@
       var p = await Lib.getPendingOpen();
       if (p.entries && p.entries.length && N.hooks.entries) N.hooks.entries(p.entries, 'open');
       if (p.query != null && N.hooks.voiceSearch) N.hooks.voiceSearch(p.query);
+      if (p.action && N.hooks.appAction) N.hooks.appAction(p.action);
     } catch (e) {}
   };
 })();
