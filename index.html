@@ -344,8 +344,18 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     'body[data-th="round"] :is(' + SEL + '){ border-radius:50% !important; }';
   document.head.appendChild(css);
 
+  // Boxes are shaped only once they are on screen or near it (the observer says so without making the browser lay out
+  // the page). A Library of thousands of rows used to be shaped all at once at start, which held the app for over 10 s.
   var pending = new Set(), raf = 0;
-  var seen = window.IntersectionObserver ? new IntersectionObserver(function(es){ es.forEach(function(e){ if (e.isIntersecting){ seen.unobserve(e.target); queue(e.target); } }); }, { rootMargin: '300px' }) : null;
+  var seen = window.IntersectionObserver ? new IntersectionObserver(function(es){
+    var ms = [];
+    es.forEach(function(e){ if (e.isIntersecting){ seen.unobserve(e.target); var m = measureBox(e.target); if (m) ms.push(m); } });
+    ms.forEach(writeBox);
+  }, { rootMargin: '300px', scrollMargin: '300px' }) : null;   // scrollMargin: also just below the edge of a scrolling list
+  // a box with no size yet (in a closed sheet or a hidden tab): shaped once it gets one
+  var sized = window.ResizeObserver ? new ResizeObserver(function(es){
+    es.forEach(function(e){ if (e.contentRect.width > 0 && e.contentRect.height > 0){ sized.unobserve(e.target); queue(e.target); } });
+  }) : null;
   function ROWS(box){ return box.classList.contains('track-thumb') || (box.classList.contains('ph-thumb') && !!box.closest('.ph-trk')); }
   // Bars: many covers come as a wide picture with the square art in the middle and solid or blurred bars down the
   // sides (or top and bottom), so the file's own shape is not the picture's. Auto finds the real picture inside them
@@ -430,9 +440,13 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   // Show only the picture inside the bars (object-view-box crops what the picture shows, then object-fit fills the box)
   function cropImg(img, c){
     if (!c){ if (img.classList.contains('th-crop')){ img.classList.remove('th-crop'); img.style.removeProperty('object-view-box'); } return; }
-    img.classList.add('th-crop');
     var pc = function(v){ return (v * 100).toFixed(2) + '%'; };
-    img.style.setProperty('object-view-box', 'inset(' + pc(c.y) + ' ' + pc(1 - c.x - c.w) + ' ' + pc(1 - c.y - c.h) + ' ' + pc(c.x) + ')', 'important');
+    var ivb = 'inset(' + pc(c.y) + ' ' + pc(1 - c.x - c.w) + ' ' + pc(1 - c.y - c.h) + ' ' + pc(c.x) + ')';
+    // only when it changes: every style write is seen by the observer below, which would queue the box again
+    if (img.dataset.thIvb === ivb && img.classList.contains('th-crop')) return;
+    img.dataset.thIvb = ivb;
+    img.classList.add('th-crop');
+    img.style.setProperty('object-view-box', ivb, 'important');
   }
   function liveImg(box){ var img = box.querySelector('img'); return img && img.complete && img.naturalWidth > 0 && getComputedStyle(img).display !== 'none' ? img : null; }
   function ratioOf(img){
@@ -448,22 +462,37 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     if (img) r = ratioOf(img);
     return r || (box.classList.contains('ph-thumb') ? 1.7778 : 1);
   }
-  function shapeBox(box){
-    if (!box || !box.isConnected) return;
+  // Shaping a box reads the page's layout (its size, its parent's width, the picture's style) and then writes to it.
+  // Done box by box, every read after a write makes the browser lay out the whole page again: with a big library
+  // (thousands of rows) that held the app for 10 seconds and more at start. So each frame first measures every box
+  // it takes on (reads only), then writes them all, and stops measuring after a few ms; the rest waits a frame.
+  function measureBox(box){
+    if (!box || !box.isConnected) return null;
+    var m = { box: box, cls: '', slot: '' };
     var homeRow = box.classList.contains('ph-thumb') && !!box.closest('.ph-row:not(.expanded)');
     if (!homeRow && !box.classList.contains('th-h') && !box.classList.contains('th-w')){
       // big art that fills its container's width, or a box with a size of its own (list rows, small widgets, the mini
       // player)? The second keeps that size as its slot, and the picture sits in it, centred, in its own shape, so the
       // text beside it still lines up row after row.
       var p = box.parentElement, bw = box.offsetWidth, bh = box.offsetHeight, pw = p ? p.clientWidth : 0;
-      if (!bw || !bh){ if (seen) seen.observe(box); return; }   // not laid out yet (a row off screen): look again when it comes into view
-      if (pw && bw >= pw * 0.9) box.classList.add('th-w');
-      else { box.classList.add('th-h'); box.dataset.thSlot = bw + 'x' + bh; }
+      if (!bw || !bh){ m.wait = true; return m; }   // not laid out yet (a row off screen): look again when it comes into view
+      if (pw && bw >= pw * 0.9) m.cls = 'th-w';
+      else { m.cls = 'th-h'; m.slot = bw + 'x' + bh; }
     }
-    var r = targetRatio(box), v = r.toFixed(4);
-    var im = liveImg(box); if (im) cropImg(im, shape === 'auto' ? trimOf(im) : null);
+    m.r = targetRatio(box);
+    m.img = liveImg(box);
+    m.trim = m.img && shape === 'auto' ? trimOf(m.img) : null;
+    return m;
+  }
+  function writeBox(m){
+    var box = m.box;
+    if (m.wait){ if (sized) sized.observe(box); return; }
+    if (m.cls){ box.classList.add(m.cls); if (m.slot) box.dataset.thSlot = m.slot; }
+    var r = m.r, v = r.toFixed(4);
+    if (m.img) cropImg(m.img, m.trim);
     if (box.classList.contains('th-h')){
-      var sl = box.dataset.thSlot.split('x'), sw = +sl[0], sh = +sl[1];
+      var sl = (box.dataset.thSlot || '0x0').split('x'), sw = +sl[0], sh = +sl[1];
+      if (!sw || !sh) return;
       // song rows (Library, an open playlist): a wide picture keeps the row's full height instead of shrinking into
       // the small square, so every row gets a 16:9 slot and the titles still line up
       if (ROWS(box) && (shape === 'auto' || shape === 'wide')) sw = Math.max(sw, Math.round(sh * 1.7778));
@@ -482,8 +511,23 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
       var card = box.closest('.ph-card'); if (card) card.style.setProperty('--th-ar', v);
     }
   }
-  function flush(){ raf = 0; pending.forEach(shapeBox); pending.clear(); }
-  function queue(box){ if (box){ pending.add(box); if (!raf) raf = requestAnimationFrame(flush); } }
+  var BUDGET = 8;
+  function flush(){
+    raf = 0;
+    var t0 = performance.now(), done = [];
+    for (var it = pending.values(), n = it.next(); !n.done; n = it.next()){
+      var box = n.value; pending.delete(box);
+      var m = measureBox(box); if (m) done.push(m);
+      if (performance.now() - t0 > BUDGET) break;
+    }
+    done.forEach(writeBox);
+    if (pending.size && !raf) raf = requestAnimationFrame(flush);
+  }
+  function queue(box){
+    if (!box) return;
+    if (seen){ seen.unobserve(box); seen.observe(box); return; }   // observe again: it reports the box's place afresh
+    pending.add(box); if (!raf) raf = requestAnimationFrame(flush);
+  }
   function scan(root){
     if (!root || root.nodeType !== 1) return;
     if (root.matches && root.matches(SEL)) queue(root);
@@ -45712,7 +45756,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (o.tint === 'custom' && okCol(o.color)) return o.color;
     return 'hsl(' + hue(name.toLowerCase()) + ' 58% 54%)';   // each folder its own colour, the same every time
   }
-  function artHTML(o, arts, name, icon, n){
+  function folderArtHTML(o, arts, name, icon, n){
     var shape = SHAPES.some(function(x){ return x[0] === o.shape; }) ? o.shape : 'folder', pics = o.pics === false ? [] : arts;
     var count = o.count === false || n == null ? '' : '<span class="pwf-cnt">' + svg(icon === 'sparkle' ? 'sparkle' : 'music') + n + '</span>';
     if (shape === 'folder' || shape === 'open'){
@@ -45730,11 +45774,11 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     return '<div class="pwf-art pwf-mo pwf-mo-' + (!pics.length ? 0 : pics.length < 4 ? 1 : 4) + (shape === 'circle' ? ' pwf-round' : '') + '">' + inner + count + '</div>';
   }
   function tileHTML(o, wid, node, hidden){
-    return '<button type="button" class="pwf-tile' + (hidden ? ' pwf-hid' : '') + '" style="--pwf-c:' + esc(tint(o, node.name)) + '" data-pwf-open="' + esc(node.path) + '" data-pwf-w="' + esc(wid) + '">' + artHTML(o, node.arts, node.name, 'folder', node.n) +
+    return '<button type="button" class="pwf-tile' + (hidden ? ' pwf-hid' : '') + '" style="--pwf-c:' + esc(tint(o, node.name)) + '" data-pwf-open="' + esc(node.path) + '" data-pwf-w="' + esc(wid) + '">' + folderArtHTML(o, node.arts, node.name, 'folder', node.n) +
       '<span class="pwf-tn">' + esc(node.name) + '</span><span class="pwf-ts">' + node.n + (node.n === 1 ? ' file' : ' files') + (hidden ? ' · hidden' : '') + '</span></button>';
   }
   function newTileHTML(o, wid, n, w, arts){
-    return '<button type="button" class="pwf-tile pwf-new" style="--pwf-c:var(--accent)" data-pwf-open="' + NEW_KEY + '" data-pwf-w="' + esc(wid) + '">' + artHTML(o, arts, 'New', 'sparkle', n) +
+    return '<button type="button" class="pwf-tile pwf-new" style="--pwf-c:var(--accent)" data-pwf-open="' + NEW_KEY + '" data-pwf-w="' + esc(wid) + '">' + folderArtHTML(o, arts, 'New', 'sparkle', n) +
       '<span class="pwf-tn">New</span><span class="pwf-ts">' + (n ? n + ' added lately' : 'Nothing lately') + (w ? ' · ' + w + ' waiting' : '') + '</span></button>';
   }
   function waitingHTML(w){
