@@ -1094,6 +1094,16 @@
     });
   }
 
+  // Toast from Java the moment a model's first piece has run (where it really ran, how long it took) or a run failed, so the
+  // hardware and any NPU trouble are known at the start of a split, not at the end.
+  const ranToast = e => {
+    if (!e || !window.ppToast) return;
+    const hw = /npu|nnapi|gpu/i.test(String(e.accel)) ? 'the NPU' : 'the CPU', t = e.firstSec != null ? ' (first piece ' + (+e.firstSec).toFixed(1) + ' s)' : '';
+    window.ppToast(e.failed ? 'Stems: ' + e.model + ' failed on ' + hw + ': ' + e.why
+      : 'Stems: ' + e.model + ' running on ' + hw + t + (e.why && hw === 'the CPU' ? '. Not on the NPU: ' + e.why : ''));
+  };
+  const ranListen = () => NP && NP.addListener ? NP.addListener('ran', ranToast) : Promise.resolve({ remove() {} });
+
   async function nativeStems(m, id, track, wanted, opts, status, onProgress) {
     const SS = window.Capacitor.Plugins.SpleeterSeparator;
     status('Preparing audio…');
@@ -1104,6 +1114,7 @@
     // Until the first chunk is done, a seconds counter shows the load is alive (it used to sit silent on "Loading models…").
     let loadLbl = 'Loading models…', running = false; const lt0 = Date.now();
     const ltick = setInterval(() => { if (!running) status(loadLbl + ' ' + Math.round((Date.now() - lt0) / 1000) + ' s'); }, 1000);
+    const hr = await ranListen();
     const h = await NP.addListener('progress', e => { if (e && e.note) { loadLbl = e.note; running = false; status(e.note); return; } running = true; onProgress(e.fraction); status('Separating… ' + Math.round(e.fraction * 100) + '%'); });
     const nm = opts.nmask || (opts.judge || +opts.gate > 0 ? {} : null), hid = !!nm && !wanted.includes('Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
     const W = hid ? wanted.concat('Vocals') : wanted;                 // vocals are needed to put the removed sound back
@@ -1140,10 +1151,9 @@
           ? { kind: 'demucs', model: p.key, sources: p.sources, stems: p.stems }
           : { kind: 'mdx', model: p.key, stem: p.stem, nfft: p.nfft, dimF: p.dimF, dimT: p.dimT || 256, comp: p.comp }) }, base));
       else out = await NP.separate(Object.assign({ kind: 'mdx', model: id, nfft: m.nfft, dimF: m.dimF, dimT: m.dimT || 256, comp: m.comp, swap: !!m.swap }, base));
-    } finally { h.remove(); clearInterval(ltick); }
+    } finally { h.remove(); hr.remove(); clearInterval(ltick); }
     if (m.cpu) out.npuNote = '';                                       // runs on the CPU by design: nothing to warn about
     window.__ppLastSep = ' (' + Math.round(out.seconds) + ' s on ' + out.accel + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
-    if (out.npuNote && window.ppToast) window.ppToast('Ran on the CPU, not the NPU: ' + out.npuNote);   // an issue worth knowing about
     try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     if (opts.judge && out.files.Vocals) {                              // after the split: the taggers judge the finished Vocals stem
       try { const sp = await opts.judge(window.Capacitor.convertFileSrc(out.files.Vocals)); if (sp) { nm.spans = sp; nm.floor = 0; nm.fade = MASKS[3].fade; } }
@@ -1175,9 +1185,10 @@
     const saved = await SS.writeInput({ name: 'track-' + Date.now() + '.audio', data: b64 });
     window.__ppLastSep = '';
     const h = await SS.addListener('progress', e => { onProgress(e.fraction); status('Separating… ' + Math.round(e.fraction * 100) + '%'); });
+    const hr = await ranListen();
     let out;
     try { out = await SS.separate({ input: saved.path, sharp: opts.strength, nnapi: opts.nnapi !== false && ls0('ppvAccel_spleeter2') !== 'cpu' && !cpuOnly.has('spleeter2'), tune: false }); try { localStorage.setItem('ppvAccel_spleeter2', /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
-    finally { h.remove(); }
+    finally { h.remove(); hr.remove(); }
     window.__ppLastSep = ' (' + Math.round(out.seconds) + ' s on ' + out.accel + ')';
     { const gm = opts.nmask || (+opts.gate > 0 ? {} : null); if (gm) { window.__ppLastSep += await nativeGate(gm, out.vocals, opts.gate, status); if (gm.spans) window.__ppLastSep += await nativeMask(gm, out.vocals, [out.instrumental], status); } }
     const grab = async p => new Blob([await (await fetch(window.Capacitor.convertFileSrc(p))).arrayBuffer()], { type: 'audio/wav' });
