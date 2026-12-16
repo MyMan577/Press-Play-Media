@@ -2,6 +2,11 @@
 <html lang="en">
 <head>
 
+<script id="pp-installed">
+/* When this phone first ran this version of the app: a time on a new install, '0' when the app was already in use
+   (it had saved data). The tutorial only offers itself to new installs. Runs first, before anything saves. */
+try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstalledAt', localStorage.length ? '0' : String(Date.now())); } catch (e) {}
+</script>
 <script id="pp-errlog">
 /* Error log: problems the app runs into are noted on this phone only (the last 60), so they can be copied into a bug
    report from Settings. Nothing is sent anywhere. Loaded first so it also catches errors while the app starts. */
@@ -5451,7 +5456,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
                   <div class="tool-dropdown-label" style="padding-top:10px;">Volume booster</div>
                   <div class="boost-row">
                     <span class="boost-row-label">All songs</span>
-                    <input type="range" id="master-boost-slider" min="100" max="600" step="5" value="100">
+                    <input type="range" id="master-boost-slider" min="100" max="1000" step="5" value="100">
                     <span class="boost-row-val" id="master-boost-val">100%</span>
                   </div>
                   <label class="override-toggle">
@@ -5460,10 +5465,10 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
                   </label>
                   <div class="boost-row is-override-target">
                     <span class="boost-row-label">This song</span>
-                    <input type="range" id="track-boost-slider" min="25" max="600" step="5" value="100" disabled>
+                    <input type="range" id="track-boost-slider" min="25" max="1000" step="5" value="100" disabled>
                     <span class="boost-row-val" id="track-boost-val">100%</span>
                   </div>
-                  <p class="boost-hint">Boosting past 100% can distort loud passages. Raise gradually and watch for crackling.</p>
+                  <p class="boost-hint">Past 100%, songs get louder by being squeezed and warmed up. Near the top, loud songs start to sound crunchy.</p>
                   <button class="full-row" id="boost-reset-btn">Reset boost</button>
                 </div>
               </div>
@@ -19347,7 +19352,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // (which caps at 100%). masterBoost is the universal ("all songs") level;
   // an individual song can optionally override it instead of stacking on
   // top of it - only one of the two is ever actually applied at once.
-  let masterBoost = 1;   // 1 = 100% (no boost), up to 6 = 600%
+  let masterBoost = 1;   // 1 = 100% (no boost), up to 10 = 1000%
   let trackBoost = 1;    // this song's own boost, only used while the override is on
   let trackBoostOverrideActive = false;
   const TRACK_BOOST_KEY = 'playerTrackBoosts';
@@ -20494,18 +20499,28 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     // regardless of which combination of knobs caused it, instead of every
     // effect having to individually guess at safe headroom.
     const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -2;
-    limiter.knee.value = 3;
-    limiter.ratio.value = 10;
-    limiter.attack.value = 0.002;
-    limiter.release.value = 0.12;
+    limiter.threshold.value = -1;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.05;
+    // Loudness for the booster (above 100% only): a smooth saturation that grows with the boost, ahead of
+    // the limiter, so 600% is clearly louder than 300% instead of being squashed back down. A WaveShaper only
+    // reads -1..1, so the signal is scaled down by BOOST_SAT_RANGE going in and the curve scales it back.
+    const boostIn = ctx.createGain();
+    boostIn.gain.value = 1 / BOOST_SAT_RANGE;
+    const boostSat = ctx.createWaveShaper();
+    boostSat.oversample = '2x';
+    boostSat.curve = boostSatCurve(effectiveBoost());
 
     // Everything from masterGain through outGain is wired up lazily by
     // rewireFxChain() below rather than connected here, so a fresh graph
     // starts with every FX stage - including the ScriptProcessor bitcrusher -
     // fully bypassed until a knob actually asks for it.
     trackGain.connect(masterGain);
-    outGain.connect(limiter);
+    outGain.connect(boostIn);
+    boostIn.connect(boostSat);
+    boostSat.connect(limiter);
     limiter.connect(analyser);
     analyser.connect(ctx.destination);
     // Negative latency = hold the SOUND back (for when the picture arrives
@@ -20517,7 +20532,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       analyser, dataArray, source, filters, masterGain, trackGain, filtersConnected: null,
       subsonicFilter, bassFilter, bassPeak, filterLP, filterHP, distortion, bitcrusher, lastDistortionAmount: distortionAmount,
       exciterBandpass, exciterShaper, exciterHighpass, exciterGain, lastExciterAmount: -1,
-      convolver, wetDampLP, wetDampHP, reverbDryGain, reverbWetGain, outGain, limiter,
+      convolver, wetDampLP, wetDampHP, reverbDryGain, reverbWetGain, outGain, limiter, boostSat,
       echoDelay, echoFeedback, echoWetGain, tremoloGain, tremoloLFO, tremoloDepth,
       audioDelay, audioDelayOn: false,
       fxWiring: null
@@ -20712,7 +20727,28 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     commitState(){ commitEqState(); }
   };
 
+  // The booster's saturation curve (see the graph): tanh(d*x)/d, with d = sqrt(log10(boost)), so 100% is a straight line.
+  const BOOST_SAT_RANGE = 16;
+  function effectiveBoost(){ return trackBoostOverrideActive ? trackBoost : masterBoost; }
+  let boostSatCache = null;
+  function boostSatCurve(boost){
+    const d = boost > 1 ? Math.sqrt(Math.min(1, Math.log10(boost))) : 0;
+    const key = Math.round(d * 1000);
+    if (boostSatCache && boostSatCache.key === key) return boostSatCache.curve;
+    const n = 4096, curve = new Float32Array(n);
+    for (let i = 0; i < n; i++){
+      const x = ((i * 2) / (n - 1) - 1) * BOOST_SAT_RANGE;
+      curve[i] = key ? Math.tanh(d * x) / d : x;
+    }
+    boostSatCache = { key, curve };
+    return curve;
+  }
+  function applyBoostSatAll(){
+    const c = boostSatCurve(effectiveBoost());
+    Object.values(graphs).forEach(g => { if (g && g.boostSat && g.boostSat.curve !== c) g.boostSat.curve = c; });
+  }
   function applyMasterBoostAll(){
+    applyBoostSatAll();
     // Only one of master/track boost is ever actually applied - when a
     // track override is active, master's gain node is neutralized so the
     // two don't stack.
@@ -20727,6 +20763,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     // override is on, so the track gain has to be kept in step on all of them too.
     const v = (trackBoostOverrideActive ? trackBoost : 1) * rgFactor();
     Object.values(graphs).forEach(g => { if (g && g.trackGain) rampParam(g.trackGain.gain, v); });
+    applyBoostSatAll();
   }
 
   // For games (the Obby Prodigy's beat lock): how loud the low end (kick, bass) of the playing song is
@@ -27649,7 +27686,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     setEqEnabled(globalEqEnabled);
     refreshEqOverrideUI();
 
-    if (typeof s.masterBoost === 'number' && s.masterBoost >= 1 && s.masterBoost <= 6){
+    if (typeof s.masterBoost === 'number' && s.masterBoost >= 1 && s.masterBoost <= 10){
       masterBoost = s.masterBoost;
     }
     applyMasterBoostAll();
@@ -32752,7 +32789,7 @@ async function ppMp4Chapters(blob){
     const PERK_LEVELS = { speed: 340, skip: 360, boost: 425 };
     const PERKS_KEY = 'ppxpPerksV1';
     const QUICK_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-    const QUICK_BOOSTS = [100, 125, 150, 200, 300];
+    const QUICK_BOOSTS = [100, 150, 200, 300, 600, 1000];
     const perks = { introSec: 0, outroSec: 0 };
     (function loadPerks(){
       try {
@@ -51988,7 +52025,7 @@ body.ptu-calm #pp-tut .ptu-txt .c{opacity:1}
 // top when the spot is low on the screen). A step can wait for the user to do the thing; "Do it" makes small Bloopy do it.
 // Chapters practise on Bloopy's demo songs (made here, kept in memory only: main part 29c), and chapters that change
 // settings put them back at the end (a snapshot of localStorage, restored with a reload that comes back to the end card).
-// Progress is kept in localStorage 'ppTutV1'. Offered once on a fresh install; always in Settings > Tutorial.
+// Progress is kept in localStorage 'ppTutV1'. Offered once on a new install only (ppInstalledAt); always in Settings > Tutorial.
 (function(){
   'use strict';
   var KEY = 'ppTutV1', RESUME = 'ppTutResume', LIB_KEY = 'playerPlaylistMeta';
@@ -52536,8 +52573,11 @@ body.ptu-calm #pp-tut .ptu-txt .c{opacity:1}
       var res = null; try { res = sessionStorage.getItem(RESUME); sessionStorage.removeItem(RESUME); } catch(e){}
       if (res){ if (res.indexOf('menu:') === 0) return; var ch = CH.find(function(c){ return c.id === res; }); if (ch){ build(); endCard(ch); } return; }
       if (S.seen) return;
+      // Only a new install gets the tour by itself. People who already used the app know their way around
+      // (they still find it in Settings > Tutorial).
+      var inst = 0; try { inst = +localStorage.getItem('ppInstalledAt') || 0; } catch(e){}
       var meta = null; try { meta = JSON.parse(localStorage.getItem(LIB_KEY) || 'null'); } catch(e){}
-      var fresh = !(meta && meta.length) && api().tracks().length === 0;
+      var fresh = inst > 0 && !(meta && meta.length) && api().tracks().length === 0;
       S.seen = Date.now(); save();
       if (fresh && CH.length) start(CH[0].id, { first: true });
     }, 700);
