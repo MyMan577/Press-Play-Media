@@ -10,9 +10,21 @@
   // Official UVR5 model release (settings from UVR's mdx_model_data/model_data.json). GitHub sends no CORS headers,
   // so these files can only be downloaded by the Android app (Java); models marked nativeOnly are hidden in the browser.
   const UVR = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/';
+  const RF = 'https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/';
   // One MDX pass of a multi-stem set. key: where the file is stored (shared with the 2-stem model of the same file, so nothing downloads twice).
   const KL = (set, stem, nfft, dimT) => ({ kind: 'mdx', key: 'mx_kl' + set + '_' + stem, file: UVR + 'kuielab_' + set + '_' + stem + '.onnx', stem: stem[0].toUpperCase() + stem.slice(1), nfft, dimF: 2048, dimT, comp: 1.035 });
   const VFT = { kind: 'mdx', key: 'mdx_voc', file: 'UVR-MDX-NET-Voc_FT.onnx', stem: 'Vocals', nfft: 7680, dimF: 3072, comp: 1.021 };
+  // Demucs FT (StemSplitio's ONNX export, MIT: same exporter and format as htdemucs.onnx, which is byte-identical to theirs):
+  // four fine-tuned copies of the network, each trusted for one stem only (the Demucs "htdemucs_ft" bag).
+  const FT = st => ({ kind: 'demucs', key: 'dft_' + st, file: 'https://huggingface.co/StemSplitio/htdemucs-ft-onnx/resolve/main/htdemucs_ft_' + st + '_fp16weights.onnx',
+    sources: ['drums', 'bass', 'other', 'vocals'], stems: st === 'vocals' ? ['Vocals', 'Instrumental'] : [st[0].toUpperCase() + st.slice(1)] });
+  // UVR VR models (v5.1, 4 bands; ONNX by LeeAeron, pinned): their band settings, from UVR's model data (4band_v3 / 4band_v3_sn).
+  const VRB = (cc) => ({ bins: 672, pre_filter_start: 668, pre_filter_stop: 672, offset: 64, window: 512, bands: [
+    { sr: 7350, hl: 80, n_fft: 640, crop_start: 0, crop_stop: 85, hpf_start: 0, hpf_stop: 0, lpf_start: 25, lpf_stop: 53 },
+    { sr: 7350, hl: 80, n_fft: 320, crop_start: 4, crop_stop: 87, hpf_start: 25, hpf_stop: 12, lpf_start: 31, lpf_stop: 62 },
+    { sr: 14700, hl: 160, n_fft: 512, crop_start: 17, crop_stop: 216, hpf_start: 48, hpf_stop: 24, lpf_start: 139, lpf_stop: 210 },
+    { sr: 44100, hl: 480, n_fft: 960, crop_start: 78, crop_stop: 383, hpf_start: 130, hpf_stop: 86, lpf_start: 0, lpf_stop: 0, convert_channels: cc }] });
+  const VRF = 'https://huggingface.co/LeeAeron/uvr_vr/resolve/d1cd356c2e04ab8756735124719eef8d3d071079/';
   const KIM2 = { kind: 'mdx', key: 'mdx_kim2', file: UVR + 'Kim_Vocal_2.onnx', stem: 'Vocals', nfft: 7680, dimF: 3072, comp: 1.009 };
   const MODELS = {
     spleeter2: { label: 'Fast · 2 stems (~80 MB)', kind: 'spleeter', files: { vocals: 'spleeter-vocals.onnx', accomp: 'spleeter-accompaniment.onnx' }, sources: [] },
@@ -20,7 +32,7 @@
     spleeter5: { label: 'Spleeter · 5 stems with piano (~100 MB, app only)', kind: 'sp4', five: true, nativeOnly: true, files: { all: 'https://huggingface.co/PaulChana/divider-models/resolve/main/spleeter_5stems/spleeter_5stems.onnx' }, sources: ['vocals', 'piano', 'drums', 'bass', 'other'] },
     // Middle tier: MDX-Net with 2048 bins, about 3x faster than Voc_FT on CPU, far cleaner than Spleeter.
     mdx_lite:  { label: 'Balanced vocals · MDX-Net Lite (~30 MB)', kind: 'mdx', file: UVR + 'UVR_MDXNET_1_9703.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 2048, comp: 1.03 },
-    mdx_kara:  { label: 'Karaoke · lead vocal only, keeps backing vocals (~30 MB)', kind: 'mdx', file: UVR + 'UVR_MDXNET_KARA.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 2048, comp: 1.035 },
+    mdx_kara:  { label: 'Karaoke 1 · lead vocal only, keeps backing vocals (~30 MB)', kind: 'mdx', file: UVR + 'UVR_MDXNET_KARA.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 2048, comp: 1.035 },
     mdx_voc:   { label: 'Cleaner vocals · MDX-Net (~67 MB)', kind: 'mdx', file: 'UVR-MDX-NET-Voc_FT.onnx', sources: [], nfft: 7680, dimF: 3072, comp: 1.021 },
     // More 2-stem UVR models. swap: the model outputs the instrumental, so the vocals are what is left.
     mdx_kim2:  { label: 'Clearest vocals · Kim Vocal 2 (~64 MB, app only)', kind: 'mdx', file: UVR + 'Kim_Vocal_2.onnx', nativeOnly: true, sources: [], nfft: 7680, dimF: 3072, comp: 1.009 },
@@ -28,6 +40,11 @@
     mdx_insthq5:{ label: 'Newest instrumental · MDX Inst HQ 5 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET-Inst_HQ_5.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.01, swap: true },
     mdx_insthq4:{ label: 'Clean instrumental · MDX Inst HQ 4 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET-Inst_HQ_4.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.01, swap: true },
     mdx_kiminst:{ label: 'Clean instrumental · Kim Inst (~67 MB, app only)', kind: 'mdx', file: UVR + 'Kim_Inst.onnx', nativeOnly: true, sources: [], nfft: 7680, dimF: 3072, comp: 1.02, swap: true },
+    // Karaoke 2: outputs the instrumental with the backing vocals kept, so the lead vocal is what is left.
+    mdx_kara2: { label: 'Karaoke 2 · lead vocal only, keeps backing vocals (~53 MB, app only)', kind: 'mdx', file: UVR + 'UVR_MDXNET_KARA_2.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2048, comp: 1.065, swap: true },
+    // Reverb HQ (FoxJoy): outputs the reverb. Vocals = the reverb that was removed, Instrumental = the song without it (as Crowd HQ 1).
+    // It hears reverb as what differs between left and right, so reverb that is the same in both channels (mono) stays.
+    mdx_reverb:{ label: 'Remove reverb · Reverb HQ (~67 MB, app only)', kind: 'mdx', file: UVR + 'Reverb_HQ_By_FoxJoy.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 3072, dimT: 512, comp: 1.035 },
     // Crowd HQ 1: Instrumental = the recording with the crowd taken out, Vocals = the crowd that was removed.
     mdx_crowd: { label: 'Remove crowd noise · Crowd HQ 1 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET_Crowd_HQ_1.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.0, swap: true },
     demucs4:   { label: 'Best · 4 stems (316 MB)', kind: 'demucs', file: 'htdemucs.onnx',    sources: ['drums', 'bass', 'other', 'vocals'] },
@@ -37,12 +54,45 @@
     // BS-RoFormer SW (jarredou, CC BY-NC-SA 4.0): 6 stems, rewritten for the Snapdragon NPU (tools/npu/rofo_export.py); the file is built
     // and published with the NPU version (npu-prebuilt-5). STFT, masks and iSTFT run in Java (StemNative.rofo).
     rofo6:     { label: '6 stems, cleanest · BS-RoFormer SW (~360 MB + 640 MB NPU version, app only)', kind: 'rofo', nativeOnly: true, file: 'https://github.com/MyMan577/Terrifying-Press/releases/download/npu-prebuilt-5/bsrofo_sw.onnx', sources: ['bass', 'drums', 'other', 'vocals', 'guitar', 'piano'] },
+    // 1-stem RoFormers: Snapdragon 8 Gen 3 NPU via ready-made files (npu-prebuilt-6), else CPU. Exported by tools/npu/rofo_export.py, published by .github/workflows/rofo-models.yml.
+    // StemNative.rofo with hop (Mel-Band: 441) and Instrumental = the song minus the model's stem (swap: the stem is the Instrumental).
+    rofo_kim:  { label: 'Cleanest vocals · Mel-Band RoFormer Kim (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_vocals_kim.onnx' },
+    rofo_kara: { label: 'Karaoke · BS-RoFormer, lead vocal only (~116 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 512, sources: ['vocals'], file: RF + 'bsrofo_karaoke.onnx' },
+    // dereverb: the model gives the voice without reverb; with swap that is the Instrumental and the reverb is Vocals (as Reverb HQ)
+    rofo_derev:{ label: 'Remove reverb · Mel-Band RoFormer dereverb (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_dereverb.onnx' },
+    // MDX23C InstVoc HQ (UVR, TFC-TDF-Net v3): rewritten as spectrogram in, Vocals spectrogram out (tools/npu/mdx23c_export.py), so it runs
+    // on the MDX-Net path (8192-point FFT, 4096 bins, 256 frames); NPU file in npu-prebuilt-6. On the CPU: about as clean as Kim's RoFormer and nearly 3x faster.
+    mdx23c:    { label: 'Clean vocals · MDX23C InstVoc HQ (~225 MB, app only)', kind: 'mdx', nativeOnly: true, sources: [], file: RF + 'mdx23c_instvoc_hq.onnx', nfft: 8192, dimF: 4096, dimT: 256, comp: 1.0 },
+    // ViperX 1297: the BS-RoFormer that started the RoFormer line in UVR (vocals SDR 12.97 against Kim's 11.4 on its test set).
+    rofo_viperx:{ label: 'Vocals · BS-RoFormer ViperX 1297 (~350 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'bsrofo_vocals_viperx.onnx' },
+    // denoise (aufr33): the model gives the sound without noise; with swap that is the Instrumental and the noise is Vocals (as Reverb HQ)
+    rofo_denoise:{ label: 'Remove noise · Mel-Band RoFormer denoise (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_denoise.onnx' },
+    // crowd (aufr33, viperx): the model gives the crowd, so Vocals = the crowd and Instrumental = the recording without it (as Crowd HQ 1)
+    rofo_crowd:{ label: 'Remove crowd noise · Mel-Band RoFormer crowd (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_crowd.onnx' },
+    // Male/female (Sucial, CC BY-NC-SA 4.0): splits a vocal (best a Vocals stem) into the male and the female voices. stems replaces
+    // the usual Vocals/Instrumental pair: Java finds each stem by its lower-case name in sources.
+    rofo_mf:   { label: 'Male / female voices · BS-RoFormer (~270 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['male', 'female'], stems: ['Male', 'Female'], file: RF + 'bsrofo_male_female.onnx' },
+    // UVR VR models, run by StemNative.vr (UVR's band pipeline in Java); the network on the NPU with npu-prebuilt-6's files, else CPU. invert: the file written from the model is the
+    // removed part (echo, reverb) and the other stem the input minus it, so the top end above the models' 17.5 kHz stays in the cleaned stem.
+    vr_deecho: { label: 'Remove echo · UVR De-Echo Normal (~127 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Normal.onnx', vr: VRB(''), invert: true },
+    vr_deecho_a:{ label: 'Remove echo, stronger · UVR De-Echo Aggressive (~127 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Aggressive.onnx', vr: VRB(''), invert: true },
+    vr_dereverb:{ label: 'Remove echo and reverb · UVR DeEcho-DeReverb (~223 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-DeEcho-DeReverb.onnx', vr: VRB(''), invert: true },
+    // BVE: the model's own stem is the backing vocals; Lead = the input minus them (and keeps the top end).
+    vr_bve:    { label: 'Lead / backing vocals · UVR BVE (~223 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], stems: ['Lead', 'Backing'], file: VRF + 'UVR-BVE-4B_SN-44100-1.onnx', vr: VRB('stereo_n'), sstem: 'Backing', ostem: 'Lead' },
     // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): small 4-stem models; the STFT runs in Java, the network on the NPU (SCNet Large's LSTMs on the CPU).
     // On the S24 Ultra they are not faster than Demucs on the NPU and usually not cleaner, so they are not offered as the quick pick.
     scnet:     { label: 'Small 4 stems · SCNet (~13 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
     scnet_l:   { label: '4 stems · SCNet Large (~45 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet-large/resolve/95f22d9e68f6cab78aef358f1a0de248d4edf805/scnet-large.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
     // ---- Multi-stem sets (Android app): several models run one after another, each gives its own stems. ----
     // kuielab: the MDX-Net models that won the 2021 Music Demixing Challenge (one small model per stem; A has longer chunks).
+    // Demucs FT: four runs of the full network (NPU: ready-made files in npu-prebuilt-6 for Snapdragon 8 Gen 3). Instrumental = the song minus the FT vocals.
+    dft4:      { label: 'Best 4 stems, slow · Demucs FT (~660 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['drums', 'bass', 'other', 'vocals'],
+                 passes: [FT('vocals'), FT('drums'), FT('bass'), FT('other')] },
+    // Drum kit: Demucs (the small file, so it shares its download and NPU version with demucs4s) splits the song, then DrumSep v2
+    // (inagoy's HDemucs drum model fine-tuned by Gridshift, 10 s re-export by Acapellas; MIT) splits its drums. DrumSep: NPU with its ready-made file (Snapdragon 8 Gen 3), else CPU.
+    drumkit:   { label: 'Drum kit · kick, snare, cymbals, toms + 4 stems (~330 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['drums', 'bass', 'other', 'vocals', 'kick', 'snare', 'cymbals', 'toms'],
+                 passes: [{ kind: 'demucs', key: 'demucs4s', file: 'https://huggingface.co/adowu/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx', sources: ['drums', 'bass', 'other', 'vocals'], stems: ['Vocals', 'Instrumental', 'Drums', 'Bass', 'Other'] },
+                          { kind: 'drumsep', key: 'drumsep2', file: 'https://huggingface.co/Acapellas/drumsep-v2-onnx/resolve/main/drumsep_v2_w10_f16w.onnx', stems: ['Kick', 'Snare', 'Cymbals', 'Toms'] }] },
     // Hybrids: the vocals come from a dedicated vocal model, drums/bass/other(/guitar/piano) from a 4- or 6-stem model.
     mdx4_b:    { label: 'Quick 4 stems · MDX-Net B (~110 MB, app only)', kind: 'multi', nativeOnly: true, sources: ['vocals', 'drums', 'bass', 'other'],
                  passes: [KL('b', 'vocals', 6144, 256), KL('b', 'drums', 4096, 128), KL('b', 'bass', 16384, 256), KL('b', 'other', 8192, 256)] },
@@ -139,7 +189,7 @@
   const cpuOnly = new Set((() => { try { return JSON.parse(localStorage.getItem('ppvCpuOnly') || '[]'); } catch (e) { return []; } })());   // models whose NNAPI output came back NaN: always CPU
   const markCpu = key => { cpuOnly.add(key); try { localStorage.setItem('ppvCpuOnly', JSON.stringify([...cpuOnly])); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
   const hasBad = d => { if (!d || !d.length) return true; const st = Math.max(1, (d.length / 512) | 0); for (let i = 0; i < d.length; i += st) if (!Number.isFinite(d[i])) return true; return !Number.isFinite(d[d.length - 1]); };
-  const wantNnapi = key => { if (cpuOnly.has(key) || /^demucs/.test(key) || /^(tgh_|tg_hinst$|tg_hvoice$|tg_hgenre$|tg_effnet$|tg_effstyle$|tg_mn10$|tg_beat$|ww_)/.test(key)) return false;   // tagger models stay on CPU: NNAPI fp16 blurs the embedding and the in-graph log-mel, so every score came out weak
+  const wantNnapi = key => { if (cpuOnly.has(key) || /^demucs/.test(key) || /^(tgh_|tg_hinst$|tg_hvoice$|tg_hgenre$|tg_effnet$|tg_effstyle$|tg_mn10$|tg_beat$|tg_adtof$|tg_swift$|ww_)/.test(key)) return false;   // tagger models stay on CPU: NNAPI fp16 blurs the embedding and the in-graph log-mel, so every score came out weak
      try { return localStorage.getItem('ppvNnapi') !== '0'; } catch (e) { return true; } };
   const b64Memo = new WeakMap();
   async function nativeSession(key) {
@@ -1060,8 +1110,8 @@
     const accKey = 'ppvAccel2_' + id, remembered = ls0(accKey);
     // A model that already lost or gave NaN stays on CPU. Demucs and the multi-model sets keep their verdict on the Java side
     // (per model file), so the page's old 'cpu' note does not block them: Demucs now tries the Snapdragon NPU once.
-    const ownVerdict = /^demucs/.test(id) || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo';
-    const useNn = opts.nnapi !== false && (opts.retry || !cpuOnly.has(id)) && (ownVerdict || opts.retry || remembered !== 'cpu');   // retry: the page's own CPU marks are ignored too
+    const ownVerdict = /^demucs/.test(id) || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr';
+    const useNn = !m.cpu && opts.nnapi !== false && (opts.retry || !cpuOnly.has(id)) && (ownVerdict || opts.retry || remembered !== 'cpu');   // retry: the page's own CPU marks are ignored too
     // tune (optional checkbox): race the NPU/NNAPI against the CPU once per model per phone (verdict remembered natively). Off: the NPU is
     // used straight away, and only a crash or NaN output moves that model to the CPU (also remembered).
     // fast: no optimization level picked, so run flat out (spinning pool, big-model memory arena, less Demucs overlap, rest only at critical heat).
@@ -1081,12 +1131,16 @@
         }
       } else if (m.kind === 'demucs') out = await NP.separate(Object.assign({ kind: 'demucs', model: id, sources: m.sources }, base));
       else if (m.kind === 'scnet') out = await NP.separate(Object.assign({ kind: 'scnet', model: id }, base));
-      else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, base));
-      else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'demucs'
+      else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, m.hop ? { hop: m.hop, sources: m.sources, swap: !!m.swap } : {}, base));
+      else if (m.kind === 'vr') out = await NP.separate(Object.assign({ kind: 'vr', model: id, vr: m.vr, invert: !!m.invert, sstem: m.sstem || (m.invert ? 'Vocals' : 'Instrumental'), ostem: m.ostem || (m.invert ? 'Instrumental' : 'Vocals') }, base));
+      else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'drumsep'
+          ? { kind: 'drumsep', model: p.key, stems: p.stems }
+          : p.kind === 'demucs'
           ? { kind: 'demucs', model: p.key, sources: p.sources, stems: p.stems }
           : { kind: 'mdx', model: p.key, stem: p.stem, nfft: p.nfft, dimF: p.dimF, dimT: p.dimT || 256, comp: p.comp }) }, base));
       else out = await NP.separate(Object.assign({ kind: 'mdx', model: id, nfft: m.nfft, dimF: m.dimF, dimT: m.dimT || 256, comp: m.comp, swap: !!m.swap }, base));
     } finally { h.remove(); clearInterval(ltick); }
+    if (m.cpu) out.npuNote = '';                                       // runs on the CPU by design: nothing to warn about
     window.__ppLastSep = ' (' + Math.round(out.seconds) + ' s on ' + out.accel + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
     if (out.npuNote && window.ppToast) window.ppToast('Ran on the CPU, not the NPU: ' + out.npuNote);   // an issue worth knowing about
     try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
@@ -1141,7 +1195,7 @@
     const W = hid ? wanted.concat('Vocals') : wanted;
     const mkEnc = n => n === 'Vocals' && hid ? { push() {}, finish() { return null; } } : makeEncoder(mkGate(n));
     if (m.kind === 'spleeter' && NATIVE && !pcm) return nativeSpleeter(opts.track, wanted, opts, status, onProgress);
-    if ((m.kind === 'sp4' || m.kind === 'mdx' || m.kind === 'demucs' || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo') && NATIVE && !pcm) return nativeStems(m, id, opts.track, wanted, opts, status, onProgress);
+    if ((m.kind === 'sp4' || m.kind === 'mdx' || m.kind === 'demucs' || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr') && NATIVE && !pcm) return nativeStems(m, id, opts.track, wanted, opts, status, onProgress);
     if (m.kind === 'spleeter') {
       status('Loading models…');
       const sess = { vocals: await makeSession('sp_vocals', false, opts.lv), accomp: await makeSession('sp_accomp', false, opts.lv) };
@@ -1172,7 +1226,7 @@
         return Object.fromEntries(outs.map((o, k) => [o.name, enc[k].finish()]).filter(q => q[1]));   // already {blob, ext}
       } finally { sess.forEach(x => x.release && x.release()); }
     }
-    if (m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo') throw new Error('This model set runs in the Android app only.');
+    if (m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr') throw new Error('This model set runs in the Android app only.');
     if (m.kind === 'mdx') {
       status('Loading model…');
       const sess = await makeSession(id, opts.gpu, opts.lv);
@@ -1192,7 +1246,7 @@
       return Object.fromEntries(outs.map((o, k) => [o.name, enc[k].finish()]).filter(q => q[1]));   // already {blob, ext}
     } finally { sess.release && sess.release(); }                       // free RAM right away
   }
-  const stemNames = id => MODELS[id].kind === 'spleeter' ? ['Vocals', 'Instrumental'] : ['Vocals', 'Instrumental'].concat(MODELS[id].sources.filter(s => s !== 'vocals').map(cap));
+  const stemNames = id => MODELS[id].stems ? MODELS[id].stems.slice() : MODELS[id].kind === 'spleeter' ? ['Vocals', 'Instrumental'] : ['Vocals', 'Instrumental'].concat(MODELS[id].sources.filter(s => s !== 'vocals').map(cap));
 
   // ---------- Auto-tagging ----------
   // 1) Essentia Discogs-EffNet (16 MB) + small heads: instruments, voice or instrumental, Discogs styles. CC BY-NC-SA 4.0 (non-commercial).
@@ -1206,6 +1260,9 @@
     tg_mn10: HFM + 'minhducjp/webdonhac-models/resolve/main/mn10_as.onnx',
     // Beat This! small (CPJKU, MIT), converted to ONNX for a fixed 30 s window: beats, downbeats, tempo, metre (11 MB)
     tg_beat: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/beat_this_small.onnx',
+    // Stem Jam: ADTOF drum transcription (CC BY-NC-SA 4.0, 2 MB) and SwiftF0 pitch (MIT, 135 KB; one input and one output for the app's engine)
+    tg_adtof: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/adtof_drums.onnx',
+    tg_swift: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/swiftf0.onnx',
     tg_hgenre: 'genre_discogs400-discogs-effnet-1.onnx',                // looked up in your HF_BASE repo first; Essentia is the fallback (TAG_FALLBACK)
     // Public fallback for the Styles section: MTG/Essentia's unmodified Discogs-EffNet ONNX (also outputs the 400 Discogs style activations).
     tg_effstyle: HFM + 'Heyian/discogs-effnet-onnx/resolve/main/discogs-effnet-bsdynamic-1.onnx'
@@ -5414,7 +5471,7 @@
       .ppv-ball .eyes{transform-box:fill-box;transform-origin:center}
       .ppv-ball .spark{transform-box:fill-box;transform-origin:center}
       .ppv-ball .sh{fill:#000;opacity:.25}
-      .ppv-ball .bd{fill:var(--accent,#7c5cff)}
+      .ppv-ball .bd{fill:#ef3b4b}
       .ppv-ball .eye{fill:#fff}.ppv-ball .pu{fill:#1a1a22}
       .ppv-ball .m{fill:none;stroke:var(--bl-ink,#1a1a22);stroke-width:2.4;stroke-linecap:round;display:none}
       .ppv-ball .m.open{fill:var(--bl-ink,#1a1a22);stroke:none}
@@ -5563,13 +5620,13 @@
     const blSkinOne = (k, part, g) => { const s = BL_SKINS[k]; return s && s[part] ? `<g class="sk" data-sk="${k}"${part === 'body' ? ` clip-path="url(#${g}bc)"` : ''}>${s[part](g)}</g>` : ''; };
     const blSkinPart = (part, g) => BL_SKIN_KEYS.map(k => blSkinOne(k, part, g)).join('');
     const blSkinCss = document.createElement('style');
-    blSkinCss.textContent = '.sk{display:none}.ppv-ball .bd{fill:var(--bl-skin,var(--accent,#7c5cff))}.ppv-ball .hd{fill:var(--bl-hand,var(--bl-skin,var(--accent,#7c5cff)))}.ppv-ball .arm{stroke:var(--bl-hand,var(--bl-skin,var(--accent,#7c5cff)))}' +
+    blSkinCss.textContent = '.sk{display:none}.ppv-ball .bd{fill:var(--bl-skin,#ef3b4b)}.ppv-ball .hd{fill:var(--bl-hand,var(--bl-skin,#ef3b4b))}.ppv-ball .arm{stroke:var(--bl-hand,var(--bl-skin,#ef3b4b))}' +
       BL_SKIN_KEYS.map(k => { const s = BL_SKINS[k]; return `[data-skin=${k}]{--bl-skin:${s.color};${s.hand ? '--bl-hand:' + s.hand + ';' : ''}${s.ink ? '--bl-ink:' + s.ink + ';' : ''}${s.eink ? '--bl-eink:' + s.eink + ';' : ''}}[data-skin=${k}] .sk[data-sk=${k}]{display:inline}`; }).join('') +
       '.ppv-ball[data-skin=soccer] .eye,.ppv-ball[data-skin=bunny] .eye,.ppv-ball[data-skin=penguin] .eye,.ppv-ball[data-skin=basketball] .eye{stroke:#b4b8c6;stroke-width:.8}';
     document.head.appendChild(blSkinCss);
     // small drawn preview of a skin for the menu (no key = the default Bloopy)
     const blSkinIcon = k => { const s = BL_SKINS[k], g = 'ppvs' + (++blIcId), ink = (s && s.ink) || '#1a1a22';
-      return `<svg class="bl-ic"${s ? ` data-skin="${k}"` : ''} viewBox="-8 -14 80 80" width="22" height="22" aria-hidden="true" style="vertical-align:-6px;margin-right:5px;overflow:visible"><defs>${BL_DEFS(g)}<radialGradient id="${g}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient></defs>${s ? blSkinOne(k, 'rear', g) : ''}<circle cx="32" cy="34" r="24" style="fill:${s ? s.color : 'var(--accent,#7c5cff)'}"/>${s ? blSkinOne(k, 'body', g) : ''}<circle cx="32" cy="34" r="24" fill="url(#${g})"/><circle cx="24" cy="31" r="5.5" fill="#fff" stroke="#b4b8c6" stroke-width=".8"/><circle cx="40" cy="31" r="5.5" fill="#fff" stroke="#b4b8c6" stroke-width=".8"/><circle cx="25" cy="32" r="2.6" fill="#1a1a22"/><circle cx="41" cy="32" r="2.6" fill="#1a1a22"/><path d="M25 43q7 6 14 0" fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>${s ? blSkinOne(k, 'front', g) : ''}</svg>`; };
+      return `<svg class="bl-ic"${s ? ` data-skin="${k}"` : ''} viewBox="-8 -14 80 80" width="22" height="22" aria-hidden="true" style="vertical-align:-6px;margin-right:5px;overflow:visible"><defs>${BL_DEFS(g)}<radialGradient id="${g}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient></defs>${s ? blSkinOne(k, 'rear', g) : ''}<circle cx="32" cy="34" r="24" style="fill:${s ? s.color : '#ef3b4b'}"/>${s ? blSkinOne(k, 'body', g) : ''}<circle cx="32" cy="34" r="24" fill="url(#${g})"/><circle cx="24" cy="31" r="5.5" fill="#fff" stroke="#b4b8c6" stroke-width=".8"/><circle cx="40" cy="31" r="5.5" fill="#fff" stroke="#b4b8c6" stroke-width=".8"/><circle cx="25" cy="32" r="2.6" fill="#1a1a22"/><circle cx="41" cy="32" r="2.6" fill="#1a1a22"/><path d="M25 43q7 6 14 0" fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>${s ? blSkinOne(k, 'front', g) : ''}</svg>`; };
     // ---------- Skin voices: each skin has its own lines for greetings, pokes, status, results and command replies. A skin line is used about two times in three; the normal lines fill the rest. ----------
     const BL_SKIN_SAY = {
       orange: { open: ["Hey there! It's me, Bloopy, fresh and juicy!", "Zest in time! Bloopy here. What are we listening to?"], ready: ["Squeezed and ready.", "Peeled and ready when you are."],
@@ -7668,9 +7725,9 @@
       if (/^(?:slow (?:it )?down|(?:make it |play it |go |play )?(?:a (?:bit|little) )?slower)$/i.test(t)) return GA('speedDown') ? done('Slower (-0.25x).') : false;
       if (/^(?:normal|regular|default|reset|original) speed$|^(?:reset|restore) (?:the )?speed$|^speed (?:reset|normal)$|^(?:play )?(?:it )?at normal speed$/i.test(t)) return GA('speedReset') ? done('Normal speed.') : false;
       if ((m = t.match(/^(?:(?:set|change|play)(?: the)?(?: playback)? )?speed(?: to| at)? ?(\d+(?:\.\d+)?) ?x?$|^(?:play )?(?:it )?at (\d+(?:\.\d+)?) ?x(?: speed)?$|^(\d+(?:\.\d+)?)x(?: speed)?$/i))) {
-        const r = Math.max(.25, Math.min(4, Math.round(parseFloat(m[1] || m[2] || m[3]) * 4) / 4)), n = Math.round((r - 1) / .25);
+        const r = Math.max(.25, Math.min(10, Math.round(parseFloat(m[1] || m[2] || m[3]) * 4) / 4)), n = Math.round((r - 1) / .25);
         GA('speedReset'); for (let i = 0; i < Math.abs(n); i++) GA(n > 0 ? 'speedUp' : 'speedDown');
-        return done('Speed ' + r + 'x (steps of 0.25, between 0.25x and 4x).');
+        return done('Speed ' + r + 'x (steps of 0.25, between 0.25x and 10x).');
       }
       // volume shortcuts
       if (/^(?:max(?:imum)?|full) volume$|^volume (?:max|full)$|^(?:turn it|set it|put it) (?:up )?(?:to )?(?:max|full)$/i.test(t)) return setVol(100);
@@ -10786,20 +10843,36 @@
       mdx_insthq4:{ g: 0, n: 'Inst HQ 4', sz: '59 MB', pro: 'clean instrumental', con: 'superseded by HQ 5', use: 'Skip it: HQ 5 is the same size and newer.' },
       mdx_insthq: { g: 0, n: 'Inst HQ 3', sz: '64 MB', pro: 'clean instrumental', con: 'oldest of the HQ line, bigger', use: 'Skip it: HQ 5 is smaller and newer.' },
       mdx_kiminst:{ g: 0, n: 'Kim Inst', sz: '67 MB', pro: 'clean instrumental, different character', con: 'bigger than HQ 5', use: 'Try it if HQ 5 leaves artifacts on a song. Otherwise HQ 5.' },
+      rofo_kim:   { g: 0, n: 'Mel-Band RoFormer Kim', sz: '470 MB', pro: 'the cleanest vocals and instrumental here (a newer kind of model than MDX-Net)', con: 'big download; fast on the Snapdragon 8 Gen 3 NPU, slow on other phones (CPU)', use: 'When quality matters more than time. Otherwise Kim Vocal 2 or Inst HQ 5.' },
+      mdx23c:     { g: 0, n: 'MDX23C InstVoc HQ', sz: '225 MB', pro: 'nearly as clean as the RoFormers, about 3x faster than them; the best vocals-and-instrumental model in UVR before RoFormers', con: 'a minute or two per song on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'The middle ground: cleaner than Kim Vocal 2, quicker than Mel-Band RoFormer Kim.' },
+      rofo_viperx:{ g: 0, n: 'BS-RoFormer ViperX 1297', sz: '350 MB', pro: 'very clean vocals, a different sound from Kim (worth a try when Kim leaves something in)', con: 'slow on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'Second opinion to Mel-Band RoFormer Kim; smaller download.' },
       mdx_kim2:   { g: 0, n: 'Kim Vocal 2', sz: '64 MB', rec: 'vocals', pro: 'clearest vocals', con: 'slower than Lite, instrumental less clean', use: 'Best for an acapella. For the instrumental use Inst HQ 5.' },
       mdx_voc:    { g: 0, n: 'Voc FT', sz: '67 MB', pro: 'clean vocals, also in the browser', con: 'older than Kim Vocal 2', use: 'Use over Lite for quality; Kim Vocal 2 (app) is clearer.' },
       mdx_lite:   { g: 0, n: 'MDX Lite', sz: '30 MB', pro: 'tiny, balanced', con: 'softer, older', use: 'Smallest decent model. Inst HQ 5 is cleaner for about twice the size.' },
-      mdx_kara:   { g: 0, n: 'Karaoke (lead only)', sz: '30 MB', pro: 'removes the lead, keeps backing vocals', con: 'only for karaoke', use: 'Use it for karaoke with harmonies; otherwise Inst HQ 5.' },
+      mdx_kara:   { g: 0, n: 'Karaoke 1 (lead only)', sz: '30 MB', pro: 'removes the lead, keeps backing vocals', con: 'only for karaoke', use: 'Older: Karaoke 2 is cleaner. Smaller download.' },
+      rofo_kara:  { g: 0, n: 'Karaoke RoFormer (lead only)', sz: '116 MB', pro: 'the cleanest karaoke split here: removes the lead, keeps backing vocals', con: 'slow on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'Best karaoke when you can wait; Karaoke 2 is the quick one.' },
+      mdx_kara2:  { g: 0, n: 'Karaoke 2 (lead only)', sz: '53 MB', pro: 'newer, cleaner than Karaoke 1, removes the lead and keeps backing vocals', con: 'only for karaoke', use: 'Use over Karaoke 1. The Vocals stem is the lead singer on their own.' },
+      rofo_derev: { g: 0, n: 'Dereverb RoFormer', sz: '470 MB', pro: 'removes reverb better than Reverb HQ, also reverb that is the same in both speakers', con: 'made for vocals (also partly splits vocals from music); big; slow on phones without its NPU version', use: 'Best on a Vocals stem. Instrumental is the voice without reverb, Vocals the reverb removed.' },
+      mdx_reverb: { g: 0, n: 'Reverb HQ', sz: '67 MB', pro: 'takes the reverb out of a song or a vocal stem', con: 'misses reverb that is the same in both speakers (mono)', use: 'Special use. Instrumental is the song without reverb, Vocals is the reverb that was removed.' },
+      rofo_crowd: { g: 0, n: 'Crowd RoFormer', sz: '470 MB', pro: 'removes applause and cheering better than Crowd HQ 1', con: 'big; slow on phones without its NPU version', use: 'Live recordings when you can wait. The Vocals stem is the crowd that was removed.' },
+      rofo_denoise:{ g: 0, n: 'Denoise RoFormer', sz: '470 MB', pro: 'removes hiss, hum and background noise', con: 'made for vocals; big; slow on phones without its NPU version', use: 'Best on a Vocals stem or a voice recording. Instrumental is the cleaned sound, Vocals the noise removed.' },
+      rofo_mf:    { g: 0, n: 'Male / female voices', sz: '270 MB', pro: 'splits a duet or choir into the male and the female voices', con: 'only for vocals (run it on a Vocals stem); cannot split voices that take turns, only ones singing together; trained on Chinese pop; slow on phones without its NPU version', use: 'Split a song first (Kim Vocal 2 or a RoFormer), then run this on its Vocals.' },
+      vr_deecho:  { g: 0, n: 'De-Echo Normal', sz: '127 MB', pro: 'takes out echo (repeats of the voice), keeps the voice natural', con: 'made for vocals; nothing above 17.5 kHz is processed', use: 'On a Vocals stem with echo. Instrumental is the voice without echo, Vocals the echo removed.' },
+      vr_deecho_a:{ g: 0, n: 'De-Echo Aggressive', sz: '127 MB', pro: 'removes more echo than Normal', con: 'can thin the voice a little', use: 'When Normal leaves echo in.' },
+      vr_dereverb:{ g: 0, n: 'DeEcho-DeReverb', sz: '223 MB', pro: 'removes echo and reverb together', con: 'made for vocals; slower than De-Echo', use: 'On a Vocals stem with a big room sound. The RoFormer dereverb is cleaner on reverb alone.' },
+      vr_bve:     { g: 0, n: 'Lead / backing vocals (BVE)', sz: '223 MB', pro: 'splits the lead singer from the backing vocals and harmonies', con: 'for vocals only: run it on a Vocals stem', use: 'Split a song first, then run this on its Vocals: Lead is the main singer, Backing the harmonies.' },
       mdx_crowd:  { g: 0, n: 'Crowd HQ 1', sz: '59 MB', pro: 'removes audience noise from live recordings', con: 'live recordings only', use: 'Special use. The Vocals stem is the crowd that was removed.' },
       scnet_l:    { g: 1, n: 'SCNet Large', sz: '45 MB', pro: 'small download', con: 'not faster than Demucs on the NPU (its LSTM layers run on the CPU), usually not cleaner than Demucs, no piano or guitar', use: 'Demucs is the better pick. SCNet Large only if storage is tight.' },
       scnet:      { g: 1, n: 'SCNet', sz: '13 MB', pro: 'tiny download', con: 'weaker than Demucs and SCNet Large, not much faster', use: 'Only if storage is very tight.' },
       demucs4s:   { g: 1, n: 'Demucs 4 stems, small', sz: '166 MB', rec: '4 stems', pro: 'best 4 stems here, best bass, runs on the Snapdragon NPU, same quality as the big file', con: 'bigger download', use: 'Use over the 316 MB file: identical output, half the download.' },
       demucs4:    { g: 1, n: 'Demucs 4 stems', sz: '316 MB', pro: 'proven, best bass', con: 'biggest download', use: 'Skip it: the small Demucs gives the same result.' },
+      dft4:       { g: 1, n: 'Demucs FT', sz: '660 MB', pro: 'the fine-tuned Demucs: cleaner vocals and a little cleaner drums, bass and other than Demucs', con: 'four times the work of Demucs (slow on phones without its NPU version), biggest download', use: 'When quality matters more than time. Instrumental is the song minus the FT vocals.' },
       spleeter4:  { g: 1, n: 'Spleeter 4 stems', sz: '79 MB', pro: 'quick, runs in the browser', con: 'watery, lots of bleed', use: 'Older. In the app Demucs is much cleaner.' },
       mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick, 4 separate small models', con: '2021 quality, more bleed', use: 'Older. Demucs is cleaner.' },
       mdx4_a:     { g: 1, n: 'MDX-Net A, 4 stems', sz: '119 MB', pro: 'longer context than B, a bit smoother', con: '2021 quality, slower than B', use: 'Older. Use Demucs.' },
       spleeter5:  { g: 2, n: 'Spleeter 5 stems', sz: '~100 MB', rec: 'quick piano', pro: 'separate piano, much quicker than Demucs', con: 'more bleed, no guitar, new and untested', use: 'Quick piano stem. App only.' },
       rofo6:      { g: 2, n: 'BS-RoFormer SW', sz: '360 MB + 640 MB NPU', pro: 'cleanest 6 stems here, much better piano and guitar than Demucs, runs on the Snapdragon NPU', con: 'big download, new (first NPU run on your phone)', use: 'Try it first for piano, guitar or a clean full split.' },
+      drumkit:    { g: 2, n: 'Drum kit (DrumSep)', sz: '~330 MB', rec: 'drum parts', pro: 'splits the drums into kick, snare, cymbals and toms, plus the usual 4 stems', con: 'toms are the weakest part; the drum split adds time (less on phones with its NPU version)', use: 'For drummers and remixes. Shares its Demucs download with Demucs 4 stems, small.' },
       demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', rec: 'piano and guitar', pro: 'piano and guitar, cleaner than Spleeter', con: 'those two stems are weaker, big download', use: 'Pick it only when you need piano or guitar.' },
       hyb4_fast:  { g: 3, n: 'Voc FT + MDX-Net B', sz: '148 MB', pro: 'clean vocals plus quick stems', con: 'drums and bass are 2021 quality', use: 'For 4 stems, Demucs is cleaner.' },
       hyb4:       { g: 3, n: 'Kim Vocal 2 + Demucs', sz: '380 MB', pro: 'best vocals and best bass together', con: 'slowest, biggest', use: 'When quality matters more than time.' },
@@ -10907,7 +10980,7 @@
           return pd.length ? pd : [[-10, -9]];
         };
         status('Decoding audio…');
-        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
+        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'vr'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
         const mask = null, nmask = null, wantJ = agree.checked && !want.includes('Vocals') ? want.concat('Vocals') : want;
         const res = await run(id, pcm, pcm ? wantJ : want, { judge: agree.checked && !pcm ? (u => { judgedNative = true; return judge(u); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
         pcm = null;
@@ -11222,6 +11295,201 @@
     box.querySelector('#dl-refresh') && box.querySelector('#dl-refresh').addEventListener('click', () => render());
     window.__ppDownloads = { render, scan };
   })();
+
+  // ---------- Stem Jam (Games): the notes to play, heard by AI ----------
+  // ADTOF (2 MB) hears every drum hit in the whole song (it did better there than on the Drums stem), SwiftF0 (135 KB)
+  // follows the singer's pitch in the Vocals stem, Beat This! gives the beat lines. Each model reads the song in 30 s
+  // pieces with a little audio either side, so memory stays flat and the phone's engine gets modest tensors.
+  // The game (www/games/rhythm) turns these into notes; this part only listens.
+  const rgRun = async (key, x, sr, hop, ch, side, status, label) => {
+    await ensureTagFile(key, status, false);
+    if (!NATIVE) await loadOrt();
+    const s = await makeSession(key, false, null), W = 30 * sr, L = Math.round(side * sr);
+    const nOut = Math.ceil(x.length / hop), out = new Float32Array(nOut * ch);
+    try {
+      for (let s0 = 0; s0 < x.length; s0 += W) {
+        status(label + ' ' + Math.round(100 * s0 / x.length) + '%');
+        const a0 = Math.max(0, s0 - L), seg = x.slice(a0, Math.min(x.length, s0 + W + L));
+        const feed = { [s.inputNames[0]]: window.ort ? new ort.Tensor('float32', seg, [1, seg.length]) : { data: seg, dims: [1, seg.length] } };
+        const o = await s.run(feed), r = o[Object.keys(o)[0]], d = r.data;
+        const skip = Math.round((s0 - a0) / hop), f0 = s0 / hop, n = Math.min(W / hop, nOut - f0, d.length / ch - skip);
+        for (let i = 0; i < n * ch; i++) out[f0 * ch + i] = d[skip * ch + i];
+        await tick();
+      }
+    } finally { s.release && s.release(); }
+    return out;
+  };
+  // Notes of a pitched stem (piano, bass), from plain signal maths: attacks (spectral flux), a pitch for each
+  // attack (bass: harmonic sum; piano: the strongest new partial), and how long it rings (loudness).
+  // x: mono Float32Array at 22050 Hz. Returns [{ t, end, p }] with p in MIDI numbers.
+  function fft2(N){                                                     // in-place radix-2 FFT, tables made once
+    const c = new Float64Array(N / 2), sn = new Float64Array(N / 2), rv = new Uint32Array(N), b = Math.log2(N);
+    for (let i = 0; i < N / 2; i++) { c[i] = Math.cos(2 * Math.PI * i / N); sn[i] = -Math.sin(2 * Math.PI * i / N); }
+    for (let i = 0; i < N; i++) { let r = 0; for (let j = 0; j < b; j++) r |= ((i >> j) & 1) << (b - 1 - j); rv[i] = r; }
+    return (re, im) => {
+      for (let i = 0; i < N; i++) { const j = rv[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+      for (let size = 2; size <= N; size <<= 1) {
+        const half = size >> 1, step = N / size;
+        for (let s = 0; s < N; s += size) for (let k = 0, w = 0; k < half; k++, w += step) {
+          const a = s + k, bb = a + half, wr = c[w], wi = sn[w], tr = re[bb] * wr - im[bb] * wi, ti = re[bb] * wi + im[bb] * wr;
+          re[bb] = re[a] - tr; im[bb] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+    };
+  }
+  async function pitchedNotes(x, kind){
+    const SR = 22050, N = 2048, HOP = 220, n = Math.floor(x.length / HOP), K = N / 2 + 1;
+    const b0 = kind === 'bass' ? Math.floor(30 * N / SR) : 0, b1 = Math.floor(11000 * N / SR), B = b1 - b0;
+    const F = fft2(N), re = new Float64Array(N), im = new Float64Array(N), hw = new Float64Array(N);
+    for (let j = 0; j < N; j++) hw[j] = 0.5 - 0.5 * Math.cos(2 * Math.PI * j / (N - 1));
+    const frame = i => { const s0 = i * HOP - N / 2; for (let j = 0; j < N; j++) { const k = s0 + j; re[j] = k >= 0 && k < x.length ? x[k] * hw[j] : 0; im[j] = 0; } F(re, im); };
+    // 1. loudness scale: the 99.9th percentile of the band's magnitudes, from every 32nd frame
+    const smp = [];
+    for (let i = 0; i < n; i += 32) { frame(i); for (let k = b0; k < b1; k++) smp.push(Math.sqrt(re[k] * re[k] + im[k] * im[k])); if ((i & 1023) === 992) await tick(); }
+    smp.sort((a, b) => a - b); const ref = smp[Math.floor(smp.length * 0.999)] || 1e-9; smp.length = 0;
+    // 2. flux (rise in log magnitude over the neighbouring bins of the last frame) and loudness, per frame
+    const d = new Float32Array(n), e = new Float32Array(n); let prev = new Float32Array(B), cur = new Float32Array(B);
+    for (let i = 0; i < n; i++) {
+      frame(i); let pw = 0;
+      for (let k = 0; k < B; k++) { const r0 = re[b0 + k], i0 = im[b0 + k], m = Math.sqrt(r0 * r0 + i0 * i0); pw += m * m; cur[k] = Math.log1p(1000 * m / ref); }
+      e[i] = 10 * Math.log10(pw + 1e-12);
+      if (i > 0) { let s = 0; for (let k = 0; k < B; k++) { const pm = Math.max(prev[k], k > 0 ? prev[k - 1] : 0, k < B - 1 ? prev[k + 1] : 0), v = cur[k] - pm; if (v > 0) s += v; } d[i] = s; }
+      const t = prev; prev = cur; cur = t;
+      if ((i & 1023) === 1023) await tick();
+    }
+    const ds = Array.from(d).sort((a, b) => a - b), d99 = ds[Math.floor(ds.length * 0.99)] || 1; for (let i = 0; i < n; i++) d[i] /= d99;
+    // 3. peaks: the top of 7 frames and 0.1 above the 11-frame average, at least 50 ms apart
+    const on = [];
+    for (let i = 0; i < n; i++) {
+      let mx = 0, av = 0, c = 0;
+      for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) if (d[j] > mx) mx = d[j];
+      for (let j = Math.max(0, i - 5); j <= Math.min(n - 1, i + 5); j++) { av += d[j]; c++; }
+      if (d[i] === mx && d[i] >= av / c + 0.1 && d[i] > 0 && (!on.length || i - on[on.length - 1] >= 5)) on.push(i);
+    }
+    // 4. pitch of each attack, from an 8192-point spectrum 40 ms after it
+    const NP = 8192, FP = fft2(NP), pr = new Float64Array(NP), pi = new Float64Array(NP), qr = new Float64Array(NP), qi = new Float64Array(NP), pw8 = new Float64Array(NP);
+    for (let j = 0; j < NP; j++) pw8[j] = 0.5 - 0.5 * Math.cos(2 * Math.PI * j / (NP - 1));
+    const spec = (c, R, I) => { const s0 = c - NP / 2; for (let j = 0; j < NP; j++) { const k = s0 + j; R[j] = k >= 0 && k < x.length ? x[k] * pw8[j] : 0; I[j] = 0; } FP(R, I); };
+    const S = new Float64Array(NP / 2 + 1), notes = [];
+    for (let q = 0; q < on.length; q++) {
+      const i = on[q], t = i * HOP / SR;
+      spec(Math.round((t + 0.04) * SR), pr, pi);
+      let p;
+      if (kind === 'bass') {
+        let mx = 0; for (let k = 0; k <= NP / 2; k++) { S[k] = Math.sqrt(pr[k] * pr[k] + pi[k] * pi[k]); if (S[k] > mx) mx = S[k]; }
+        for (let k = 0; k <= NP / 2; k++) S[k] = Math.log1p(S[k] / (mx + 1e-9) * 1000);
+        let best = -1;
+        for (let m = 28; m <= 67; m++) {
+          const f = 440 * Math.pow(2, (m - 69) / 12); let s = 0;
+          for (let h = 1, w = 1; h <= 5; h++, w *= 0.8) { const k = Math.round(f * h * NP / SR); if (k >= NP / 2 - 1) break; s += w * Math.max(S[k - 1], S[k], S[k + 1]); }
+          if (s > best) { best = s; p = m; }
+        }
+      } else {
+        spec(Math.round((t - 0.06) * SR), qr, qi);
+        const k0 = Math.ceil(80 * NP / SR), k1 = Math.floor(4000 * NP / SR); let best = -1, bk = k0;
+        for (let k = k0; k <= k1; k++) { const v = Math.sqrt(pr[k] * pr[k] + pi[k] * pi[k]) - Math.sqrt(qr[k] * qr[k] + qi[k] * qi[k]); if (v > best) { best = v; bk = k; } }
+        p = 69 + 12 * Math.log2(bk * SR / NP / 440);
+      }
+      // 5. how long it rings: until the loudness falls 12 dB under its peak, or the next attack
+      const nx = q + 1 < on.length ? on[q + 1] : n; let pk = -1e9;
+      for (let j = i; j < Math.min(nx, i + 6); j++) if (e[j] > pk) pk = e[j];
+      let j = i + 1; while (j < nx && e[j] > pk - 12) j++;
+      notes.push({ t, end: j * HOP / SR, p });
+      if ((q & 255) === 255) await tick();
+    }
+    return notes;
+  }
+  window.__ppRhythmAI = {
+    // drum hits: [{ t: seconds, k: 0 kick, 1 snare, 2 toms, 3 hi-hat, 4 cymbals }]
+    drums: async (url, status) => {
+      status = status || (() => {});
+      status('Reading the song…'); let x = await decodeMono(url, 44100);
+      const dur = x.length / 44100, a = await rgRun('tg_adtof', x, 44100, 441, 5, 3, status, 'Hearing the drums'); x = null;
+      const T = a.length / 5, TH = [0.22, 0.24, 0.32, 0.22, 0.30], hits = [];
+      // madmom's note peak picking, as the ADTOF authors use it: above the class threshold, above the mean of the last 0.1 s,
+      // the highest within 20 ms before and 10 ms after; hits of one class closer than 20 ms are one hit
+      for (let k = 0; k < 5; k++) {
+        const v = i => a[i * 5 + k]; let last = -1;
+        for (let i = 0; i < T; i++) {
+          const y = v(i); if (y < TH[k]) continue;
+          let m = 0, c = 0; for (let j = Math.max(0, i - 10); j <= Math.min(T - 1, i + 1); j++) { m += v(j); c++; }
+          if (y < m / c) continue;
+          let top = true; for (let j = Math.max(0, i - 2); j <= Math.min(T - 1, i + 1); j++) if (v(j) > y) { top = false; break; }
+          if (!top || (last >= 0 && i - last <= 2)) continue;
+          hits.push({ t: i / 100, k, v: y }); last = i;
+        }
+      }
+      return { hits: hits.sort((p, q) => p.t - q.t), dur };
+    },
+    // the singer's pitch: one frame every 16 ms, f0 in Hz (0 = not singing)
+    vocals: async (url, status) => {
+      status = status || (() => {});
+      status('Reading the vocals…'); let x = await decodeMono(url, 16000);
+      const dur = x.length / 16000, pc = await rgRun('tg_swift', x, 16000, 256, 2, 0.5, status, 'Following the singer');
+      const n = Math.floor(x.length / 256), f0 = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        let pk = 0; for (let j = i * 256, e = j + 256; j < e; j++) { const q = Math.abs(x[j]); if (q > pk) pk = q; }
+        f0[i] = pc[i * 2 + 1] >= 0.5 && pk >= 1e-3 ? pc[i * 2] : 0;        // SwiftF0's own rule: digital silence is never voiced
+      }
+      // Where syllables start, for the same frames: words sung on one pitch, or run together, show no pitch change.
+      // e: loudness of the voice band (150 Hz - 5 kHz) in dB, which dips between syllables.
+      // nov: how much the sound's colour (24 mel bands, loudness removed) differs between the 80 ms before and after,
+      // which jumps when the vowel changes.
+      status('Finding the syllables…');
+      const M = 1024, F = makeFFT(M), re = new Float64Array(M), im = new Float64Array(M), hw = new Float64Array(M);
+      for (let j = 0; j < M; j++) hw[j] = 0.5 - 0.5 * Math.cos(2 * Math.PI * j / M);
+      const NB = 24, mel = f => 2595 * Math.log10(1 + f / 700), imel = m => 700 * (Math.pow(10, m / 2595) - 1), edge = [];
+      for (let b = 0; b < NB + 2; b++) edge.push(Math.floor((M + 1) * imel(mel(150) + (mel(5000) - mel(150)) * b / (NB + 1)) / 16000));
+      const e = new Float32Array(n), L = new Float32Array(n * NB), band = new Float64Array(NB);
+      for (let i = 0; i < n; i++) {
+        const s0 = i * 256 - M / 2;
+        for (let j = 0; j < M; j++) { const k = s0 + j; re[j] = k >= 0 && k < x.length ? x[k] * hw[j] : 0; im[j] = 0; }
+        F(re, im);
+        let pw = 0; band.fill(0);
+        for (let k = 10; k < 320; k++) pw += re[k] * re[k] + im[k] * im[k];
+        for (let b = 0; b < NB; b++) {
+          const a = edge[b], c = edge[b + 1], d = edge[b + 2];
+          for (let k = a; k < c; k++) band[b] += (re[k] * re[k] + im[k] * im[k]) * (k - a) / Math.max(1, c - a);
+          for (let k = c; k < d; k++) band[b] += (re[k] * re[k] + im[k] * im[k]) * (d - k) / Math.max(1, d - c);
+        }
+        e[i] = 10 * Math.log10(pw + 1e-10);
+        let mu = 0; for (let b = 0; b < NB; b++) { band[b] = Math.log(band[b] + 1e-8); mu += band[b]; }
+        mu /= NB; for (let b = 0; b < NB; b++) L[i * NB + b] = band[b] - mu;
+        if ((i & 2047) === 2047) await tick();
+      }
+      const nov = new Float32Array(n), W = 5;
+      for (let i = W; i < n - W; i++) {
+        let s = 0;
+        for (let b = 0; b < NB; b++) {
+          let p = 0, q = 0;
+          for (let j = 1; j <= W; j++) { p += L[(i - j) * NB + b]; q += L[(i + j - 1) * NB + b]; }
+          const dd = (p - q) / W; s += dd * dd;
+        }
+        nov[i] = Math.sqrt(s / NB);
+      }
+      x = null;
+      return { f0, e, nov, hop: 0.016, dur };
+    },
+    // piano or bass notes [{ t, end, p (MIDI) }], from the stem's attacks: plain signal maths, a few seconds a song
+    notes: async (url, kind, status) => {
+      status = status || (() => {});
+      status('Reading the ' + kind + '…'); let x = await decodeMono(url, 22050);
+      const dur = x.length / 22050;
+      status('Finding the ' + kind + ' notes…'); const notes = await pitchedNotes(x, kind);
+      x = null;
+      return { notes, dur };
+    },
+    // beats and downbeats in seconds
+    beats: async (url, status) => {
+      status = status || (() => {});
+      await ensureTagFile('tg_beat', status, false);
+      await loadOrt();                                                  // beatsOf builds ort.Tensors, in the app too
+      status('Finding the beat…');
+      let x = await decodeMono(url, 22050); const mel = beatMel(x); x = null;
+      const s = await makeSession('tg_beat', false, null);
+      try { return await beatsOf(s, mel, 0); } finally { s.release && s.release(); }
+    }
+  };
 
   window.PPVocals = { muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
   const boot = () => { try { ui(); } catch (e) { console.error(e); } };

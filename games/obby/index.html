@@ -36833,14 +36833,15 @@ function resolveCollisions(axis, dt) {
   function nf(i) { return SCALE[Math.max(0, Math.min(SCALE.length - 1, i))] * keyMul; }
 
   // ===== SONG SYNC: the beat follows the song playing in Press Play =====
-  // Tempo: the song's saved BPM (from the app's song tagger), or worked out live from its kick drum.
+  // Tempo: the song's own beats when the app's beat-tracking AI has found them (see beatSync), else its saved BPM
+  // (from the app's song tagger), else worked out live from its kick drum.
   // It is folded into 90-180 BPM so slow and very fast songs stay playable.
   // Timing: every kick is added to a histogram of where in the beat it fell; the strongest spot is where
   // the song's beats land, and the beat clock eases onto it. The headphone delay shifts it later, because
   // Bluetooth headphones play the sound after the app has sent it. The synth also plays in the song's key.
   const SYNC_KEY_ON = 'obby_pp_songsync', SYNC_KEY_DELAY = 'obby_pp_beatdelay';
   const NOTE_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-  const SYNC = { on: true, delay: 0, bpm: 0, src: '', locked: false, id: null, title: '', prevBass: 0, est: 0, estAt: 0, conf: 0, beatPh: 0, flux: 0, saidOff: true, taps: null };
+  const SYNC = { lastPos: null, posRef: 0, posAt: 0, on: true, delay: 0, bpm: 0, src: '', locked: false, id: null, title: '', prevBass: 0, est: 0, estAt: 0, conf: 0, beatPh: 0, flux: 0, saidOff: true, taps: null };
   try { SYNC.on = localStorage.getItem(SYNC_KEY_ON) !== '0'; SYNC.delay = Math.max(0, Math.min(400, parseInt(localStorage.getItem(SYNC_KEY_DELAY) || '0', 10) || 0)); } catch (e) {}
   const HIST_N = 48, hist = new Float32Array(HIST_N), env = [];
   let keyMul = 1;
@@ -36878,10 +36879,11 @@ function resolveCollisions(axis, dt) {
       return;
     }
     if (s.id !== SYNC.id) {
-      SYNC.id = s.id; SYNC.title = s.title || 'your song'; SYNC.locked = false; SYNC.est = 0; SYNC.estAt = now;
+      SYNC.id = s.id; SYNC.title = s.title || 'your song'; SYNC.locked = false; SYNC.est = 0; SYNC.estAt = now; SYNC.lastPos = null;
       hist.fill(0); env.length = 0;
       const sh = keyShift(s.key); keyMul = Math.pow(2, sh / 12);
     }
+    if (s.beats && s.beats.length && s.pos >= 0 && beatSync(s, now, dt)) return;   // the song's own beats, found by the app's AI
     // a kick is a jump in the low end's level
     let flux = 0;
     if (s.bass >= 0) { flux = Math.max(0, s.bass - SYNC.prevBass); SYNC.prevBass = s.bass; }
@@ -36916,6 +36918,35 @@ function resolveCollisions(axis, dt) {
       SYNC.locked = true;
       if (active) msg('🎵 Beat locked to ' + SYNC.title + ': ' + Math.round(bpm) + ' BPM' + (SYNC.src === 'heard' ? ' (worked out by ear)' : ''));
     }
+  }
+  // Following the song's own beats (the app's beat-tracking AI found them): where the song is now, minus the
+  // headphone delay, gives the place between two beats, so tempo changes and every beat land where the song has them.
+  function beatSync(s, now, dt) {
+    if (s.pos !== SYNC.lastPos) {                                     // a fresh reading of the song's position
+      const pred = SYNC.posRef + (now - SYNC.posAt);
+      if (SYNC.lastPos == null || Math.abs(s.pos - pred) > 0.6) { SYNC.posRef = s.pos; SYNC.posAt = now; }   // a seek
+      else { SYNC.posRef = pred + (s.pos - pred) * 0.15; SYNC.posAt = now; }  // smooth out the jitter of the readings
+      SYNC.lastPos = s.pos;
+    }
+    const b = s.beats, p = SYNC.posRef + (now - SYNC.posAt) - SYNC.delay / 1000;
+    if (p < b[0] || p >= b[b.length - 1]) return false;
+    let lo = 0, hi = b.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (b[m] <= p) lo = m; else hi = m; }
+    const a0 = Math.max(0, lo - 2), a1 = Math.min(b.length - 1, lo + 3), per = (b[a1] - b[a0]) / (a1 - a0);   // the tempo here, over a few beats
+    if (!(per > 0.15 && per < 2)) return false;
+    let f = 1, bpm = 60 / per; while (bpm * f < 90) f *= 2; while (bpm * f >= 180) f /= 2;
+    bpm *= f;
+    const idx = lo + (p - b[lo]) / (b[lo + 1] - b[lo]), target = ((idx * f) % 1 + 1) % 1;
+    if (Math.abs(bpm - SYNC.bpm) > 0.25) { setTempo(bpm); SYNC.bpm = bpm; }
+    SYNC.src = 'beats';
+    const curF = (beatClock % BEAT) / BEAT;
+    let d = target - curF; if (d > 0.5) d -= 1; if (d < -0.5) d += 1;
+    if (Math.abs(d) > 0.25) beatClock += d * BEAT;                    // a jump (a seek, or the first beat): snap
+    else beatClock += d * BEAT * Math.min(1, dt * 10);
+    if (!SYNC.locked) {
+      SYNC.locked = true;
+      if (active) msg('🎵 Beat locked to ' + SYNC.title + ': ' + Math.round(bpm) + ' BPM (the song\'s own beats)');
+    }
+    return true;
   }
   // tap along to the song to measure the headphone delay
   function tapBeat() {
@@ -37796,7 +37827,7 @@ function resolveCollisions(axis, dt) {
       const el = document.getElementById('ppBeatStatus'); if (!el) return;
       el.textContent = !SYNC.on ? 'Off: the Prodigy keeps its own 128 BPM beat.'
         : !SYNC.bpm ? (SYNC.id ? 'Listening to ' + SYNC.title + '...' : 'No song playing: the Prodigy keeps its own 128 BPM beat.')
-        : (SYNC.locked ? 'Locked to ' : 'Finding the beat of ') + SYNC.title + ': ' + Math.round(SYNC.bpm) + ' BPM' + (SYNC.src === 'heard' ? ' (worked out by ear)' : '');
+        : (SYNC.locked ? 'Locked to ' : 'Finding the beat of ') + SYNC.title + ': ' + Math.round(SYNC.bpm) + ' BPM' + (SYNC.src === 'heard' ? ' (worked out by ear)' : SYNC.src === 'beats' ? ' (the song\'s own beats)' : '');
     }
   });
 

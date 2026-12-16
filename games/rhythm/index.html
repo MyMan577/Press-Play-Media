@@ -1,0 +1,1329 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Stem Jam</title>
+<script src="../pp-hub.js"></script>
+<style>
+  :root{ --bg:#0b0a14; --panel:#16142a; --line:#2a2747; --text:#f3f1ff; --dim:#a29fc4; --acc:#8b5cff; --acc2:#22d3ee; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; height:100%; background:var(--bg); color:var(--text); font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; user-select:none; -webkit-user-select:none; }
+  button{ font:inherit; color:inherit; }
+  .scr{ position:absolute; inset:0; display:none; flex-direction:column; }
+  .scr.on{ display:flex; }
+  .pad{ padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px)); }
+  h1{ margin:4px 0 2px; font-size:30px; font-weight:900; letter-spacing:-.5px; background:linear-gradient(90deg,#ff4fd8,#8b5cff 45%,#22d3ee); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .sub{ color:var(--dim); font-size:13px; margin-bottom:12px; }
+  .search{ width:100%; padding:11px 14px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--text); font-size:15px; outline:none; }
+  .list{ flex:1; overflow-y:auto; margin-top:10px; -webkit-overflow-scrolling:touch; }
+  .song{ display:flex; align-items:center; gap:12px; width:100%; padding:9px; margin-bottom:8px; border:0; border-radius:14px; background:var(--panel); text-align:left; cursor:pointer; }
+  .song:active{ transform:scale(.985); }
+  .art{ width:52px; height:52px; border-radius:10px; flex:none; background:#2b2750 center/cover no-repeat; display:flex; align-items:center; justify-content:center; font-size:22px; }
+  .meta{ flex:1; min-width:0; }
+  .t{ font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .a{ color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tags{ display:flex; gap:5px; margin-top:4px; }
+  .tag{ font-size:11px; font-weight:700; padding:2px 7px; border-radius:20px; background:#2a2650; color:#cfc8ff; }
+  .tag.d{ background:rgba(255,138,61,.18); color:#ffb37a; } .tag.v{ background:rgba(255,79,216,.16); color:#ff9be9; }
+  .tag.i{ background:rgba(255,177,61,.15); color:#ffc97a; }
+  .tag.g{ background:rgba(255,92,92,.15); color:#ff9a9a; } .tag.o{ background:rgba(200,200,220,.13); color:#d8d8ea; }
+  .tag.p{ background:rgba(61,214,255,.15); color:#8fe6ff; } .tag.b{ background:rgba(120,255,140,.13); color:#9dffad; }
+  .empty{ color:var(--dim); text-align:center; padding:40px 20px; line-height:1.5; }
+  .back{ align-self:flex-start; border:0; background:none; color:var(--dim); padding:4px 0; font-size:14px; cursor:pointer; }
+  .head{ display:flex; gap:12px; align-items:center; margin:2px 0 2px; }
+  .head .art{ width:48px; height:48px; border-radius:12px; }
+  .head .t{ font-size:17px; white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .lbl{ font-size:12px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--dim); margin:8px 0 6px; }
+  .seg{ display:flex; gap:8px; }
+  .seg button{ flex:1; padding:10px 6px; border-radius:12px; border:1.5px solid var(--line); background:var(--panel); font-weight:700; cursor:pointer; }
+  .seg button.on{ border-color:var(--acc); background:rgba(139,92,255,.18); }
+  .seg button:disabled{ opacity:.35; }
+  #segPart, #segMix, #segSpec{ flex-wrap:wrap; } #segPart button, #segMix button, #segSpec button{ flex:1 1 28%; padding:8px 4px; border-radius:20px; font-size:14px; }
+  #segPart button{ max-width:33%; } #segMix button{ max-width:33%; }
+  .seg small{ display:block; font-weight:500; color:var(--dim); font-size:11px; margin-top:2px; }
+  .row{ display:flex; align-items:center; gap:10px; }
+  .row input[type=range]{ flex:1; accent-color:var(--acc); }
+  .rr{ margin-top:5px; } .rr .v{ width:52px; } .rl{ width:104px; flex:none; white-space:nowrap; font-size:12px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; color:var(--dim); }
+  .setBody{ flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; display:flex; flex-direction:column; margin:0 -4px; padding:0 4px; }
+  #setup .go{ margin-top:10px; flex:none; }
+  #segSpec button{ flex:1 1 0; min-width:0; padding:8px 2px; font-size:13px; }
+  .row .v{ width:64px; text-align:right; color:var(--dim); font-size:13px; }
+  .sets{ background:var(--panel); border:1.5px solid var(--line); border-radius:12px; padding:0 14px; margin-top:12px; }
+  .sets summary{ list-style:none; display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 0; cursor:pointer; }
+  .sets summary::-webkit-details-marker{ display:none; }
+  .sets summary span{ color:var(--dim); font-size:12px; text-align:right; }
+  .sets summary span::after{ content:'  ▾'; } .sets[open] summary span::after{ content:'  ▴'; }
+  .sets[open]{ padding-bottom:12px; }
+  .tog{ display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; }
+  .tog small{ display:block; color:var(--dim); font-size:12px; font-weight:500; margin-top:2px; }
+  .tog input{ display:none; } .tog i{ flex:none; width:46px; height:28px; border-radius:14px; background:#3a3560; position:relative; transition:background .2s; }
+  .tog i::after{ content:''; position:absolute; left:3px; top:3px; width:22px; height:22px; border-radius:50%; background:#fff; transition:transform .2s; }
+  .tog input:checked + i{ background:var(--acc); } .tog input:checked + i::after{ transform:translateX(18px); }
+  .ends{ color:var(--dim); font-size:12px; width:40px; } .ends:last-child{ text-align:right; }
+  .lv{ float:right; text-transform:none; letter-spacing:0; font-weight:600; }
+  .hint{ color:var(--dim); font-size:12px; margin-top:4px; }
+  .best{ margin:8px 0 0; padding:8px 12px; border-radius:12px; background:var(--panel); color:var(--dim); font-size:13px; }
+  .go{ margin-top:auto; padding:16px; border:0; border-radius:16px; font-size:18px; font-weight:900; letter-spacing:.5px; color:#fff; background:linear-gradient(90deg,#ff4fd8,#8b5cff); box-shadow:0 8px 30px rgba(139,92,255,.35); cursor:pointer; }
+  .go:active{ transform:scale(.98); }
+  .ghost{ margin-top:10px; padding:13px; border-radius:14px; border:1.5px solid var(--line); background:none; font-weight:700; cursor:pointer; }
+  #load{ align-items:center; justify-content:center; text-align:center; gap:14px; }
+  .spin{ width:46px; height:46px; border-radius:50%; border:4px solid var(--line); border-top-color:var(--acc); animation:sp 0.9s linear infinite; }
+  @keyframes sp{ to{ transform:rotate(360deg); } }
+  #loadMsg{ color:var(--dim); max-width:300px; }
+  #loadErr{ color:#ff8a9b; max-width:320px; display:none; }
+  #play{ background:#000; }
+  #cv{ position:absolute; inset:0; width:100%; height:100%; touch-action:none; -webkit-touch-callout:none; }
+  .hud{ position:absolute; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:flex-start; padding:10px 14px; pointer-events:none; text-shadow:0 2px 8px rgba(0,0,0,.6); }
+  .hud .sc{ font-size:24px; font-weight:900; font-variant-numeric:tabular-nums; }
+  .hud .ac{ font-size:12px; color:var(--dim); font-weight:700; }
+  .hud .pb{ pointer-events:auto; width:40px; height:40px; border-radius:12px; border:0; background:rgba(255,255,255,.1); font-size:16px; cursor:pointer; }
+  .prog{ position:absolute; left:0; right:0; top:0; height:3px; background:rgba(255,255,255,.08); pointer-events:none; }
+  .prog i{ display:block; height:100%; width:0; background:linear-gradient(90deg,#ff4fd8,#22d3ee); }
+  .overlay{ position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:rgba(8,6,20,.82); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); padding:24px; }
+  .overlay.on{ display:flex; }
+  .overlay button{ width:min(280px,80vw); }
+  .count{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:96px; font-weight:900; pointer-events:none; color:#fff; text-shadow:0 0 30px rgba(139,92,255,.9); }
+  #res .grade{ font-size:120px; font-weight:900; line-height:1; text-align:center; margin:16px 0 0; background:linear-gradient(180deg,#fff,#b89cff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #res .fc{ text-align:center; font-weight:900; color:#22d3ee; letter-spacing:2px; min-height:20px; }
+  .stats{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:18px 0; }
+  .stat{ background:var(--panel); border-radius:12px; padding:10px 12px; }
+  .stat b{ display:block; font-size:20px; font-variant-numeric:tabular-nums; }
+  .stat span{ color:var(--dim); font-size:12px; }
+  .nb{ text-align:center; color:#ffd166; font-weight:800; min-height:20px; }
+</style>
+</head>
+<body>
+
+<!-- song list -->
+<section class="scr pad on" id="songs">
+  <h1>Stem Jam</h1>
+  <div class="sub">Play along with one part of your song. Miss a note and that part drops out.</div>
+  <input class="search" id="q" type="search" placeholder="Search split songs" autocomplete="off">
+  <div class="list" id="list"></div>
+</section>
+
+<!-- set-up for one song -->
+<section class="scr pad" id="setup">
+  <div class="setBody">
+  <button class="back" id="setBack">‹ Songs</button>
+  <div class="head"><div class="art" id="sArt"></div><div class="meta"><div class="t" id="sT"></div><div class="a" id="sA"></div></div></div>
+  <div class="lbl">Part</div>
+  <div class="seg" id="segPart"></div>
+  <div id="mixBox" style="display:none"><div class="lbl">Parts in the mix</div><div class="seg" id="segMix"></div></div>
+  <div class="lbl">Difficulty</div>
+  <div class="seg" id="segDiff"><button data-v="easy">Easy</button><button data-v="medium">Medium</button><button data-v="hard">Hard</button></div>
+  <div class="row rr"><span class="rl">Notes</span><input type="range" id="dens" min="1" max="5" step="1"><span class="v" id="densV"></span></div>
+  <div class="row rr"><span class="rl">Long holds</span><input type="range" id="holds" min="1" max="5" step="1"><span class="v" id="holdV"></span></div>
+  <div class="row rr"><span class="rl">Side by side</span><input type="range" id="chords" min="1" max="5" step="1"><span class="v" id="chordV"></span></div>
+  <details class="sets" id="setsBox">
+    <summary><b>Settings</b><span id="setsSum"></span></summary>
+    <div class="lbl" style="margin-top:0">Special notes</div>
+    <div class="seg" id="segSpec"><button data-v="dbl">Double</button><button data-v="boost">Boost</button><button data-v="ghost">Ghost</button><button data-v="switch">Switch</button><button data-v="kill">Kill</button></div>
+    <label class="tog" style="margin-top:10px"><span><b>Basic mode</b><small>The older, darker highway with smaller notes</small></span><input type="checkbox" id="basic"><i></i></label>
+    <div class="row rr"><span class="rl">Note speed</span><input type="range" id="spd" min="6" max="20" step="1"><span class="v" id="spdV"></span></div>
+    <div class="row rr"><span class="rl">Timing</span><input type="range" id="off" min="-200" max="200" step="5"><span class="v" id="offV"></span></div>
+    <div class="hint">Hits late? Move Timing left (far left for Bluetooth).</div>
+  </details>
+  <div class="best" id="best"></div>
+  </div>
+  <button class="go" id="goBtn">PLAY</button>
+</section>
+
+<!-- AI listening -->
+<section class="scr pad" id="load">
+  <div class="spin" id="spin"></div>
+  <div style="font-weight:800;font-size:18px" id="loadT">Getting the song ready</div>
+  <div id="loadMsg"></div>
+  <div id="loadErr"></div>
+  <button class="ghost" id="loadBack" style="display:none;width:200px">Back</button>
+</section>
+
+<!-- playing -->
+<section class="scr" id="play">
+  <canvas id="cv"></canvas>
+  <div class="prog"><i id="progI"></i></div>
+  <div class="hud">
+    <div><div class="sc" id="hScore">0</div><div class="ac" id="hAcc">100%</div></div>
+    <button class="pb" id="pauseBtn" aria-label="Pause">❚❚</button>
+  </div>
+  <div class="count" id="count"></div>
+  <div class="overlay" id="pauseOv">
+    <div style="font-size:26px;font-weight:900;margin-bottom:10px">Paused</div>
+    <button class="go" id="resBtn" style="margin-top:0">Resume</button>
+    <button class="ghost" id="rstBtn">Restart</button>
+    <button class="ghost" id="quitBtn">Quit</button>
+  </div>
+</section>
+
+<!-- results -->
+<section class="scr pad" id="res">
+  <div class="sub" id="rSong" style="text-align:center;margin:6px 0 0"></div>
+  <div class="grade" id="rGrade">A</div>
+  <div class="fc" id="rFc"></div>
+  <div class="nb" id="rNew"></div>
+  <div class="stats">
+    <div class="stat"><b id="rScore">0</b><span>Score</span></div>
+    <div class="stat"><b id="rAcc">0%</b><span>Accuracy</span></div>
+    <div class="stat"><b id="rCombo">0</b><span>Best combo</span></div>
+    <div class="stat"><b id="rHits">0 / 0</b><span>Notes hit</span></div>
+    <div class="stat"><b id="rPer">0</b><span>Perfect</span></div>
+    <div class="stat"><b id="rMiss">0</b><span>Missed</span></div>
+  </div>
+  <button class="go" id="againBtn">PLAY AGAIN</button>
+  <button class="ghost" id="toSongs">Songs</button>
+</section>
+
+<script>
+(function(){
+'use strict';
+var $ = function(id){ return document.getElementById(id); };
+function host(){ try { return window.parent && window.parent !== window ? window.parent : null; } catch(e){ return null; } }
+var P = host(), API = P && P.__ppApi, AI = P && P.__ppRhythmAI;
+var LS = (function(){ try { return window.localStorage; } catch(e){ return { getItem:function(){ return null; }, setItem:function(){} }; } })();
+function lsJ(k, d){ try { var v = JSON.parse(LS.getItem(k) || 'null'); return v == null ? d : v; } catch(e){ return d; } }
+function lsSet(k, v){ try { LS.setItem(k, JSON.stringify(v)); } catch(e){} }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+function show(id){ document.querySelectorAll('.scr').forEach(function(s){ s.classList.toggle('on', s.id === id); }); }
+
+// ---------------- songs and their stems ----------------
+// A split song's stems are library tracks named "<song> (Vocals)", "(Drums)" ... with stemOf = the song's id.
+// One split adds its stems one after another, so a run of different parts in library order is one split.
+function role(t){
+  var m = /\(\s*([^()]+?)\s*\)\s*$/.exec(t.title || ''), n = (m ? m[1] : '').toLowerCase();
+  if (/^vocals?$/.test(n)) return 'vocals';
+  if (/^(drums|bass|other|guitar|piano|lead|backing|male|female|kick|snare|cymbals|toms)$/.test(n)) return n;
+  if (/^(instrumental|accompaniment|music)$/.test(n)) return 'inst';
+  return null;
+}
+// A split of one of the song's stems (piano from the Instrumental, kick from the Drums, lead from the Vocals) counts
+// as one of the song's own splits: 'under' is the split it came from, 'from' the stem that was split.
+function splitsOf(song, all){
+  var out = directSplits(song, all);
+  out.slice().forEach(function(s){ Object.keys(s).forEach(function(r){ directSplits(s[r], all).forEach(function(sub){ sub.under = s; sub.from = r; out.push(sub); }); }); });
+  return out;
+}
+function directSplits(song, all){
+  var id = String(song.dbId), out = [], cur = null;
+  all.forEach(function(x){
+    if (!x || !x.stem || x === song || !x.url) return;
+    if (!(x.stemOf != null ? String(x.stemOf) === id : (x.stemSrc && x.stemSrc === song.title))) return;
+    var r = role(x); if (!r) return;
+    if (!cur || cur[r]) { cur = {}; out.push(cur); }
+    cur[r] = x;
+  });
+  return out;
+}
+// The stems to use for one part: the part itself, and what plays under it (Instrumental if the split has one, else
+// every other part added together). The newest split that has the part wins.
+function plan(song, part){
+  var all = API.tracks(), sp = splitsOf(song, all);
+  for (var i = sp.length - 1; i >= 0; i--) {
+    var s = sp[i]; if (!s[part]) continue;
+    var back = [];
+    if (part === 'inst') back = s.vocals ? [s.vocals] : [];
+    else if (part === 'vocals' && s.inst) back = [s.inst];
+    else ROLES.forEach(function(r){ if (r !== part && r !== 'inst' && s[r]) back.push(s[r]); });
+    if (!back.length && part === 'drums' && !s.under) continue;
+    var u = s.under;                                    // split from a stem: the rest of the song plays under it too
+    if (u) {
+      if (s.from === 'inst') { if (u.vocals) back.push(u.vocals); }
+      else if (s.from === 'vocals' && u.inst) back.push(u.inst);
+      else ROLES.forEach(function(r){ if (r !== s.from && r !== 'inst' && u[r]) back.push(u[r]); });
+    }
+    return { part: s[part], back: back, drums: s.drums || (u && u.drums) || null, from: u ? u[s.from] : null };
+  }
+  return null;
+}
+var PARTS = ['drums', 'vocals', 'piano', 'bass', 'guitar', 'other', 'inst', 'lead', 'backing', 'male', 'female', 'kick', 'snare', 'cymbals', 'toms'];
+var ROLES = PARTS, VOICE = { vocals:1, lead:1, backing:1, male:1, female:1 }, KIT = { kick:1, snare:1, cymbals:1, toms:1 };
+var PART_NAME = { drums:'Drums', vocals:'Vocals', piano:'Piano', bass:'Bass', guitar:'Guitar', other:'Other', inst:'Instrumental', lead:'Lead vocals', backing:'Backing vocals', male:'Male voice', female:'Female voice', kick:'Kick', snare:'Snare', cymbals:'Cymbals', toms:'Toms', mix:'Mix', all:'All' };
+var PART_TAG = { drums:'d', vocals:'v', piano:'p', bass:'b', guitar:'g', other:'o', inst:'i', lead:'v', backing:'v', male:'v', female:'v', kick:'d', snare:'d', cymbals:'d', toms:'d' };
+var MIXABLE = PARTS.filter(function(r){ return r !== 'inst'; });   // the Instrumental holds the others, so it is not mixed with them
+// All: every stem once, the finest split of each (kick, snare... rather than Drums when the drums were split).
+function allParts(has){
+  var a = MIXABLE.filter(function(r){ return has[r]; });
+  if (has.kick || has.snare || has.cymbals || has.toms) a = a.filter(function(r){ return r !== 'drums'; });
+  if (has.lead || has.backing) a = a.filter(function(r){ return r !== 'vocals' && r !== 'male' && r !== 'female'; });
+  else if (has.male || has.female) a = a.filter(function(r){ return r !== 'vocals'; });
+  if (a.length < 2 && has.vocals && has.inst) a = ['vocals', 'inst'];
+  return a;
+}
+function songList(){
+  if (!API) return [];
+  var all = API.tracks(), list = [];
+  all.forEach(function(t){
+    if (!t || t.stem) return;
+    var sp = splitsOf(t, all), has = {};
+    sp.forEach(function(s){ PARTS.forEach(function(r){ if (s[r]) has[r] = 1; }); });
+    if (PARTS.some(function(r){ return has[r]; })) list.push({ t: t, has: has });
+  });
+  return list;
+}
+function artOf(t){ try { return P && P.__ppThumbSrc ? P.__ppThumbSrc(t) : t.artUrl; } catch(e){ return t.artUrl || null; } }
+function artHTML(el, t){ var u = artOf(t); el.style.backgroundImage = u ? 'url("' + String(u).replace(/"/g, '%22') + '")' : ''; el.textContent = u ? '' : '♪'; }
+
+function renderList(){
+  var box = $('list'), q = $('q').value.trim().toLowerCase();
+  if (!API || !AI) {
+    box.innerHTML = '<div class="empty">Stem Jam runs inside Press Play.<br>Open it from Games in the app.</div>'; return;
+  }
+  var L = songList().filter(function(x){ return !q || ((x.t.title || '') + ' ' + (x.t.artist || '')).toLowerCase().indexOf(q) >= 0; });
+  if (!L.length) {
+    box.innerHTML = '<div class="empty">' + (q ? 'No split song matches.' : 'No split songs yet.<br><br>Split a song into stems first (Bloopy’s stems menu, or the stem splitter). Pick a model that gives <b>Drums</b>, <b>Vocals</b>, <b>Piano</b> or <b>Bass</b> (6 stems gives all four), then come back here.') + '</div>';
+    return;
+  }
+  box.innerHTML = '';
+  L.forEach(function(x){
+    var b = document.createElement('button'); b.className = 'song';
+    b.innerHTML = '<div class="art"></div><div class="meta"><div class="t">' + esc(x.t.title || 'Untitled') + '</div><div class="a">' + esc(x.t.artist && x.t.artist !== '-' ? x.t.artist : '') + '</div><div class="tags">' +
+      PARTS.map(function(r){ return x.has[r] ? '<span class="tag ' + PART_TAG[r] + '">' + PART_NAME[r] + '</span>' : ''; }).join('') + '</div></div>';
+    artHTML(b.querySelector('.art'), x.t);
+    b.addEventListener('click', function(){ openSetup(x.t); });
+    box.appendChild(b);
+  });
+}
+$('q').addEventListener('input', renderList);
+
+// ---------------- set-up ----------------
+var S = lsJ('ppJamSet', { part:'drums', diff:'medium', spd:11, off:0, plain:false, dens:3, holds:3 });
+if (!S.dens) S.dens = 3; if (!S.holds) S.holds = 3; if (!S.chords) S.chords = 2;
+var cur = { song:null };
+function segInit(id, key){
+  var seg = $(id);
+  seg.addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b || b.disabled) return;
+    S[key] = b.dataset.v; lsSet('ppJamSet', S); segPaint(); showBest();
+  });
+}
+function mixParts(){ if (S.part === 'all') return cur.has ? allParts(cur.has) : []; return (S.mixParts || []).filter(function(r){ return cur.has && cur.has[r]; }); }
+$('segMix').addEventListener('click', function(e){
+  var b = e.target.closest('button'); if (!b || b.disabled) return;
+  var m = (S.mixParts || []).slice(), i = m.indexOf(b.dataset.v); if (i >= 0) m.splice(i, 1); else m.push(b.dataset.v);
+  S.mixParts = m; lsSet('ppJamSet', S); segPaint(); showBest();
+});
+function segPaint(){
+  var mp = S.part === 'mix' || S.part === 'all' ? mixParts() : [];
+  $('mixBox').style.display = S.part === 'mix' ? '' : 'none';
+  $('segMix').querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', mp.indexOf(b.dataset.v) >= 0); b.disabled = !(cur.has && cur.has[b.dataset.v]); });
+  $('goBtn').disabled = (S.part === 'mix' || S.part === 'all') && mp.length < 2; $('goBtn').style.opacity = $('goBtn').disabled ? 0.4 : '';
+  var noHold = S.part === 'drums' || KIT[S.part]; $('holds').disabled = noHold; $('holds').parentNode.style.opacity = noHold ? 0.35 : '';   // drums have no holds
+  [['segPart','part'],['segDiff','diff']].forEach(function(p){
+    $(p[0]).querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b.dataset.v === S[p[1]]); });
+  });
+}
+segInit('segPart', 'part'); segInit('segDiff', 'diff');
+function rangePaint(){ var NM = ['Fewest', 'Fewer', 'Normal', 'More', 'Most']; $('dens').value = S.dens; $('densV').textContent = NM[S.dens - 1]; $('holds').value = S.holds; $('holdV').textContent = NM[S.holds - 1]; $('chords').value = S.chords; $('chordV').textContent = ['None', 'Few', 'Some', 'Many', 'All'][S.chords - 1]; $('basic').checked = !!S.plain; $('segSpec').querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', specOn(b.dataset.v)); }); $('spd').value = S.spd; $('spdV').textContent = (S.spd / 10).toFixed(1) + '×'; $('off').value = S.off; $('offV').textContent = (S.off > 0 ? '+' : '') + S.off + ' ms'; $('setsSum').textContent = (S.plain ? 'Basic · ' : '') + (['dbl', 'boost', 'ghost', 'switch', 'kill'].filter(specOn).length + ' specials · ') + (S.spd / 10).toFixed(1) + '× · ' + (S.off > 0 ? '+' : '') + S.off + ' ms'; }
+function specOn(k){ return !(S.spOff || {})[k]; }
+$('segSpec').addEventListener('click', function(e){
+  var b = e.target.closest('button'); if (!b) return;
+  var o = S.spOff || {}; o[b.dataset.v] = !o[b.dataset.v]; S.spOff = o; lsSet('ppJamSet', S); rangePaint();
+});
+$('basic').addEventListener('change', function(){ S.plain = this.checked; lsSet('ppJamSet', S); rangePaint(); });
+$('dens').addEventListener('input', function(){ S.dens = +this.value; lsSet('ppJamSet', S); rangePaint(); });
+$('holds').addEventListener('input', function(){ S.holds = +this.value; lsSet('ppJamSet', S); rangePaint(); });
+$('chords').addEventListener('input', function(){ S.chords = +this.value; lsSet('ppJamSet', S); rangePaint(); });
+$('spd').addEventListener('input', function(){ S.spd = +this.value; lsSet('ppJamSet', S); rangePaint(); });
+$('off').addEventListener('input', function(){ S.off = +this.value; lsSet('ppJamSet', S); rangePaint(); });
+function bestKey(){ return String(cur.song.dbId) + '|' + (S.part === 'mix' || S.part === 'all' ? 'mix:' + mixParts().slice().sort().join('+') : S.part) + '|' + S.diff; }
+function showBest(){
+  if (!cur.song) return;
+  var b = lsJ('ppJamBest', {})[bestKey()];
+  $('best').innerHTML = b ? 'Best on ' + S.diff + ': <b style="color:#fff">' + b.score.toLocaleString() + '</b> · ' + b.grade + ' · ' + b.acc + '%' + (b.fc ? ' · full combo' : '') : 'No score on ' + S.diff + ' yet.';
+}
+function openSetup(t){
+  cur.song = t;
+  artHTML($('sArt'), t); $('sT').textContent = t.title || 'Untitled'; $('sA').textContent = t.artist && t.artist !== '-' ? t.artist : '';
+  var has = {};
+  PARTS.forEach(function(r){ has[r] = !!plan(t, r); });
+  var btn = function(r, name){ return '<button data-v="' + r + '">' + esc(name || PART_NAME[r]) + '</button>'; }, mixable = MIXABLE.filter(function(r){ return has[r]; });
+  var canMix = mixable.length >= 2 || allParts(has).length >= 2;      // only the parts this song has
+  $('segPart').innerHTML = PARTS.filter(function(r){ return has[r]; }).map(function(r){ return btn(r); }).join('') + (canMix ? btn('mix') + btn('all') : '');
+  $('segMix').innerHTML = mixable.map(function(r){ return btn(r); }).join('');
+  cur.has = has;
+  if (S.part === 'mix' || S.part === 'all' ? !canMix : !has[S.part]) S.part = PARTS.filter(function(r){ return has[r]; })[0] || 'drums';
+  if (canMix && (S.mixParts || []).filter(function(r){ return has[r]; }).length < 2) S.mixParts = mixable.slice(0, 2);
+  segPaint(); rangePaint(); showBest(); show('setup');
+}
+$('setBack').addEventListener('click', function(){ show('songs'); });
+
+// ---------------- analysis (AI, in the app) and its cache ----------------
+var dbP = null;
+function db(){
+  if (!dbP) dbP = new Promise(function(res, rej){ var r = indexedDB.open('ppStemJam', 1); r.onupgradeneeded = function(){ r.result.createObjectStore('charts'); }; r.onsuccess = function(){ res(r.result); }; r.onerror = function(){ rej(r.error); }; });
+  return dbP;
+}
+function cacheGet(k){ return db().then(function(d){ return new Promise(function(res){ var q = d.transaction('charts').objectStore('charts').get(k); q.onsuccess = function(){ res(q.result || null); }; q.onerror = function(){ res(null); }; }); }).catch(function(){ return null; }); }
+function cachePut(k, v){ return db().then(function(d){ d.transaction('charts', 'readwrite').objectStore('charts').put(v, k); }).catch(function(){}); }
+var CV = 2;   // bump to make every song be heard again
+async function analysis(song, part, pl, status){
+  var key = [CV, part, song.dbId, pl.part.dbId].join('|'), hit = await cacheGet(key);
+  if (hit) return hit;
+  var r = { part: part };
+  // A music video is not read whole (it can be hundreds of MB): its stems are audio, so drums and the beat come from the Drums stem.
+  var mix = song.kind === 'video' ? null : song.url, beatSrc = mix || (pl.drums && pl.drums.url) || pl.part.url;
+  if (part === 'drums') { var d = await AI.drums(mix || pl.part.url, status); r.hits = d.hits; r.dur = d.dur; }
+  else if (!VOICE[part]) { var q = await AI.notes(pl.part.url, part === 'bass' ? 'bass' : 'piano', status); r.notes = q.notes; r.dur = q.dur; }
+  else { var v = await AI.vocals(pl.part.url, status); r.f0 = v.f0; r.e = v.e; r.nov = v.nov; r.hop = v.hop; r.dur = v.dur; }
+  try { var b = await AI.beats(beatSrc, status); r.beats = b.beats; r.downs = b.downs; }
+  catch(e){ r.beats = []; r.downs = []; console.warn('beats', e); }     // the beat lines are a nicety: play without them
+  cachePut(key, r);
+  return r;
+}
+
+// ---------------- charts: the notes to play ----------------
+// note: { t, lane, end (hold end or 0), done, res }
+var DRUM_LANE = [0, 1, 3, 2, 3];      // kick, snare, toms -> right, hi-hat, cymbals -> right
+var DRUM_RULE = {
+  easy:   { keep:[1,1,0,0,1], lane:0.32, any:0.22, chord:1, grid:true },
+  medium: { keep:[1,1,1,1,1], lane:0.16, any:0.08, chord:2, hat:0.2 },
+  hard:   { keep:[1,1,1,1,1], lane:0.085, any:0, chord:2 }
+};
+function nearGrid(t, beats){
+  if (!beats || beats.length < 4) return true;
+  var lo = 0, hi = beats.length - 1;
+  while (hi - lo > 1) { var m = (lo + hi) >> 1; if (beats[m] <= t) lo = m; else hi = m; }
+  var a = beats[lo], b = beats[hi], half = (a + b) / 2;
+  return Math.min(Math.abs(t - a), Math.abs(t - b), Math.abs(t - half)) < 0.06;
+}
+// The Notes and Long holds sliders: 3 is the chart as tuned; higher keeps notes closer together (fewer skipped) or
+// makes shorter sung or played notes into holds.
+var TUNE = [1.5, 1.22, 1, 0.8, 0.62];
+function tune(R){
+  var o = {}, k, f = TUNE[(S.dens || 3) - 1], h = TUNE[(S.holds || 3) - 1];
+  for (k in R) o[k] = R[k];
+  ['gap', 'min', 'any', 'lane', 'hat'].forEach(function(k){ if (typeof o[k] === 'number') o[k] *= f; });
+  if (typeof o.hold === 'number') o.hold *= h;
+  return o;
+}
+function drumChart(an, diff){
+  var R = tune(DRUM_RULE[diff]), PRI = [0, 1, 4, 2, 3], notes = [], lastLane = [-9, -9, -9, -9], lastAny = -9;
+  var hits = an.hits.filter(function(h){ return R.keep[h.k] && (!R.grid || nearGrid(h.t, an.beats)); });
+  // hits within 30 ms are played together: keep the most important ones
+  for (var i = 0; i < hits.length;) {
+    var j = i, grp = []; while (j < hits.length && hits[j].t - hits[i].t < 0.03) grp.push(hits[j++]);
+    grp.sort(function(a, b){ return PRI.indexOf(a.k) - PRI.indexOf(b.k); });
+    var t = grp[0].t, used = {}, took = 0;
+    if (t - lastAny >= R.any) {
+      grp.forEach(function(h){
+        var ln = DRUM_LANE[h.k]; if (used[ln] || took >= R.chord) return;
+        if (t - lastLane[ln] < (h.k === 3 && R.hat ? Math.max(R.hat, R.lane) : R.lane)) return;
+        used[ln] = 1; took++; lastLane[ln] = t; notes.push({ t: t, lane: ln, end: 0 });
+      });
+      if (took) lastAny = t;
+    }
+    i = j;
+  }
+  return notes;
+}
+var VOC_RULE = { easy:{ min:0.14, gap:0.3, hold:0.75 }, medium:{ min:0.09, gap:0.16, hold:0.6 }, hard:{ min:0.07, gap:0.11, hold:0.5 } };
+function medianOf(a){ var b = Array.prototype.slice.call(a).sort(function(x, y){ return x - y; }), m = b.length >> 1; return b.length & 1 ? b[m] : (b[m - 1] + b[m]) / 2; }
+// Syllable starts, from the vocal stem's loudness (e, dB) and colour change (nov), one value per frame.
+// Returns two maps: dip (the loudness dips by dipDb or more below both sides, within 128 ms: marked where it rises
+// again) and col (a jump in colour, a new vowel: a peak above the pct share of the song and k spreads above its
+// half-second neighbourhood).
+function syllableCues(e, nov, dipDb, pct, k){
+  var n = e.length, dip = new Uint8Array(n), col = new Uint8Array(n), i, j;
+  for (i = 1; i < n - 1; i++) {
+    if (e[i] > e[i - 1] || e[i] > e[i + 1]) continue;
+    var l = -99, r = -99;
+    for (j = Math.max(0, i - 8); j < i; j++) if (e[j] > l) l = e[j];
+    for (j = i + 1; j <= Math.min(n - 1, i + 8); j++) if (e[j] > r) r = e[j];
+    if (Math.min(l, r) - e[i] >= dipDb) dip[i + 1] = 1;
+  }
+  if (nov) {
+    var ps = Array.prototype.slice.call(nov).sort(function(x, y){ return x - y; }), floor = ps[Math.floor(ps.length * pct)] || 0;
+    var cs = new Float64Array(n + 1), cq = new Float64Array(n + 1), mean = new Float64Array(n);
+    for (i = 0; i < n; i++) cs[i + 1] = cs[i] + nov[i];
+    for (i = 0; i < n; i++) { var a = Math.max(0, i - 15), b = Math.min(n, i + 16); mean[i] = (cs[b] - cs[a]) / (b - a); }
+    for (i = 0; i < n; i++) { var d = nov[i] - mean[i]; cq[i + 1] = cq[i] + d * d; }
+    for (i = 0; i < n; i++) {
+      var a2 = Math.max(0, i - 15), b2 = Math.min(n, i + 16), sd = Math.sqrt((cq[b2] - cq[a2]) / (b2 - a2));
+      if (nov[i] <= floor || nov[i] <= mean[i] + k * sd) continue;
+      var top = true; for (j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) if (nov[j] > nov[i]) { top = false; break; }
+      if (top) col[i] = 1;
+    }
+  }
+  return { dip: dip, col: col };
+}
+// Clear syllable starts: a 3 dB dip, or a clear colour jump.
+function syllableCuts(e, nov){
+  var c = syllableCues(e, nov, 3, 0.7, 0.5), n = e.length, cut = new Uint8Array(n);
+  for (var i = 0; i < n; i++) cut[i] = c.dip[i] || c.col[i];
+  return cut;
+}
+// Faint syllable starts, looked for only inside long notes: a small colour jump with a small dip at the same moment
+// (within 48 ms). Vibrato makes one or the other; a new word sung on the same note makes both.
+function faintCuts(e, nov){
+  var c = syllableCues(e, nov, 1, 0.3, 0), n = e.length, cut = new Uint8Array(n);
+  for (var i = 0; i < n; i++) if (c.col[i]) for (var j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) if (c.dip[j]) { cut[i] = 1; break; }
+  return cut;
+}
+// Notes: first cut the singing into syllables (voice breaks, loudness dips, new vowels), then split a syllable only
+// where the pitch steps a semitone and stays there. Vibrato and slides inside one sung word stay one note.
+function vocalNotes(f0, hop, e, nov){
+  var n = f0.length, i, j, k, v = new Uint8Array(n);
+  for (i = 0; i < n; i++) v[i] = f0[i] > 0 ? 1 : 0;
+  for (i = 1; i < n; i++) if (!v[i] && v[i - 1]) { for (j = i; j < n && !f0[j]; j++); if (j < n && j - i <= 2) { for (k = i; k < j; k++) v[k] = 1; } i = j; }
+  var cut = e ? syllableCuts(e, nov) : new Uint8Array(n), faint = e && nov ? faintCuts(e, nov) : null, MINP = Math.round(0.10 / hop), LONG = Math.round(0.35 / hop), out = [];
+  for (i = 0; i < n; ) {
+    if (!v[i]) { i++; continue; }
+    for (j = i; j < n && v[j]; j++);
+    var bb = [i];
+    for (k = i + 1; k < j; k++) if (cut[k] && k - bb[bb.length - 1] >= MINP && j - k >= MINP) bb.push(k);
+    bb.push(j);
+    for (var q = 0; q + 1 < bb.length; q++) segment(bb[q], bb[q + 1]);
+    i = j;
+  }
+  function segment(s, en){
+    var m = [], c, a;
+    for (c = s; c < en; c++) m.push(f0[c] > 0 ? 69 + 12 * Math.log2(f0[c] / 440) : NaN);
+    var known = []; for (c = 0; c < m.length; c++) if (!isNaN(m[c])) known.push(c);
+    if (!known.length) return;
+    for (c = 0; c < m.length; c++) if (isNaN(m[c])) {           // fill bridged gaps from the nearest sung frames
+      var lo = -1, hi = -1; for (a = 0; a < known.length; a++) { if (known[a] < c) lo = known[a]; else { hi = known[a]; break; } }
+      m[c] = lo < 0 ? m[hi] : hi < 0 ? m[lo] : m[lo] + (m[hi] - m[lo]) * (c - lo) / (hi - lo);
+    }
+    var L = m.length, w = Math.min(9, L | 1), h = w >> 1, sm = new Float32Array(L);
+    for (c = 0; c < L; c++) { var win = []; for (a = c - h; a <= c + h; a++) win.push(m[Math.max(0, Math.min(L - 1, a))]); sm[c] = medianOf(win); }
+    var parts = [0], LOOK = 5;
+    for (c = LOOK; c < L - LOOK; ) {
+      var d = medianOf(sm.subarray(c, c + LOOK)) - medianOf(sm.subarray(c - LOOK, c));
+      if (Math.abs(d) >= 1 && c - parts[parts.length - 1] >= MINP && L - c >= MINP) { parts.push(c); c += LOOK; } else c++;
+    }
+    parts.push(L);
+    for (c = 0; c + 1 < parts.length; c++) {
+      var a0 = parts[c], a1 = parts[c + 1]; if ((a1 - a0) * hop < 0.07) continue;
+      var sub = [a0];
+      if (faint && a1 - a0 >= LONG) for (a = a0 + MINP; a < a1 - MINP; a++) if (faint[s + a] && a - sub[sub.length - 1] >= MINP) sub.push(a);   // a long note: look closer
+      sub.push(a1);
+      for (a = 0; a + 1 < sub.length; a++) out.push({ t: (s + sub[a]) * hop, end: (s + sub[a + 1]) * hop, p: medianOf(sm.subarray(sub[a], sub[a + 1])), leg: c > 0 && a === 0 });   // leg: the voice slid here from the last piece
+    }
+  }
+  return out;
+}
+// Word timings (from synced lyrics or Parakeet) anchor the vocal notes: every word gets a note at its start, a note
+// may not run across the start of the next word, and a one-syllable word sung on one pitch stays one note.
+function sylCount(w){ var g = String(w).toLowerCase().replace(/[^a-zÀ-ɏ]/g, '').replace(/e$/, '').match(/[aeiouyÀ-ɏ]+/g); return Math.max(1, g ? g.length : 1); }
+function wordNotes(raw, W, f0, hop){
+  var out = [], i, k, n = f0.length;
+  var midi = function(a, b){ var m = []; for (var c = Math.max(0, a); c < Math.min(n, b); c++) if (f0[c] > 0) m.push(69 + 12 * Math.log2(f0[c] / 440)); return m.length ? medianOf(m) : NaN; };
+  var sungEnd = function(a, b){ var c = Math.max(0, a), last = -1, gap = 0; for (; c < Math.min(n, b); c++) { if (f0[c] > 0) { last = c; gap = 0; } else if (last >= 0 && ++gap > 6) break; } return last < 0 ? -1 : (last + 1) * hop; };
+  var r = raw.slice().sort(function(a, b){ return a.t - b.t; }), wi = 0;
+  for (i = 0; i < W.length; i++) {
+    var s = W[i].s, e = Math.max(W[i].e, s + 0.08), nx = i + 1 < W.length ? W[i + 1].s : 1e9, lim = Math.min(nx, e + 0.25);
+    var ins = r.filter(function(x){ return x.t >= s - 0.12 && x.t < Math.min(nx, e) - 0.05; }).map(function(x){ return { t: x.t, end: Math.min(x.end, nx), p: x.p, leg: x.leg }; });
+    if (!ins.length || ins[0].t - s > 0.12) {          // the word's start has no note yet
+      var se = sungEnd(Math.round(s / hop), Math.round(lim / hop)), stop = ins.length ? ins[0].t : se, p = midi(Math.round(s / hop), Math.round(Math.max(stop, s + 0.1) / hop));
+      if (!isNaN(p) && se > s) ins.unshift({ t: s, end: Math.max(s + 0.08, Math.min(stop, se)), p: p });
+    } else ins[0].t = Math.min(ins[0].t, s);
+    if (!ins.length) continue;                          // no singing heard in this word
+    ins[0].leg = false;                                 // a new word is a new note, not a slide
+    var syl = sylCount(W[i].text || '');
+    while (ins.length > syl) {                          // more pieces than syllables: join the closest pitches, if close
+      var bk = -1, bd = 1;
+      for (k = 0; k + 1 < ins.length; k++) { var d = Math.abs(ins[k + 1].p - ins[k].p); if (d < bd && ins[k + 1].t - ins[k].end < 0.06) { bd = d; bk = k; } }
+      if (bk < 0) break;
+      ins[bk].end = ins[bk + 1].end; ins.splice(bk + 1, 1);
+    }
+    var L = ins[ins.length - 1], se2 = sungEnd(Math.round(L.end / hop) - 1, Math.round(lim / hop));   // the last piece lasts as long as the singing
+    if (se2 > L.end) L.end = Math.max(L.end, Math.min(se2, nx - 0.1));
+    ins.forEach(function(x){ out.push(x); });
+  }
+  W.length && r.forEach(function(x){                   // singing with no word heard (a missed word, an ad-lib) keeps its notes
+    var cov = out.some(function(y){ return Math.min(x.end, y.end) - Math.max(x.t, y.t) > 0.5 * (x.end - x.t) || Math.abs(x.t - y.t) < 0.12; }); if (!cov) out.push(x);
+  });
+  return out.sort(function(a, b){ return a.t - b.t; });
+}
+// Word times the app already has for this song: lyrics timed word by word ("Time the words"), as <m:ss.xx> tags.
+function songWords(song){
+  try {
+    var raw = P && P.__ppLyrics && P.__ppLyrics.get ? P.__ppLyrics.get(song.dbId) : ''; if (!raw || raw.indexOf('<') < 0) return null;
+    var sync = 0; try { sync = +JSON.parse(P.localStorage.getItem('ppvSongSync') || '{}')[song.dbId] || 0; } catch(e){}
+    var off = 0, W = [], TAG = /<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>/g;
+    String(raw).split(/\r?\n/).forEach(function(r){
+      var om = r.match(/^\s*\[offset:\s*([-+]?\d+)\s*\]/i); if (om) { off = parseInt(om[1], 10) / 1000; return; }
+      var m, marks = []; TAG.lastIndex = 0;
+      while ((m = TAG.exec(r))) marks.push({ t: +m[1] * 60 + +m[2] + (m[3] ? +m[3].padEnd(3, '0').slice(0, 3) / 1000 : 0) - off + sync, at: TAG.lastIndex });
+      marks.forEach(function(k, i){
+        var text = r.slice(k.at, i + 1 < marks.length ? r.indexOf('<', k.at) : r.length).trim();
+        if (text) W.push({ s: k.t, e: i + 1 < marks.length ? marks[i + 1].t : k.t + 0.6, text: text });
+      });
+    });
+    W.sort(function(a, b){ return a.s - b.s; });
+    for (var i = 0; i + 1 < W.length; i++) W[i].e = Math.max(W[i].s + 0.05, Math.min(W[i].e, W[i + 1].s));
+    return W.length >= 20 ? W : null;
+  } catch(e){ return null; }
+}
+function vocalChart(an, diff, words){ var raw = vocalNotes(an.f0, an.hop, an.e, an.nov); return pitchChart(words ? wordNotes(raw, words, an.f0, an.hop) : raw, tune(VOC_RULE[diff])); }
+// piano and bass: attacks found in the stem; holds only for notes that ring a long time (piano's are often wrong)
+var INST_RULE = {
+  piano: { easy:{ min:0, gap:0.4, hold:1.2 }, medium:{ min:0, gap:0.2, hold:1.0 }, hard:{ min:0, gap:0.12, hold:0.9 } },
+  guitar:{ easy:{ min:0, gap:0.4, hold:1.1 }, medium:{ min:0, gap:0.2, hold:0.9 }, hard:{ min:0, gap:0.12, hold:0.8 } },
+  other: { easy:{ min:0, gap:0.4, hold:1.2 }, medium:{ min:0, gap:0.2, hold:1.0 }, hard:{ min:0, gap:0.12, hold:0.9 } },
+  inst:  { easy:{ min:0, gap:0.4, hold:1.2 }, medium:{ min:0, gap:0.2, hold:1.0 }, hard:{ min:0, gap:0.12, hold:0.9 } },
+  bass:  { easy:{ min:0, gap:0.4, hold:0.9 }, medium:{ min:0, gap:0.2, hold:0.7 }, hard:{ min:0, gap:0.12, hold:0.6 } }
+};
+function instChart(an, part, diff){ return pitchChart(an.notes || [], tune((INST_RULE[part] || (KIT[part] ? KIT_RULE : INST_RULE.other))[diff])); }
+// one piece of the kit: every hit, lanes by its tone, no holds
+var KIT_RULE = { easy:{ min:0, gap:0.4, hold:99 }, medium:{ min:0, gap:0.2, hold:99 }, hard:{ min:0, gap:0.12, hold:99 } };
+// lanes follow the part: low notes left, high notes right, scaled to this song's range
+// Slides: a hold whose lane moves, path = [{ t, lane }]. It glides into each new lane over SLIDE_T before that time.
+var SLIDE_T = 0.16, SLIDE_MAX = 99;   // the largest pitch step a slide follows (no limit: each lane change is played like a note)
+function slideX(n, t){                                   // the hold's lane at time t, fractional while it glides
+  if (!n.path) return n.lane;
+  var x = n.path[0].lane;
+  for (var i = 1; i < n.path.length; i++) {
+    var q = n.path[i], g = q.g || SLIDE_T, a = (t - (q.t - g)) / g; if (a <= 0) break;
+    x = a >= 1 ? q.lane : x + (q.lane - x) * a;   // a straight diagonal into the new lane
+  }
+  return x;
+}
+// Is lane c used by one of the holds at time t? A slide holds every lane it glides across, from a little before
+// it starts to move until a little after it arrives.
+function taken(holds, c, t){
+  return holds.some(function(h){
+    if (!(h.end > t - 0.05 && h.t < t + 0.05)) return false;
+    var a = slideX(h, t - 0.2), b = slideX(h, t), d = slideX(h, t + 0.6);
+    return c > Math.min(a, b, d) - 0.75 && c < Math.max(a, b, d) + 0.75;
+  });
+}
+// The nearest lane to ln that no hold is using at time t (dir: which way to look first when two are as near).
+function freeLane(holds, ln, t, dir){
+  for (var d = 0; d < 4; d++) for (var k = 0; k < 2; k++) { var c = ln + (k ? -dir : dir) * d; if (c >= 0 && c < 4 && !taken(holds, c, t)) return c; }
+  return ln;
+}
+function pitchChart(all, R){
+  var raw = all.filter(function(x){ return x.end - x.t >= R.min; });
+  if (!raw.length) return [];
+  var ps = raw.map(function(x){ return x.p; }).sort(function(a, b){ return a - b; });
+  var lo = ps[Math.floor(ps.length * 0.08)], hi = ps[Math.floor(ps.length * 0.92)];
+  if (hi - lo < 4) { var mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
+  // A hold keeps its lane busy until it ends: notes may still come, in the other lanes. At most two holds at once
+  // (two thumbs), and a tap during two holds ends the one that lets go first a little early.
+  var notes = [], last = -9, lastLane = -1, lastP = 0, holds = [], OVER = Math.max(0.25, R.gap * 1.5);
+  var laneOf = function(p, prevLane, prevP){
+    var l = Math.max(0, Math.min(3, Math.round((p - lo) / (hi - lo) * 3)));
+    // keep the direction: a step up never lands left of the last note, a step down never right
+    if (prevLane >= 0) { if (p > prevP + 0.5 && l < prevLane) l = prevLane; if (p < prevP - 0.5 && l > prevLane) l = prevLane; if (Math.abs(p - prevP) >= 0.5 && l === prevLane) l = Math.max(0, Math.min(3, l + (p > prevP ? 1 : -1))); }
+    return l;
+  };
+  raw.forEach(function(x, xi){
+    if (x.used) return;
+    var pv = notes[notes.length - 1];
+    // a hold that runs on just past the next note's start (the singer moving on) ends a little before it
+    if (pv && pv.end && x.t - pv.t >= R.gap && x.t < pv.end + R.gap * 0.5 && x.t > pv.end - OVER) {
+      pv.end = x.t - Math.max(0.12, R.gap * 0.6); if (pv.end - pv.t < R.hold * 0.7) pv.end = 0;
+      last = pv.t;
+    }
+    if (x.t - last < R.gap) {
+      // too close to the last note: if that was a short lead-in (a slide up to the note) and this is a long note, keep the long one
+      if (pv && !pv.end && pv.len <= 0.2 && x.end - x.t >= R.hold) { pv.t = x.t; pv.end = x.end; pv.len = x.end - x.t; last = Math.max(x.t, x.end - 0.05); lastP = x.p; }
+      return;
+    }
+    var ln = laneOf(x.p, lastLane, lastP);
+    var on = holds.filter(function(h){ return h.end > x.t - 0.05; });
+    if (on.length >= 2) {                               // both thumbs hold: the one that lets go first ends a little early
+      var h = on[0].end <= on[1].end ? on[0] : on[1];
+      h.end = x.t - Math.max(0.12, R.gap * 0.6); if (h.end - h.t < R.hold * 0.7) h.end = 0;
+      if (h.path) { h.path = h.path.filter(function(q){ return q.t < (h.end || h.t) - 0.05; }); if (h.path.length < 2) delete h.path; }
+    }
+    ln = freeLane(holds, ln, x.t, x.p >= lastP ? 1 : -1);
+    // a sung line that slides from pitch to pitch without a new syllable: one hold that glides with it
+    var grp = [x], j, path = null;
+    for (j = xi + 1; j < raw.length && raw[j].leg && raw[j].t - grp[grp.length - 1].end < 0.05 && Math.abs(raw[j].p - grp[grp.length - 1].p) <= SLIDE_MAX; j++) grp.push(raw[j]);
+    if (grp.length > 1 && grp[grp.length - 1].end - x.t >= R.hold) {
+      path = [{ t: x.t, lane: ln }]; var pl = ln, pp = x.p;
+      for (j = 1; j < grp.length; j++) {
+        var l = laneOf(grp[j].p, pl, pp); if (l !== pl && grp[j].t - path[path.length - 1].t >= SLIDE_T + 0.05 && !taken(holds, l, grp[j].t)) { var pt = path[path.length - 1].t; path.push({ t: grp[j].t, lane: l, g: Math.max(SLIDE_T, Math.min(0.4, 0.7 * (grp[j].t - pt))) }); pl = l; }
+        pp = grp[j].p;
+      }
+      if (path.length < 2) path = null; else grp.forEach(function(g, k){ if (k) g.used = true; });
+    }
+    var end = path ? grp[grp.length - 1].end : x.end, hold = end - x.t >= R.hold ? end : 0;
+    var nn = { t: x.t, lane: ln, end: hold, len: end - x.t }; if (path) { nn.path = path; lastLane = path[path.length - 1].lane; lastP = grp[grp.length - 1].p; } else { lastLane = ln; lastP = x.p; }
+    notes.push(nn);
+    if (hold) holds.push(nn);
+    last = x.t;
+  });
+  return notes;
+}
+
+// ---------------- audio ----------------
+var ctx = null;
+function getCtx(){ if (!ctx) { var AC = window.AudioContext || window.webkitAudioContext; ctx = new AC({ latencyHint:'interactive' }); } return ctx; }
+async function decode(url){ var b = await (await fetch(url)).arrayBuffer(); return await getCtx().decodeAudioData(b); }
+// What plays under the part: the whole song with the part taken out (the stems were split from it, so they line up),
+// so everything else is there whichever stems were kept. If that does not line up, the other stems added together.
+function lagOf(a, b){                                    // b[i + lag] lines up with a[i]; coarse on a decimated copy, then fine
+  var n = Math.min(a.length, b.length), best = 0, bi = 0, i, k, L, D = 8, W = Math.min(n, 44100 * 6), st = Math.max(0, Math.floor(n / 2 - W / 2));
+  var da = new Float32Array(W / D | 0), db = new Float32Array(W / D | 0);
+  for (i = 0; i < da.length; i++) { var sa = 0, sb = 0; for (k = 0; k < D; k++) { sa += a[st + i * D + k]; sb += b[st + i * D + k]; } da[i] = sa; db[i] = sb; }
+  for (L = -256; L <= 256; L++) { var c = 0; for (i = 300; i < da.length - 300; i++) c += da[i] * db[i + L]; if (c > best) { best = c; bi = L * D; } }
+  var f = bi; best = -1e9;
+  for (L = bi - D; L <= bi + D; L++) { var c2 = 0; for (i = st + 3000; i < st + 3000 + 44100 && i + L < n; i++) c2 += a[i] * b[i + L]; if (c2 > best) { best = c2; f = L; } }
+  return f;
+}
+function minusInto(base, sub){                           // base -= sub, lined up; false if it did not take the part out
+  var a0 = base.getChannelData(0), b0 = sub.getChannelData(0), lag = lagOf(a0, b0), n = base.length, before = 0, after = 0, i, c;
+  for (i = 0; i < n; i += 7) { var j = i + lag; if (j < 0 || j >= sub.length) continue; var x = a0[i], y = b0[j]; before += x * x; after += (x - y) * (x - y); }
+  if (!(after < before * 0.97)) return false;            // no closer: not the same audio, or not lined up
+  for (c = 0; c < base.numberOfChannels; c++) {
+    var d = base.getChannelData(c), e = sub.getChannelData(Math.min(c, sub.numberOfChannels - 1));
+    for (i = 0; i < n; i++) { var j2 = i + lag; if (j2 >= 0 && j2 < sub.length) d[i] -= e[j2]; }
+  }
+  return true;
+}
+async function songMinus(song, parts, status){
+  if (!song || !song.url || song.kind === 'video') return null;
+  try {
+    status('Loading the rest of the band…');
+    var mix = await decode(song.url);
+    for (var i = 0; i < parts.length; i++) if (!minusInto(mix, parts[i])) return null;
+    return mix;
+  } catch(e){ console.warn('song minus part', e); return null; }
+}
+async function loadAudio(pl, status, plain){
+  status('Loading your ' + (PART_NAME[S.part] || S.part).toLowerCase() + '…');
+  var part = await decode(pl.part.url), back = plain ? null : await songMinus(cur.song, [part], status);
+  if (back) return { part: part, back: back, how: 'minus' };
+  for (var i = 0; i < pl.back.length; i++) {
+    status('Loading the rest of the band (' + (i + 1) + ' of ' + pl.back.length + ')…');
+    var b = await decode(pl.back[i].url);
+    if (!back) { back = b; continue; }
+    for (var c = 0; c < back.numberOfChannels; c++) {             // add the parts together, in place
+      var dst = back.getChannelData(c), src = b.getChannelData(Math.min(c, b.numberOfChannels - 1)), n = Math.min(dst.length, src.length);
+      for (var k = 0; k < n; k++) dst[k] += src[k];
+    }
+    b = null;
+  }
+  return { part: part, back: back };
+}
+
+// ---------------- the game ----------------
+var G = null;            // the running game
+var WIN = { perfect:0.05, great:0.095, ok:0.14 }, PTS = { perfect:100, great:70, ok:40 };
+var LEAD = 2.4;          // seconds of notes falling before the music starts
+var LANE_COL = { drums:['#ff8a3d','#ff3d6e','#ffd23d','#3db6ff'], vocals:['#ff4fd8','#b26bff','#5c7cff','#22d3ee'], piano:['#3d7bff','#3dd6ff','#a0f0ff','#9d7bff'], bass:['#1fbf5b','#5cff8a','#c6ff4f','#ffe24f'], guitar:['#ff5c5c','#ff8a3d','#ffd23d','#ff3d9a'], other:['#b8b8d8','#8b9cff','#d8b8ff','#9fe8ff'], lead:['#ff4fd8','#b26bff','#5c7cff','#22d3ee'], backing:['#ff8ad8','#c99bff','#8ca0ff','#7ae6f5'], male:['#5c7cff','#22d3ee','#b26bff','#ff4fd8'], female:['#ff4fd8','#ff8ad8','#b26bff','#22d3ee'], kick:['#ff8a3d','#ff3d6e','#ffd23d','#3db6ff'], snare:['#ff3d6e','#ff8a3d','#ffd23d','#3db6ff'], cymbals:['#ffd23d','#3db6ff','#ff8a3d','#ff3d6e'], toms:['#3db6ff','#ff8a3d','#ff3d6e','#ffd23d'], inst:['#ffb13d','#ff6f3d','#ffe07a','#ff3d9a'], mix:['#ff4fd8','#8b5cff','#3dd6ff','#5cff8a'] };
+var MIX_COL = { drums:'#ff8a3d', vocals:'#ff4fd8', piano:'#3dd6ff', bass:'#5cff8a', guitar:'#ff5c5c', other:'#d8d8ea', inst:'#ffb13d', lead:'#ff4fd8', backing:'#c99bff', male:'#5c7cff', female:'#ff8ad8', kick:'#ff8a3d', snare:'#ff3d6e', cymbals:'#ffd23d', toms:'#3db6ff' };   // in a mix each part's notes keep one colour
+
+async function start(){
+  var song = cur.song, part = S.part;
+  if (part === 'mix' || part === 'all') return startMix();
+  var pl = plan(song, part);
+  if (!pl) return;
+  show('load'); $('loadErr').style.display = 'none'; $('loadBack').style.display = 'none'; $('spin').style.display = '';
+  $('loadT').textContent = 'Getting ' + (song.title || 'the song') + ' ready';
+  var status = function(m){ $('loadMsg').textContent = m; };
+  try {
+    try { if (API.pause) API.pause(); } catch(e){}
+    getCtx(); try { await ctx.resume(); } catch(e){}
+    var an = await analysis(song, part, pl, status);
+    var notes = chartFor(part, an, song);
+    if (notes.length < 8) throw new Error(part === 'drums' ? 'I could not hear enough drum hits in this song.' : VOICE[part] ? 'I could not hear enough singing in the ' + PART_NAME[part] + ' stem.' : 'I could not hear enough in the ' + PART_NAME[part] + ' stem.');
+    var aud = (G && G.song === song && G.partName === part && G.aud) ? G.aud : await loadAudio(pl, status);
+    status('Ready');
+    begin(song, part, an, notes, aud);
+  } catch(e){
+    console.error(e);
+    $('spin').style.display = 'none';
+    $('loadErr').textContent = (e && e.message) || String(e); $('loadErr').style.display = 'block'; $('loadBack').style.display = '';
+  }
+}
+// Mix: several parts at once. Each part's chart is made as on its own, then they are laid together: a lane takes one
+// note at a time, and notes closer than a short gap give way to the part picked first. A miss mutes only its part.
+function chartFor(part, an, song){ return part === 'drums' ? drumChart(an, S.diff) : VOICE[part] ? vocalChart(an, S.diff, part === 'vocals' || part === 'lead' ? songWords(song) : null) : instChart(an, part, S.diff); }
+function mixNotes(lists){
+  var all = []; lists.forEach(function(l, pi){ l.forEach(function(n){ n.pi = pi; all.push(n); }); });
+  all.sort(function(a, b){ return a.t - b.t || a.pi - b.pi; });
+  var kept = [], laneFree = [-9, -9, -9, -9], holds = [], GAP = 0.09 * TUNE[(S.dens || 3) - 1];
+  all.forEach(function(n){
+    var on = holds.filter(function(h){ return h.end > n.t - 0.05; }).length;
+    if (on >= 2) return;                                 // two holds: both thumbs are busy
+    if (taken(holds, n.lane, n.t)) { if (n.path) return; n.lane = freeLane(holds, n.lane, n.t, 1); }   // a hold keeps its lane
+    if (n.t < laneFree[n.lane]) return;
+    var near = kept.filter(function(k){ return n.t - k.t < GAP; });
+    if (near.some(function(k){ return n.t - k.t > 0.025; }) || near.length >= 2) return;   // only chords of two
+    kept.push(n); laneFree[n.lane] = (n.end || n.t) + 0.12; if (n.end) holds.push(n);
+  });
+  return kept;
+}
+async function startMix(){
+  var song = cur.song, parts = mixParts(); if (parts.length < 2) return;
+  show('load'); $('loadErr').style.display = 'none'; $('loadBack').style.display = 'none'; $('spin').style.display = '';
+  $('loadT').textContent = 'Getting ' + (song.title || 'the song') + ' ready';
+  var status = function(m){ $('loadMsg').textContent = m; };
+  try {
+    try { if (API.pause) API.pause(); } catch(e){}
+    getCtx(); try { await ctx.resume(); } catch(e){}
+    var pls = parts.map(function(r){ return plan(song, r); }), lists = [], dur = 0;
+    for (var i = 0; i < parts.length; i++) {
+      var st = (function(k){ return function(m){ status(PART_NAME[parts[k]] + ' (' + (k + 1) + ' of ' + parts.length + '): ' + m); }; })(i);
+      var an = await analysis(song, parts[i], pls[i], st); dur = Math.max(dur, an.dur || 0);
+      var l = chartFor(parts[i], an, song); l.forEach(function(n){ n.c = MIX_COL[parts[i]]; }); lists.push(l);
+    }
+    var notes = mixNotes(lists), key = parts.join('+');
+    if (notes.length < 8) throw new Error('I could not hear enough notes in these parts.');
+    var aud = (G && G.song === song && G.partName === 'mix' && G.mixKey === key && G.aud) ? G.aud : await loadMix(pls, parts, status);
+    status('Ready');
+    begin(song, 'mix', { dur: dur }, notes, aud, key);
+  } catch(e){
+    console.error(e);
+    $('spin').style.display = 'none';
+    $('loadErr').textContent = (e && e.message) || String(e); $('loadErr').style.display = 'block'; $('loadBack').style.display = '';
+  }
+}
+async function loadMix(pls, parts, status){
+  var own = {}, backs = [], seen = {};
+  pls.forEach(function(pl){ own[pl.part.dbId] = 1; if (pl.from) own[pl.from.dbId] = 1; });   // a stem that was split holds a part: leave it out
+  pls.forEach(function(pl){ pl.back.forEach(function(b){ if (own[b.dbId] || seen[b.dbId] || (role(b) === 'inst' && parts.indexOf('inst') < 0 && parts.some(function(r){ return !VOICE[r]; }))) return; seen[b.dbId] = 1; backs.push(b); }); });
+  var bufs = [];
+  for (var i = 0; i < pls.length; i++) { status('Loading your ' + PART_NAME[parts[i]].toLowerCase() + '…'); bufs.push(await decode(pls[i].part.url)); }
+  var whole = await songMinus(cur.song, bufs, status);
+  if (whole) return { part: bufs[0], parts: bufs, back: whole, how: 'minus' };
+  var rest = backs.length ? await loadAudio({ part: backs[0], back: backs.slice(1) }, status, true) : null, back = null;
+  if (rest) { back = rest.part; if (rest.back) for (var c = 0; c < back.numberOfChannels; c++) { var d = back.getChannelData(c), s2 = rest.back.getChannelData(Math.min(c, rest.back.numberOfChannels - 1)); for (var k = 0; k < Math.min(d.length, s2.length); k++) d[k] += s2[k]; } }
+  return { part: bufs[0], parts: bufs, back: back };
+}
+$('loadBack').addEventListener('click', function(){ show('setup'); });
+$('goBtn').addEventListener('click', start);
+
+// Special notes, laid on the chart once (the same each time for a song): DOUBLE points (gold), BOOST (green: double
+// points for a while), GHOST (fades out before it lands), SWITCH (comes down one lane and glides into its own) and
+// KILL (red, extra: never tap it). Only plain taps change; kill notes go in empty lanes away from other notes.
+var SPEC_COL = { dbl:'#ffd23d', boost:'#3dff8a', kill:'#ff2a4a', ghost:'#e9e4ff', 'switch':'#22f0ff' };
+function addSpecials(notes, seedText){
+  var h = 2166136261; for (var i = 0; i < seedText.length; i++) { h ^= seedText.charCodeAt(i); h = Math.imul(h, 16777619); }
+  var rnd = function(){ h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+  var hard = S.diff === 'hard' ? 1 : S.diff === 'medium' ? 0.7 : 0.4, lastBoost = -99, kills = [];
+  var near = function(t, ln, w){ return notes.some(function(m){ return (m.lane === ln || (m.path && Math.abs(slideX(m, t) - ln) < 1)) && t > m.t - w && t < (m.end || m.t) + w; }); };
+  notes.forEach(function(n, i){
+    if (n.end || n.path) return;
+    var r = rnd();
+    if (r < 0.05) { if (specOn('dbl')) n.sp = 'dbl'; }
+    else if (r < 0.07 && n.t - lastBoost > 25) { if (specOn('boost')) { n.sp = 'boost'; lastBoost = n.t; } }
+    else if (r < 0.07 + 0.04 * hard) { if (specOn('ghost')) n.sp = 'ghost'; }
+    else if (r < 0.07 + 0.09 * hard && specOn('switch')) {                 // switch: from a neighbouring lane that is free on the way down
+      var from = n.lane + (rnd() < 0.5 ? -1 : 1); if (from < 0 || from > 3) from = n.lane * 2 - from;
+      if (!near(n.t - 0.6, from, 0.6) && !near(n.t, from, 0.25)) { n.sp = 'switch'; n.from = from; }
+    }
+    if (rnd() < 0.05 * hard && i + 1 < notes.length && specOn('kill')) { // a kill note between this one and the next, in an empty lane
+      var t = (n.t + notes[i + 1].t) / 2; if (notes[i + 1].t - n.t < 0.5) return;
+      var ln = Math.floor(rnd() * 4);
+      for (var k = 0; k < 4; k++, ln = (ln + 1) % 4) if (!near(t, ln, 0.3)) { kills.push({ t: t, lane: ln, end: 0, sp: 'kill' }); break; }
+    }
+  });
+  kills.forEach(function(k){ notes.push(k); });
+  notes.sort(function(a, b){ return a.t - b.t; });
+  notes.spDone = specKey();
+}
+// One thumb per side: the left thumb plays the two left lanes, the right thumb the two right lanes. A side takes one
+// thing at a time: while a hold is on it, or a note is being tapped on it, nothing else comes on that side. A note
+// that would need a busy thumb moves to the other side if that thumb is free; else a hold that is nearly over ends a
+// little early to free its thumb; only if neither works does the note give way. Notes side by side (at the same
+// moment, one per side) stay only as often as the Side by side slider says. Run last, on every chart and mix.
+function chash(t){ var x = Math.sin(Math.round(t * 1000) * 12.9898) * 43758.5453; return x - Math.floor(x); }
+function sideOf(l){ return l < 2 ? 0 : 1; }
+function holdSides(h, t){                               // the sides a hold's thumb is on around time t (a slide can cross)
+  var a = slideX(h, t - 0.2), b = slideX(h, Math.min(t + 0.4, h.end)), lo = Math.min(a, b), hi = Math.max(a, b), out = [];
+  if (lo < 1.75) out.push(0); if (hi > 1.25) out.push(1); return out;
+}
+function endHold(h, t){
+  h.end = t - 0.12; if (h.end - h.t < 0.3) { h.end = 0; delete h.path; }
+  else if (h.path) { h.path = h.path.filter(function(q){ return q.t < h.end - 0.05; }); if (h.path.length < 2) delete h.path; }
+  if (h.len) h.len = (h.end || h.t) - h.t;
+}
+function thumbs(notes){
+  var keep = [0, 0.2, 0.45, 0.75, 1][(S.chords || 2) - 1];
+  notes.sort(function(a, b){ return a.t - b.t || (a.pi || 0) - (b.pi || 0); });
+  var out = [], holds = [], laneT = [-9, -9, -9, -9], st = { in: notes.length, moved: 0, cut: 0, gone: 0, chord: 0 };
+  for (var i = 0; i < notes.length;) {
+    var t = notes[i].t, grp = [];
+    while (i < notes.length && notes[i].t - t < 0.03) grp.push(notes[i++]);
+    holds = holds.filter(function(h){ return h.end && h.end > t - 0.03; });
+    grp.sort(function(a, b){ return (b.end ? 1 : 0) - (a.end ? 1 : 0) || (a.pi || 0) - (b.pi || 0); });   // holds first
+    if (grp.length > 1 && chash(t) >= keep) { st.chord += grp.length - 1; grp = [grp[0]]; }
+    var busy = [null, null];                             // what has each thumb at this moment: a hold, or a note here
+    holds.forEach(function(h){ holdSides(h, t).forEach(function(sd){ busy[sd] = busy[sd] || h; }); });
+    grp.forEach(function(n){
+      var sd = sideOf(n.lane), o = 1 - sd;
+      if (busy[sd] && !n.path && !busy[o]) {             // the other thumb is free: play it there
+        var ln = sd ? 1 : 2; if (laneT[ln] > t - 0.1) ln = sd ? 0 : 3;
+        if (laneT[ln] <= t - 0.1) { n.lane = ln; sd = o; st.moved++; }
+      }
+      var b = busy[sd];
+      if (b && b !== true && b.end - t <= 0.6 && t - b.t >= 0.42) { endHold(b, t); holds.splice(holds.indexOf(b), 1); b = busy[sd] = null; st.cut++; }
+      if (b) { st.gone++; return; }                      // no free thumb: this note gives way
+      if (n.end) holdSides(n, n.t).forEach(function(x){ busy[x] = busy[x] || true; }); else busy[sd] = true;
+      out.push(n); laneT[n.lane] = n.end || n.t; if (n.end) holds.push(n);
+    });
+  }
+  notes.length = 0; out.forEach(function(n){ notes.push(n); }); notes.thumbStats = st;
+  return notes;
+}
+// For testing: moments where one side asks for two things at once.
+function thumbsNeeded(notes){
+  var bad = 0, ns = notes.filter(function(n){ return n.sp !== 'kill'; });
+  ns.forEach(function(n){
+    var sd = sideOf(n.lane);
+    if (ns.some(function(m){ return m !== n && ((Math.abs(m.t - n.t) < 0.03 && sideOf(m.lane) === sd && m.t <= n.t) || (m.end && m.t < n.t - 0.03 && m.end > n.t - 0.03 && holdSides(m, n.t).indexOf(sd) >= 0)); })) bad++;
+  });
+  return bad;
+}
+window.__jamTest = { G: function(){ return G; }, thumbsNeeded: function(n){ return thumbsNeeded(n); } };
+function specKey(){ return ['dbl', 'boost', 'ghost', 'switch', 'kill'].filter(specOn).join(',') || 'none'; }
+function laneNow(n, z){                                  // where a switch note is drawn at depth z: it glides in from z 0.75 to 0.35
+  if (n.sp !== 'switch') return n.lane;
+  var a = Math.max(0, Math.min(1, (0.75 - z) / 0.4)); return n.from + (n.lane - n.from) * a * a * (3 - 2 * a);
+}
+function boostOn(){ return G.boostUntil && performance.now() < G.boostUntil; }
+function debuffOn(){ return G.debuffUntil && performance.now() < G.debuffUntil; }
+function bonus(n){ return (n && n.sp === 'dbl' ? 2 : 1) * (boostOn() ? 2 : 1) * (debuffOn() ? 0.5 : 1); }
+function begin(song, part, an, notes, aud, mixKey){
+  if (notes.spDone && notes.spDone !== specKey()) { for (var i = notes.length - 1; i >= 0; i--) { if (notes[i].sp === 'kill') notes.splice(i, 1); else { delete notes[i].sp; delete notes[i].from; } } notes.spDone = false; }   // the choice changed
+  if (notes.thumbs !== S.chords) { thumbs(notes); notes.thumbs = S.chords; }
+  if (!notes.spDone) addSpecials(notes, String(song.dbId) + '|' + part + '|' + (mixKey || '') + '|' + S.diff);
+  stopAudio();
+  notes.forEach(function(n){ n.done = false; n.res = null; n.held = false; n.holdOk = false; n.dropped = false; n.hitAt = 0; n.tick = 0; n.hp = 0; n.off = 0; });
+  G = { song: song, partName: part, an: an, notes: notes, aud: aud, diff: S.diff, basic: !S.plain,   // basic here is the bright neon look, now the default; Basic mode in Settings is the older one
+     
+        lookahead: 1.9 / (S.spd / 10), off: S.off / 1000, dur: an.dur || (aud.part.duration),
+        score: 0, combo: 0, maxCombo: 0, cnt: { perfect:0, great:0, ok:0, miss:0 }, judged: 0, accSum: 0,
+        next: 0, lanesDown: [0,0,0,0], flash: [0,0,0,0], pops: [], sparks: [], text: null, running: false, paused: false, ended: false,
+        partOn: [], mixKey: mixKey || null, boostUntil: 0, debuffUntil: 0 };
+  loadArt(song);
+  var c = getCtx();
+  G.gParts = (aud.parts || [aud.part]).map(function(){ var g = c.createGain(); g.connect(c.destination); return g; }); G.gPart = G.gParts[0];
+  G.gBack = c.createGain(); G.gBack.connect(c.destination);
+  show('play'); resize();
+  startAudio(0);
+  $('pauseOv').classList.remove('on');
+  G.running = true; requestAnimationFrame(frame);
+}
+function startAudio(from){
+  var c = getCtx(), when = c.currentTime + (from <= 0 ? LEAD : 0.05);
+  G.srcs = [];
+  (G.aud.parts || [G.aud.part]).map(function(b, i){ return [b, G.gParts[i]]; }).concat([[G.aud.back, G.gBack]]).forEach(function(p){
+    if (!p[0]) return;
+    var s = c.createBufferSource(); s.buffer = p[0]; s.connect(p[1]); s.start(when, Math.max(0, from)); G.srcs.push(s);
+  });
+  G.t0 = when - Math.max(0, from);                     // song time 0 on the audio clock
+}
+function stopAudio(){ if (G && G.srcs) G.srcs.forEach(function(s){ try { s.stop(); } catch(e){} try { s.disconnect(); } catch(e){} }); if (G) G.srcs = []; }
+// Song time now, as heard: the audio clock smoothed with the page clock, less the output delay, plus the player's offset.
+function lat(){ var c = getCtx(); return (c.outputLatency || 0) + (c.baseLatency || 0); }
+function songTime(perfMs){
+  var c = getCtx(), now = perfMs == null ? performance.now() : perfMs, t = null;
+  var o = c.getOutputTimestamp ? c.getOutputTimestamp() : null;
+  if (o && o.performanceTime > 0 && o.contextTime > 0) t = o.contextTime + (now - o.performanceTime) / 1000;   // what the speaker plays now
+  else t = c.currentTime - lat() + (now - performance.now()) / 1000;
+  return t - G.t0 + G.off;
+}
+function partVolume(on, pi){
+  pi = pi || 0; if (!G || !G.gParts[pi] || G.partOn[pi] === on) return;
+  G.partOn[pi] = on;
+  var c = getCtx(), g = G.gParts[pi].gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(on ? 1 : 0, c.currentTime, on ? 0.012 : 0.02);
+}
+
+// judging
+function judge(n, dt){
+  var a = Math.abs(dt), r = a <= WIN.perfect ? 'perfect' : a <= WIN.great ? 'great' : 'ok';
+  n.done = true; n.res = r; G.cnt[r]++; G.judged++; G.accSum += r === 'perfect' ? 1 : r === 'great' ? 0.75 : 0.45;
+  G.combo++; if (G.combo > G.maxCombo) G.maxCombo = G.combo;
+  G.score += Math.round(PTS[r] * mult() * bonus(n));
+  if (n.sp === 'boost') { G.boostUntil = performance.now() + 8000; G.text = { s: 'BOOST  x2', c: SPEC_COL.boost, at: performance.now() }; }
+  G.text = { s: r === 'perfect' ? 'PERFECT' : r === 'great' ? 'GREAT' : (dt < 0 ? 'EARLY' : 'LATE'), c: r === 'perfect' ? '#fff' : r === 'great' ? '#7cf3ff' : '#ffd166', at: performance.now() };
+  G.flash[n.lane] = performance.now(); G.pops.push({ lane: n.lane, at: performance.now(), r: r });
+  sparks(n.lane, r === 'perfect' ? 14 : 8);
+  partVolume(1, n.pi);
+  if (n.end) { n.held = true; n.tick = n.t; }
+}
+function killHit(n){                                   // tapped a kill note: the streak breaks and points are halved for a while
+  n.done = true; n.res = 'kill'; G.combo = 0; G.debuffUntil = performance.now() + 6000; G.kills = (G.kills || 0) + 1;
+  G.text = { s: 'OUCH', c: SPEC_COL.kill, at: performance.now() }; G.hurt = performance.now();
+}
+function miss(n){
+  n.done = true; n.res = 'miss'; G.cnt.miss++; G.judged++; G.combo = 0;
+  G.text = { s: 'MISS', c: '#ff5c7a', at: performance.now() };
+  partVolume(0, n.pi);
+}
+// Holds: points flow in while the note is held. Letting go early only stops them (the streak stays); letting go at
+// the end is judged like a hit and adds to the streak.
+var HOLD_PTS = 60;                                      // a second of holding, before the multiplier
+function holdTick(n, t){ var a = Math.min(t, n.end), d = a - (n.tick || n.t); if (d > 0) { n.hp = (n.hp || 0) + d * HOLD_PTS * mult() * bonus(); n.tick = a; var w = Math.floor(n.hp); G.score += w; n.hp -= w; } }
+function holdDone(n, t){
+  holdTick(n, t); n.held = false; n.holdOk = true;
+  var a = Math.abs(t - n.end), r = a <= WIN.perfect ? 'perfect' : a <= WIN.great ? 'great' : 'ok';
+  G.combo++; if (G.combo > G.maxCombo) G.maxCombo = G.combo; G.score += PTS[r] * mult(); G.rel = (G.rel || 0) + 1;
+  G.text = { s: r === 'perfect' ? 'PERFECT RELEASE' : r === 'great' ? 'GREAT RELEASE' : 'RELEASE', c: r === 'perfect' ? '#fff' : r === 'great' ? '#7cf3ff' : '#ffd166', at: performance.now() };
+  G.flash[n.lane] = performance.now(); sparks(n.lane, r === 'perfect' ? 12 : 6);
+}
+function mult(){ return Math.min(4, 1 + Math.floor(G.combo / 10)); }
+function press(lane, perfMs){
+  if (!G || !G.running || G.paused || lane < 0 || lane > 3) return;
+  G.lanesDown[lane]++;
+  var t = songTime(perfMs), best = null, bd = 9;
+  for (var i = G.next; i < G.notes.length; i++) {
+    var n = G.notes[i]; if (n.t - t > WIN.ok) break;
+    if (n.done || n.lane !== lane) continue;
+    var d = t - n.t, k = n.sp === 'kill' ? 1 : 0; if (Math.abs(d) <= (k ? WIN.great : WIN.ok) && Math.abs(d) + k < bd) { best = n; bd = Math.abs(d) + k; }   // a real note wins over a kill note
+  }
+  if (best && best.sp === 'kill') killHit(best);
+  else if (best) judge(best, t - best.t); else G.flash[lane] = performance.now() - 60;
+}
+function release(lane){
+  if (!G || lane < 0 || lane > 3) return;
+  G.lanesDown[lane] = Math.max(0, G.lanesDown[lane] - 1);
+  if (G.lanesDown[lane]) return;
+  var t = songTime();
+  G.notes.forEach(function(n){
+    if (!n.held || n.path || n.lane !== lane) return;     // slides are followed in frame()
+    n.held = false;
+    if (t >= n.end - WIN.ok) holdDone(n, t);
+    else { holdTick(n, t); n.dropped = true; }           // let go early: the points stop, the streak stays
+  });
+}
+
+// input: touch the lane (anywhere in its column), or D F J K on a keyboard
+var cv = $('cv'), cx = cv.getContext('2d'), W = 0, H = 0, DPR = 1, ptrLane = {};
+function laneAt(x){ if (!G) return -1; var L = geom(); var w = L.botW / 4, i = Math.floor((x - (W / 2 - L.botW / 2)) / w); return i < 0 ? 0 : i > 3 ? 3 : i; }
+// Holding a finger down counts as a long-press to Android, which buzzes the phone: stop it on the game screen.
+cv.addEventListener('touchstart', function(e){ e.preventDefault(); }, { passive: false });
+$('play').addEventListener('contextmenu', function(e){ e.preventDefault(); });
+cv.addEventListener('pointerdown', function(e){ e.preventDefault(); var ln = laneAt(e.clientX); ptrLane[e.pointerId] = ln; press(ln, e.timeStamp); try { cv.setPointerCapture(e.pointerId); } catch(_){} });
+function up(e){ if (ptrLane[e.pointerId] == null) return; var ln = ptrLane[e.pointerId]; delete ptrLane[e.pointerId]; release(ln); }
+// a finger that moves to another lane takes the lane with it (to follow a slide), without tapping it
+cv.addEventListener('pointermove', function(e){
+  var o = ptrLane[e.pointerId]; if (o == null || !G) return;
+  var ln = laneAt(e.clientX); if (ln === o) return;
+  ptrLane[e.pointerId] = ln; G.lanesDown[ln]++; release(o);
+});
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+var KEYS = { d:0, f:1, j:2, k:3, ArrowLeft:0, ArrowDown:1, ArrowUp:2, ArrowRight:3 }, keyDown = {};
+document.addEventListener('keydown', function(e){ var ln = KEYS[e.key]; if (ln == null || keyDown[e.key]) return; keyDown[e.key] = 1; press(ln, e.timeStamp); });
+document.addEventListener('keyup', function(e){ var ln = KEYS[e.key]; if (ln == null) return; keyDown[e.key] = 0; release(ln); });
+
+// ---------------- drawing ----------------
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+addEventListener('resize', function(){ if (G) resize(); });
+// The highway: lanes on a floor that runs into the distance. z = 0 at the strike line, 1 at the far end.
+var PERS = 2.6;
+function geom(){
+  var botW = Math.min(W - 56, H * 0.62), hitY = H * 0.84, farY = H * 0.12;
+  return { botW: botW, hitY: hitY, farY: farY };
+}
+function proj(L, z, x){                         // x in lanes, 0..4 across
+  var s = 1 / (1 + PERS * z), y = L.farY + (L.hitY - L.farY) * ((s - 1 / (1 + PERS)) / (1 - 1 / (1 + PERS)));
+  var w = L.botW * s; return { x: W / 2 - w / 2 + w * x / 4, y: y, s: s, w: w };
+}
+// The depth at screen height y (below the strike line it is negative): the lines and the floor run on to the bottom edge.
+function zAtY(L, y){
+  var s1 = 1 / (1 + PERS), s = s1 + (y - L.farY) / (L.hitY - L.farY) * (1 - s1);
+  return (1 / s - 1) / PERS;
+}
+function sparks(lane, k){
+  var L = geom(), p = proj(L, 0, lane + 0.5);
+  for (var i = 0; i < k; i++) { var a = -Math.PI * Math.random(), v = 2 + Math.random() * 5; G.sparks.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, life: 1, c: LANE_COL[G.partName][lane] }); }
+}
+function frame(){
+  if (!G || !G.running) return;
+  requestAnimationFrame(frame);
+  if (G.paused) return;
+  var t = songTime();
+  // notes that slipped past
+  while (G.next < G.notes.length && G.notes[G.next].done && !G.notes[G.next].held) G.next++;
+  for (var i = G.next; i < G.notes.length; i++) {
+    var n = G.notes[i]; if (n.t > t) break;
+    if (!n.done && t - n.t > WIN.ok) { if (n.sp === 'kill') { n.done = true; n.res = 'dodged'; } else miss(n); }
+    if (n.held && n.path) {                              // a slide: a finger has to be on the lane it is in (or gliding to)
+      var sx = slideX(n, t), on = false;
+      for (var k = 0; k < 4; k++) if (G.lanesDown[k] && Math.abs(k - sx) < 1) on = true;
+      if (on) n.off = 0; else if (!n.off) n.off = t; else if (t - n.off > 0.18) { if (t >= n.end - WIN.ok) holdDone(n, t); else { holdTick(n, t); n.held = false; n.dropped = true; } continue; }
+    }
+    if (n.held) { if (t >= n.end + WIN.ok) holdDone(n, t); else holdTick(n, t); }   // held on past the end: a late release
+  }
+  draw(t);
+  hud(t);
+  if (t > G.dur + 0.6 && !G.ended) finish();
+}
+var lastHud = '';
+function hud(t){
+  var acc = G.judged ? Math.round(100 * G.accSum / G.judged) : 100, s = G.score + '|' + acc;
+  if (s !== lastHud) { lastHud = s; $('hScore').textContent = G.score.toLocaleString(); $('hAcc').textContent = acc + '%  ·  ×' + mult(); }
+  $('progI').style.width = Math.max(0, Math.min(100, 100 * t / G.dur)) + '%';
+  var cd = $('count');
+  if (t < 0) { var k = Math.ceil(-t); cd.textContent = k <= 3 ? k : ''; } else if (cd.textContent) cd.textContent = '';
+}
+// multiplier colours: the rails and the combo meter change colour at ×2, ×3, ×4
+var TIER = ['#8b5cff', '#22d3ee', '#ffd23d', '#ff4fd8'];
+// 1 on a downbeat (the first beat of a bar), fading out over the next 0.4 s
+function beatPulse(t){
+  var d = G.an.downs && G.an.downs.length ? G.an.downs : (G.an.beats || []); if (!d.length) return 0;
+  var lo = 0, hi = d.length - 1; if (t < d[0]) return 0;
+  while (hi - lo > 1) { var m = (lo + hi) >> 1; if (d[m] <= t) lo = m; else hi = m; }
+  var last = d[hi] <= t ? d[hi] : d[lo];
+  return Math.max(0, 1 - (t - last) / 0.4);
+}
+// The song's cover, shrunk to a few pixels: drawn stretched over the screen it is a soft blur that costs nothing per frame.
+function loadArt(song){
+  G.art = null; var u = artOf(song); if (!u) return;
+  var g = G, im = new Image();
+  im.onload = function(){ var c = document.createElement('canvas'); c.width = c.height = 12; c.getContext('2d').drawImage(im, 0, 0, 12, 12); g.art = c; };
+  im.src = u;
+}
+function draw(t){
+  var L = geom();
+  var now = performance.now(), col = LANE_COL[G.partName], tier = TIER[mult() - 1], pulse = beatPulse(t);
+  var B = G.basic, rail = B ? '#c77dff' : tier;
+  if (B) {
+    // Basic: a plain night-purple sky with a pink haze over the far end of the highway
+    var sk = cx.createLinearGradient(0, 0, 0, H); sk.addColorStop(0, '#1b0f3a'); sk.addColorStop(0.55, '#0b0a14'); sk.addColorStop(1, '#07060d'); cx.fillStyle = sk; cx.fillRect(0, 0, W, H);
+    var hz = cx.createRadialGradient(W / 2, L.farY + H * 0.12, 0, W / 2, L.farY + H * 0.12, W * 0.75);
+    hz.addColorStop(0, 'rgba(255,79,216,' + (0.3 + 0.08 * pulse) + ')'); hz.addColorStop(1, 'rgba(255,79,216,0)'); cx.fillStyle = hz; cx.fillRect(0, 0, W, H);
+  } else {
+  // background: the blurred cover, dimmed, breathing with the downbeats
+  cx.fillStyle = '#05040b'; cx.fillRect(0, 0, W, H);
+  if (G.art) {
+    var side = Math.max(W, H) * 1.2; cx.imageSmoothingEnabled = true; cx.globalAlpha = 0.32 + 0.16 * pulse;
+    cx.drawImage(G.art, (W - side) / 2, (H - side) / 2, side, side); cx.globalAlpha = 1;
+  }
+  var vg = cx.createLinearGradient(0, 0, 0, H); vg.addColorStop(0, 'rgba(5,4,11,0.55)'); vg.addColorStop(0.5, 'rgba(5,4,11,0.35)'); vg.addColorStop(1, 'rgba(5,4,11,0.92)'); cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
+  var gr = W * (0.55 + 0.15 * pulse), glow = cx.createRadialGradient(W / 2, L.farY, 0, W / 2, L.farY, gr);
+  glow.addColorStop(0, hexA(tier, 0.18 + 0.22 * pulse)); glow.addColorStop(1, hexA(tier, 0)); cx.fillStyle = glow; cx.fillRect(0, 0, W, H);
+  }
+  // the glass floor, running on into the dark (no far edge)
+  var NEAR = zAtY(L, H + 2);
+  quad(L, 0, 4, NEAR, FAR);
+  var a = proj(L, FAR, 0), d = proj(L, NEAR, 0), fl = cx.createLinearGradient(0, a.y, 0, d.y);
+  if (B) { fl.addColorStop(0, 'rgba(60,30,120,0)'); fl.addColorStop(0.4, 'rgba(60,30,120,0.3)'); fl.addColorStop(1, 'rgba(60,30,120,0.6)'); }
+  else { fl.addColorStop(0, 'rgba(14,10,34,0)'); fl.addColorStop(0.35, 'rgba(14,10,34,0.55)'); fl.addColorStop(1, 'rgba(14,10,34,0.96)'); }
+  cx.fillStyle = fl; cx.fill();
+  // stripes across the floor on every beat, scrolling with the music; brighter on the first beat of a bar
+  var bl = G.an.beats || [], dn = G.an.downs || [], di = 0;
+  for (var bi = 0; bi < bl.length; bi++) {
+    var bt = bl[bi], z = (bt - t) / G.lookahead; if (z < -0.02) continue; if (z > 1.05) break;
+    while (di < dn.length && dn[di] < bt - 0.03) di++;
+    var down = di < dn.length && Math.abs(dn[di] - bt) < 0.03;
+    quad(L, 0, 4, z - 0.004, z + 0.004);
+    cx.fillStyle = B ? hexA('#8b5cff', (down ? 0.45 : 0.25) * fade(z)) : hexA(down ? tier : '#c8b4ff', (down ? 0.32 : 0.1) * fade(z)); cx.fill();
+  }
+  // light beams up the lanes: while a lane is held, and a bright flash on a hit
+  for (var ln = 0; ln < 4; ln++) {
+    var held = G.lanesDown[ln] > 0, fl2 = Math.max(0, 1 - (now - G.flash[ln]) / 260), k = Math.max(held ? 0.45 : 0, fl2);
+    if (!k) continue;
+    quad(L, ln, ln + 1, 0, 0.9);
+    var p0 = proj(L, 0, ln), p9 = proj(L, 0.9, ln), bg = cx.createLinearGradient(0, p0.y, 0, p9.y);
+    bg.addColorStop(0, hexA(col[ln], 0.45 * k)); bg.addColorStop(1, hexA(col[ln], 0)); cx.fillStyle = bg;
+    cx.globalCompositeOperation = 'lighter'; cx.fill(); cx.globalCompositeOperation = 'source-over';
+  }
+  // lane dividers, faint
+  cx.lineWidth = B ? 1.5 : 1;
+  for (ln = 1; ln < 4; ln++) {
+    var u = proj(L, FAR, ln), v = proj(L, NEAR, ln), lg = cx.createLinearGradient(0, u.y, 0, v.y);   // fanning on past the targets to the bottom of the screen
+    lg.addColorStop(0, 'rgba(200,190,255,0)'); lg.addColorStop(1, 'rgba(200,190,255,' + (B ? 0.4 : 0.16) + ')'); cx.strokeStyle = lg;
+    cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(v.x, v.y); cx.stroke();
+  }
+  // glowing side rails in the multiplier's colour
+  [0, 4].forEach(function(x){
+    var u = proj(L, FAR, x), v = proj(L, NEAR, x);
+    (B ? [[16, 0.12], [7, 0.32], [2.5, 1]] : [[9, 0.08], [4, 0.22], [1.6, 0.95]]).forEach(function(w){
+      var rg = cx.createLinearGradient(0, u.y, 0, v.y); rg.addColorStop(0, hexA(rail, 0)); rg.addColorStop(0.45, hexA(rail, w[1] * (B ? 0.8 : 0.5))); rg.addColorStop(1, hexA(rail, w[1]));
+      cx.strokeStyle = rg; cx.lineWidth = w[0]; if (B) cx.globalCompositeOperation = 'lighter'; cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(v.x, v.y); cx.stroke(); cx.globalCompositeOperation = 'source-over';
+    });
+  });
+  // targets: thin frames that fill the lanes from border to border
+  for (ln = 0; ln < 4; ln++) target(L, ln, col[ln], G.lanesDown[ln] > 0, Math.max(0, 1 - (now - G.flash[ln]) / 220));
+  // notes, far ones first
+  var vis = [];
+  for (var i = G.next; i < G.notes.length; i++) { var n = G.notes[i]; if ((n.t - t) / G.lookahead > 1.02) break; vis.push(n); }
+  for (i = vis.length - 1; i >= 0; i--) {
+    n = vis[i];
+    var zh = Math.max(0, (n.t - t) / G.lookahead);
+    if (n.end && !n.holdOk && n.path) {                                // a slide: a ribbon that bends from lane to lane
+      var ze2 = Math.min(1, (n.end - t) / G.lookahead); if (ze2 <= 0) continue;
+      var t0 = n.held ? t : n.t, grey2 = n.res === 'miss' || n.dropped, cc = n.c || col[n.lane], lft = [], rgt = [];
+      var t1 = Math.min(n.end, t + G.lookahead * 1.02);
+      var STEPS = Math.min(240, Math.max(24, Math.ceil((t1 - t0) / 0.012)));   // fine steps: the bends stay round
+      for (var q = 0; q <= STEPS; q++) {
+        var tq = t0 + (t1 - t0) * q / STEPS, xq = slideX(n, tq), zq = Math.max(0, (tq - t) / G.lookahead);
+        lft.push(proj(L, zq, xq + 0.04)); rgt.push(proj(L, zq, xq + 0.96));
+      }
+      cx.beginPath(); cx.moveTo(lft[0].x, lft[0].y);
+      for (q = 1; q < lft.length; q++) cx.lineTo(lft[q].x, lft[q].y);
+      for (q = rgt.length - 1; q >= 0; q--) cx.lineTo(rgt[q].x, rgt[q].y);
+      cx.closePath();
+      var rg2 = cx.createLinearGradient(0, lft[0].y, 0, lft[lft.length - 1].y);
+      rg2.addColorStop(0, grey2 ? 'rgba(120,120,140,0.4)' : hexA(cc, n.held ? 0.95 : 0.75)); rg2.addColorStop(1, grey2 ? 'rgba(120,120,140,0.1)' : hexA(cc, 0.25));
+      cx.fillStyle = rg2; if (!grey2) { cx.shadowColor = hexA(cc, 0.8); cx.shadowBlur = 16; } cx.fill(); cx.shadowBlur = 0;   // a soft glow, no hard edge
+      if (n.held) {                                                     // where the finger has to be now
+        var sx2 = slideX(n, t); cx.globalCompositeOperation = 'lighter';
+        bar(L, sx2, sx2 + 1, 0, laneW(L) * barH()); cx.fillStyle = hexA(cc, 0.55); cx.fill(); cx.globalCompositeOperation = 'source-over';
+      }
+    } else if (n.end && !n.holdOk) {                                    // hold trail: lit while held, grey once dropped
+      var ze = Math.min(1, (n.end - t) / G.lookahead); if (ze <= 0) continue;
+      var zs = n.held ? 0 : zh, grey = n.res === 'miss' || n.dropped;
+      var hp = proj(L, zs, n.lane), zb = zAtY(L, hp.y - laneW(L) * barH() * hp.s);     // from the back edge of the note (or target)
+      if (ze <= zb) { if (n.done) continue; } else {
+      quad(L, n.lane, n.lane + 1, zb, ze);
+      var q0 = proj(L, zb, 0), qe = proj(L, ze, 0), tg = cx.createLinearGradient(0, q0.y, 0, qe.y);
+      tg.addColorStop(0, grey ? 'rgba(120,120,140,0.4)' : hexA(n.c || col[n.lane], n.held ? 0.95 : 0.7)); tg.addColorStop(1, grey ? 'rgba(120,120,140,0.1)' : hexA(n.c || col[n.lane], 0.25));
+      cx.fillStyle = tg; cx.fill(); }
+    }
+    if (n.done) continue;
+    var al = fade(zh); if (n.sp === 'ghost') al *= Math.max(0.06, Math.min(1, (zh - 0.25) / 0.25));   // a ghost fades out on the way down
+    cx.globalAlpha = al; var nl = laneNow(n, zh);
+    slab(L, nl, zh, SPEC_COL[n.sp] || n.c || col[n.lane], !!n.end);
+    if (n.sp) mark(L, nl, zh, n);
+    cx.globalAlpha = 1;
+  }
+  // hit bursts: a glow that grows out of the target; Perfect adds a white flash
+  G.pops = G.pops.filter(function(p){
+    var k = (now - p.at) / 280; if (k >= 1) return false; var g = 0.04 + 0.16 * k;
+    cx.globalCompositeOperation = 'lighter';
+    bar(L, p.lane - g * 0.6, p.lane + 1 + g * 0.6, 0, laneW(L) * (0.1 + 0.5 * g)); cx.fillStyle = hexA(col[p.lane], 0.5 * (1 - k)); cx.fill();
+    cx.globalCompositeOperation = 'source-over';
+    if (p.r === 'perfect') { bar(L, p.lane, p.lane + 1, 0, laneW(L) * barH()); cx.fillStyle = 'rgba(255,255,255,' + (0.85 * (1 - k)) + ')'; cx.fill(); }
+    return true;
+  });
+  drawSparks();
+  if (boostOn() || debuffOn()) {                         // boost: a green glow at the edges; after a kill note, red
+    var bc = debuffOn() ? [255, 42, 74] : [61, 255, 138], vg = cx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+    vg.addColorStop(0, 'rgba(' + bc + ',0)'); vg.addColorStop(1, 'rgba(' + bc + ',' + (debuffOn() ? 0.28 : 0.2) + ')'); cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
+  }
+  meter(L, tier);
+  drawText(L.hitY - (L.hitY - L.farY) * 0.42, '#fff');
+}
+// The combo meter, at the right of the highway: fills over ten notes, then the multiplier goes up and it changes colour.
+function meter(L, tier){
+  var m = mult(), f = m >= 4 ? 1 : (G.combo % 10) / 10, h = Math.min(200, H * 0.26), w = 8, x = W - 14 - w / 2, y1 = L.hitY - 12, y0 = y1 - h;
+  cx.fillStyle = 'rgba(255,255,255,0.08)'; roundRect(x - w / 2, y0, w, h, w / 2); cx.fill();
+  if (f > 0) {
+    var mg = cx.createLinearGradient(0, y1, 0, y0); mg.addColorStop(0, hexA(tier, 0.6)); mg.addColorStop(1, tier);
+    cx.fillStyle = mg; roundRect(x - w / 2, y1 - h * f, w, h * f, w / 2); cx.fill();
+  }
+  cx.fillStyle = m > 1 ? tier : 'rgba(255,255,255,0.5)'; cx.font = '900 15px system-ui'; cx.textAlign = 'center'; cx.fillText('×' + m, x, y0 - 8);
+}
+// Notes come out of the dark: they fade in over the far part of the highway.
+var FAR = 3;
+function fade(z){ return Math.max(0, Math.min(1, (1.02 - z) / 0.35)); }
+// A four-sided patch of the floor: lanes x0..x1 across, z0..z1 along.
+function quad(L, x0, x1, z0, z1){
+  var a = proj(L, z1, x0), b = proj(L, z1, x1), c = proj(L, z0, x1), d = proj(L, z0, x0);
+  cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.lineTo(c.x, c.y); cx.lineTo(d.x, d.y); cx.closePath();
+}
+// A bar across lanes x0..x1 at depth z, hh pixels thick either side at the strike line (thinner further away).
+// Its sides follow the lane lines as they fan out; its thickness stays the same on screen, so it never stretches.
+function bar(L, x0, x1, z, hh){
+  var m = proj(L, z, x0), h = hh * m.s, zt = zAtY(L, m.y - h), zb = zAtY(L, m.y + h);
+  var a = proj(L, zt, x0), b = proj(L, zt, x1), c = proj(L, zb, x1), d = proj(L, zb, x0);
+  cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(b.x, b.y); cx.lineTo(c.x, c.y); cx.lineTo(d.x, d.y); cx.closePath();
+  return h;
+}
+function laneW(L){ return L.botW / 4; }
+// Notes and targets are the same bar: border to border across the lane, BAR_H thick (as a share of the lane's width).
+var BAR_H = 0.08;
+function barH(){ return G && G.basic ? 0.13 : BAR_H; }          // the neon look: bigger notes (targets grow with them)
+// A lane target: a coloured frame, filled while pressed or just hit.
+function target(L, ln, c, pressed, hit){
+  var k = Math.max(pressed ? 0.8 : 0, hit);
+  bar(L, ln, ln + 1, 0, laneW(L) * barH()); cx.fillStyle = hexA(c, (G.basic ? 0.2 : 0.22) + 0.7 * k); cx.fill();
+  cx.lineWidth = G.basic ? 3 : 2; cx.strokeStyle = k > 0.5 ? '#fff' : c; cx.stroke();
+}
+// A note: the same bar, solid and glossy, with a soft glow of light around it.
+function slab(L, ln, z, c, hold){
+  var p = proj(L, z, ln + 0.5), hh = laneW(L) * barH(), h = hh * p.s;
+  // a short trail of light off the back of the note, inside its lane
+  var TL = G.basic ? 6 : 5, yt = p.y - h, zt = zAtY(L, yt), ze = zAtY(L, yt - h * TL), tr = cx.createLinearGradient(0, yt, 0, yt - h * TL);
+  tr.addColorStop(0, hexA(c, G.basic ? 0.55 : 0.4)); tr.addColorStop(1, hexA(c, 0));
+  if (!hold) { quad(L, ln, ln + 1, zt, ze); cx.fillStyle = tr; cx.globalCompositeOperation = 'lighter'; cx.fill(); cx.globalCompositeOperation = 'source-over'; }   // a hold has its own line there
+  bar(L, ln, ln + 1, z, hh);
+  var g = cx.createLinearGradient(0, p.y - h, 0, p.y + h);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, c); g.addColorStop(1, G.basic ? c : shade(c, 0.6)); cx.fillStyle = g; cx.fill();
+  cx.lineWidth = G.basic ? 1.5 : 1; cx.strokeStyle = 'rgba(255,255,255,' + (G.basic ? 0.85 : 0.6) + ')'; cx.stroke();
+}
+// Special notes stand out: a pulsing halo in their colour, and a sign of their own. Double is a gold stack marked
+// x2, boost a green note with arrows, kill a red-and-black striped note with a cross, ghost a pale dashed outline,
+// switch a cyan note with an arrow to the lane it is going to.
+function mark(L, ln, z, n){
+  var sp = n.sp, c = SPEC_COL[sp], p = proj(L, z, ln + 0.5), hh = laneW(L) * barH(), h = hh * p.s, t = performance.now() / 1000;
+  var pulse = 0.5 + 0.5 * Math.sin(t * (sp === 'kill' ? 9 : 6) + n.t * 3);
+  cx.save();
+  if (sp !== 'ghost') {                                  // the halo
+    cx.globalCompositeOperation = 'lighter';
+    bar(L, ln - 0.14, ln + 1.14, z, hh * (2.2 + 0.6 * pulse)); cx.fillStyle = hexA(c, 0.16 + 0.16 * pulse); cx.fill();
+    bar(L, ln - 0.06, ln + 1.06, z, hh * 1.5); cx.fillStyle = hexA(c, 0.22 + 0.2 * pulse); cx.fill();
+    cx.globalCompositeOperation = 'source-over';
+  }
+  cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.lineWidth = Math.max(1.5, 3 * p.s);
+  if (sp === 'kill') {
+    bar(L, ln, ln + 1, z, hh); cx.fillStyle = '#1a0006'; cx.fill(); cx.save(); cx.clip();
+    cx.strokeStyle = c; cx.lineWidth = Math.max(2, h * 0.7);
+    for (var k = -6; k <= 6; k++) { cx.beginPath(); cx.moveTo(p.x + k * h * 1.6 - h * 2, p.y + h * 2); cx.lineTo(p.x + k * h * 1.6 + h * 2, p.y - h * 2); cx.stroke(); }
+    cx.restore();
+    bar(L, ln, ln + 1, z, hh); cx.strokeStyle = hexA(c, 0.7 + 0.3 * pulse); cx.lineWidth = Math.max(1.5, 2.5 * p.s); cx.stroke();
+    var r = h * 1.1; cx.strokeStyle = '#fff'; cx.lineWidth = Math.max(2, 3.5 * p.s);
+    cx.beginPath(); cx.moveTo(p.x - r, p.y - r); cx.lineTo(p.x + r, p.y + r); cx.moveTo(p.x + r, p.y - r); cx.lineTo(p.x - r, p.y + r); cx.stroke();
+  } else if (sp === 'dbl') {
+    var p2 = proj(L, z + 0.035, ln + 0.5); bar(L, ln + 0.08, ln + 0.92, z + 0.035, hh * 0.8); cx.fillStyle = hexA(c, 0.85); cx.fill();   // a second note stacked behind
+    bar(L, ln, ln + 1, z, hh); cx.strokeStyle = '#fff'; cx.stroke();
+    cx.fillStyle = '#2a1600'; cx.font = '900 ' + Math.max(9, Math.round(h * 2.1)) + 'px system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('x2', p.x, p.y + h * 0.1);
+  } else if (sp === 'boost') {
+    cx.strokeStyle = '#06301a'; var a = h * 1.2;
+    for (var q = -1; q <= 1; q += 2) { var x0 = p.x + q * p.w / 4 * 0.22; cx.beginPath(); cx.moveTo(x0 - a, p.y + a * 0.45); cx.lineTo(x0, p.y - a * 0.55); cx.lineTo(x0 + a, p.y + a * 0.45); cx.stroke(); }
+  } else if (sp === 'ghost') {
+    bar(L, ln - 0.03, ln + 1.03, z, hh * 1.25); cx.setLineDash([Math.max(3, 6 * p.s), Math.max(3, 5 * p.s)]); cx.strokeStyle = 'rgba(255,255,255,' + (0.55 + 0.35 * pulse) + ')'; cx.stroke();
+  } else if (sp === 'switch') {
+    var dir = n.lane > n.from ? 1 : -1, ax = h * 1.3, cxp = p.x - dir * ax * 0.3;
+    cx.strokeStyle = '#003038'; cx.beginPath(); cx.moveTo(cxp - dir * ax, p.y); cx.lineTo(cxp + dir * ax, p.y); cx.moveTo(cxp + dir * ax * 0.3, p.y - ax * 0.6); cx.lineTo(cxp + dir * ax, p.y); cx.lineTo(cxp + dir * ax * 0.3, p.y + ax * 0.6); cx.stroke();
+    if (z > 0.35) { var tp = proj(L, z, n.lane + 0.5); cx.setLineDash([4, 5]); cx.strokeStyle = hexA(c, 0.6); cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(tp.x, tp.y); cx.stroke(); }   // where it is going
+  }
+  cx.restore();
+}
+function shade(hex, f){ var n = parseInt(hex.slice(1), 16); return 'rgb(' + Math.round((n >> 16) * f) + ',' + Math.round(((n >> 8) & 255) * f) + ',' + Math.round((n & 255) * f) + ')'; }
+function roundRect(x, y, w, h, r){ cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
+function hexA(hex, a){ var n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
+function drawSparks(){
+  G.sparks = G.sparks.filter(function(s){ s.x += s.vx; s.y += s.vy; s.vy += 0.25; s.life -= 0.035; if (s.life <= 0) return false;
+    cx.fillStyle = hexA(s.c, s.life); cx.fillRect(s.x - 2, s.y - 2, 4, 4); return true; });
+}
+function drawText(y, base){
+  var now = performance.now();
+  if (G.text) { var k = (now - G.text.at) / 450; if (k < 1) { cx.globalAlpha = 1 - k * k; cx.fillStyle = G.text.c; cx.font = '900 ' + Math.round(26 + 6 * (1 - k)) + 'px system-ui'; cx.textAlign = 'center'; cx.fillText(G.text.s, W / 2, y); cx.globalAlpha = 1; } }
+  if (G.combo >= 5) { cx.fillStyle = base; cx.globalAlpha = 0.85; cx.font = '900 34px system-ui'; cx.textAlign = 'center'; cx.fillText(G.combo, W / 2, y + 40); cx.font = '700 11px system-ui'; cx.fillText('COMBO', W / 2, y + 56); cx.globalAlpha = 1; }
+}
+
+// ---------------- pause, end ----------------
+function pause(){ if (!G || !G.running || G.ended || G.paused) return; G.paused = true; getCtx().suspend(); $('pauseOv').classList.add('on'); }
+function resume(){ if (!G || !G.paused) return; $('pauseOv').classList.remove('on'); getCtx().resume().then(function(){ G.paused = false; }); }
+$('pauseBtn').addEventListener('click', pause);
+$('resBtn').addEventListener('click', resume);
+$('rstBtn').addEventListener('click', function(){ if (!G) return; getCtx().resume(); G.running = false; stopAudio(); begin(G.song, G.partName, G.an, G.notes, G.aud, G.mixKey); });
+$('quitBtn').addEventListener('click', function(){ quit(); show('setup'); });
+document.addEventListener('visibilitychange', function(){ if (document.hidden) pause(); });
+function quit(){ if (!G) return; G.running = false; stopAudio(); try { getCtx().resume(); } catch(e){} $('pauseOv').classList.remove('on'); }
+function grade(acc, miss){ return miss === 0 && acc >= 97 ? 'S+' : acc >= 95 ? 'S' : acc >= 90 ? 'A' : acc >= 80 ? 'B' : acc >= 70 ? 'C' : 'D'; }
+function finish(){
+  G.ended = true; G.running = false; stopAudio();
+  var tot = G.notes.filter(function(n){ return n.sp !== 'kill'; }).length, hit = G.cnt.perfect + G.cnt.great + G.cnt.ok, acc = tot ? Math.round(100 * G.accSum / tot) : 0, gr = grade(acc, G.cnt.miss), fc = G.cnt.miss === 0;
+  $('rSong').textContent = (G.song.title || '') + ' · ' + (G.mixKey ? G.mixKey.split('+').map(function(r){ return PART_NAME[r]; }).join(' + ') : (PART_NAME[G.partName] || '')) + ' · ' + G.diff;
+  $('rGrade').textContent = gr; $('rFc').textContent = fc ? 'FULL COMBO' : '';
+  $('rScore').textContent = G.score.toLocaleString(); $('rAcc').textContent = acc + '%'; $('rCombo').textContent = G.maxCombo;
+  $('rHits').textContent = hit + ' / ' + tot; $('rPer').textContent = G.cnt.perfect; $('rMiss').textContent = G.cnt.miss;
+  var all = lsJ('ppJamBest', {}), k = bestKey(), old = all[k];
+  if (!old || G.score > old.score) { all[k] = { score: G.score, acc: acc, grade: gr, fc: fc }; lsSet('ppJamBest', all); $('rNew').textContent = old ? 'NEW BEST!' : ''; } else $('rNew').textContent = '';
+  try { if (window.PPHub) { PPHub.event('clear'); if (fc) PPHub.event('fullcombo'); PPHub.best('score', G.score); } } catch(e){}
+  show('res');
+}
+$('againBtn').addEventListener('click', function(){ if (!G) return; begin(G.song, G.partName, G.an, G.notes, G.aud, G.mixKey); });
+$('toSongs').addEventListener('click', function(){ G = null; renderList(); show('songs'); });
+
+renderList();
+// The library can change while the game is open (a split finishing): refresh the list when it comes back into view
+document.addEventListener('visibilitychange', function(){ if (!document.hidden && $('songs').classList.contains('on')) renderList(); });
+window.__jam = { get G(){ return G; }, plan: plan, drumChart: drumChart, vocalChart: vocalChart, press: press, release: release, songList: songList, openSetup: openSetup };
+})();
+</script>
+</body>
+</html>
