@@ -6483,6 +6483,10 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
         </div>
         <div class="settings-row-sub" style="padding:6px 0 2px">The app has no accounts (apart from the optional one in Campaign Table), analytics or tracking. Streams, links and network shares you open yourself go only to the addresses you choose.</div>
       </div>
+      <div class="settings-section" id="tutorial-section">
+        <div class="settings-section-label">Tutorial</div>
+        <div id="tut-entry-slot"></div>
+      </div>
       <div class="settings-section" id="update-section">
         <div class="settings-section-label">App updates</div>
         <div class="settings-row">
@@ -6511,15 +6515,6 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
             <input type="checkbox" id="art-sharp-toggle" checked>
             <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
           </label>
-        </div>
-      </div>
-      <div class="settings-section" id="credits-section">
-        <div class="settings-row">
-          <div class="settings-row-text">
-            <div class="settings-row-title">Credits</div>
-            <div class="settings-row-sub">Everything Press Play is built with: the players, the VLC engine, the AI models, fonts, games and online services. Who made each part, what it does here, and its licence.</div>
-          </div>
-          <button type="button" id="licences-btn" class="lt-btn" style="flex-shrink:0;padding:8px 12px;">View</button>
         </div>
       </div>
       <div class="settings-section" id="downloads-section">
@@ -6629,6 +6624,15 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
           <button id="errlog-copy-btn" type="button">Copy error log</button>
           <button id="errlog-share-btn" type="button" hidden>Share</button>
           <button id="errlog-clear-btn" type="button">Clear</button>
+        </div>
+      </div>
+      <div class="settings-section" id="credits-section">
+        <div class="settings-row">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Credits</div>
+            <div class="settings-row-sub">Everything Press Play is built with: the players, the VLC engine, the AI models, fonts, games and online services. Who made each part, what it does here, and its licence.</div>
+          </div>
+          <button type="button" id="licences-btn" class="lt-btn" style="flex-shrink:0;padding:8px 12px;">View</button>
         </div>
       </div>
       <div class="settings-section" id="playback-position-section">
@@ -36782,7 +36786,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     if(pl&&cards[pl])return pl;
     var ft=((sec.querySelector('.settings-row-title')||{}).textContent||'').trim();
     var lab=((sec.querySelector('.settings-section-label')||{}).textContent||'').trim();
-    if(id==='credits-section'||id==='update-section'||id==='errlog-section')return 'about';
+    if(id==='tutorial-section'||id==='credits-section'||id==='update-section'||id==='errlog-section')return 'about';
     if(id==='privacy-section')return 'priv';
     if(id==='notify-section')return 'notif';
     if(id==='decoding-section'||sec.querySelector('#pp-ass-toggle'))return 'video';
@@ -52048,13 +52052,11 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 #pp-tut .ptu-trophy{font-size:54px;line-height:1;margin-bottom:4px;animation:ptuPop .6s cubic-bezier(.3,1.6,.5,1) both}
 
 /* the entry in Settings */
-#pp-tut-entry{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 12px;padding:12px 14px;border:1.5px solid rgba(255,85,102,.45);border-radius:calc(18px*var(--ui-round,1));
-  background:linear-gradient(135deg,rgba(239,59,75,.18),rgba(239,59,75,.05));color:var(--text,#fff);font:inherit;text-align:left;cursor:pointer}
-#pp-tut-entry .ptu-bl{width:42px;height:42px;flex:0 0 42px}
+#pp-tut-entry{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 2px;padding:8px 12px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:calc(12px*var(--ui-round,1));background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}#pp-tut-entry[hidden]{display:none}
+#pp-tut-entry .ptu-bl{width:30px;height:30px;flex:0 0 30px}
 #pp-tut-entry span{flex:1;min-width:0}
-#pp-tut-entry b{display:block;font-size:16px}
-#pp-tut-entry small{display:block;font-size:12.5px;opacity:.7}
-#sidebar-pane-settings[data-sg-search] #pp-tut-entry{display:none}
+#pp-tut-entry b{display:block;font-size:14px;font-weight:600}
+#pp-tut-entry small{display:block;font-size:12px;opacity:.65}
 
 @media (prefers-reduced-motion:reduce){
   #pp-tut *,#pp-tut *::before,#pp-tut *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
@@ -52069,7 +52071,7 @@ body.ptu-calm #pp-tut .ptu-txt .c{opacity:1}
 // top when the spot is low on the screen). A step can wait for the user to do the thing; "Do it" makes small Bloopy do it.
 // Chapters practise on Bloopy's demo songs (made here, kept in memory only: main part 29c), and chapters that change
 // settings put them back at the end (a snapshot of localStorage, restored with a reload that comes back to the end card).
-// Progress is kept in localStorage 'ppTutV1'. Offered once on a new install only (ppInstalledAt); always in Settings > Tutorial.
+// Progress is kept in localStorage 'ppTutV1'. Offered once on a new install only (ppInstalledAt); always in Settings > Updates & about.
 (function(){
   'use strict';
   var KEY = 'ppTutV1', RESUME = 'ppTutResume', LIB_KEY = 'playerPlaylistMeta';
@@ -52598,17 +52600,18 @@ body.ptu-calm #pp-tut .ptu-txt .c{opacity:1}
   })();
   T.Demo = Demo;
 
-  // ---------- Settings > Tutorial, and the offer on a fresh install ----------
+  // ---------- Settings > Updates & about > Tutorial, and the offer on a fresh install ----------
+  // Settings > Updates & about > Tutorial (hide it with Layout studio > Settings > Sections).
   function entry(){
-    var home = document.getElementById('pp-sg-home');
-    if (!home || document.getElementById('pp-tut-entry')) return;
+    var slot = document.getElementById('tut-entry-slot');
+    if (!slot || slot.dataset.ready) return;
+    slot.dataset.ready = '1';
     var b = document.createElement('button'); b.type = 'button'; b.id = 'pp-tut-entry';
-    b.innerHTML = blSvg('happy') + '<span><b>Tutorial</b><small>Bloopy shows you around, one chapter at a time</small></span>';
+    b.innerHTML = blSvg('happy') + '<span><b>Open the tutorial</b><small>Bloopy shows you around, one chapter at a time</small></span>';
     b.addEventListener('click', function(){ menu(); });
-    var srch = home.querySelector('.pp-sg-search');
-    home.insertBefore(b, srch ? srch.nextSibling : home.firstChild);
+    slot.appendChild(b);
   }
-  setInterval(entry, 1500); setTimeout(entry, 300);
+  var entryT = setInterval(function(){ entry(); if (document.getElementById('pp-tut-entry')) clearInterval(entryT); }, 1000); setTimeout(entry, 300);
   window.PPTutorial = { start: start, menu: menu, step: function(){ return R ? { ch: R.ch.id, i: R.i, hist: R.hist.slice() } : null; }, chapters: function(){ return CH.map(function(c){ return { id: c.id, name: c.name, avail: !avail(c), done: !!S.done[c.id] }; }); }, _T: T, _CH: CH };
 
   function ready(){ return !window.__ppLoading && !document.getElementById('pp-loader') && !!api() && !!H(); }
@@ -52618,7 +52621,7 @@ body.ptu-calm #pp-tut .ptu-txt .c{opacity:1}
       if (res){ if (res.indexOf('menu:') === 0) return; var ch = CH.find(function(c){ return c.id === res; }); if (ch){ build(); endCard(ch); } return; }
       if (S.seen) return;
       // Only a new install gets the tour by itself. People who already used the app know their way around
-      // (they still find it in Settings > Tutorial).
+      // (they still find it in Settings > Updates & about).
       var inst = 0; try { inst = +localStorage.getItem('ppInstalledAt') || 0; } catch(e){}
       var meta = null; try { meta = JSON.parse(localStorage.getItem(LIB_KEY) || 'null'); } catch(e){}
       var fresh = inst > 0 && !(meta && meta.length) && api().tracks().length === 0;
@@ -52993,8 +52996,8 @@ window.__ppTutDefine(function(CH, T){
       { at: '[data-go="priv"]', say: 'Want to stay offline? **Privacy** has a switch for everything that goes online.' },
       { at: '#ppxp-quiz-open-row', face: 'excited', say: 'Think you know it all? Prove it! Pass the **Playmedia quiz** for a permanent XP boost!',
         pre: async function(){ click('[data-go="fun"]'); await T.sleep(350); T.scrollTo('#ppxp-quiz-open-row'); await T.sleep(250); } },
-      { at: '#pp-tut-entry', crown: true, face: 'proud', say: 'That\'s the end! Go **here** to find us again.',
-        pre: async function(){ var b = find('.pp-sg-on .pp-sg-back'); if (b) click(b); await T.sleep(300); window.scrollTo(0, 0); var e = find('#pp-tut-entry', true); if (e) e.scrollIntoView({ block: 'center' }); } }
+      { at: '#pp-tut-entry || #tutorial-section', crown: true, face: 'proud', say: 'That\'s the end! Go **here** to find us again.',
+        pre: async function(){ var b = find('.pp-sg-on .pp-sg-back'); if (b) click(b); await T.sleep(300); click('[data-go="about"]'); await T.sleep(350); var e = find('#pp-tut-entry', true) || find('#tutorial-section', true); if (e) e.scrollIntoView({ block: 'center' }); } }
     ] });
 });
 </script>

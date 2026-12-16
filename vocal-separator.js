@@ -129,7 +129,7 @@
     { name: 'Max', info: 'Medium, plus longer pauses and keeping the screen awake. Slowest, safest.', blob: true, lean: true, pause: [250, 400], skip: true, ye: 64, wake: true }
   ];
   // Custom level (option 4): the person picks each setting. Stored as JSON under ppvCustom.
-  const CUSTOM_DEFAULT = { threads: 0, rest: 0, lean: false, skip: true, smooth: false, wake: false, blob: false, spin: false, less: false, burst: false, pipe: false };
+  const CUSTOM_DEFAULT = { threads: 0, rest: 0, lean: false, skip: true, smooth: false, wake: false, blob: false, spin: false, less: true, burst: false, pipe: true };
   const customLoad = () => { try { return Object.assign({}, CUSTOM_DEFAULT, JSON.parse(localStorage.getItem('ppvCustom') || '{}')); } catch (e) { return Object.assign({}, CUSTOM_DEFAULT); } };
   const customLevel = () => {
     const c = customLoad(), d = Math.max(0, Math.min(1, (+c.rest || 0) / 100));     // rest = % of each chunk's working time spent idle
@@ -1115,9 +1115,10 @@
     // tune (optional checkbox): race the NPU/NNAPI against the CPU once per model per phone (verdict remembered natively). Off: the NPU is
     // used straight away, and only a crash or NaN output moves that model to the CPU (also remembered).
     // fast: no optimization level picked, so run flat out (spinning pool, big-model memory arena, less Demucs overlap, rest only at critical heat).
-    const base = { tune: !!opts.tune, retry: !!opts.retry, fast: !opts.lv, input: saved.path, stems: W, nnapi: useNn, duty: opts.lv ? (opts.lv.custom ? opts.lv.duty : ({ Light: 0, Medium: 0.2, Max: 0.5 }[opts.lv.name] || 0)) : 0,
+    const base = { tune: !!opts.tune, retry: !!opts.retry, fast: !opts.lv, input: saved.path, stems: W, nnapi: useNn, duty: opts.lv ? (opts.lv.custom ? opts.lv.duty : ({ Light: 0, Medium: 0, Max: 0.5 }[opts.lv.name] || 0)) : 0,   // Medium: no fixed rest (it added 20% to every split); heat easing still runs
       threads: opts.lv && opts.lv.custom ? opts.lv.threads : 0, spin: !!(opts.lv && opts.lv.custom && opts.lv.spin), lean: !!(opts.lv && opts.lv.custom && opts.lv.lean),
-      less: !!(opts.lv && opts.lv.custom && opts.lv.less), burst: !!(opts.lv && opts.lv.custom && opts.lv.burst), pipe: !!(opts.lv && opts.lv.custom && opts.lv.pipe) };
+      // less overlap (pieces overlap by a tenth, seams still cross-faded) and prepare-ahead are on unless Custom turns them off
+      less: opts.lv && opts.lv.custom ? !!opts.lv.less : true, burst: !!(opts.lv && opts.lv.custom && opts.lv.burst), pipe: opts.lv && opts.lv.custom ? !!opts.lv.pipe : true };
     let out;
     try {
       status('Loading models…');
@@ -10661,7 +10662,7 @@
       '<div id="ppv-c-npu" style="display:none"><div style="margin-top:10px;opacity:.8">Speed-ups (app)</div>' +
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-less"> Less overlap between pieces (BS-RoFormer ~1.8x, SCNet ~1.5x, Demucs ~1.15x faster; a faint seam is possible on long held notes)</label>' +
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-burst"> NPU burst mode (top NPU speed; hotter, may slow down on long songs when the phone heats up)</label>' +
-      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-pipe"> Prepare the next piece while the NPU works (BS-RoFormer; a little faster, same result)</label></div></div>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-pipe"> Prepare the next piece while the NPU works (RoFormer and MDX models; a little faster, same result)</label></div></div>' +
       '<div id="ppv-stems"></div>' +
       '<div style="margin-top:8px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><div style="opacity:.6;font-size:11px;margin-top:4px">Silences leftover noise between sung lines, soft piano or drums in a solo included. That sound goes to the instrumental.</div>' +
       '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AIs check the Vocals stem)</label><div style="opacity:.6;font-size:11px;margin-top:4px">After the split, three taggers listen to the Vocals stem 2 seconds at a time and say voice or instrument. Parts with no voice (solos, synths) move to Instrumental / Other, and you are told what was moved. Parts they are unsure about are listed for you to hear and keep or cut, and so are parts that sound like a cut part elsewhere in the song (repeats of the same solo or synth line) or a cut part that sounds like the singing.</div>' +
@@ -10790,7 +10791,7 @@
     }
     const savedModel = ls('ppvModel'); if (savedModel && MODELS[savedModel] && (NATIVE || !MODELS[savedModel].nativeOnly)) sel.value = savedModel;
     if (ls('ppvStrength')) { sl.value = ls('ppvStrength'); sv.textContent = sl.value; }
-    lsel.value = ls('ppvLevel') || (ls('ppvLow') === '0' ? '0' : '2'); showLv();
+    lsel.value = ls('ppvLevel') || (NATIVE || ls('ppvLow') === '0' ? '0' : '2'); showLv();   // app: Off by default (the phone eases off itself when it gets hot)
     sl.oninput = () => { sv.textContent = sl.value; ls('ppvStrength', sl.value); };
     { const sp = $('#ppv-splpl'); sp.checked = localStorage.getItem('ppSplitPl') === '1';
       sp.onchange = () => { localStorage.setItem('ppSplitPl', sp.checked ? '1' : '0'); window.__ppApi.syncSplitPlaylist(); };
