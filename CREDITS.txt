@@ -454,13 +454,42 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ===========================================================================
-AI upscalers: Anime4K Upscale CNN x2 (S, M), v3.2
+AI upscalers: Anime4K Upscale CNN x2 (S, M, L, VL), v3.2
 https://github.com/bloc97/Anime4K
 ---------------------------------------------------------------------------
 MIT License
 
 Copyright (c) 2019-2021 bloc97
 All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===========================================================================
+AI upscalers: ArtCNN (C4F16, C4F32, C4F32 sharp = C4F32_DS)
+https://github.com/Artoriuz/ArtCNN
+Luma doublers trained on anime, read from the project's ONNX files and converted
+to GPU shaders by Press Play (tools/build_sr_models.py). Used for live 2x
+upscaling in Picture enhance.
+---------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2024 João Chrisóstomo
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
