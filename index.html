@@ -29287,7 +29287,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   const ppEl = (id) => document.getElementById(id);
   const ppToast = (m) => { try { showToast(m); } catch(e){} };
   var rgEnabled = localStorage.getItem(PP_RG_KEY) !== '0';
-  var ppLrc = [], ppLrcText = '', ppLrcIdx = -1, ppLrcRaf = 0;
+  var ppLrc = [], ppLrcText = '', ppLrcIdx = -1, ppLrcRaf = 0, ppLrcKey = '';
 
   // ----- ReplayGain -----
   function rgFactor(){
@@ -29760,14 +29760,27 @@ async function ppMp4Chapters(blob){
   }
   function ppLoadLyricsFor(t){
     ppLrcText = (t && ppJson(PP_LRC_KEY)[t.dbId]) || '';
-    ppLrc = ppParseLrc(ppLrcText); ppLrcIdx = -2;
+    ppLrc = ppParseLrc(ppLrcText); ppLrcIdx = -2; ppLrcKey = '';
     ppEl('lyrics-overlay').classList.toggle('show', ppLrc.length > 0);
     if (ppLrc.length) ppLrcKick(); else ppLrcDraw(-1);
     if (ppPanel.classList.contains('open')) ppRenderLyricsPane();
   }
   let ppLrcPace = 0, ppLrcPaceFor = null;   // how fast this song is sung, for the sing-along highlight
   let ppLrcNow = { cur:'', next:'' };   // the line being sung and the one after it (the Beat Bubble shows them)
-  function ppLrcDraw(i){
+  // Earlier lines whose words are still being sung at 'now' (a backing line sung over the lead, or the lead going on under a
+  // backing line). Only lines with word times count, since only they say when their singing ends.
+  function ppLrcStill(a, now){
+    const out = [];
+    for (let j = a - 1; j >= 0 && j >= a - 3; j--){
+      const w = ppLrc[j].w; if (!w || !ppLrc[j].text) continue;
+      const last = Math.max.apply(null, w.at), end = Math.max(w.end != null ? w.end : 0, last + 0.4), t0 = ppLrc[a].t;
+      // it must really go on under the newer line (a word that starts after it, or singing that lasts well past its start),
+      // not just end a moment after it, as most lines do
+      if (end > now && (last > t0 - 0.05 || end > t0 + 0.4)) out.unshift(j);
+    }
+    return out;
+  }
+  function ppLrcDraw(i, also){
     const ov = ppEl('lyrics-overlay');
     const text = i >= 0 ? ppLrc[i].text : '';
     let n = ''; for (let j = i + 1; j < ppLrc.length; j++){ if (ppLrc[j].text){ n = ppLrc[j].text; break; } }
@@ -29776,6 +29789,17 @@ async function ppMp4Chapters(blob){
     if (H && H.line){
       const s = i >= 0 ? ppLrc[i].t : -1, e = i >= 0 ? (i + 1 < ppLrc.length ? ppLrc[i + 1].t : s + 5) : -1;
       if (H.pace && ppLrcPaceFor !== ppLrc){ ppLrcPaceFor = ppLrc; ppLrcPace = H.pace(ppLrc.map((l, j) => ({ s: l.t, e: j + 1 < ppLrc.length ? ppLrc[j + 1].t : l.t + 5, text: l.text }))); }
+      if (i >= 0 && also && also.length){                       // lines sung at the same time show together, each word at its own time
+        const ids = also.concat([i]), at = []; let end = null;
+        for (const j of ids){
+          const l = ppLrc[j], ws = l.text.split(/\s+/).filter(Boolean);
+          if (l.w && l.w.at.length === ws.length){ l.w.at.forEach(v => at.push(v)); if (l.w.end != null) end = Math.max(end || 0, l.w.end); }
+          else { let acc = l.t; ws.forEach(x => { at.push(acc); acc += (x.length + 1.5) * (ppLrcPace || 0.07); }); }
+        }
+        H.line(ov.querySelector('.ly-cur'), ids.map(j => ppLrc[j].text).join('\n'), ppLrc[ids[0]].t, e, ppLrcPace, { at, end });
+        H.line(ov.querySelector('.ly-next'), n, -1, -1);
+        return;
+      }
       H.line(ov.querySelector('.ly-cur'), text, s, e, ppLrcPace, i >= 0 ? ppLrc[i].w : null); H.line(ov.querySelector('.ly-next'), n, -1, -1);
       return;
     }
@@ -29787,9 +29811,10 @@ async function ppMp4Chapters(blob){
     if (!ppLrc.length) return;
     const now = (media().currentTime || 0) - ((window.__ppSongSync && +window.__ppSongSync()) || 0); let a = -1;   // "Timing for this song" in the captions menu
     for (let i = 0; i < ppLrc.length; i++){ if (ppLrc[i].t <= now) a = i; else break; }
-    if (a !== ppLrcIdx){
-      ppLrcIdx = a; ppLrcDraw(a);
-      if (ppPanel.classList.contains('open')) ppHighlightLyric();
+    const also = a > 0 ? ppLrcStill(a, now) : [], key = a + ':' + also.join(',');
+    if (key !== ppLrcKey){
+      const moved = a !== ppLrcIdx; ppLrcKey = key; ppLrcIdx = a; ppLrcDraw(a, also);
+      if (moved && ppPanel.classList.contains('open')) ppHighlightLyric();
     }
     if (media().paused) return;   // nothing moves while paused; play/seek/timeupdate restart it below
     ppLrcRaf = setTimeout(() => { ppLrcRaf = requestAnimationFrame(ppLrcStep); }, 70);
