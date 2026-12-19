@@ -71,6 +71,10 @@
     // BS-RoFormer SW (jarredou, CC BY-NC-SA 4.0): 6 stems, rewritten for the Snapdragon NPU (tools/npu/rofo_export.py); the file is built
     // and published with the NPU version (npu-prebuilt-5). STFT, masks and iSTFT run in Java (StemNative.rofo).
     rofo6:     { label: '6 stems, cleanest · BS-RoFormer SW (~360 MB + 640 MB NPU version, app only)', kind: 'rofo', nativeOnly: true, file: 'https://github.com/MyMan577/Terrifying-Press/releases/download/npu-prebuilt-5/bsrofo_sw.onnx', sources: ['bass', 'drums', 'other', 'vocals', 'guitar', 'piano'] },
+    // BS Conformer (Medium; ZFTurbo, Music-Source-Separation-Training v1.0.18, MIT): BS-RoFormer's band split and mask estimators around
+    // Conformer blocks, 4 stems in the model's order. MUSDB18 test SDR 9.18 avg, Multisong 8.84. Exported by tools/npu/rofo_export.py (conf),
+    // app file and NPU file (256-frame pieces) on rofo-cpu-1. STFT hop 512, so hop is given (that also sends sources: Instrumental = all but vocals).
+    rofo_conf: { label: '4 stems, clean and small · BS Conformer (~160 MB + 250 MB NPU version, app only)', kind: 'rofo', nativeOnly: true, hop: 512, sources: ['drums', 'bass', 'other', 'vocals'], file: RF + 'bsconf_4stem.onnx' },
     // 1-stem RoFormers: Snapdragon 8 Gen 3 NPU via ready-made files (npu-prebuilt-6), else CPU. Exported by tools/npu/rofo_export.py, published by .github/workflows/rofo-models.yml.
     // StemNative.rofo with hop (Mel-Band: 441) and Instrumental = the song minus the model's stem (swap: the stem is the Instrumental).
     rofo_kim:  { label: 'Cleanest vocals · Mel-Band RoFormer Kim (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_vocals_kim.onnx' },
@@ -11301,32 +11305,45 @@
       if (!go.disabled && Date.now() > holdUntil) status(have ? 'Ready' : 'Model not downloaded yet (one time).');
     }
     // Mega: every instrument listed by name, each downloaded (or deleted) on its own. The part they share comes with the first one.
+    // The list is built once and then only its count and buttons change, so a download (or any refresh) keeps where it was scrolled to.
+    let megaBusy = false;
     function megaMenu() {
       const box = $('#ppv-mega'), on = sel.value === 'mega';
       box.style.display = on ? 'block' : 'none'; if (!on) return;
+      if (!box.dataset.built) {
+        box.dataset.built = '1';
+        box.innerHTML = '<div id="ppv-mega-n" style="margin-top:8px"></div>' +
+          '<div class="ppv-note">Download only the ones you want, one at a time: about 25 MB each, plus a 66 MB part they all share that comes with the first. The ones you have show up as tracks to tick below. “All” tracks overlap the others (All guitars holds both guitars). With All vocals downloaded you also get an Instrumental track: the song without its vocals.</div>' +
+          '<div style="max-height:40vh;overflow:auto;margin-top:6px">' + MEGA_INST.map(k => '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0"><span>' + megaName(k) + '</span>' +
+            '<button class="ppv-sec" data-k="' + k + '" style="width:auto;margin:0;padding:4px 12px"></button></div>').join('') + '</div>';
+        box.querySelectorAll('button[data-k]').forEach(b => b.onclick = async () => {
+          const k = b.dataset.k, list = megaPicked();
+          if (megaBusy) return;
+          if (go.disabled || heavyJob) { status('Wait for the split to finish first.'); return; }   // (splitting is declared further down)
+          megaBusy = true; box.querySelectorAll('button[data-k]').forEach(x => { x.disabled = true; });
+          if (!list.includes(k)) b.textContent = 'Downloading…';
+          try {
+            if (list.includes(k)) {
+              if (NATIVE) await NP.remove({ id: 'mega_' + k }).catch(() => {});
+              ls('ppvMegaInst', list.filter(x => x !== k).join(','));
+              status(megaName(k) + ' deleted.');
+            } else {
+              if (!NATIVE) throw new Error('Mega runs in the Android app only.');
+              if (!(await NP.exists({ id: 'mega' })).ready) { status('Downloading the part the instruments share…'); await nativeFetch('mega', MODELS.mega.file, status); }
+              if (!(await NP.exists({ id: 'mega_' + k })).ready) { status('Downloading ' + megaName(k) + '…'); await nativeFetch('mega_' + k, MG + 'mega_' + k + '.onnx', status); }
+              ls('ppvMegaInst', megaPicked().concat(k).join(','));
+              status(megaName(k) + ' downloaded. Tick it below to split it out.'); holdUntil = Date.now() + 4000;
+            }
+          } catch (e) { status('Error: ' + errText(e)); holdUntil = Date.now() + 8000; }
+          megaBusy = false;
+          refresh();
+        });
+      }
       const have = megaPicked();
-      box.innerHTML = '<div style="margin-top:8px">Mega instruments (' + have.length + ' of ' + MEGA_INST.length + ' downloaded)</div>' +
-        '<div class="ppv-note">Download only the ones you want, one at a time: about 25 MB each, plus a 66 MB part they all share that comes with the first. The ones you have show up as tracks to tick below. “All” tracks overlap the others (All guitars holds both guitars). With All vocals downloaded you also get an Instrumental track: the song without its vocals.</div>' +
-        '<div style="max-height:40vh;overflow:auto;margin-top:6px">' + MEGA_INST.map(k => '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0"><span>' + megaName(k) + '</span>' +
-          '<button class="ppv-sec" data-k="' + k + '" style="width:auto;margin:0;padding:4px 12px">' + (have.includes(k) ? 'Delete' : 'Download') + '</button></div>').join('') + '</div>';
-      box.querySelectorAll('button[data-k]').forEach(b => b.onclick = async () => {
-        const k = b.dataset.k, list = megaPicked();
-        if (go.disabled || heavyJob) { status('Wait for the split to finish first.'); return; }   // (splitting is declared further down)
-        box.querySelectorAll('button[data-k]').forEach(x => { x.disabled = true; });
-        try {
-          if (list.includes(k)) {
-            if (NATIVE) await NP.remove({ id: 'mega_' + k }).catch(() => {});
-            ls('ppvMegaInst', list.filter(x => x !== k).join(','));
-            status(megaName(k) + ' deleted.');
-          } else {
-            if (!NATIVE) throw new Error('Mega runs in the Android app only.');
-            if (!(await NP.exists({ id: 'mega' })).ready) { status('Downloading the part the instruments share…'); await nativeFetch('mega', MODELS.mega.file, status); }
-            if (!(await NP.exists({ id: 'mega_' + k })).ready) { status('Downloading ' + megaName(k) + '…'); await nativeFetch('mega_' + k, MG + 'mega_' + k + '.onnx', status); }
-            ls('ppvMegaInst', list.concat(k).join(','));
-            status(megaName(k) + ' downloaded. Tick it below to split it out.'); holdUntil = Date.now() + 4000;
-          }
-        } catch (e) { status('Error: ' + errText(e)); holdUntil = Date.now() + 8000; }
-        refresh();
+      $('#ppv-mega-n').textContent = 'Mega instruments (' + have.length + ' of ' + MEGA_INST.length + ' downloaded)';
+      box.querySelectorAll('button[data-k]').forEach(b => {
+        if (megaBusy) return;   // a refresh during a download leaves the buttons as they are until it ends
+        b.disabled = false; b.textContent = have.includes(b.dataset.k) ? 'Delete' : 'Download';
       });
     }
     $('#ppv-x').onclick = () => { p.style.display = 'none'; };
@@ -11363,6 +11380,7 @@
       scnet:      { g: 1, n: 'SCNet', sz: '13 MB', pro: 'tiny download', con: 'weaker than Demucs, not much faster', use: 'Only if storage is very tight.' },
       demucs4s:   { g: 1, n: 'Demucs 4 stems, small', sz: '166 MB', rec: '4 stems', pro: 'best 4 stems here, best bass, runs on the Snapdragon NPU, same quality as the big file', con: 'bigger download', use: 'Use over the 316 MB file: identical output, half the download.' },
       demucs4:    { g: 1, n: 'Demucs 4 stems', sz: '316 MB', pro: 'proven, best bass', con: 'biggest download', use: 'Skip it: the small Demucs gives the same result.' },
+      rofo_conf:  { g: 1, n: 'BS Conformer', sz: '160 MB + 250 MB NPU', pro: 'same family as Mega and SW, about as clean as Demucs FT at a quarter of the download, runs on the Snapdragon NPU', con: 'new, not yet tried on your phone; no piano or guitar stems', use: 'A clean 4-stem split when Demucs FT is too big or too slow.' },
       dft4:       { g: 1, n: 'Demucs FT', sz: '660 MB', pro: 'the fine-tuned Demucs: cleaner vocals and a little cleaner drums, bass and other than Demucs', con: 'four times the work of Demucs (slow on phones without its NPU version), biggest download', use: 'When quality matters more than time. Instrumental is the song minus the FT vocals.' },
       spleeter4:  { g: 1, n: 'Spleeter 4 stems', sz: '79 MB', pro: 'quick, runs in the browser', con: 'watery, lots of bleed', use: 'Older. In the app Demucs is much cleaner.' },
       mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick, 4 separate small models', con: '2021 quality, more bleed', use: 'Older. Demucs is cleaner.' },
