@@ -299,6 +299,13 @@ AI on your phone: the models
     https://huggingface.co/jarredou/BS-ROFO-SW-Fixed
     https://github.com/ZFTurbo/Music-Source-Separation-Training
 
+* BS Conformer (Medium) (4-stem model: drums, bass, other, vocals)
+    By: Roman Solovyev (ZFTurbo, Music-Source-Separation-Training, release v1.0.18); BS-RoFormer band split by Wei-Tsung Lu, Ju-Chiang Wang,
+        Qiuqiang Kong and Yun-Ning Hung (ByteDance, ICASSP 2024); Conformer blocks after Anmol Gulati et al. (Google, Interspeech 2020)
+    Why: A clean 4-stem split at about a quarter of Demucs FT's download, rewritten here (tools/npu/rofo_export.py) to run on the phone's NPU.
+    Licence: MIT. The MIT licence text is in Part 2.
+    https://github.com/ZFTurbo/Music-Source-Separation-Training
+
 * Discogs-EffNet, genre (Discogs 400, MTG-Jamendo genre) and mood models
     By: Music Technology Group, Universitat Pompeu Fabra (Essentia)
     Why: Tags songs with genre and mood for smart playlists and summaries.
