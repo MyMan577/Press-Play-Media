@@ -161,6 +161,18 @@
   // ---------- native ONNX bridge (Android app only; the web version is unchanged) ----------
   const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   const NP = NATIVE ? window.Capacitor.Plugins.OnnxSeparator : null;
+  // Models run in a background worker (onnxruntime-web's proxy mode), so the page keeps responding while one works.
+  // Before, every model ran on the page's own thread and the app froze for as long as it took. If the worker ever fails
+  // to start in this browser, ppvOrtNoProxy is set and the next load runs models on the page again.
+  const ORT_PROXY = (() => {
+    if (NATIVE || typeof Worker === 'undefined') return false;
+    try { return localStorage.getItem('ppvOrtNoProxy') !== '1'; } catch (e) { return true; }
+  })();
+  const proxyFailed = e => {
+    if (!ORT_PROXY) return;
+    const m = String((e && e.message) || e || '');
+    if (/initWasm|proxy worker|worker not ready/i.test(m)) { try { localStorage.setItem('ppvOrtNoProxy', '1'); } catch (x) {} }
+  };
   let curStatus = null;
   if (NATIVE) {
     // The separator only needs ort.Tensor from ORT; the real inference happens natively.
@@ -1112,8 +1124,25 @@
   }
 
   // ---------- runtime ----------
-  const loadOrt = () => window.ort ? Promise.resolve() : new Promise((res, rej) => {
-    const s = document.createElement('script'); s.src = ORT + 'ort.all.min.js'; s.onload = res; s.onerror = () => rej(new Error('Could not load onnxruntime-web'));
+  // In worker mode the worker takes over every buffer it is handed (the arrays here would come back empty), and our loops
+  // reuse their arrays, so run() hands it copies of the inputs. A copy costs far less than the model run itself.
+  function ortSetup() {
+    if (!window.ort || ort.__ppSetup) return;
+    ort.__ppSetup = true;
+    if (!ORT_PROXY) return;
+    ort.env.wasm.proxy = true;
+    const P = ort.InferenceSession.prototype, run0 = P.run;
+    P.run = function (feeds, a, b) {
+      const f = {};
+      for (const k in feeds) {
+        const t = feeds[k];
+        f[k] = t instanceof ort.Tensor && t.location === 'cpu' && t.type !== 'string' ? new ort.Tensor(t.type, t.data.slice(), t.dims) : t;
+      }
+      return run0.call(this, f, a, b);
+    };
+  }
+  const loadOrt = () => window.ort ? Promise.resolve(ortSetup()) : new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = ORT + 'ort.all.min.js'; s.onload = () => { ortSetup(); res(); }; s.onerror = () => rej(new Error('Could not load onnxruntime-web'));
     document.head.appendChild(s);
   });
   async function makeSession(key, gpu, lv) {
@@ -1125,7 +1154,7 @@
     if (engineDead) throw new Error('The audio engine crashed earlier and cannot recover until the app is reloaded. Reload the app, then try again.');
     const buf = await getPart(key);
     if (!buf) throw new Error('Model file "' + key + '" is missing. Press Split again to download it.');
-    const u8 = new Uint8Array(buf);
+    let u8 = new Uint8Array(buf);
     if (u8.length < 1024 || u8[0] === 0x3C) {                          // a 404/HTML page or truncated file got saved: drop it so the next run re-downloads
       await idbDel(key).catch(() => {});
       throw new Error('The downloaded model "' + key + '" was not a valid ONNX file (' + u8.length + ' bytes). I deleted it: press Split again to re-download.');
@@ -1146,12 +1175,12 @@
     for (const t of tries) {
       try {
         ort.env.wasm.numThreads = t.th;
-        ort.env.wasm.proxy = false;   // worker mode hands our input buffers to the worker (detaching them), and our loops reuse those buffers
+        if (!u8.byteLength) u8 = new Uint8Array(await getPart(key));   // worker mode moved the last try's copy into the worker
         await new Promise(r => setTimeout(r, 30));          // let the status text paint first
         return await ort.InferenceSession.create(u8, Object.assign({}, base, { executionProviders: t.eps, graphOptimizationLevel: t.opt }));
       } catch (e) {
-        last = e; if (!first) first = e; console.warn('session create failed', key, t, e);
-        if (/abort|not initialized|initializeWebAssembly/i.test(errText(e))) { engineDead = true; break; }   // retrying after an abort only produces "WebAssembly is not initialized yet" and hides the real cause
+        last = e; if (!first) first = e; console.warn('session create failed', key, t, e); proxyFailed(e);
+        if (/abort|not initialized|initializeWebAssembly|initWasm/i.test(errText(e))) { engineDead = true; break; }   // retrying after an abort only produces "WebAssembly is not initialized yet" and hides the real cause
         await new Promise(r => setTimeout(r, 50));
       }
     }
@@ -2690,6 +2719,13 @@
   const whOk = k => !!WH[k] && ((!whPk(k) && !WH[k][2]?.qw) || NATIVE);   // Parakeet only exists in the app
   const LANGS = [['', 'Auto-detect'], ['english', 'English'], ['spanish', 'Spanish'], ['french', 'French'], ['german', 'German'], ['italian', 'Italian'], ['portuguese', 'Portuguese'], ['dutch', 'Dutch'], ['russian', 'Russian'], ['polish', 'Polish'], ['turkish', 'Turkish'], ['arabic', 'Arabic'], ['hindi', 'Hindi'], ['japanese', 'Japanese'], ['korean', 'Korean'], ['chinese', 'Chinese'], ['indonesian', 'Indonesian'], ['swedish', 'Swedish'], ['ukrainian', 'Ukrainian']];
   let tfMod = null, asr = null, asrId = '';
+  // transformers.js (Whisper, Bloopy's chat and voice) has its own copy of onnxruntime-web: same background-worker mode.
+  // The library copies its inputs for the worker itself.
+  const tfImport = async () => {
+    const m = await import(TF_URL);
+    try { if (ORT_PROXY && m.env.backends.onnx.wasm) m.env.backends.onnx.wasm.proxy = true; } catch (e) { if (typeof ppCaught === "function") ppCaught(e); }
+    return m;
+  };
   // Optional: run Whisper on the phone's GPU (WebGPU). Off unless ticked in the Whisper panel; any failure drops back to the CPU for the rest of the session.
   let wGpuFailed = false;
   const wGpu = () => { try { return !wGpuFailed && !!navigator.gpu && localStorage.getItem('ppvWGpu') === '1'; } catch (e) { return false; } };
@@ -2697,7 +2733,7 @@
     const ent0 = Object.values(WH).find(v => v[0] === id), dev = wGpu() && !(ent0 && ent0[2] && ent0[2].noGpu) ? 'webgpu' : 'wasm', key = id + '|' + dev;   // the biggest models are too large for the GPU path
     if (asr && asrId === key) return asr;
     if (asr) { try { await asr.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } asr = null; asrId = ''; }
-    if (!tfMod) { status('Loading Whisper…'); tfMod = await import(TF_URL); }
+    if (!tfMod) { status('Loading Whisper…'); tfMod = await tfImport(); }
     const cb = p => { if (p && p.status === 'progress' && p.file) status('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); else if (p && p.status === 'ready') status('Whisper ready.'); };
     if (dev === 'webgpu') {
       try {
@@ -2774,7 +2810,7 @@
   let whTok = null, whTokId = '';
   async function whTokenizer(repo, status) {
     if (whTok && whTokId === repo) return whTok;
-    if (!tfMod) { status('Loading text tools…'); tfMod = await import(TF_URL); }
+    if (!tfMod) { status('Loading text tools…'); tfMod = await tfImport(); }
     whTok = await tfMod.AutoTokenizer.from_pretrained(repo); whTokId = repo; return whTok;
   }
   let whBankCache = null, whFft = null, whWin = null;
@@ -6372,7 +6408,7 @@
     const vCat = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
     const vDot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
     const vHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h >>> 0; };
-    const tfLoad = async () => { if (!tfMod) tfMod = await import(TF_URL); try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } return tfMod; };
+    const tfLoad = async () => { if (!tfMod) tfMod = await tfImport(); try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } return tfMod; };
     const dlSay = (say, what) => p => { if (say && p && p.status === 'progress' && p.file) say('Downloading ' + what + ' ' + Math.round(p.progress || 0) + '%'); };
     // Ask once before a big download (same pattern as the chat brain). Returns true when it asked, so the caller stops and waits for the answer.
     const dlAsk = (flag, msg, go) => { if (lsGet(flag) === '1') return false; add('bot', msg); actions([['Download', (b, d) => { d.remove(); lsSet(flag, '1'); go(); }], ['Not now', (b, d) => d.remove()]]); return true; };
@@ -7063,7 +7099,7 @@
         if (NATIVE && !llmNativeFailed) {                                // native models don't need the web AI library at all
           if (CHAT_MODELS[chatKey()].lm) { try { gen = await nativeLm(say); lsSet('ppvChatDl', '1'); return gen; } catch (e) { console.warn('Native chat model failed, using the web version', e); llmNativeFailed = true; say('Native brain unavailable, using the web version\u2026'); } }
         }
-        if (!tfMod) tfMod = await import(TF_URL);
+        if (!tfMod) tfMod = await tfImport();
         if (NATIVE && !llmNativeFailed && !CHAT_MODELS[chatKey()].lm) {
           try { gen = await nativeBrain(say); lsSet('ppvChatDl', '1'); return gen; }
           catch (e) { console.warn('Native chat model failed, using the web version', e); llmNativeFailed = true; say('Native brain unavailable, using the web version…'); }
