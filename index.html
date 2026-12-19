@@ -37055,79 +37055,220 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
 </script>
 <script id="pp-parallax">
 // Tilt parallax (Settings > Downloads > Add-ons). Off by default.
-// Tilting the phone moves what is on screen in layers: the background stays put as the far layer, text and rows
-// float a little above it, pictures a little more, and the cover on the player the most. The movement is small
-// (about 10px at most), smoothed, and drifts back to centre on its own, so holding the phone at a new angle soon
-// counts as straight again. It holds still while a finger is down, so sliders and buttons never move under it,
-// and it turns itself off with the system's reduce-motion setting. The motion sensor is only listened to while
-// the switch is on and the app is on screen. iPhone and iPad browsers ask before sharing motion: the switch (or,
-// on a later visit, the first tap) asks for it.
+//
+// Tilting the phone moves the screen in layers. The background is the far plane and stays put; on top of it every
+// main screen has several depth planes: headings and text float a little, chips and pills more, pictures more again,
+// and the cover on the player (and the big Continue card on Home) tips like a 3D card, with a shine that slides across
+// it and a soft shadow that moves the other way.
+//
+// Built to stay smooth:
+//  - Only `translate` and `rotate` change, on elements that are their own GPU layer (will-change), so a frame needs no
+//    layout and no repaint. The shine and the shadow are pre-drawn layers that only slide.
+//  - Only what is on screen moves (IntersectionObserver), and at most a set number of elements at a time.
+//  - The sensor only stores a target. Drawing happens once per display frame (requestAnimationFrame) through a spring
+//    with a slight overshoot, and stops completely once everything is still.
+//  - If frames come slowly while it moves, it drops to fewer layers by itself (and climbs back when there is room).
+//  - It holds still while a finger is down, so sliders and buttons never move under it; it follows the system's
+//    reduce-motion setting; the sensor is only listened to while the switch is on and the app is on screen.
+//  - iPhone and iPad browsers share motion only after a tap: the switch (or, on a later visit, the first tap) asks.
 (function(){
-  var KEY = 'ppParallaxV1', root = document.documentElement;
-  function rd(){ try { return localStorage.getItem(KEY) === '1'; } catch(e){ return false; } }
-  var want = rd();
+  var KEY = 'ppParallaxV1', SKEY = 'ppParallaxStrV1', root = document.documentElement;
+  function rd(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+  function wr(k, v){ try { localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } }
+  var want = rd(KEY) === '1';
+  var strength = Math.max(0.4, Math.min(2, parseFloat(rd(SKEY)) || 1));
   var calmQ = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   var hasSensor = typeof window.DeviceOrientationEvent !== 'undefined';
   var needsAsk = hasSensor && typeof DeviceOrientationEvent.requestPermission === 'function';   // iPhone, iPad
   var granted = !needsAsk, denied = false;
 
-  // ---- layers: [selector, depth]. Depths add up for nested parts (a picture inside a card moves with the card, plus a bit).
-  var PX = 5;   // one unit of depth at full tilt
-  var LAYERS = [
-    ['#pl-home .ph-title-row, #pl-home .ph-tag, #pl-home .ph-sec-head, #pl-home .ph-chips, #pl-home .pgr-strip, #pl-home .ph-pl-titlebar, .pp-sg-row, .pp-sg-title, #pl-home .ph-empty', 0.45],
-    ['#pl-home .ph-card, #pl-home .ph-pl-head, #pl-home .ph-trk, #playlist .track, #np-title, #np-artist, .pw-t-clock, .pw-t-level', 0.8],
-    ['#pl-home .ph-card .ph-thumb, #pl-home .ph-pl-head .ph-thumb, #playlist .track-thumb', 0.6],
-    ['#pl-home .ph-hero .ph-thumb', 0.8],
-    ['body:not(.pl-video) #art-ring', 2]
+  var PX = 6;   // pixels for one unit of depth at full tilt and strength 1
+  // [selector, depth, 3D tilt in degrees at full tilt, extras]. Depth below 0 moves the other way (the far plane).
+  // A picture inside a card and the card's text get different depths, which is what makes the card look layered.
+  var SPECS = [
+    // Home
+    ['#pl-home .ph-title-row, #pl-home .ph-tag, #pl-home .ph-pl-titlebar, #pl-home .ph-sec-head', 0.35, 0],
+    ['#pl-home .ph-chips, #pl-home .pgr-strip', 0.6, 0],
+    ['#pl-home .ph-card .ph-title, #pl-home .ph-card .ph-sub, #pl-home .ph-hero-label', 0.45, 0],
+    ['#pl-home .ph-row .ph-thumb, #pl-home .ph-page-grid .ph-thumb, #pl-home .ph-lrow .ph-thumb, #pl-home .ph-pl-head .ph-thumb, #pl-home .ph-trk .ph-thumb', 0.95, 0],
+    ['#pl-home .ph-hero .ph-thumb', 1.3, 5, 'sheen'],
+    ['#ed-strip .ph-thumb', 0.9, 0],
+    // Library
+    ['#playlist .track-thumb', 0.8, 0],
+    // Settings and Downloads
+    ['.pp-sg-title, #sidebar-pane-settings .settings-section-label', 0.35, 0],
+    ['.pp-sg-ic', 0.85, 0],
+    ['.ppx-ico, .dl-ico', 1.0, 8, 'sheen'],
+    // Player
+    ['#np-title, #np-artist', 0.5, 0],
+    ['body:not(.pl-video) #art-ring', 1.6, 7, 'sheen shadow'],
+    ['#pl-mini-art', 0.8, 0],
+    // the live preview on the Add-ons card
+    ['.plx-pv-b', -0.9, 0], ['.plx-pv-m', 0.7, 0], ['.plx-pv-f', 1.8, 12, 'sheen shadow']
   ];
-  var css = 'html.pp-plx{--plx-x:0;--plx-y:0}' + LAYERS.map(function(l){
-    return l[0].split(',').map(function(s){ return 'html.pp-plx ' + s.trim(); }).join(',') +
-      '{translate:calc(var(--plx-x) * ' + (l[1] * PX).toFixed(2) + 'px) calc(var(--plx-y) * ' + (l[1] * PX).toFixed(2) + 'px)}';
-  }).join('') +
-  '#pp-plx-note{margin-top:6px;font-size:12px;color:var(--text-dim)}#pp-plx-note:empty{display:none}';
+  var CAPS = [6, 24, 70];   // elements moved at once, by quality tier (2 = everything)
+  var tier = 2;
+
+  var css =
+    // only elements being moved get their own GPU layer
+    '.plx-on{will-change:translate}.plx-on.plx-rot{will-change:translate,rotate}' +
+    'html.pp-plx #viz-wrap, html.pp-plx .ph-hero, html.pp-plx .ppx-tile, html.pp-plx .plx-pv{perspective:700px}' +
+    // the shine: a soft light pre-drawn once, larger than its card, that only slides (clipped by the card)
+    '.plx-sheen{position:absolute;inset:-60%;pointer-events:none;z-index:3;will-change:translate;' +
+      'background:radial-gradient(circle at 50% 50%, rgba(255,255,255,.22), rgba(255,255,255,.07) 22%, rgba(255,255,255,0) 45%)}' +
+    // the shadow: pre-blurred once, slides the other way
+    '.plx-shadow{position:absolute;pointer-events:none;z-index:0;border-radius:50%;will-change:translate;box-shadow:0 18px 40px rgba(0,0,0,.55)}' +
+    // the live preview
+    '.plx-pv{position:relative;height:92px;margin-top:10px;border-radius:calc(14px*var(--ui-round,1));overflow:hidden;touch-action:none;cursor:grab;' +
+      'background:linear-gradient(160deg,#141526,#0b0c14);border:1px solid color-mix(in srgb, var(--text) 10%, transparent)}' +
+    '.plx-pv-b{position:absolute;inset:-14px;background:radial-gradient(60% 80% at 25% 30%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 70%),radial-gradient(50% 70% at 80% 75%, rgba(139,92,255,.45), transparent 70%)}' +
+    '.plx-pv-m{position:absolute;left:12%;right:38%;top:22%;bottom:22%;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12)}' +
+    '.plx-pv-m i{position:absolute;left:10px;right:30%;height:6px;border-radius:3px;background:rgba(255,255,255,.28)}.plx-pv-m i:nth-child(1){top:12px}.plx-pv-m i:nth-child(2){top:24px;right:50%}.plx-pv-m i:nth-child(3){top:36px;right:40%}' +
+    '.plx-pv-fw{position:absolute;right:12%;top:50%;width:58px;height:58px;margin-top:-29px}' +
+    '.plx-pv-f{position:absolute;inset:0;border-radius:50%;overflow:hidden;z-index:1;background:conic-gradient(from 30deg, var(--accent), #8b5cff, #ff5fd8, var(--accent))}' +
+    '.plx-pv-f::after{content:"";position:absolute;inset:38%;border-radius:50%;background:#0b0c14}' +
+    '.plx-pv-hint{position:absolute;left:10px;bottom:6px;font-size:10.5px;color:rgba(255,255,255,.55);pointer-events:none}' +
+    '.plx-str{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--text-dim)}.plx-str input{flex:1}' +
+    '#viz-wrap.viz-3d .plx-shadow, body.pl-video #viz-wrap .plx-shadow{display:none}' +
+    '#pp-plx-note{margin-top:6px;font-size:12px;color:var(--text-dim)}#pp-plx-note:empty{display:none}' +
+    '#pp-plx-row{flex-wrap:wrap}#pp-plx-row .plx-more{flex:1 0 100%}#pp-plx-row .plx-more[hidden]{display:none}';
   var st = document.createElement('style'); st.id = 'pp-parallax-style'; st.textContent = css; document.head.appendChild(st);
 
-  // ---- motion
-  var tx = 0, ty = 0, cx = 0, cy = 0;           // target and shown offset, -1..1
-  var bx = null, by = null;                      // the angle that counts as straight (drifts toward the current angle)
-  var lastT = 0, raf = 0, held = 0, listening = false, gotEvent = false, waitTimer = 0;
-  var RANGE = 18;                                // degrees from straight for full movement
+  // ---------- the elements on screen ----------
+  var io = null, watched = new Set(), onScreen = new Set(), active = [], rescanT = 0;
+  function depthOf(el){ var s = el._plxS; return Math.abs(s[1]) + s[2] / 4; }
+  // finds new matching elements (and lets go of ones that left the page); runs a moment after the page changes
+  function rescan(){
+    rescanT = 0;
+    if (!running()) return;
+    if (!io) io = new IntersectionObserver(function(es){
+      es.forEach(function(e){ if (e.isIntersecting) onScreen.add(e.target); else { onScreen.delete(e.target); park(e.target); } });
+      pick(); kick();
+    }, { rootMargin: '40px' });
+    watched.forEach(function(el){ if (!el.isConnected){ io.unobserve(el); watched.delete(el); onScreen.delete(el); park(el); } });
+    SPECS.forEach(function(s){
+      var list; try { list = document.querySelectorAll(s[0]); } catch(e){ return; }
+      for (var i = 0; i < list.length && watched.size < 700; i++){
+        var el = list[i]; if (watched.has(el)) continue;
+        el._plxS = s; watched.add(el); io.observe(el);
+      }
+    });
+    pick();
+  }
+  function schedule(recs){
+    if (rescanT || !running()) return;
+    // only new elements matter (text that changes, like the clock or the time played, does not)
+    if (recs){ var any = false; for (var i = 0; i < recs.length && !any; i++){ var a = recs[i].addedNodes; for (var j = 0; j < a.length; j++) if (a[j].nodeType === 1 && !(a[j].className && /plx-(sheen|shadow)/.test(a[j].className))){ any = true; break; } } if (!any) return; }
+    rescanT = setTimeout(rescan, 250);
+  }
+  // the elements that move this frame: deepest first, up to the tier's cap
+  function pick(){
+    var all = []; onScreen.forEach(function(el){ if (el.isConnected) all.push(el); });
+    all.sort(function(a, b){ return depthOf(b) - depthOf(a); });
+    var keep = all.slice(0, CAPS[tier]);
+    active.slice().forEach(function(el){ if (keep.indexOf(el) < 0) park(el); });
+    keep.forEach(function(el){ if (!el._plxOn) wake(el); });
+    active = keep;
+    if (keep.length) kick();
+  }
+  function wake(el){
+    var s = el._plxS; el._plxOn = true; el._plxL = null; el._plxW = el.offsetWidth || 100;
+    el.classList.add('plx-on'); if (s[2]) el.classList.add('plx-rot');
+    var ex = s[3] || '';
+    if (ex.indexOf('sheen') >= 0 && !el._plxSheen){
+      if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+      var sh = document.createElement('div'); sh.className = 'plx-sheen'; sh.setAttribute('aria-hidden', 'true'); el.appendChild(sh); el._plxSheen = sh;
+    }
+    if (ex.indexOf('shadow') >= 0 && !el._plxShadow && el.parentNode){
+      var sd = document.createElement('div'); sd.className = 'plx-shadow'; sd.setAttribute('aria-hidden', 'true');
+      el.parentNode.insertBefore(sd, el); el._plxShadow = sd; fitShadow(el);
+    }
+  }
+  function park(el){
+    if (!el._plxOn) return;
+    el._plxOn = false; el.classList.remove('plx-on', 'plx-rot');
+    el.style.translate = ''; el.style.rotate = '';
+    if (el._plxSheen){ el._plxSheen.remove(); el._plxSheen = null; }
+    if (el._plxShadow){ el._plxShadow.remove(); el._plxShadow = null; }
+    var i = active.indexOf(el); if (i >= 0) active.splice(i, 1);
+  }
+  // the shadow copies its card's box once (and again when the size changes), then only slides
+  function fitShadow(el){
+    var sd = el._plxShadow; if (!sd) return;
+    sd.style.left = el.offsetLeft + 'px'; sd.style.top = el.offsetTop + 'px';
+    sd.style.width = el.offsetWidth + 'px'; sd.style.height = el.offsetHeight + 'px';
+    sd.style.borderRadius = getComputedStyle(el).borderRadius;
+  }
+  window.addEventListener('resize', function(){ active.forEach(function(el){ el._plxW = el.offsetWidth || 100; fitShadow(el); }); });
+
+  // ---------- motion: a target from the sensor, a spring that follows it ----------
+  var tx = 0, ty = 0, x = 0, y = 0, vx = 0, vy = 0;
+  var bx = null, by = null, lastT = 0, raf = 0, held = 0, listening = false, gotEvent = false, waitTimer = 0, dragging = false;
+  var RANGE = 16;   // degrees from straight for the full movement
   function clamp(v){ return v < -1 ? -1 : v > 1 ? 1 : v; }
   function angle(){ var a = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0); return ((a % 360) + 360) % 360; }
   function onTilt(e){
     if (e.beta == null || e.gamma == null) return;
     if (!gotEvent){ gotEvent = true; note(''); }
-    var a = angle(), x, y;
-    if (a === 90){ x = e.beta; y = -e.gamma; } else if (a === 270){ x = -e.beta; y = e.gamma; } else if (a === 180){ x = -e.gamma; y = -e.beta; } else { x = e.gamma; y = e.beta; }
+    var a = angle(), ax, ay;
+    if (a === 90){ ax = e.beta; ay = -e.gamma; } else if (a === 270){ ax = -e.beta; ay = e.gamma; } else if (a === 180){ ax = -e.gamma; ay = -e.beta; } else { ax = e.gamma; ay = e.beta; }
     var now = performance.now(), dt = lastT ? Math.min(0.25, (now - lastT) / 1000) : 0; lastT = now;
-    if (bx == null){ bx = x; by = y; }
-    // recentre: the straight angle follows the phone slowly (about 3 s), so a new way of holding it settles back to the middle
-    var k = 1 - Math.exp(-dt / 3);
-    bx += (x - bx) * k; by += (y - by) * k;
-    var nx = clamp((x - bx) / RANGE), ny = clamp((y - by) / RANGE);
-    // soft edge: small tilts move nearly in proportion, big ones ease in to the limit
-    tx = Math.sin(nx * Math.PI / 2); ty = Math.sin(ny * Math.PI / 2);
+    if (bx == null){ bx = ax; by = ay; }
+    var k = 1 - Math.exp(-dt / 3.5);            // the straight angle follows the phone slowly, so a new grip settles to the middle
+    bx += (ax - bx) * k; by += (ay - by) * k;
+    if (dragging) return;
+    tx = Math.sin(clamp((ax - bx) / RANGE) * Math.PI / 2);
+    ty = Math.sin(clamp((ay - by) / RANGE) * Math.PI / 2);
     kick();
   }
-  function kick(){ if (!raf && listening) raf = requestAnimationFrame(frame); }
-  var prevF = 0;
+  function kick(){ if (!raf && active.length && (listening || dragging || x || y || vx || vy)) raf = requestAnimationFrame(frame); }
+
+  var prevF = 0, slow = 0, quick = 0, ema = 16.7, lastMs = 0;
+  var K = 140, C = 2 * 0.62 * Math.sqrt(140);   // spring: quick, with a slight overshoot
   function frame(t){
     raf = 0;
-    var dt = prevF ? Math.min(0.1, (t - prevF) / 1000) : 0.016; prevF = t;
-    if (held){ prevF = 0; return; }             // a finger is down: hold still
-    var k = 1 - Math.exp(-dt / 0.12);            // smoothing, about 0.12 s
-    var nx = cx + (tx - cx) * k, ny = cy + (ty - cy) * k;
-    var moved = Math.abs(nx - cx) * PX * 2 > 0.04 || Math.abs(ny - cy) * PX * 2 > 0.04;
-    cx = nx; cy = ny;
-    root.style.setProperty('--plx-x', cx.toFixed(3));
-    root.style.setProperty('--plx-y', cy.toFixed(3));
-    if (moved || Math.abs(tx - cx) > 0.004 || Math.abs(ty - cy) > 0.004) raf = requestAnimationFrame(frame);
+    var ms = prevF ? t - prevF : 16.7; prevF = t;
+    if (held && !dragging){ prevF = 0; return; }   // a finger is down: hold still (it picks up again on release)
+    var dt = Math.min(ms, 50) / 1000;
+    if (document.body.classList.contains('pl-video') && document.body.hasAttribute('data-pl-player')){ tx = ty = 0; }
+    for (var s = dt; s > 1e-6; s -= 1 / 120){     // the spring, in small steps for stability
+      var h = Math.min(s, 1 / 120);
+      vx += (K * (tx - x) - C * vx) * h; x += vx * h;
+      vy += (K * (ty - y) - C * vy) * h; y += vy * h;
+    }
+    var c0 = performance.now(); draw(); lastMs = performance.now() - c0;
+    var moving = Math.abs(tx - x) > 0.002 || Math.abs(ty - y) > 0.002 || Math.abs(vx) > 0.01 || Math.abs(vy) > 0.01;
+    // frame pacing: slow frames while moving lower the tier, a long run of quick ones raises it again
+    if (moving && ms < 200){
+      ema += (ms - ema) * 0.08;
+      if (ema > 24){ if (++slow > 40 && tier > 0){ tier--; slow = 0; quick = 0; pick(); } } else slow = 0;
+      if (ema < 15){ if (++quick > 300 && tier < 2){ tier++; quick = 0; pick(); } } else quick = 0;
+    }
+    if (moving) raf = requestAnimationFrame(frame);
     else prevF = 0;
   }
-  function down(){ held++; }
+  function draw(){
+    var S = strength * PX, m = Math.min(1, Math.sqrt(x * x + y * y));
+    for (var i = 0; i < active.length; i++){
+      var el = active[i], s = el._plxS, d = s[1] * S;
+      var px = x * d, py = y * d;
+      var L = el._plxL || (el._plxL = [1e9, 1e9]);
+      if (Math.abs(px - L[0]) < 0.04 && Math.abs(py - L[1]) < 0.04) continue;   // under a twentieth of a pixel: nothing to draw
+      L[0] = px; L[1] = py;
+      el.style.translate = px.toFixed(2) + 'px ' + py.toFixed(2) + 'px';
+      if (s[2]){
+        var deg = m * s[2] * Math.min(1.5, strength);
+        el.style.rotate = deg > 0.05 ? (-y).toFixed(3) + ' ' + x.toFixed(3) + ' 0 ' + deg.toFixed(2) + 'deg' : 'none';
+      }
+      if (el._plxSheen){ var w = el._plxW * 0.35; el._plxSheen.style.translate = (-x * w).toFixed(1) + 'px ' + (-y * w).toFixed(1) + 'px'; }
+      if (el._plxShadow) el._plxShadow.style.translate = (-px * 0.7).toFixed(2) + 'px ' + (-py * 0.7 + 4).toFixed(2) + 'px';
+    }
+  }
+  function down(e){ if (e && e.target && e.target.closest && e.target.closest('.plx-pv')) return; held++; }
   function up(){ setTimeout(function(){ held = Math.max(0, held - 1); if (!held) kick(); }, 120); }
 
-  function active(){ return want && !calmQ.matches && hasSensor && granted && !document.hidden; }
+  // ---------- on and off ----------
+  function running(){ return want && !calmQ.matches && !document.hidden; }
   function listen(on){
     if (on === listening) return;
     listening = on;
@@ -37135,30 +37276,38 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
       bx = by = null; lastT = 0;
       window.addEventListener('deviceorientation', onTilt);
       clearTimeout(waitTimer);
-      waitTimer = setTimeout(function(){ if (listening && !gotEvent) note('No tilt readings yet. This phone or browser may not share its motion sensor.'); }, 2500);
+      waitTimer = setTimeout(function(){ if (listening && !gotEvent) note('No tilt readings yet: this phone or browser may not share its motion sensor. You can still drag the preview to try it.'); }, 2500);
     } else {
       window.removeEventListener('deviceorientation', onTilt);
       clearTimeout(waitTimer);
-      if (raf){ cancelAnimationFrame(raf); raf = 0; }
     }
   }
+  var mo = null;
   function apply(){
-    var a = active();
-    listen(a);
-    root.classList.toggle('pp-plx', want && !calmQ.matches);
-    if (!a){ tx = ty = cx = cy = 0; root.style.setProperty('--plx-x', '0'); root.style.setProperty('--plx-y', '0'); }
+    var r = running();
+    root.classList.toggle('pp-plx', r);
+    listen(r && hasSensor && granted);
+    if (r){
+      if (!mo){ mo = new MutationObserver(schedule); mo.observe(document.body, { childList: true, subtree: true }); }
+      rescan();
+    } else {
+      if (mo){ mo.disconnect(); mo = null; }
+      clearTimeout(rescanT); rescanT = 0;
+      if (io){ io.disconnect(); }
+      watched.clear(); onScreen.clear();
+      tx = ty = x = y = vx = vy = 0; active.slice().forEach(park); active = [];
+      if (raf){ cancelAnimationFrame(raf); raf = 0; }
+    }
     sync();
   }
-  // iPhone and iPad: motion is shared only after the person allows it, from a tap.
   function ask(){
     if (!needsAsk || granted || denied) return Promise.resolve(granted);
-    return DeviceOrientationEvent.requestPermission().then(function(r){
-      granted = r === 'granted'; denied = !granted;
-      if (denied) note('Motion access was turned down, so tilting can’t move anything. You can allow it in the browser’s settings for this site and turn this back on.');
+    return DeviceOrientationEvent.requestPermission().then(function(res){
+      granted = res === 'granted'; denied = !granted;
+      if (denied) note('Motion access was turned down, so tilting can’t move anything. You can allow it in the browser’s settings for this site, then switch this off and on.');
       apply(); return granted;
     }).catch(function(){ return false; });
   }
-  // On a later visit the browser may need a tap again before it shares motion: the first tap anywhere asks.
   function firstTap(){ document.removeEventListener('click', firstTap, true); if (want && needsAsk && !granted && !denied) ask(); }
   if (needsAsk) document.addEventListener('click', firstTap, true);
 
@@ -37169,38 +37318,60 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   if (calmQ.addEventListener) calmQ.addEventListener('change', apply); else if (calmQ.addListener) calmQ.addListener(apply);
   window.addEventListener('orientationchange', function(){ bx = by = null; });
 
-  // ---- the switch, in Add-ons (pp-extras.js draws that section)
+  // ---------- its card in Add-ons: switch, strength and a live preview you can also drag ----------
   var cb = null, noteEl = null;
   function note(t){ if (noteEl) noteEl.textContent = t; }
   function sync(){
     if (!cb) return;
     cb.checked = want;
-    if (calmQ.matches && want) note('Your phone is set to reduce motion, so this stays still.');
-    else if (!want || (gotEvent && !denied)) { if (!denied) note(''); }
+    var more = document.getElementById('plx-more'); if (more) more.hidden = !want;
+    if (want && calmQ.matches) note('Your phone is set to reduce motion, so this stays still.');
+    else if (!want) note('');
   }
   function build(){
     var sec = document.getElementById('pp-extras-section');
     if (!sec || document.getElementById('pp-plx-row')) return !!sec;
     var row = document.createElement('div'); row.className = 'settings-row ppx-tile'; row.id = 'pp-plx-row';
-    row.innerHTML = (window.ppAddonIcon ? window.ppAddonIcon('parallax') : '') + '<div class="settings-row-text"><div class="settings-row-title">Tilt parallax</div>' +
-      '<div class="settings-row-sub">Tilt the phone and the screen moves in layers: the background stays, text and rows float above it, pictures a bit more and the cover on the player the most. Holds still while you touch the screen.</div>' +
+    row.innerHTML = (window.ppAddonIcon ? window.ppAddonIcon('parallax') : '') +
+      '<div class="settings-row-text"><div class="settings-row-title">Tilt parallax</div>' +
+      '<div class="settings-row-sub">Tilt the phone and the screen moves in layers: the background stays back, text floats, pictures come forward, and the player’s cover tips like a card with a shine across it. Holds still while you touch the screen.</div>' +
       '<div id="pp-plx-note"></div></div>' +
-      '<label class="settings-switch"><input type="checkbox" id="pp-plx-toggle"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label>';
+      '<label class="settings-switch"><input type="checkbox" id="pp-plx-toggle"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label>' +
+      '<div class="plx-more" id="plx-more" hidden>' +
+        '<div class="plx-pv" aria-label="Preview: tilt the phone or drag here"><div class="plx-pv-b"></div><div class="plx-pv-m"><i></i><i></i><i></i></div>' +
+          '<div class="plx-pv-fw"><div class="plx-pv-f"></div></div><div class="plx-pv-hint">Tilt the phone, or drag here</div></div>' +
+        '<label class="plx-str">Strength <input type="range" min="0.4" max="2" step="0.1" id="plx-strength" aria-label="Parallax strength"><span id="plx-str-v"></span></label>' +
+      '</div>';
     sec.appendChild(row);
-    cb = row.querySelector('input'); noteEl = row.querySelector('#pp-plx-note');
-    if (!hasSensor) note('This browser doesn’t share a motion sensor.');
+    cb = row.querySelector('#pp-plx-toggle'); noteEl = row.querySelector('#pp-plx-note');
+    var sl = row.querySelector('#plx-strength'), sv = row.querySelector('#plx-str-v');
+    sl.value = strength; sv.textContent = Math.round(strength * 100) + '%';
+    sl.addEventListener('input', function(){
+      strength = parseFloat(sl.value) || 1; sv.textContent = Math.round(strength * 100) + '%'; wr(SKEY, String(strength));
+      active.forEach(function(el){ el._plxL = null; }); draw();
+    });
+    if (!hasSensor) note('This browser doesn’t share a motion sensor. You can still drag the preview to see it.');
     cb.addEventListener('change', function(){
-      want = cb.checked;
-      try { localStorage.setItem(KEY, want ? '1' : '0'); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
-      if (want && needsAsk && !granted){ denied = false; ask(); }   // this tap counts as the one the browser needs
+      want = cb.checked; wr(KEY, want ? '1' : '0');
+      if (want && needsAsk && !granted){ denied = false; ask(); }   // this tap is the one the browser needs
       apply();
       try { if (window.ppToast) window.ppToast('Tilt parallax ' + (want ? 'on' : 'off')); } catch(e){}
     });
+    // drag the preview to tilt by hand (for a phone with no sensor, or just to play)
+    var pv = row.querySelector('.plx-pv');
+    pv.addEventListener('pointerdown', function(e){ if (!running()) return; dragging = true; try { pv.setPointerCapture(e.pointerId); } catch(err){} move(e); });
+    pv.addEventListener('pointermove', function(e){ if (dragging) move(e); });
+    function move(e){ var r = pv.getBoundingClientRect(); tx = clamp((e.clientX - r.left) / r.width * 2 - 1); ty = clamp((e.clientY - r.top) / r.height * 2 - 1); kick(); }
+    function end(){ if (!dragging) return; dragging = false; tx = ty = 0; kick(); }
+    pv.addEventListener('pointerup', end); pv.addEventListener('pointercancel', end);
     sync();
+    if (running()) schedule();
     return true;
   }
   if (!build()){ var tries = 0, iv = setInterval(function(){ if (build() || ++tries > 40) clearInterval(iv); }, 500); }
   apply();
+  // for checking on a phone (console): tier, how many move, and the last frame's drawing time in ms
+  window.__ppParallax = { tier: function(){ return tier; }, active: function(){ return active.length; }, drawMs: function(){ return lastMs; } };
 })();
 </script>
 <script id="pp-peq">
@@ -38213,7 +38384,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
 #pp-extras-section .ppx-tile{ align-items:center; gap:12px; padding:12px; margin-top:8px; border-radius:calc(14px*var(--ui-round,1));
   background:color-mix(in srgb, var(--text) 5%, transparent); border:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
 #pp-extras-section .ppx-tile .settings-row-text{ min-width:0; }
-.ppx-ico, .dl-ico{ flex:0 0 40px; width:40px; height:40px; border-radius:calc(12px*var(--ui-round,1)); display:grid; place-items:center; color:#fff;
+.ppx-ico, .dl-ico{ position:relative; overflow:hidden; flex:0 0 40px; width:40px; height:40px; border-radius:calc(12px*var(--ui-round,1)); display:grid; place-items:center; color:#fff;
   background:linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #7c5cff)); box-shadow:0 4px 14px color-mix(in srgb, var(--accent) 25%, transparent); }
 .ppx-ico-levels{ background:linear-gradient(135deg,#f6c453,#f08a3c); box-shadow:0 4px 14px rgba(240,138,60,.25); }
 .ppx-ico-games{ background:linear-gradient(135deg,#8b5cff,#ff5fd8); box-shadow:0 4px 14px rgba(139,92,255,.25); }
