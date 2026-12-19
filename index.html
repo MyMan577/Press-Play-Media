@@ -14268,7 +14268,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       + '  if (fb > 0.0 || cut > 0.0){\n'
       + '    vec3 s0 = texture(uF0, vUv).rgb, s1 = texture(uF1, vUv).rgb;\n'
       + '    vec3 soft = mix(s0, s1, a * a * (3.0 - 2.0 * a));   // the real frames, weighted to the nearer one\n'
-      + '    col = mix(col, soft, fb);\n'
+      + '    col = mix(col, soft, 0.5 * fb);\n'
       + '    col = mix(col, s0, cut);\n'
       + '  }\n'
       + '  oc = vec4(col, 1.0);\n'
