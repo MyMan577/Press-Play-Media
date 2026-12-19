@@ -12115,6 +12115,8 @@
       if (/^tg(h)?_/.test(id)) return { key: 'tag', name: 'Auto-tagging (genre, mood, instruments)', kind: 'AI' };
       if (/^(llm|lm)_/.test(id)) { const m = Object.values(chat()).find(c => c.lid === id); return { key: 'chat:' + id, name: 'Bloopy chat: ' + (m ? short(m.label) : id), kind: 'AI' }; }
       if (/^ww_/.test(id)) return { key: 'ww', name: 'Bloopy wake word', kind: 'AI' };
+      // one small record per song that auto-tagging made (its sound, for Similar songs and smart playlists): song data, not a download
+      if (/^emb_/.test(id)) return { key: 'emb', name: 'Sound fingerprints for Similar songs', kind: 'Song data', data: true };
       return { key: 'other:' + id, name: id, kind: 'File' };
     }
 
@@ -12207,23 +12209,41 @@
     // ---------- drawing ----------
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const btn = (k, t, cls) => '<button type="button" class="lt-btn dl-btn' + (cls ? ' ' + cls : '') + '" data-dl="' + esc(k) + '">' + t + '</button>';
+    const ICO = {
+      stem: '<path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/>',
+      words: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 13h4M13 13h4M7 16h7"/>',
+      tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
+      chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+      lang: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
+      print: '<path d="M12 4a7 7 0 00-7 7v2M12 8a3 3 0 00-3 3v3c0 2-1 4-2 5M12 8a3 3 0 013 3v2c0 3 1 5 2 6M19 11a7 7 0 00-3.5-6M12 12v3c0 2 1 4 2 5"/>',
+      file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>'
+    };
+    const icoOf = k => /^stem:/.test(k) ? 'stem' : /^(wh:|pk)/.test(k) ? 'words' : k === 'tag' ? 'tag' : /^(chat:|ww|tc:)/.test(k) ? 'chat' : /^tr:/.test(k) ? 'lang' : k === 'emb' ? 'print' : 'file';
+    const ico = k => '<span class="dl-ico dl-ico-' + icoOf(k) + '"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICO[icoOf(k)] + '</svg></span>';
+    // "Stem splitter: Demucs" shows as a small "Stem splitter" over a big "Demucs"
+    const nm = n => { const m = /^([^:]+):\s*(.+)$/.exec(n); return m ? '<small>' + esc(m[1]) + '</small><b>' + esc(m[2]) + '</b>' : '<b>' + esc(n) + '</b>'; };
+    const card = (k, name, sub, action) => '<div class="settings-row dl-row dl-card">' + ico(k) + '<div class="settings-row-text dl-t">' + nm(name) +
+      '<div class="settings-row-sub">' + sub + '</div><div class="settings-row-sub dl-msg" hidden></div></div>' + action + '</div>';
     let last = null;
     async function render() {
       if (busy) return;
       sumEl.textContent = 'Checking what is on this device…';
       const r = await scan(); last = r;
-      const total = r.groups.reduce((a, g) => a + g.bytes, 0);
-      sumEl.textContent = (r.groups.length ? r.groups.length + ' installed, ' + (mb(total) || '0 MB') : 'Nothing downloaded yet') + (r.free != null ? ' · ' + mb(r.free) + ' free' : '') + '.';
-      listEl.innerHTML = r.groups.length ? r.groups.map(g => '<div class="settings-row dl-row"><div class="settings-row-text"><div class="settings-row-title">' + esc(g.name) + '</div>' +
-          '<div class="settings-row-sub">' + esc(g.kind) + (g.bytes ? ' · ' + mb(g.bytes) : '') + '</div><div class="settings-row-sub dl-msg" hidden></div></div>' + btn('rm:' + g.key, 'Remove', 'danger') + '</div>').join('') +
-          (r.groups.length > 1 ? '<div class="dl-all">' + btn('rm:*', 'Remove everything', 'danger') + '</div>' : '')
-        : '<div class="settings-row-sub">Nothing downloaded yet. AI features download their models the first time you use them, or install them below.</div>';
+      const dl = r.groups.filter(g => !g.data), data = r.groups.filter(g => g.data);
+      const total = dl.reduce((a, g) => a + g.bytes, 0);
+      sumEl.textContent = (dl.length ? dl.length + ' installed, ' + (mb(total) || '0 MB') : 'Nothing downloaded yet') + (r.free != null ? ' · ' + mb(r.free) + ' free' : '') + '.';
+      const bar = r.free != null && total ? '<div class="dl-bar" aria-hidden="true"><i style="width:' + Math.max(2, Math.min(100, 100 * total / (total + r.free))).toFixed(1) + '%"></i></div>' : '';
+      listEl.innerHTML = bar + '<div class="dl-h">On this phone</div>' + (dl.length
+        ? dl.map(g => card(g.key, g.name, esc(g.kind) + (g.bytes ? ' · <span class="dl-size">' + mb(g.bytes) + '</span>' : ''), btn('rm:' + g.key, 'Remove', 'danger'))).join('') +
+          (dl.length > 1 ? '<div class="dl-all">' + btn('rm:*', 'Remove all downloads', 'danger') + '</div>' : '')
+        : '<div class="settings-row-sub dl-none">Nothing downloaded yet. AI features download their models the first time you use them, or install them below.</div>') +
+        data.map(g => '<div class="dl-h">Song data</div>' + card(g.key, g.name, g.items.length + ' song' + (g.items.length === 1 ? '' : 's') + (g.bytes ? ' · <span class="dl-size">' + mb(g.bytes) + '</span>' : '') +
+          '<br>Made by auto-tagging. Removing them switches Similar songs off until your songs are tagged again.', btn('rm:' + g.key, 'Remove', 'danger quiet'))).join('');
       const have = new Set(r.groups.map(g => g.key));
       const cat = catalog(have).filter(c => !c.installed);
-      availEl.innerHTML = '<div class="settings-row-title" style="margin:14px 0 6px">Available to install</div>' + (cat.length ? cat.map(c => '<div class="settings-row dl-row"><div class="settings-row-text"><div class="settings-row-title">' + esc(c.name) + '</div>' +
-          '<div class="settings-row-sub">' + esc(c.size ? 'About ' + c.size.replace(/^~/, '') : 'AI model') + '</div><div class="settings-row-sub dl-msg" hidden></div></div>' + btn('in:' + c.key, 'Install') + '</div>').join('') : '<div class="settings-row-sub">Everything is installed.</div>') +
-        (NATIVE ? '<div class="settings-row-sub" style="margin-top:8px">Translation language packs download by themselves the first time you translate into a language.</div>'
-                : '<div class="settings-row-sub" style="margin-top:8px">In a browser, Whisper, Bloopy’s chat and voice download the first time you use them.</div>');
+      availEl.innerHTML = '<div class="dl-h">Available to install</div>' + (cat.length ? cat.map(c => card(c.key, c.name, esc(c.size ? 'About ' + c.size.replace(/^~/, '') : 'AI model'), btn('in:' + c.key, 'Install', 'go'))).join('') : '<div class="settings-row-sub dl-none">Everything is installed.</div>') +
+        (NATIVE ? '<div class="settings-row-sub dl-foot">Translation language packs download by themselves the first time you translate into a language.</div>'
+                : '<div class="settings-row-sub dl-foot">In a browser, Whisper, Bloopy’s chat and voice download the first time you use them.</div>');
       availEl._cat = cat;
     }
     box.addEventListener('click', async e => {
@@ -12232,9 +12252,11 @@
       const row = b.closest('.dl-row'), msg = row && row.querySelector('.dl-msg');
       const say = t => { if (msg) { msg.hidden = !t; msg.textContent = t || ''; } else sumEl.textContent = t; };
       if (op === 'rm') {
-        const gs = key === '*' ? last.groups : last.groups.filter(g => g.key === key);
-        const what = key === '*' ? 'everything listed here (' + mb(gs.reduce((a, g) => a + g.bytes, 0)) + ')' : '“' + gs[0].name + '”';
-        if (!confirm('Remove ' + what + '? It downloads again the next time it is needed.')) return;
+        const gs = key === '*' ? last.groups.filter(g => !g.data) : last.groups.filter(g => g.key === key);   // song data is never part of "all downloads"
+        if (!gs.length) return;
+        const what = key === '*' ? 'all downloads (' + mb(gs.reduce((a, g) => a + g.bytes, 0)) + ')' : '“' + gs[0].name + '”';
+        if (!confirm(gs[0].data ? 'Remove the sound fingerprints of ' + gs[0].items.length + ' songs? Similar songs stops working until your songs are tagged again. Your songs and their tags stay.'
+          : 'Remove ' + what + '? It downloads again the next time it is needed.')) return;
         busy = true; box.querySelectorAll('[data-dl]').forEach(x => x.disabled = true); say('Removing…');
         for (const g of gs) await removeGroup(g);
         busy = false; render();

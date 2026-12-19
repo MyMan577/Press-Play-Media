@@ -6620,7 +6620,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
         <div class="settings-section-label">Downloads</div>
         <div class="settings-row">
           <div class="settings-row-text">
-            <div class="settings-row-title">AI models and add-ons</div>
+            <div class="settings-row-title">AI models and language packs</div>
             <div class="settings-row-sub" id="dl-summary">Open this to see what is on this device.</div>
           </div>
           <button type="button" id="dl-refresh" class="lt-btn" style="flex-shrink:0;padding:8px 12px;">Refresh</button>
@@ -36992,7 +36992,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
 })();
 </script>
 <script id="pp-extras">
-// Settings > Appearance & layout > Add-ons: three switches for the optional extras. State and first-run defaults are in
+// Settings > Downloads > Add-ons: three switches for the optional extras. State and first-run defaults are in
 // pp-extras-boot.js (it puts pp-x-nolevels / pp-x-nogames / pp-x-noclicker on <html>); this file hides what each one
 // covers and draws the switches. Hiding never deletes anything.
 (function(){
@@ -37009,9 +37009,16 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     [C, ['#dc-widget', '#ppp-entry-section', '.settings-section:has(#dc-sidebar-toggle)', '.settings-section:has(#dc-background-earn-toggle)']]
   ];
   var css = rules.map(function(r){ return r[1].map(function(s){ return r[0] + s; }).join(','); }).join(',') + '{display:none !important}';
-  css += '#pp-extras-section .settings-row+.settings-row{margin-top:12px}';
   var st = document.createElement('style'); st.id = 'pp-extras-style'; st.textContent = css; document.head.appendChild(st);
 
+  // a small picture for each add-on (also used by pp-parallax.js through window.ppAddonIcon)
+  var IC = {
+    levels: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    games: '<path d="M7.6 7h8.8a4.6 4.6 0 014.5 3.8l.8 4.4a2.4 2.4 0 01-4.2 2l-1.9-2.2H8.4l-1.9 2.2a2.4 2.4 0 01-4.2-2l.8-4.4A4.6 4.6 0 017.6 7z"/><path d="M8 10v3M6.5 11.5h3"/><circle cx="16" cy="11" r=".6"/>',
+    clicker: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3a9 9 0 016.4 2.6"/>',
+    parallax: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 9l-1.5 3L3 15M21 9l1.5 3L21 15"/>'
+  };
+  window.ppAddonIcon = function(k){ return '<span class="ppx-ico ppx-ico-' + k + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[k] || '') + '</svg></span>'; };
   var ITEMS = [
     ['levels', 'Levels and rewards', 'Your level, streak, rank, EXP shop and the quizzes. With this off, every level reward (EQ presets, backgrounds, accent colour and the rest) is unlocked, and your level keeps counting quietly in case you turn it back on.'],
     ['games', 'Games and Points', 'The Games screen with its ten games, Press Play Points and the Points shop. Your game saves and Points are kept while it is off.'],
@@ -37022,9 +37029,9 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     var pane = document.getElementById('sidebar-pane-settings'); if (!pane) return;
     var sec = document.createElement('div'); sec.className = 'settings-section'; sec.id = 'pp-extras-section';
     var h = '<div class="settings-section-label">Add-ons</div>' +
-      '<div class="settings-row-sub" style="margin-bottom:10px">Optional extras. Switch on the ones you want; switching one off only hides it and never deletes progress.</div>';
+      '<div class="settings-row-sub ppx-intro">Optional extras. Switch on the ones you want; switching one off only hides it and never deletes progress.</div>';
     ITEMS.forEach(function(it){
-      h += '<div class="settings-row"><div class="settings-row-text"><div class="settings-row-title"></div><div class="settings-row-sub"></div></div>' +
+      h += '<div class="settings-row ppx-tile">' + window.ppAddonIcon(it[0]) + '<div class="settings-row-text"><div class="settings-row-title"></div><div class="settings-row-sub"></div></div>' +
         '<label class="settings-switch"><input type="checkbox" data-pp-extra="' + it[0] + '"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>';
     });
     sec.innerHTML = h;
@@ -37044,6 +37051,156 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   }
   build();
   // Settings groups (pp-settings-groups.js) picks the section up and files it under Appearance & layout.
+})();
+</script>
+<script id="pp-parallax">
+// Tilt parallax (Settings > Downloads > Add-ons). Off by default.
+// Tilting the phone moves what is on screen in layers: the background stays put as the far layer, text and rows
+// float a little above it, pictures a little more, and the cover on the player the most. The movement is small
+// (about 10px at most), smoothed, and drifts back to centre on its own, so holding the phone at a new angle soon
+// counts as straight again. It holds still while a finger is down, so sliders and buttons never move under it,
+// and it turns itself off with the system's reduce-motion setting. The motion sensor is only listened to while
+// the switch is on and the app is on screen. iPhone and iPad browsers ask before sharing motion: the switch (or,
+// on a later visit, the first tap) asks for it.
+(function(){
+  var KEY = 'ppParallaxV1', root = document.documentElement;
+  function rd(){ try { return localStorage.getItem(KEY) === '1'; } catch(e){ return false; } }
+  var want = rd();
+  var calmQ = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  var hasSensor = typeof window.DeviceOrientationEvent !== 'undefined';
+  var needsAsk = hasSensor && typeof DeviceOrientationEvent.requestPermission === 'function';   // iPhone, iPad
+  var granted = !needsAsk, denied = false;
+
+  // ---- layers: [selector, depth]. Depths add up for nested parts (a picture inside a card moves with the card, plus a bit).
+  var PX = 5;   // one unit of depth at full tilt
+  var LAYERS = [
+    ['#pl-home .ph-title-row, #pl-home .ph-tag, #pl-home .ph-sec-head, #pl-home .ph-chips, #pl-home .pgr-strip, #pl-home .ph-pl-titlebar, .pp-sg-row, .pp-sg-title, #pl-home .ph-empty', 0.45],
+    ['#pl-home .ph-card, #pl-home .ph-pl-head, #pl-home .ph-trk, #playlist .track, #np-title, #np-artist, .pw-t-clock, .pw-t-level', 0.8],
+    ['#pl-home .ph-card .ph-thumb, #pl-home .ph-pl-head .ph-thumb, #playlist .track-thumb', 0.6],
+    ['#pl-home .ph-hero .ph-thumb', 0.8],
+    ['body:not(.pl-video) #art-ring', 2]
+  ];
+  var css = 'html.pp-plx{--plx-x:0;--plx-y:0}' + LAYERS.map(function(l){
+    return l[0].split(',').map(function(s){ return 'html.pp-plx ' + s.trim(); }).join(',') +
+      '{translate:calc(var(--plx-x) * ' + (l[1] * PX).toFixed(2) + 'px) calc(var(--plx-y) * ' + (l[1] * PX).toFixed(2) + 'px)}';
+  }).join('') +
+  '#pp-plx-note{margin-top:6px;font-size:12px;color:var(--text-dim)}#pp-plx-note:empty{display:none}';
+  var st = document.createElement('style'); st.id = 'pp-parallax-style'; st.textContent = css; document.head.appendChild(st);
+
+  // ---- motion
+  var tx = 0, ty = 0, cx = 0, cy = 0;           // target and shown offset, -1..1
+  var bx = null, by = null;                      // the angle that counts as straight (drifts toward the current angle)
+  var lastT = 0, raf = 0, held = 0, listening = false, gotEvent = false, waitTimer = 0;
+  var RANGE = 18;                                // degrees from straight for full movement
+  function clamp(v){ return v < -1 ? -1 : v > 1 ? 1 : v; }
+  function angle(){ var a = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0); return ((a % 360) + 360) % 360; }
+  function onTilt(e){
+    if (e.beta == null || e.gamma == null) return;
+    if (!gotEvent){ gotEvent = true; note(''); }
+    var a = angle(), x, y;
+    if (a === 90){ x = e.beta; y = -e.gamma; } else if (a === 270){ x = -e.beta; y = e.gamma; } else if (a === 180){ x = -e.gamma; y = -e.beta; } else { x = e.gamma; y = e.beta; }
+    var now = performance.now(), dt = lastT ? Math.min(0.25, (now - lastT) / 1000) : 0; lastT = now;
+    if (bx == null){ bx = x; by = y; }
+    // recentre: the straight angle follows the phone slowly (about 3 s), so a new way of holding it settles back to the middle
+    var k = 1 - Math.exp(-dt / 3);
+    bx += (x - bx) * k; by += (y - by) * k;
+    var nx = clamp((x - bx) / RANGE), ny = clamp((y - by) / RANGE);
+    // soft edge: small tilts move nearly in proportion, big ones ease in to the limit
+    tx = Math.sin(nx * Math.PI / 2); ty = Math.sin(ny * Math.PI / 2);
+    kick();
+  }
+  function kick(){ if (!raf && listening) raf = requestAnimationFrame(frame); }
+  var prevF = 0;
+  function frame(t){
+    raf = 0;
+    var dt = prevF ? Math.min(0.1, (t - prevF) / 1000) : 0.016; prevF = t;
+    if (held){ prevF = 0; return; }             // a finger is down: hold still
+    var k = 1 - Math.exp(-dt / 0.12);            // smoothing, about 0.12 s
+    var nx = cx + (tx - cx) * k, ny = cy + (ty - cy) * k;
+    var moved = Math.abs(nx - cx) * PX * 2 > 0.04 || Math.abs(ny - cy) * PX * 2 > 0.04;
+    cx = nx; cy = ny;
+    root.style.setProperty('--plx-x', cx.toFixed(3));
+    root.style.setProperty('--plx-y', cy.toFixed(3));
+    if (moved || Math.abs(tx - cx) > 0.004 || Math.abs(ty - cy) > 0.004) raf = requestAnimationFrame(frame);
+    else prevF = 0;
+  }
+  function down(){ held++; }
+  function up(){ setTimeout(function(){ held = Math.max(0, held - 1); if (!held) kick(); }, 120); }
+
+  function active(){ return want && !calmQ.matches && hasSensor && granted && !document.hidden; }
+  function listen(on){
+    if (on === listening) return;
+    listening = on;
+    if (on){
+      bx = by = null; lastT = 0;
+      window.addEventListener('deviceorientation', onTilt);
+      clearTimeout(waitTimer);
+      waitTimer = setTimeout(function(){ if (listening && !gotEvent) note('No tilt readings yet. This phone or browser may not share its motion sensor.'); }, 2500);
+    } else {
+      window.removeEventListener('deviceorientation', onTilt);
+      clearTimeout(waitTimer);
+      if (raf){ cancelAnimationFrame(raf); raf = 0; }
+    }
+  }
+  function apply(){
+    var a = active();
+    listen(a);
+    root.classList.toggle('pp-plx', want && !calmQ.matches);
+    if (!a){ tx = ty = cx = cy = 0; root.style.setProperty('--plx-x', '0'); root.style.setProperty('--plx-y', '0'); }
+    sync();
+  }
+  // iPhone and iPad: motion is shared only after the person allows it, from a tap.
+  function ask(){
+    if (!needsAsk || granted || denied) return Promise.resolve(granted);
+    return DeviceOrientationEvent.requestPermission().then(function(r){
+      granted = r === 'granted'; denied = !granted;
+      if (denied) note('Motion access was turned down, so tilting can’t move anything. You can allow it in the browser’s settings for this site and turn this back on.');
+      apply(); return granted;
+    }).catch(function(){ return false; });
+  }
+  // On a later visit the browser may need a tap again before it shares motion: the first tap anywhere asks.
+  function firstTap(){ document.removeEventListener('click', firstTap, true); if (want && needsAsk && !granted && !denied) ask(); }
+  if (needsAsk) document.addEventListener('click', firstTap, true);
+
+  document.addEventListener('pointerdown', down, true);
+  document.addEventListener('pointerup', up, true);
+  document.addEventListener('pointercancel', up, true);
+  document.addEventListener('visibilitychange', apply);
+  if (calmQ.addEventListener) calmQ.addEventListener('change', apply); else if (calmQ.addListener) calmQ.addListener(apply);
+  window.addEventListener('orientationchange', function(){ bx = by = null; });
+
+  // ---- the switch, in Add-ons (pp-extras.js draws that section)
+  var cb = null, noteEl = null;
+  function note(t){ if (noteEl) noteEl.textContent = t; }
+  function sync(){
+    if (!cb) return;
+    cb.checked = want;
+    if (calmQ.matches && want) note('Your phone is set to reduce motion, so this stays still.');
+    else if (!want || (gotEvent && !denied)) { if (!denied) note(''); }
+  }
+  function build(){
+    var sec = document.getElementById('pp-extras-section');
+    if (!sec || document.getElementById('pp-plx-row')) return !!sec;
+    var row = document.createElement('div'); row.className = 'settings-row ppx-tile'; row.id = 'pp-plx-row';
+    row.innerHTML = (window.ppAddonIcon ? window.ppAddonIcon('parallax') : '') + '<div class="settings-row-text"><div class="settings-row-title">Tilt parallax</div>' +
+      '<div class="settings-row-sub">Tilt the phone and the screen moves in layers: the background stays, text and rows float above it, pictures a bit more and the cover on the player the most. Holds still while you touch the screen.</div>' +
+      '<div id="pp-plx-note"></div></div>' +
+      '<label class="settings-switch"><input type="checkbox" id="pp-plx-toggle"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label>';
+    sec.appendChild(row);
+    cb = row.querySelector('input'); noteEl = row.querySelector('#pp-plx-note');
+    if (!hasSensor) note('This browser doesn’t share a motion sensor.');
+    cb.addEventListener('change', function(){
+      want = cb.checked;
+      try { localStorage.setItem(KEY, want ? '1' : '0'); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
+      if (want && needsAsk && !granted){ denied = false; ask(); }   // this tap counts as the one the browser needs
+      apply();
+      try { if (window.ppToast) window.ppToast('Tilt parallax ' + (want ? 'on' : 'off')); } catch(e){}
+    });
+    sync();
+    return true;
+  }
+  if (!build()){ var tries = 0, iv = setInterval(function(){ if (build() || ++tries > 40) clearInterval(iv); }, 500); }
+  apply();
 })();
 </script>
 <script id="pp-peq">
@@ -37820,12 +37977,12 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     ['video','Video & subtitles','film','Video player, frame drops, subtitle styling'],
     ['gest','Gestures & controls','hand','Taps, holds and swipes on the player'],
     ['lib','Library & playlists','list','New files, playlists, loudness'],
-    ['look','Appearance & layout','brush','Theme, layout, tab bar, add-ons'],
+    ['look','Appearance & layout','brush','Theme, layout, tab bar'],
     ['ai','Smart features','spark','AI tagging, lyrics, summaries, Bloopy'],
     ['priv','Privacy & internet','shield','Offline mode and everything that goes online'],
     ['notif','Notifications','bell','Reminders, rewards and streaks'],
     ['data','Backup & storage','box','Storage, backups, your progress'],
-    ['dl','Downloads','down','AI models and add-ons'],
+    ['dl','Downloads','down','Add-ons, AI models, language packs'],
     ['fun','Rewards & games','star','Level, shop, quizzes and games'],
     ['about','Updates & about','info','App updates, error log, credits']];
   var ICON={
@@ -37896,7 +38053,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     if(id==='playback-position-section'||id==='audio-quality-section'||id==='leave-section'||sec.querySelector('#xf-mode'))return 'play';
     if(id==='extras-settings-section'||id==='playlists-manager-section'||id==='auto-scan-section'||sec.querySelector('#detailed-mode-toggle')||/^Keep MP3 conversions/.test(ft))return 'lib';
     if(id==='downloads-section')return 'dl';
-    if(id==='pp-extras-section')return 'look';
+    if(id==='pp-extras-section')return 'dl';
     if(id==='peq-section'||id==='geq31-section')return 'play';
     if(id==='storage-section'||id==='progress-section')return 'data';
     if(id==='thumbs-section'||id==='tab-headers-section'||id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
@@ -37923,6 +38080,8 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
       var sm2=document.createElement('summary'); sm2.textContent='Backup speed'; d2.appendChild(sm2);
       bs.parentNode.insertBefore(d2,bs); d2.appendChild(bs);
     }
+    var ax=document.getElementById('pp-extras-section');   // Add-ons lead the Downloads card
+    if(ax&&ax.parentNode===cards.dl&&cards.dl.firstElementChild!==ax&&!((A0.order||{}).dl||[]).length)cards.dl.insertBefore(ax,cards.dl.firstElementChild);
     var cz=document.getElementById('pw-customize-section');   // Customize leads the Appearance card
     if(cz&&cz.parentNode===cards.look&&cards.look.firstElementChild!==cz&&!((A0.order||{}).look||[]).length)cards.look.insertBefore(cz,cards.look.firstElementChild);
     // the user's order inside each group: only moved when it differs, so this never sets off another pass
@@ -38046,11 +38205,46 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
 #tab-headers-section .th-row .settings-row-text{ min-width:0; }
 #tab-headers-section .th-opt{ display:flex; align-items:center; gap:6px; font-size:13px; white-space:nowrap; flex-shrink:0; }
 #tab-headers-section .th-none{ visibility:hidden; }
-#downloads-section .dl-row{ margin-top:8px; }
-#downloads-section .dl-btn{ flex-shrink:0; padding:8px 12px; }
-#downloads-section .dl-btn.danger{ color:#ff6b6b; }
+</style>
+<style id="pp-downloads-css">
+/* Settings > Downloads: the Add-ons tiles (pp-extras.js, pp-parallax.js) and the downloads list (downloadsManager in the
+   AI script). Each add-on and each download is a card with a coloured picture, its name, what it is and its size. */
+#pp-extras-section .ppx-intro{ margin-bottom:12px; }
+#pp-extras-section .ppx-tile{ align-items:center; gap:12px; padding:12px; margin-top:8px; border-radius:calc(14px*var(--ui-round,1));
+  background:color-mix(in srgb, var(--text) 5%, transparent); border:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+#pp-extras-section .ppx-tile .settings-row-text{ min-width:0; }
+.ppx-ico, .dl-ico{ flex:0 0 40px; width:40px; height:40px; border-radius:calc(12px*var(--ui-round,1)); display:grid; place-items:center; color:#fff;
+  background:linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #7c5cff)); box-shadow:0 4px 14px color-mix(in srgb, var(--accent) 25%, transparent); }
+.ppx-ico-levels{ background:linear-gradient(135deg,#f6c453,#f08a3c); box-shadow:0 4px 14px rgba(240,138,60,.25); }
+.ppx-ico-games{ background:linear-gradient(135deg,#8b5cff,#ff5fd8); box-shadow:0 4px 14px rgba(139,92,255,.25); }
+.ppx-ico-clicker{ background:linear-gradient(135deg,#39d5ff,#3a7bff); box-shadow:0 4px 14px rgba(58,123,255,.25); }
+.ppx-ico-parallax{ background:linear-gradient(135deg,#6ee7d0,#2bb38f); box-shadow:0 4px 14px rgba(43,179,143,.25); }
+
+#downloads-section .dl-h{ margin:18px 0 4px; font-size:11px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; color:var(--text-dim); }
+#downloads-section .dl-bar{ height:6px; margin:10px 0 2px; border-radius:3px; background:color-mix(in srgb, var(--text) 10%, transparent); overflow:hidden; }
+#downloads-section .dl-bar i{ display:block; height:100%; border-radius:3px; background:linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 50%, #7c5cff)); }
+#downloads-section .dl-card{ align-items:center; gap:12px; padding:10px 12px; margin-top:8px; border-radius:calc(14px*var(--ui-round,1));
+  background:color-mix(in srgb, var(--text) 5%, transparent); border:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+#downloads-section .dl-t{ min-width:0; }
+#downloads-section .dl-t small{ display:block; font-size:11px; color:var(--text-dim); }
+#downloads-section .dl-t b{ display:block; font-weight:650; overflow:hidden; text-overflow:ellipsis; }
+#downloads-section .dl-size{ font-variant-numeric:tabular-nums; }
+#downloads-section .dl-ico-stem{ background:linear-gradient(135deg,#ff6a3d,#ff5fd8); box-shadow:none; }
+#downloads-section .dl-ico-words{ background:linear-gradient(135deg,#39d5ff,#3a7bff); box-shadow:none; }
+#downloads-section .dl-ico-tag{ background:linear-gradient(135deg,#f6c453,#f08a3c); box-shadow:none; }
+#downloads-section .dl-ico-chat{ background:linear-gradient(135deg,#8b5cff,#b58cff); box-shadow:none; }
+#downloads-section .dl-ico-lang{ background:linear-gradient(135deg,#6ee7d0,#2bb38f); box-shadow:none; }
+#downloads-section .dl-ico-print{ background:linear-gradient(135deg,#9aa3b2,#5d6573); box-shadow:none; }
+#downloads-section .dl-ico-file{ background:color-mix(in srgb, var(--text) 18%, transparent); box-shadow:none; }
+#downloads-section .dl-btn{ flex-shrink:0; padding:8px 12px; border-radius:999px; }
+#downloads-section .dl-btn.danger{ color:#ff6b6b; border-color:color-mix(in srgb, #ff6b6b 35%, transparent); }
+#downloads-section .dl-btn.quiet{ border-color:var(--line); }
+#downloads-section .dl-btn.go{ background:var(--accent); color:var(--on-accent, #000); border-color:transparent; }
 #downloads-section .dl-all{ display:flex; justify-content:flex-end; margin-top:10px; }
 #downloads-section .dl-msg{ margin-top:4px; }
+#downloads-section .dl-none, #downloads-section .dl-foot{ margin-top:8px; }
+/* the text takes the room between the picture and the switch or button */
+#pp-extras-section .ppx-tile .settings-row-text, #downloads-section .dl-card .dl-t{ flex:1 1 auto; }
 </style>
 <script id="pp-tab-headers">
 /* Settings, Headers and Games button: hide the title and/or the Games button at the top of each tab.
@@ -38853,7 +39047,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
 <script src="./pp-playground-album.js?v=20261108a"></script>
 <script src="./pp-playground-lab.js?v=20261108a"></script>   <!-- Press Play Playground (the fourth app mode): hub, orders, charms, wheel. Bump v= when it changes -->
 <script src="./pp-playground-stars.js?v=20261108a"></script>   <!-- Playground Star Shop: Stars for Points, boosts, shields, the vault -->
-<script src="./vocal-separator.js?v=20261219w" defer></script>
+<script src="./vocal-separator.js?v=20261219x" defer></script>
 <script src="./pp-mashup.js?v=20261114a" defer></script>   <!-- mashup mode -->   <!-- bump v= each time vocal-separator.js changes so phones fetch the new copy -->
 <script src="./pp-spatial.js?v=20261114b" defer></script>   <!-- headphone space: split ears, 360 orbit -->
 
