@@ -30,6 +30,8 @@
     N.sampleLuma = function () { return Promise.reject(new Error('not native')); };
     N.setMemc = function () {};
     N.memcStatus = null;
+    N.fastSeekNext = function () {};
+    N.stepFrame = function () { return Promise.resolve(null); };
     N.mirror = N.decorateAnalyser = N.setVizTrim = N.queueNext = N.queueNav = N.nowPlaying = N.updateMeta = N.setFxProvider = N.companionFx = N.setVideoFilterCss = N.screenOn = N.scheduleRect = N.resync = N.enterPip = function () {};
     N.boot = function () { return Promise.resolve(); };
     N.pushCatalog = N.migrateAll = function () {};
@@ -91,6 +93,10 @@
   function call(fn) { try { var p = fn(); if (p && p.catch) p.catch(function () {}); return p; } catch (e) { return Promise.resolve(); } }
 
   // ---------- media-element facade ----------
+  // A time skip (double-tap, +10 s button, arrow keys) may land on the nearest key frame up to this far from the target:
+  // the player then starts right away instead of first decoding every frame from the key frame before up to the exact spot.
+  var SKIP_TOL_MS = 1000, fastNext = 0;
+  N.fastSeekNext = function () { fastNext = now(); };
   function makeWrapper(raw, kind) {
     var S = {
       kind: kind, raw: raw, proxy: null, active: false, track: null, uri: null,
@@ -112,11 +118,12 @@
     };
     S.seek = function (sec) {
       if (!isFinite(sec)) return;
+      var tol = fastNext && now() - fastNext < 300 ? SKIP_TOL_MS : 0; fastNext = 0;   // a time skip: the nearest key frame within a second will do
       S.seeking = true; S.seekTarget = Math.max(0, sec * 1000); S.base = S.seekTarget; S.baseAt = now(); S.ended = false;
       emit(S, 'seeking');
       clearTimeout(S.seekTimer);
       S.seekTimer = setTimeout(function () { if (S.seeking) { S.seeking = false; emit(S, 'seeked'); emit(S, 'timeupdate'); } }, 8000);
-      S.after(function () { return Player.seek({ ms: Math.round(sec * 1000) }); }).then(function () { confirmSeek(S); });
+      S.after(function () { return Player.seek({ ms: Math.round(sec * 1000), tolMs: tol }); }).then(function () { confirmSeek(S); });
     };
     S.applyRate = function () { S.after(function () { return Player.setRate({ rate: S.rate, preservePitch: S.preservePitch, pitch: S.pitch }); }); };
     S.applyVol = function () { S.after(function () { return Player.setVolume({ volume: S.muted ? 0 : S.vol }); }); };
@@ -231,6 +238,23 @@
   N.videoActive = function () { return !!(cur && cur.active && cur.kind === 'video'); };
   /** The native video's frame rate (0 if unknown), for exact frame stepping. */
   N.videoFps = function () { return N.videoActive() && cur.fps > 0 ? cur.fps : 0; };
+  /**
+   * One frame forward on the native video without a seek (see NativePlayerPlugin.stepFrame): the player runs to the next
+   * frame and pauses on it, instead of decoding everything from the last key frame for each press. Resolves the new
+   * position in seconds, or null when the native step could not run (the page then seeks as before).
+   */
+  N.stepFrame = function () {
+    var S = cur;
+    if (!S || !S.active || S.kind !== 'video' || !Player.stepFrame) return Promise.resolve(null);
+    var id = S.loadId;
+    return S.after(function () { return Player.stepFrame().catch(function () { return null; }); }).then(function (r) {
+      if (!r || !r.ok || cur !== S || id !== S.loadId) return null;
+      S.seeking = false; clearTimeout(S.seekTimer);
+      S.base = r.posMs || 0; S.baseAt = now(); S.ended = false;
+      emit(S, 'seeked'); emit(S, 'timeupdate');
+      return S.base / 1000;
+    }, function () { return null; });
+  };
   /** Motion smoothing / picture delay settings for the native renderer. Only sent when they change. */
   var lastMemc = '';
   N.setMemc = function (cfg) {
@@ -267,35 +291,50 @@
       r.readAsDataURL(blob);
     });
   }
-  function ensureLocal(t) {
+  // Copies the page asked for while a track waits to play ("foreground") go first: a background copy (bg) waits between
+  // pieces while one runs, so the song you tapped gets the whole bridge instead of sharing it.
+  var fgCopies = 0;
+  function ensureLocal(t, bg) {
     if (t.nativeUri) return Promise.resolve(t.nativeUri);
     if (t.remoteUrl) return Promise.resolve(t.remoteUrl);
-    if (moving[t.dbId]) return moving[t.dbId];
+    if (moving[t.dbId]) {
+      if (!bg && moving[t.dbId].bg) { moving[t.dbId].bg = false; fgCopies++; moving[t.dbId].then(fgDone, fgDone); }   // now someone waits on it: full speed
+      return moving[t.dbId];
+    }
+    var state = { bg: !!bg };
     var p = (async function () {
       var blob = N.hooks.getBlob ? await N.hooks.getBlob(t) : null;
       if (!blob) {
         var r = await fetch(t.url); blob = await r.blob();       // blob: URL still alive this session
       }
-      // Small pieces with a pause between them. Each piece crosses to Android as text, and the page cannot answer a
-      // tap while one is being handed over: 3 MB pieces (4 MB of text each) back to back held it for seconds when a
-      // track restored from a backup (kept in the app's database) was played the first time, a video above all.
+      // Small pieces. Each piece crosses to Android as text, and the page cannot answer a tap while one is being handed
+      // over: 3 MB pieces (4 MB of text each) back to back held it for seconds when a track restored from a backup (kept in
+      // the app's database) was played the first time, a video above all. The next piece is read and turned into text
+      // while Android writes the one before, so the two halves of the work overlap instead of taking turns.
       var CH = 512 * 1024, name = t.dbId + '.' + (t.ext || (t.kind === 'video' ? 'mp4' : 'mp3')), uri = null, size = 0;
-      if (blob.size > 64 * 1024 * 1024 && N.hooks.toast) N.hooks.toast('Moving "' + (t.title || 'track') + '" to device storage…');
+      if (blob.size > 64 * 1024 * 1024 && N.hooks.toast && !state.bg) N.hooks.toast('Moving "' + (t.title || 'track') + '" to device storage…');
+      var nextText = b64(blob.slice(0, CH));
       for (var off = 0; off < blob.size || off === 0; off += CH) {
-        if (off) await new Promise(function (r) { setTimeout(r, 0); });
-        var res = await Lib.writeChunk({ name: name, first: off === 0, base64: await b64(blob.slice(off, off + CH)) });
+        while (state.bg && fgCopies > 0) await new Promise(function (r) { setTimeout(r, 150); });
+        var text = await nextText;
+        if (off + CH < blob.size) nextText = b64(blob.slice(off + CH, off + 2 * CH));
+        var res = await Lib.writeChunk({ name: name, first: off === 0, base64: text });
         uri = res.uri; size = res.size;
         if (blob.size === 0) break;
+        if (state.bg) await new Promise(function (r) { setTimeout(r, 0); });   // a background copy also leaves room for the page between pieces
       }
       if (size !== blob.size) throw new Error('size mismatch after copy');
       t.nativeUri = uri; t.nativeLocal = true;
       if (N.hooks.onMigrated) N.hooks.onMigrated(t);             // saves library meta, deletes the IndexedDB copy
       return uri;
     })();
+    Object.defineProperty(p, 'bg', { get: function () { return state.bg; }, set: function (v) { state.bg = !!v; } });
     moving[t.dbId] = p;
+    if (!state.bg) { fgCopies++; p.then(fgDone, fgDone); }
     p.then(function () { delete moving[t.dbId]; }, function () { delete moving[t.dbId]; });
     return p;
   }
+  function fgDone() { fgCopies = Math.max(0, fgCopies - 1); }
   N.ensureLocal = ensureLocal;
 
   function artFor(t) {
@@ -657,7 +696,7 @@
   };
 
   // ---------- video surface placement ----------
-  var rectRaf = 0, lastRect = '', rectTimer = 0, holeNodes = [], hiddenNodes = [], lastBackdrop = '', lastShow = false, hideAgain = 0, settleUntil = 0;
+  var rectRaf = 0, lastRect = '', lastBoxKey = '', rectTimer = 0, holeNodes = [], hiddenNodes = [], lastBackdrop = '', lastShow = false, hideAgain = 0, settleUntil = 0;
   // The page must be see-through above the video box: clear the backgrounds of everything that contains it,
   // and give the window itself the page colour so the rest of the screen looks unchanged.
   // Anything painted UNDER the video box (e.g. the home screen behind the full-screen player) would show through the
@@ -770,6 +809,11 @@
     // still loaded), the home screen, the custom background and everything else look exactly as normal.
     markHole(show && r.visible ? S.raw : null);
     var j = JSON.stringify(r), moved = j !== lastRect;
+    // Zoom and pan only change the scale and offset inside the same box. Those go to the renderer as they are (every frame
+    // while a zoom eases or a finger pans), without the look under the box below: that look restyles the whole page, and
+    // running it on every frame of a zoom is what made zooming and panning stutter.
+    var boxKey = show ? [r.x, r.y, r.w, r.h, r.visible, r.fit].join(',') : '', boxMoved = boxKey !== lastBoxKey;
+    lastBoxKey = boxKey;
     // The layout moved (player opened, rotated...): look again. Tapping a video opens the player with an animation, and the
     // first look can come before the video box is on top of the page; then the page under it was never hidden and only the
     // player's buttons showed over it. So it keeps looking (every poll, a few seconds at most) until it finds the box.
@@ -778,16 +822,18 @@
     // animation on the page ends): the last look, on the settled page, is the one that counts.
     var t = now();
     if (show && r.visible) {
-      if (moved) settleUntil = t + 1500;
-      var deep = moved || hideAgain > 0 || t < settleUntil;          // the full-screen check is cheap and runs on every poll
-      var ok = hideBeneath(S.raw, deep); if (deep) hideAgain = ok ? 0 : (moved ? 15 : Math.max(0, hideAgain - 1));
+      if (boxMoved) settleUntil = t + 1500;
+      if (boxMoved || !moved) {                                       // a zoom/pan step alone: the look under the box is still right
+        var deep = boxMoved || hideAgain > 0 || t < settleUntil;     // the full-screen check is cheap and runs on every poll
+        var ok = hideBeneath(S.raw, deep); if (deep) hideAgain = ok ? 0 : (boxMoved ? 15 : Math.max(0, hideAgain - 1));
+      }
     } else { hideAgain = 0; settleUntil = 0; }
     if (moved) {
       lastRect = j;
       call(function () { return Player.setVideoRect(r); });
     }
     if (show && !rectTimer) rectTimer = setInterval(scheduleRect, 300);
-    if (show && (hideAgain > 0 || now() < settleUntil)) setTimeout(scheduleRect, 250);
+    if (show && (hideAgain > 0 || now() < settleUntil) && (boxMoved || !moved)) setTimeout(scheduleRect, 250);
     if (!show && rectTimer) { clearInterval(rectTimer); rectTimer = 0; }
   }
   function scheduleRect() { if (!rectRaf) rectRaf = requestAnimationFrame(sendRect); }

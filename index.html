@@ -6004,6 +6004,11 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
                   <optgroup label="AI: anime and cartoons">
                     <option value="anime4k_s">Anime4K S (fast)</option>
                     <option value="anime4k_m">Anime4K M (sharper)</option>
+                    <option value="anime4k_l">Anime4K L (sharper still)</option>
+                    <option value="anime4k_vl">Anime4K VL (sharpest Anime4K)</option>
+                    <option value="artcnn_c4f16">ArtCNN C4F16 (fast, clean lines)</option>
+                    <option value="artcnn_c4f32">ArtCNN C4F32 (cleanest lines)</option>
+                    <option value="artcnn_c4f32_ds">ArtCNN C4F32 sharp (also cleans noise)</option>
                   </optgroup>
                 </select>
                 <p class="menu-section-hint" id="enh-ai-status" style="margin:4px 0 0 0;"></p>
@@ -11117,7 +11122,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // (deblock), banding smoothing (deband), anime line mode, and a before/after split. Runs on the motion-smoothing
   // GPU engine, which starts for these even with smoothing and the picture delay off.
   const ENH_KEY = 'playerEnhance';
-  const ENH_AI_IDS = ['sesr_m5', 'quicksrnet_small', 'quicksrnet_medium', 'xlsr', 'anime4k_s', 'anime4k_m'];
+  const ENH_AI_IDS = ['sesr_m5', 'quicksrnet_small', 'quicksrnet_medium', 'xlsr', 'anime4k_s', 'anime4k_m', 'anime4k_l', 'anime4k_vl',
+    'artcnn_c4f16', 'artcnn_c4f32', 'artcnn_c4f32_ds'];
   let enhSharp = 0, enhDeband = false, enhDeblock = false, enhAnime = false, enhCompare = false, enhSharpSet = false, enhAI = 'off';
   let enhMaster = null;      // the Apply button at the bottom of the menu: off keeps the settings but applies none
   let enhCompareX = 0.5;   // where the Compare line is, 0 (left edge) .. 1 (right edge) of the picture; dragged on the video
@@ -14609,7 +14615,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
   // ---------- AI upscalers (Picture enhance and the enhanced copy) ----------
   // Small neural upscalers (2x) from www/pp-sr-models.js (built by tools/build_sr_models.py), run as shader passes:
-  // QuickSRNet small/medium, XLSR, SESR-M5 (trained on photos) and Anime4K S/M (anime). Each layer becomes one pass
+  // QuickSRNet small/medium, XLSR, SESR-M5 (trained on photos), Anime4K S/M/L/VL and ArtCNN C4F16/C4F32/C4F32 sharp (anime). Each layer becomes one pass
   // writing up to 8 textures at once (multiple render targets), so every input pixel is read once per tap for all of
   // its outputs. Features are half floats. A context C = {gl, floatOk, flipY, nets} lets the same code run on the
   // player's engine and on the enhanced-copy job's own canvas. flipY: the frames are stored bottom row first (as the
@@ -16345,16 +16351,28 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // Holding the screen has settings of its own (see "Holding the screen"). Actions are looked up from
   // GESTURE_MAP, which presets fill in and "Custom" lets the user edit
   // per-slot via the settings dropdowns.
+  // A time skip (+10 s, -30 s...). Quick taps add up from where the last skip is heading, and in the app the native player
+  // may land on the nearest key frame within a second of the target, which starts at once instead of decoding up to the
+  // exact spot first (that decode was the pause after every skip). Dragging the seek bar and frame steps stay exact.
+  function ppSkipBy(sec){
+    const m = media(); if (!m) return;
+    const d = m.duration, cur = m.currentTime || 0;
+    let t = cur + sec;
+    if (isFinite(d) && d > 0) t = Math.min(d, t);
+    t = Math.max(0, t);
+    if (window.PPNative && PPNative.fastSeekNext) PPNative.fastSeekNext();
+    m.currentTime = t;
+  }
   const GESTURE_ACTIONS = {
     none:          { label: 'Nothing', run: () => {} },
     playPause:     { label: 'Play / Pause', run: () => togglePlay() },
     next:          { label: 'Next track', run: () => { if (currentIndex !== -1) loadTrack(nextTrackIndex(), true); } },
     prev:          { label: 'Previous track', run: () => { if (currentIndex !== -1) loadTrack(prevTrackIndex(), true); } },
     queue:         { label: 'Open the queue', run: () => { if (window.ppOpenQueue) window.ppOpenQueue(); } },
-    seekFwd10:     { label: 'Seek +10s', run: () => { media().currentTime = (isFinite(media().duration) && media().duration > 0) ? Math.min(media().duration, media().currentTime + 10) : media().currentTime + 10; } },
-    seekBack10:    { label: 'Seek -10s', run: () => { media().currentTime = Math.max(0, media().currentTime - 10); } },
-    seekFwd30:     { label: 'Seek +30s', run: () => { media().currentTime = (isFinite(media().duration) && media().duration > 0) ? Math.min(media().duration, media().currentTime + 30) : media().currentTime + 30; } },
-    seekBack30:    { label: 'Seek -30s', run: () => { media().currentTime = Math.max(0, media().currentTime - 30); } },
+    seekFwd10:     { label: 'Seek +10s', run: () => ppSkipBy(10) },
+    seekBack10:    { label: 'Seek -10s', run: () => ppSkipBy(-10) },
+    seekFwd30:     { label: 'Seek +30s', run: () => ppSkipBy(30) },
+    seekBack30:    { label: 'Seek -30s', run: () => ppSkipBy(-30) },
     volUp:         { label: 'Volume +10%', run: () => { volume.value = Math.min(100, parseFloat(volume.value) + 10); volume.dispatchEvent(new Event('input')); saveSettings(); } },
     volDown:       { label: 'Volume -10%', run: () => { volume.value = Math.max(0, parseFloat(volume.value) - 10); volume.dispatchEvent(new Event('input')); saveSettings(); } },
     mute:          { label: 'Mute / unmute', run: () => { const m = media(); m.muted = !m.muted; updateVolIcon(); } },
@@ -16396,8 +16414,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     speedDown:     { label: 'Speed -0.25x', run: () => stepSpeed(-0.25) },
     speedReset:    { label: 'Reset speed to 1x', run: () => setSpeedTo(1) },
     restart:       { label: 'Restart track', run: () => { const m = media(); if (m) m.currentTime = 0; } },
-    seekFwd60:     { label: 'Seek +60s', run: () => { media().currentTime = (isFinite(media().duration) && media().duration > 0) ? Math.min(media().duration, media().currentTime + 60) : media().currentTime + 60; } },
-    seekBack60:    { label: 'Seek -60s', run: () => { media().currentTime = Math.max(0, media().currentTime - 60); } }
+    seekFwd60:     { label: 'Seek +60s', run: () => ppSkipBy(60) },
+    seekBack60:    { label: 'Seek -60s', run: () => ppSkipBy(-60) }
   };
 
   // Slots: which zone/gesture combos are configurable. "zone" is left/
@@ -16883,15 +16901,25 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       return ((window.__ppGestureMap && window.__ppGestureMap()) || gestureMap)[id] || 'none';
     }
 
+    // A double-tap that skips (+10 s...) runs the moment the second tap lifts, not after the wait for a possible third tap
+    // (that wait made every skip feel slow). If a third tap does come, the skip is taken back first and the triple-tap runs.
+    let skipDone = null;           // { at } where the media was before an early double-tap skip in this sequence
+    const isSkip = a => /^seek(Fwd|Back)\d+$/.test(a || '');
     function cancelTapSequence(){
       clearTimeout(tapTimer); tapTimer = null;
       tapCount = 0;
       lastTapZone = null;
+      skipDone = null;
     }
 
     function fireTaps(n, zone){
       clearTimeout(tapTimer); tapTimer = null;
-      tapCount = 0; lastTapZone = null;
+      const undo = skipDone;
+      tapCount = 0; lastTapZone = null; skipDone = null;
+      if (undo){
+        if (n < 3) return;                                   // the double-tap already ran
+        try { const m = media(); if (m && undo.at != null && isFinite(undo.at)) m.currentTime = undo.at; } catch(e){}
+      }
       const zoneCap = zone.charAt(0).toUpperCase() + zone.slice(1);
       const id = (n >= 3 ? 'triple' : n === 2 ? 'double' : 'tap') + zoneCap;
       runGesture(wrapEl, id, zone);
@@ -16964,6 +16992,11 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       if (tapCount >= 3 || (tapCount === 2 && !hasTriple) || (tapCount === 1 && !hasDouble && !hasTriple)){
         // Nothing longer is bound in this zone, so don't wait for more taps.
         fireTaps(tapCount, zone);
+      } else if (tapCount === 2 && isSkip(slotAction('double' + zoneCap)) && gesturesEnabled){
+        let at = null; try { at = media().currentTime; } catch(e){}
+        runGesture(wrapEl, 'double' + zoneCap, zone);
+        skipDone = { at };
+        tapTimer = setTimeout(cancelTapSequence, MULTI_MS);
       } else {
         tapTimer = setTimeout(() => fireTaps(tapCount, zone), MULTI_MS);
       }
@@ -16996,6 +17029,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       mMaxDistDelta = Math.max(mMaxDistDelta, Math.abs(p.d - mStartDist));
       if (!mRefDist) return;
       const ratio = p.d / mRefDist;
+      // Pinching the video with the usual zoom in / zoom out set: the picture follows the fingers smoothly and settles on
+      // the nearest zoom level when they lift. A small dead zone keeps two-finger swipes and taps from zooming.
+      if (pinchFollows()){
+        if (!pinchZoomActive()){
+          if (ratio >= 1.06 || ratio <= 1 / 1.06){ mPinched = true; mRefDist = p.d; pinchZoomBegin(); }
+        } else pinchZoomMove(ratio, p.cx, p.cy);
+        return;
+      }
       // Fires repeatedly as the fingers keep spreading / closing, so a long
       // pinch can step through several zoom levels.
       if (ratio >= PINCH_STEP){
@@ -17006,8 +17047,12 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         runGesture(wrapEl, 'pinchIn', 'any');
       }
     }
+    function pinchFollows(){
+      return canPan && gesturesEnabled && slotAction('pinchOut') === 'zoomIn' && slotAction('pinchIn') === 'zoomOut';
+    }
     function endMulti(){
       panEnd();
+      if (pinchZoomActive()) pinchZoomEnd();
       if (mPinched || mPanned) return;
       const dt = Date.now() - mStartT;
       const dx = mCx - mStartCx, dy = mCy - mStartCy;
@@ -17053,6 +17098,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     }, { passive: true });
     layer.addEventListener('touchcancel', () => {
       multi = false; clearTimeout(longPressTimer); panEnd(); cancelTapSequence();
+      if (canPan && pinchZoomActive()) pinchZoomEnd();
       if (longPressFired) hold.cancel();
     }, { passive: true });
     // iOS Safari reports pinches as proprietary gesture events and would
@@ -23907,9 +23953,10 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       if (localStorage.getItem('ppSplitPl') === '1') window.__ppApi.syncSplitPlaylist();
       // In the app, put the new stems on device storage now, one after another in the background. They were kept in the
       // app's database, and the first play of each used to copy it across in small pieces (seconds of waiting).
+      // A background copy steps aside while a song you tapped is being copied (see ensureLocal in native-bridge.js).
       if (window.PPNative && PPNative.ensureLocal && PPNative.enabled){
-        const fresh = tracks.slice(before).filter(t => t && t.kind === 'audio' && !t.nativeUri);
-        (async () => { for (const t of fresh){ await new Promise(r => setTimeout(r, 1200)); if (!tracks.includes(t)) continue; try { await PPNative.ensureLocal(t); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } })();
+        const fresh = tracks.slice(before).filter(t => t && !t.nativeUri && !t.remoteUrl);
+        (async () => { for (const t of fresh){ await new Promise(r => setTimeout(r, 300)); if (!tracks.includes(t)) continue; try { await PPNative.ensureLocal(t, true); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } })();
       }
     },
     addToPlaylist: (dbId, plId) => {
@@ -24698,10 +24745,10 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       togglePlay();
     } else if (e.code === 'ArrowRight'){
       if (e.shiftKey && currentIndex !== -1) loadTrack(nextTrackIndex(), true);
-      else media().currentTime = Math.min(media().duration||0, media().currentTime + 5);
+      else ppSkipBy(5);
     } else if (e.code === 'ArrowLeft'){
       if (e.shiftKey && currentIndex !== -1) loadTrack(prevTrackIndex(), true);
-      else media().currentTime = Math.max(0, media().currentTime - 5);
+      else ppSkipBy(-5);
     }
   });
 
@@ -24726,9 +24773,33 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // middle of the target frame so rounding can never land on the frame next to it, and quick taps add up while a seek
   // is still running instead of each starting from the old spot.
   let stepTarget = null, stepToastTimer = 0;
-  function stepFrame(dir){
+  // In the app, a step forward on a video asks the native player to run on to the next frame and stop there (no seek):
+  // a seek decodes everything from the last key frame for each press, which made stepping take up to a second a frame.
+  // Presses made while a step is still running wait their turn, so quick taps still add up frame by frame.
+  let stepBusy = false;
+  const stepQ = [];
+  function stepFrame(dir, fromHold){
     const m = media();
     if (!m || !isFinite(m.duration) || !(m.duration > 0)) return;
+    if (stepBusy){
+      if (!(fromHold && stepQ.length) && stepQ.length < 8) stepQ.push(dir);   // holding the button doesn't pile up steps
+      return;
+    }
+    if (fromHold && m.seeking) return;   // holding: the next step waits until the last one has landed, so each frame shows
+    if (!m.paused) m.pause();
+    const isVid = m === videoEl;
+    if (isVid && dir > 0 && window.PPNative && PPNative.videoActive && PPNative.videoActive() && PPNative.stepFrame && !(stepTarget != null && m.seeking)){
+      stepBusy = true;
+      PPNative.stepFrame().then(t => {
+        stepBusy = false;
+        if (t == null) stepFrameSeek(m, dir);                 // the native step could not run: seek, as before
+        else { stepTarget = null; const nfps = PPNative.videoFps ? PPNative.videoFps() : 0, fd = nfps > 0 ? 1 / nfps : frameDur; showStepToast(Math.floor(t / fd + 1e-3), t); }
+      }, () => { stepBusy = false; stepFrameSeek(m, dir); }).then(() => { if (stepQ.length) stepFrame(stepQ.shift()); });
+      return;
+    }
+    stepFrameSeek(m, dir);
+  }
+  function stepFrameSeek(m, dir){
     if (!m.paused) m.pause();
     const isVid = m === videoEl;
     const nfps = (isVid && window.PPNative && PPNative.videoFps) ? PPNative.videoFps() : 0;   // native video: the stream's real rate
@@ -24741,17 +24812,17 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     const t = Math.min(Math.max(0, m.duration - fd * 0.5), (idx + 0.5) * fd);
     stepTarget = t;
     m.currentTime = t;
-    if (isVid){
-      // the frame number and time, briefly, on the picture
-      const toast = document.getElementById('video-gesture-toast');
-      if (toast){
-        const mm = Math.floor(t / 60), ss = (t - mm * 60).toFixed(2).padStart(5, '0');
-        toast.innerHTML = '<span>Frame ' + idx + ' \u00b7 ' + mm + ':' + ss + '</span>';
-        toast.classList.add('show');
-        clearTimeout(stepToastTimer);
-        stepToastTimer = setTimeout(() => toast.classList.remove('show'), 700);
-      }
-    }
+    if (isVid) showStepToast(idx, t);
+  }
+  // the frame number and time, briefly, on the picture
+  function showStepToast(idx, t){
+    const toast = document.getElementById('video-gesture-toast');
+    if (!toast) return;
+    const mm = Math.floor(t / 60), ss = (t - mm * 60).toFixed(2).padStart(5, '0');
+    toast.innerHTML = '<span>Frame ' + idx + ' \u00b7 ' + mm + ':' + ss + '</span>';
+    toast.classList.add('show');
+    clearTimeout(stepToastTimer);
+    stepToastTimer = setTimeout(() => toast.classList.remove('show'), 700);
   }
   // Press and hold a frame button to keep stepping (a short tap is still one frame).
   function holdToStep(btn, dir){
@@ -24761,7 +24832,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     btn.addEventListener('pointerdown', (e) => {
       if (e.button !== undefined && e.button !== 0) return;
       held = false; stop();
-      delay = setTimeout(() => { held = true; stepFrame(dir); rep = setInterval(() => stepFrame(dir), 90); }, 420);
+      delay = setTimeout(() => { held = true; stepFrame(dir, true); rep = setInterval(() => stepFrame(dir, true), 90); }, 420);
     });
     ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach(ev => btn.addEventListener(ev, stop));
     // the click that ends a hold must not add one more frame
@@ -24778,16 +24849,22 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     viewZoomIdx = Math.max(0, Math.min(VIEW_ZOOMS.length-1, parseInt(localStorage.getItem('playerViewZoom'),10) || 0));
   } catch(e){}
   let viewPanX = 0, viewPanY = 0;
-  function viewIsZoomed(){ return VIEW_ZOOMS[viewZoomIdx] > 1; }
+  // Zoom moves smoothly: the picture on screen (shown*) eases toward where the view is going (the zoom level and viewPan*)
+  // instead of jumping there, and a pinch follows the fingers (liveZoom), then settles on the nearest zoom level.
+  let liveZoom = 0;                                         // a pinch in progress: the zoom under the fingers (0: none)
+  let shownZoom = VIEW_ZOOMS[viewZoomIdx], shownPanX = 0, shownPanY = 0, viewAnim = null;
+  const VIEW_EASE_MS = 200;
+  function targetZoom(){ return liveZoom || VIEW_ZOOMS[viewZoomIdx]; }
+  function viewIsZoomed(){ return targetZoom() > 1; }
   // Pan is written straight to the elements' inline transform (not via CSS
   // variables on the wrapper, which would restyle the whole subtree on every
   // move) and coalesced to one write per animation frame. The wrapper size is
   // cached so dragging never forces a layout.
   const viewTargets = [videoEl, document.getElementById('video-delay-canvas'), document.getElementById('memc-canvas')];
-  let viewW = 0, viewH = 0, viewRaf = 0;
-  function refreshViewSize(){ const r = videoWrap.getBoundingClientRect(); viewW = r.width; viewH = r.height; }
+  let viewW = 0, viewH = 0, viewL = 0, viewT = 0, viewRaf = 0;
+  function refreshViewSize(){ const r = videoWrap.getBoundingClientRect(); viewW = r.width; viewH = r.height; viewL = r.left; viewT = r.top; }
   function clampViewPan(){
-    const z = VIEW_ZOOMS[viewZoomIdx];
+    const z = targetZoom();
     if (!viewW) refreshViewSize();
     const mx = Math.max(0, (z - 1) * viewW / 2), my = Math.max(0, (z - 1) * viewH / 2);
     viewPanX = Math.max(-mx, Math.min(mx, viewPanX));
@@ -24803,39 +24880,95 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     return viewW / viewH > A ? { sx: viewH * A / viewW, sy: 1 } : { sx: 1, sy: viewW / A / viewH };
   }
   function writeViewTransform(){
-    viewRaf = 0;
-    const rs = viewRatioScale(), z = VIEW_ZOOMS[viewZoomIdx];
+    const rs = viewRatioScale(), z = shownZoom;
     const prev = window.__ppViewScale;
     window.__ppViewScale = rs;   // lets the subtitle placement know where the picture really is
-    const t = (viewIsZoomed() || rs)
-      ? 'translate3d(' + viewPanX + 'px,' + viewPanY + 'px,0) scale(' + (z * (rs ? rs.sx : 1)) + ',' + (z * (rs ? rs.sy : 1)) + ')'
+    const t = (z > 1.0005 || rs)
+      ? 'translate3d(' + shownPanX.toFixed(2) + 'px,' + shownPanY.toFixed(2) + 'px,0) scale(' + (z * (rs ? rs.sx : 1)).toFixed(5) + ',' + (z * (rs ? rs.sy : 1)).toFixed(5) + ')'
       : '';
-    viewTargets.forEach(el => { if (el) el.style.transform = t; });
+    viewTargets.forEach(el => { if (el && el.style.transform !== t) el.style.transform = t; });
     if ((prev && prev.sx) !== (rs && rs.sx) || (prev && prev.sy) !== (rs && rs.sy)) window.dispatchEvent(new Event('pp-viewscale'));
     window.dispatchEvent(new Event('pp-viewmove'));   // the Compare line follows the picture
+  }
+  function viewFrame(now){
+    viewRaf = 0;
+    const a = viewAnim;
+    if (a){
+      const k = Math.min(1, (now - a.t0) / a.ms), e = 1 - Math.pow(1 - k, 3);   // ease out
+      shownZoom = Math.exp(a.lz0 + (a.lz1 - a.lz0) * e);                      // in log steps: zooming in and out feel the same
+      shownPanX = a.x0 + (viewPanX - a.x0) * e; shownPanY = a.y0 + (viewPanY - a.y0) * e;
+      if (k >= 1){ viewAnim = null; shownZoom = a.z1; shownPanX = viewPanX; shownPanY = viewPanY; if (!viewIsZoomed()) videoWrap.removeAttribute('data-vzoomed'); }
+    }
+    writeViewTransform();
+    if (viewAnim) viewRaf = requestAnimationFrame(viewFrame);
+  }
+  function scheduleView(){ if (!viewRaf) viewRaf = requestAnimationFrame(viewFrame); }
+  // Ease the picture to where the view is going over ms (0: at once).
+  function easeView(ms){
+    const z1 = targetZoom();
+    let reduce = false; try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch(e){}
+    if (!(ms > 0) || reduce || (Math.abs(z1 - shownZoom) < 1e-4 && Math.abs(viewPanX - shownPanX) < 0.5 && Math.abs(viewPanY - shownPanY) < 0.5)){
+      viewAnim = null; shownZoom = z1; shownPanX = viewPanX; shownPanY = viewPanY;
+      if (viewRaf){ cancelAnimationFrame(viewRaf); viewRaf = 0; }
+      writeViewTransform();
+      return;
+    }
+    viewAnim = { t0: performance.now(), ms, lz0: Math.log(Math.max(1e-3, shownZoom)), lz1: Math.log(z1), z1, x0: shownPanX, y0: shownPanY };
+    scheduleView();
   }
   function panViewBy(dx, dy){
     if (!viewIsZoomed()) return false;
     viewPanX += dx; viewPanY += dy;
     clampViewPan();
-    if (!viewRaf) viewRaf = requestAnimationFrame(writeViewTransform);
+    if (!viewAnim){ shownPanX = viewPanX; shownPanY = viewPanY; }   // a drag follows the finger; a zoom easing in carries it along
+    scheduleView();
     return true;
   }
+  // Pinch: the zoom follows the fingers and grows around the point between them, then settles on the nearest zoom level.
+  let pinchZ0 = 1;
+  function pinchZoomBegin(){ refreshViewSize(); viewAnim = null; liveZoom = shownZoom; pinchZ0 = liveZoom; shownPanX = viewPanX = shownPanX; shownPanY = viewPanY = shownPanY; videoWrap.setAttribute('data-vzoomed', ''); }
+  function pinchZoomMove(ratio, cx, cy){
+    if (!liveZoom) return;
+    const max = VIEW_ZOOMS[VIEW_ZOOMS.length - 1];
+    let z = pinchZ0 * ratio;
+    z = z > max ? max * Math.pow(z / max, 0.25) : z < 1 ? Math.pow(z, 0.25) : z;   // a little give past the ends
+    const fx = cx - (viewL + viewW / 2), fy = cy - (viewT + viewH / 2), k = z / liveZoom;
+    viewPanX = fx - (fx - viewPanX) * k; viewPanY = fy - (fy - viewPanY) * k;
+    liveZoom = z;
+    clampViewPan();
+    shownZoom = z; shownPanX = viewPanX; shownPanY = viewPanY;
+    scheduleView();
+  }
+  function pinchZoomEnd(){
+    if (!liveZoom) return;
+    const from = liveZoom, lz = Math.log(from);
+    let best = 0;
+    VIEW_ZOOMS.forEach((v, i) => { if (Math.abs(Math.log(v) - lz) < Math.abs(Math.log(VIEW_ZOOMS[best]) - lz)) best = i; });
+    liveZoom = 0;
+    const to = VIEW_ZOOMS[best];
+    viewPanX *= to / from; viewPanY *= to / from;
+    viewZoomIdx = best;
+    applyViewMode(VIEW_EASE_MS);
+  }
+  function pinchZoomActive(){ return liveZoom > 0; }
   // The box changes shape on rotation, fullscreen, resize, or when a video of another shape loads: redo the ratio scaling too.
   function refreshViewTransform(){
     refreshViewSize();
     if (viewIsZoomed()) clampViewPan();
-    if (viewIsZoomed() || VIEW_FITS[viewFitIdx][2]) writeViewTransform();
+    if (!viewAnim){ shownPanX = viewPanX; shownPanY = viewPanY; }
+    if (viewIsZoomed() || shownZoom > 1.0005 || VIEW_FITS[viewFitIdx][2]) writeViewTransform();
   }
   window.addEventListener('resize', refreshViewTransform);
   document.addEventListener('fullscreenchange', refreshViewTransform);
   try { new ResizeObserver(refreshViewTransform).observe(videoWrap); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-  function applyViewMode(){
+  // ms: ease the zoom and pan there over this long (0 or left out: at once).
+  function applyViewMode(ms){
     refreshViewSize();
     if (!viewIsZoomed()){ viewPanX = 0; viewPanY = 0; }
     else clampViewPan();
-    writeViewTransform();
-    if (viewIsZoomed()) videoWrap.setAttribute('data-vzoomed',''); else videoWrap.removeAttribute('data-vzoomed');
+    easeView(ms);
+    if (viewIsZoomed()) videoWrap.setAttribute('data-vzoomed','');
+    else if (!viewAnim) videoWrap.removeAttribute('data-vzoomed');   // zooming out: kept until the picture is back to normal size
     const isDefault = viewFitIdx === 0 && viewZoomIdx === 0;
     if (isDefault) videoWrap.removeAttribute('data-vfit'); else videoWrap.setAttribute('data-vfit', VIEW_FITS[viewFitIdx][0]);
     videoWrap.style.setProperty('--vfit', VIEW_FITS[viewFitIdx][2] ? 'fill' : VIEW_FITS[viewFitIdx][0]);   // a forced ratio draws stretched, then scales (see viewRatioScale)
@@ -24860,16 +24993,25 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       if (!quiet && typeof showToast === 'function') showToast(dir > 0 ? 'Max zoom (' + VIEW_ZOOMS[viewZoomIdx] + 'x)' : 'Zoom: 1x');
       return;
     }
-    viewZoomIdx = next; applyViewMode();
+    const from = VIEW_ZOOMS[viewZoomIdx];
+    viewZoomIdx = next;
+    viewPanX *= VIEW_ZOOMS[next] / from; viewPanY *= VIEW_ZOOMS[next] / from;   // the spot in the middle of the screen stays there
+    applyViewMode(VIEW_EASE_MS);
     if (!quiet && typeof showToast === 'function') showToast('Zoom: ' + VIEW_ZOOMS[viewZoomIdx] + 'x');
   }
   function resetViewMode(quiet){
-    viewFitIdx = 0; viewZoomIdx = 0; viewPanX = 0; viewPanY = 0; applyViewMode();
-    viewTargets.forEach(el => { try { if (el) el.style.transform = ''; } catch(e){} });   // belt and braces: nothing may keep an old crop or zoom
+    viewFitIdx = 0; viewZoomIdx = 0; viewPanX = 0; viewPanY = 0; liveZoom = 0;
+    if (quiet === true){
+      applyViewMode();
+      viewTargets.forEach(el => { try { if (el) el.style.transform = ''; } catch(e){} });   // belt and braces: nothing may keep an old crop or zoom
+    } else applyViewMode(VIEW_EASE_MS);                                                     // eases back; ends with no transform at all
     if (quiet !== true && typeof showToast === 'function') showToast('Zoom & fit reset');
   }
   function cycleViewZoom(){
-    viewZoomIdx = (viewZoomIdx + 1) % VIEW_ZOOMS.length; applyViewMode();
+    const from = VIEW_ZOOMS[viewZoomIdx];
+    viewZoomIdx = (viewZoomIdx + 1) % VIEW_ZOOMS.length;
+    viewPanX *= VIEW_ZOOMS[viewZoomIdx] / from; viewPanY *= VIEW_ZOOMS[viewZoomIdx] / from;
+    applyViewMode(VIEW_EASE_MS);
     if (typeof showToast === 'function') showToast('Zoom: ' + VIEW_ZOOMS[viewZoomIdx] + 'x');
   }
   // Manual controls: pick a fit straight from the list, Reset (also the R key) puts everything back to normal, and an optional
@@ -28262,6 +28404,18 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       ppCatSig = sig; clearTimeout(ppCatTimer); ppCatTimer = setTimeout(ppPushCatalog, 1500);
     };
     window.ppMigrateLibrary = () => PPNative.migrateAll(tracks);   // run once from the console, or hook to a button
+    // Split tracks still kept in the app's database: their first play had to copy the whole file to device storage first,
+    // which is why a split track opened slowly the first time. Copy them quietly in the background a little after start,
+    // one at a time; a song you tap always goes first (the copy waits for it), and each one is only ever copied once.
+    if (PPNative.enabled && PPNative.ensureLocal) setTimeout(async () => {
+      const todo = tracks.filter(t => t && t.stem && !t.nativeUri && !t.remoteUrl);
+      for (const t of todo){
+        if (!tracks.includes(t) || t.nativeUri) continue;
+        while (document.hidden) await new Promise(r => setTimeout(r, 5000));
+        try { await PPNative.ensureLocal(t, true); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        await new Promise(r => setTimeout(r, 400));
+      }
+    }, 12000);
     PPNative.hooks.tick = () => {
       const sig = [currentIndex, shuffleOn, repeatMode, sleepTimer && sleepTimer.mode, tracks.length, queueVer].join('|');
       if (sig !== ppNextSig){ ppNextSig = sig; syncAudioLoop(); ppQueueNext(); ppQueueNav(); }
