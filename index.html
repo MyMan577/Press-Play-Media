@@ -4773,6 +4773,9 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
   .ph-hero-wrap{ margin:16px var(--ph-r, 24px) 0 var(--ph-l, 24px); }
   .ph-hero{ display:block; width:100%; }
   .ph-hero .ph-thumb{ width:100%; }
+  .ph-hero-aud .ph-thumb img{ object-fit:contain; }   /* a square cover shows whole in the wide box */
+  /* the Playground chips start at the same margin as the rest of Home, and still scroll past the right edge */
+  #pl-home .pgr-strip{ padding-left:var(--ph-l, 24px); padding-right:var(--ph-r, 24px); scroll-padding-inline:var(--ph-l, 24px); }
   .ph-hero-label{ margin-top:10px; font-size:10.5px; font-weight:800; letter-spacing:1.2px; color:var(--text-dim); }
   .ph-hero .ph-title{ font-size:15px; margin-top:3px; }
   .ph-lrow{ display:flex; align-items:center; gap:12px; width:100%; padding:8px var(--ph-r, 24px) 8px var(--ph-l, 24px); }
@@ -35186,7 +35189,9 @@ async function ppMp4Chapters(blob){
       '<div class="ph-lrow-text"><div class="ph-title">' + esc(t.title) + '</div><div class="ph-sub">' + esc(sub) + '</div></div></button>';
   }
   function heroHTML(t, i, label, sub){
-    return '<div class="ph-hero-wrap"><button type="button" class="ph-card ph-hero' + '" data-act="play-video" data-src="videos" data-idx="' + i + '">' +
+    // a song keeps its square cover whole (no crop) and plays on with the other songs
+    const aud = t.kind === 'audio';
+    return '<div class="ph-hero-wrap"><button type="button" class="ph-card ph-hero' + (aud ? ' ph-hero-aud' : '') + '" data-act="play-video" data-src="' + (aud ? 'audio' : 'videos') + '" data-idx="' + i + '">' +
       thumbHTML(t, true) +
       '<div class="ph-hero-label">' + label + '</div>' +
       '<div class="ph-title">' + esc(t.title) + '</div>' +
@@ -35311,11 +35316,13 @@ async function ppMp4Chapters(blob){
       const aSec = sectionHTML('audio', 'Audio', aCards, 'No audio yet. Add files from the Library tab.');
       const hSec = sectionHTML('history', 'History', hCards, 'Played tracks show up here.', histBtn);
       const tabs = tabsHTML('all');
-      // Featured video: what's playing, else the last one watched, else the first video
-      const curIsVid = cur >= 0 && tracks[cur] && tracks[cur].kind === 'video';
-      const heroI = curIsVid ? cur : (hist.length ? hist[0].i : (vidIdx.length ? vidIdx[0] : -1));
-      const heroLabel = curIsVid ? 'NOW PLAYING' : (hist.length ? 'CONTINUE' : 'START HERE');
-      const heroSub = heroI >= 0 ? (tracks[heroI].height ? tracks[heroI].height + 'p' : (tracks[heroI].ext || '').toUpperCase()) : '';
+      // Featured card: what's playing (song or video), else whichever was played last, else the first video or song
+      const curOk = cur >= 0 && tracks[cur] && !tracks[cur].stem;
+      const histHero = histAll.find(x => !tracks[x.i].stem);
+      const heroI = curOk ? cur : (histHero ? histHero.i : (vidIdx.length ? vidIdx[0] : (audIdx.length ? audIdx[0] : -1)));
+      const heroLabel = curOk ? 'NOW PLAYING' : (histHero ? 'CONTINUE' : 'START HERE');
+      const heroT = heroI >= 0 ? tracks[heroI] : null;
+      const heroSub = !heroT ? '' : heroT.kind === 'audio' ? audSub(heroT) : (heroT.height ? heroT.height + 'p' : (heroT.ext || '').toUpperCase());
       const hero = heroI >= 0 ? heroHTML(tracks[heroI], heroI, heroLabel, heroSub) : '';
       const head = '<div class="ph-title-row"><h1 class="ph-app-title">Press Play Media<span class="ed-slot"></span></h1>' +
         '<button type="button" class="pp-games-btn" data-pp-games aria-label="Games"><span class="pp-gi"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M7.6 6.5h8.8a5.2 5.2 0 0 1 5.1 4.2l.9 4.9a2.7 2.7 0 0 1-4.7 2.3l-2.1-2.4H8.4l-2.1 2.4a2.7 2.7 0 0 1-4.7-2.3l.9-4.9a5.2 5.2 0 0 1 5.1-4.2z"/><path fill="#5a3fc4" d="M6.6 9.3h1.6v1.6h1.6v1.6H8.2v1.6H6.6v-1.6H5v-1.6h1.6z"/><circle cx="16.2" cy="10.2" r="1.15" fill="#5a3fc4"/><circle cx="18" cy="12.3" r="1.15" fill="#5a3fc4"/></svg></span><span>Games</span></button></div>' +
@@ -35324,7 +35331,7 @@ async function ppMp4Chapters(blob){
         // Customize > Layout: the user's own arrangement. The built-in parts are handed over ready-made.
         homeEl.innerHTML = window.PPWidgets.renderHome({ ed, head, hero, tabs, vidIdx, audIdx, histAll, cur, audSub,
           chips: vidIdx.length ? '<div class="ph-chips"><button type="button" class="ph-chip" data-act="shuffle-all">' + IC_SHUF + 'Shuffle all</button>' +
-            (hist.length ? '<button type="button" class="ph-chip" data-act="resume">' + IC_PLAYSM + 'Resume</button>' : '') + '</div>' : '',
+            (histAll.length ? '<button type="button" class="ph-chip" data-act="resume">' + IC_PLAYSM + 'Resume</button>' : '') + '</div>' : '',
           playground: ed === 'playground' && window.PPPlayground && window.PPPlayground.homeStrip ? window.PPPlayground.homeStrip() : '',
           tagline: ed ? '<div class="ph-tag">' + TAGLINES[ed] + '</div>' : '', histBtn });
       } else if (ed === 'lite'){
@@ -35338,7 +35345,7 @@ async function ppMp4Chapters(blob){
       } else if (ed === 'plus'){
         const chips = vidIdx.length
           ? '<div class="ph-chips"><button type="button" class="ph-chip" data-act="shuffle-all">' + IC_SHUF + 'Shuffle all</button>' +
-            (hist.length ? '<button type="button" class="ph-chip" data-act="resume">' + IC_PLAYSM + 'Resume</button>' : '') + '</div>'
+            (histAll.length ? '<button type="button" class="ph-chip" data-act="resume">' + IC_PLAYSM + 'Resume</button>' : '') + '</div>'
           : '';
         homeEl.innerHTML = head + tabs + chips + vSec + aSec + hSec;
       } else if (ed === 'premium'){
@@ -35381,9 +35388,10 @@ async function ppMp4Chapters(blob){
       if (q.length) playFrom(q[0], q);
     }
     else if (act === 'resume'){
+      // the last thing played, song or video, carried on with the others of its kind
       const byId = new Map(tracks.map((t, k) => [t.dbId, k]));
-      const h = playHistory.map(x => byId.get(x.id)).find(k => k != null && tracks[k].kind === 'video');
-      if (h != null){ const q = []; tracks.forEach((t, k) => { if (t.kind === 'video') q.push(k); }); playFrom(h, q); }
+      const h = playHistory.map(x => byId.get(x.id)).find(k => k != null && !tracks[k].stem);
+      if (h != null){ const kind = tracks[h].kind, q = []; tracks.forEach((t, k) => { if (t.kind === kind && !t.stem) q.push(k); }); playFrom(h, q); }
     }
     else if (act === 'sec-open'){ openSec = el.dataset.sec; renderHome(true); }
     else if (act === 'sec-back'){ openSec = null; renderHome(true); }
@@ -42682,7 +42690,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     } };
   T.tagline = { name:'Edition tagline', icon:'text', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.tagline || ''; } };
   T.tabs = { name:'All / Videos / Audio tabs', icon:'tabs', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.tabs || ''; } };
-  T.hero = { name:'Featured video', icon:'star', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.hero || ''; } };
+  T.hero = { name:'Continue', icon:'star', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.hero || ''; } };
   T.chips = { name:'Shuffle & Resume chips', icon:'shuffle', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.chips || ''; } };
   T.playground = { name:'Playground strip', icon:'sparkle', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.playground || ''; } };
   var ROW_FIELDS = [['title','Heading','text',''],['style','Look','seg',ROW_STYLES],['max','Show at most','range',[0, 40, 1, 'all']]];
