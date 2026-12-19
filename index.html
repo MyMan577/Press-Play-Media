@@ -7,6 +7,42 @@
    (it had saved data). The tutorial only offers itself to new installs. Runs first, before anything saves. */
 try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstalledAt', localStorage.length ? '0' : String(Date.now())); } catch (e) {}
 </script>
+<script id="pp-extras-boot">
+/* Add-ons: levels, games and the disc clicker are optional extras (Settings, Appearance & layout, Add-ons; pp-extras.js).
+   Runs in <head>, right after pp-installed and before anything else saves, so it can tell a new install from a phone that
+   already used Press Play:
+     new install            all three start off (the app opens as just the player)
+     phone already in use   all three start on, so nobody's app changes under them
+   Turning one off only hides it. Saved progress (ppXpSaveV1 levels and streak, ppPointsV1 Points, discClickerSaveV1 and
+   pppSaveV1 clicker, each game's own save) is never touched, and levels keep counting quietly, so turning it back on later
+   shows everything as it would have been. With Levels off, every level reward counts as unlocked (isUnlocked, 33-...). */
+(function(){
+  var K = 'ppExtrasV1', st = null;
+  function rd(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+  try { st = JSON.parse(rd(K) || 'null'); } catch(e){ st = null; }
+  if (!st || typeof st !== 'object'){
+    var at = parseInt(rd('ppInstalledAt') || '0', 10) || 0;
+    // pp-installed writes a time only on a phone with no saved data, and only on this very start.
+    var fresh = at > 0 && Date.now() - at < 10 * 60000 && !rd('ppXpSaveV1') && !rd('ppPointsV1') && !rd('discClickerSaveV1');
+    st = { levels: !fresh, games: !fresh, clicker: !fresh };
+    try { localStorage.setItem(K, JSON.stringify(st)); } catch(e){}
+  }
+  function paint(){
+    var c = document.documentElement.classList;
+    c.toggle('pp-x-nolevels', st.levels === false);
+    c.toggle('pp-x-nogames', st.games === false);
+    c.toggle('pp-x-noclicker', st.clicker === false);
+  }
+  window.ppExtra = function(n){ return st[n] !== false; };
+  window.ppExtraSet = function(n, v){
+    st[n] = !!v;
+    try { localStorage.setItem(K, JSON.stringify(st)); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
+    paint();
+    try { window.dispatchEvent(new CustomEvent('ppextras', { detail: { name: n, on: !!v } })); } catch(e){}
+  };
+  paint();
+})();
+</script>
 <script id="pp-errlog">
 /* Error log: problems the app runs into are noted on this phone only (the last 60), so they can be copied into a bug
    report from Settings. Nothing is sent anywhere. Loaded first so it also catches errors while the app starts. */
@@ -915,6 +951,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
     unlocked:function(m){
       if(m==='playground')return !!st.playground;   // bought in the Points shop, so saves with old data do not get it for free
       if(!m||m==='lite'||st.legacy)return true;
+      if((m==='plus'||m==='focus')&&window.ppExtra&&!window.ppExtra('levels'))return true;   // Add-ons: Levels off, nothing left to earn
       if(!st[m]&&earned(m)){st[m]=true;save()}
       return !!st[m];
     },
@@ -6617,7 +6654,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
         <div class="settings-row">
           <div class="settings-row-text">
             <div class="settings-row-title">Hi-res output</div>
-            <div class="settings-row-sub">Plays 24-bit and 32-bit files (and lossless Dolby TrueHD / DTS-HD soundtracks) at full depth, as 32-bit float, instead of 16-bit. The equalizer, effects, volume boost, ReplayGain, speed, pitch and the visualizer all keep working on them, at full depth too. Other files are not affected.</div>
+            <div class="settings-row-sub">Plays 24-bit and 32-bit files (and lossless Dolby TrueHD / DTS-HD soundtracks) at full depth, as 32-bit float, instead of 16-bit. The equalizer, effects, volume boost, ReplayGain, speed, pitch and the visualizer all keep working on them, at full depth too. Other files are not affected. On to start with.</div>
           </div>
           <label class="settings-switch">
             <input type="checkbox" id="hires-toggle">
@@ -6631,6 +6668,16 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
           </div>
           <label class="settings-switch">
             <input type="checkbox" id="up16-toggle">
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="settings-row" style="margin-top:12px;">
+          <div class="settings-row-text">
+            <div class="settings-row-title">Bit-perfect USB DAC</div>
+            <div class="settings-row-sub">Sends music to a USB DAC exactly as it is in the file: no mixing with other sounds, no resampling, no volume change (use the DAC's or the phone's volume buttons). The equalizer and effects are skipped while it is in use. Needs Android 14 or newer and a phone that supports it; when it can't be used, music plays the normal way. <span id="bitperfect-status"></span></div>
+          </div>
+          <label class="settings-switch">
+            <input type="checkbox" id="bitperfect-toggle">
             <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
           </label>
         </div>
@@ -11975,7 +12022,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
           title: t.title, artist: t.artist, duration: t.duration, size: t.size != null ? t.size : null,
           width: t.width || null, height: t.height || null, playlistIds: t.playlistIds || [],
           stem: t.stem || undefined, stemOf: t.stemOf || undefined, stemSrc: t.stemSrc || undefined,
-          album: t.album || undefined, genre: t.genre || undefined, trackNo: t.trackNo || undefined, disc: t.disc || undefined,
+          album: t.album || undefined, genre: t.genre || undefined, trackNo: t.trackNo || undefined, disc: t.disc || undefined, albumArtist: t.albumArtist || undefined, composer: t.composer || undefined,
           year: t.year || undefined, folder: t.folder || undefined, fileName: t.fileName || undefined, remoteUrl: t.remoteUrl || undefined,
           convertedFromVideo: t.convertedFromVideo || undefined,
           origExt: t.convertedFromVideo ? (t._origExt || 'mp4') : undefined,
@@ -12107,7 +12154,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         if (!mediaBlob && m.remoteUrl && !m.mediaFile){                // a web stream: the link is all there is
           tracks.push({ dbId: m.dbId, artDbId: null, url: m.remoteUrl, artUrl: null, kind: m.kind, ext: m.ext, title: m.title, artist: m.artist,
             duration: m.duration, size: m.size, width: m.width, height: m.height, playlistIds: m.playlistIds || [], album: m.album || '',
-            genre: m.genre || '', trackNo: m.trackNo || null, disc: m.disc || null, year: m.year || null, folder: m.folder || '',
+            genre: m.genre || '', trackNo: m.trackNo || null, disc: m.disc || null, albumArtist: m.albumArtist || '', composer: m.composer || '', year: m.year || null, folder: m.folder || '',
             fileName: m.fileName || null, remoteUrl: m.remoteUrl });
           restored++; continue;
         }
@@ -12129,7 +12176,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
           kind: m.kind, ext: m.ext, title: m.title, artist: m.artist, duration: m.duration,
           size: m.size, width: m.width, height: m.height, playlistIds: m.playlistIds || [],
           stem: m.stem || undefined, stemOf: m.stemOf || null, stemSrc: m.stemSrc || null,
-          album: m.album || '', genre: m.genre || '', trackNo: m.trackNo || null, disc: m.disc || null, year: m.year || null,
+          album: m.album || '', genre: m.genre || '', trackNo: m.trackNo || null, disc: m.disc || null, albumArtist: m.albumArtist || '', composer: m.composer || '', year: m.year || null,
           folder: m.folder || '', fileName: m.fileName || null, remoteUrl: m.remoteUrl || null,
           convertedFromVideo: !!m.convertedFromVideo,
           _origExt: m.convertedFromVideo ? (m.origExt || 'mp4') : undefined, _origArtist: m.convertedFromVideo ? (m.origArtist != null ? m.origArtist : 'Video') : undefined,
@@ -12291,7 +12338,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       remoteUrl: t.remoteUrl || null,
       fileName: t.fileName || null,
       nativeUri: t.nativeUri || null, nativeArt: t.nativeArt || null, nativeLocal: t.nativeLocal || false, album: t.album || undefined,
-      genre: t.genre || undefined, trackNo: t.trackNo || undefined, disc: t.disc || undefined, year: t.year || undefined,
+      genre: t.genre || undefined, trackNo: t.trackNo || undefined, disc: t.disc || undefined, albumArtist: t.albumArtist || undefined, composer: t.composer || undefined, year: t.year || undefined,
       folder: t.folder || undefined, mdv: t.mdv || undefined,
       cueStart: t.cueStart != null ? t.cueStart : undefined, cueEnd: t.cueEnd != null ? t.cueEnd : undefined, cueOf: t.cueOf || undefined,
       convertedFromVideo: t.convertedFromVideo || false,
@@ -12370,7 +12417,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
           const oExt = m.origExt || vx || 'mp4', oArtist = m.origArtist != null ? m.origArtist : (lost && m.artist && m.artist !== 'Unknown artist' ? m.artist : 'Video');
           tracks.push({ dbId: m.dbId, artDbId: m.artDbId || null, url: (window.Capacitor && Capacitor.convertFileSrc) ? Capacitor.convertFileSrc(m.nativeUri) : '',
             nativeUri: m.nativeUri, nativeArt: m.nativeArt || null, nativeLocal: !!m.nativeLocal, album: m.album || '', artUrl,
-            genre: m.genre || '', trackNo: m.trackNo || null, disc: m.disc || null, year: m.year || null, folder: m.folder || '', mdv: m.mdv || 0,
+            genre: m.genre || '', trackNo: m.trackNo || null, disc: m.disc || null, albumArtist: m.albumArtist || '', composer: m.composer || '', year: m.year || null, folder: m.folder || '', mdv: m.mdv || 0,
             kind: back ? 'video' : m.kind, ext: back ? oExt : (m.ext || 'mp4'), title: m.title, artist: back ? oArtist : m.artist, duration: m.duration, size: m.size != null ? m.size : null,
             width: back ? (m.origWidth || null) : (m.width || null), height: back ? (m.origHeight || null) : (m.height || null),
             playlistIds: Array.isArray(m.playlistIds) ? m.playlistIds : [], fileName: m.fileName || null,
@@ -12411,7 +12458,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
           playlistIds: Array.isArray(m.playlistIds) ? m.playlistIds : [],
           fileName: m.fileName || null,
           // tag details (were saved but not read back, so they were lost on every restart)
-          album: m.album || '', genre: m.genre || '', trackNo: m.trackNo || null, disc: m.disc || null, year: m.year || null,
+          album: m.album || '', genre: m.genre || '', trackNo: m.trackNo || null, disc: m.disc || null, albumArtist: m.albumArtist || '', composer: m.composer || '', year: m.year || null,
           folder: m.folder || '', mdv: m.mdv || 0, remoteUrl: m.remoteUrl || null,
           stem: m.stem || undefined, stemOf: m.stemOf || null, stemSrc: m.stemSrc || null,
           convertedFromVideo: autoRevert ? false : wasConverted,
@@ -21005,20 +21052,24 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // on the audio thread to explain audible crackle even while sitting
   // still at a fixed, only-slightly-off speed like 0.95x. Skipping the
   // filter chain entirely when the EQ is off removes that extra load.
+  // The parametric EQ (pp-peq.js), when on, follows the 10 bands: its preamp and one IIR filter per band, rebuilt
+  // whenever its settings change (window.__ppRewireEq).
   function rewireFilterChain(g){
     const useFilters = eqEnabled;
-    if (g.filtersConnected === useFilters) return; // already wired this way
+    const peqSig = window.PPPeq ? window.PPPeq.sig() : '';
+    const want = (useFilters ? 'eq' : '-') + '|' + peqSig;
+    if (g.filtersConnected === want) return; // already wired this way
     g.source.disconnect();
     g.filters.forEach(f => f.disconnect());
-    if (useFilters){
-      let node = g.source;
-      g.filters.forEach(f => { node.connect(f); node = f; });
-      node.connect(g.trackGain);
-    } else {
-      g.source.connect(g.trackGain);
-    }
-    g.filtersConnected = useFilters;
+    (g.peqNodes || []).forEach(n => { try { n.disconnect(); } catch(e){} });
+    g.peqNodes = peqSig ? window.PPPeq.nodes(g.source.context) : [];
+    let node = g.source;
+    if (useFilters) g.filters.forEach(f => { node.connect(f); node = f; });
+    g.peqNodes.forEach(n => { node.connect(n); node = n; });
+    node.connect(g.trackGain);
+    g.filtersConnected = want;
   }
+  window.__ppRewireEq = () => { Object.keys(graphs).forEach(k => { try { rewireFilterChain(graphs[k]); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }); };
 
   // Every stage from masterGain to outGain used to be permanently wired in,
   // running full audio-rate DSP (six biquads' worth of bass/filter shaping,
@@ -25567,6 +25618,18 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
                 const tags = tag.tags;
                 if (tags.title) track.title = tags.title;
                 if (tags.artist) track.artist = tags.artist;
+                // Album details. jsmediatags names them per format: ID3 frames (TPE2 album artist, TPOS disc, TCOM composer),
+                // MP4 atoms (aART, disk, ©wrt), FLAC/Vorbis comments (ALBUMARTIST, DISCNUMBER, COMPOSER).
+                const raw = k => { const v = tags[k]; const d = v && typeof v === 'object' && 'data' in v ? v.data : v; return d == null ? '' : String(typeof d === 'object' ? (d.track || d.disk || '') : d).trim(); };
+                const first = (...ks) => { for (const k of ks){ const v = raw(k); if (v) return v; } return ''; };
+                const no = v => { const x = parseInt(String(v).split('/')[0], 10); return x > 0 ? x : null; };
+                if (tags.album) track.album = String(tags.album).trim();
+                if (tags.genre) track.genre = String(tags.genre).trim();
+                if (no(tags.year)) track.year = no(tags.year);
+                if (no(tags.track)) track.trackNo = no(tags.track);
+                const disc = no(first('TPOS', 'disk', 'DISCNUMBER', 'discnumber')); if (disc) track.disc = disc;
+                const aa = first('TPE2', 'aART', 'ALBUMARTIST', 'albumartist', 'ALBUM ARTIST'); if (aa) track.albumArtist = aa;
+                const comp = first('TCOM', '\u00a9wrt', 'COMPOSER', 'composer'); if (comp) track.composer = comp;
                 ppOnEmbeddedLyrics(track, tags.lyrics);
                 if (tags.picture){
                   const { data, format } = tags.picture;
@@ -28431,7 +28494,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         title: e.title || (e.name || 'Untitled').replace(/\.[^/.]+$/, ''),
         artist: e.artist || (kind === 'video' ? 'Video' : 'Unknown artist'),
         album: e.album || '', duration: e.durationSec || null,
-        genre: e.genre || '', trackNo: e.track || null, disc: e.disc || null, year: e.year || null, folder: e.folder || '', mdv: 1,
+        genre: e.genre || '', trackNo: e.track || null, disc: e.disc || null, albumArtist: e.albumArtist || '', composer: e.composer || '', year: e.year || null, folder: e.folder || '', mdv: 2,
         artUrl: e.artPath ? PPNative.lib.fileSrc(e.artPath) : null, artDbId: null,
         size: e.size >= 0 ? e.size : null, width: e.width || null, height: e.height || null,
         fileName: e.name || null, playlistIds: targetPlaylistId ? [targetPlaylistId] : []
@@ -28684,13 +28747,13 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       abSyncNative();   // a new song, its own A-B loop (or none) goes to the player; also runs while the app is hidden
       ppCatalogCheck();
     };
-    PPNative.setFxProvider(() => ({
+    PPNative.setFxProvider(() => Object.assign({
       eqOn: !!eqEnabled,
       eq: Array.from({ length: 10 }, (_, i) => +eqGains[i] || 0),
       gain: (trackBoostOverrideActive ? trackBoost : masterBoost) * ((typeof rgFactor === 'function' && +rgFactor()) || 1),
       bass: bassBoost, reverb: reverbMix, filter: filterAmount, distortion: distortionAmount,
       bitcrush: bitcrushAmount, echo: echoMix, tremolo: tremoloAmount
-    }));
+    }, window.PPPeq ? window.PPPeq.nativeParams() : null));
     PPNative.hooks.mediaChanged = () => ppAutoScanSoon(6000);   // the phone's media library changed (a download, a transfer)
     libP.then(() => { PPNative.boot(); return ppAutoScan(); }).then(ppBackfillDetails, ppBackfillDetails).then(ppRefreshArt, ppRefreshArt);
     { const b = document.getElementById('add-device-btn'); if (b && PPNative.enabled) b.style.display = 'block'; }
@@ -28794,6 +28857,12 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     const vid = t.kind === 'video';
     if (mode === 'albums'){
       const a = (t.album || '').trim();
+      // Two albums with one name ("Greatest Hits") stay apart: by album artist, or by folder when the files have none.
+      // A compilation keeps its songs together, since they share the album artist ("Various Artists") or the folder.
+      if (a && !vid){
+        const by = (t.albumArtist || '').trim().toLowerCase() || ('\u0002' + ppTrackFolder(t).toLowerCase());
+        return [[a.toLowerCase() + '\u0003' + by, a]];
+      }
       if (a || !vid) return [[a.toLowerCase(), a || 'Unknown album']];
       // A video with no album tag: the folder it sits in is its album (a season, a trip, a download folder).
       const f = ppTrackFolder(t), n = f ? f.split('/').filter(Boolean).pop() : '';
@@ -28832,6 +28901,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         if (t.kind === 'video') g.videos++;
         if (!g.art && t.artUrl) g.art = t.artUrl;
         if (t.artist && !(t.kind === 'video' && t.artist === 'Video')) g.artists.add(t.artist);
+        if (t.albumArtist) g.albumArtist = g.albumArtist || t.albumArtist;
         if (t.album) g.albums.add(t.album.toLowerCase());
         if (mode === 'folders' && !g.path) g.path = ppTrackFolder(t);
       });
@@ -28840,7 +28910,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     const out = [...map.values()];
     out.forEach(g => {
       const what = n(g.count, g.videos === g.count ? 'video' : g.videos ? 'item' : 'song');
-      g.sub = mode === 'albums' ? ((g.artists.size === 1 ? [...g.artists][0] + ' · ' : g.artists.size ? 'Various artists · ' : '') + what)
+      g.sub = mode === 'albums' ? ((g.albumArtist ? g.albumArtist + ' · ' : g.artists.size === 1 ? [...g.artists][0] + ' · ' : g.artists.size ? 'Various artists · ' : '') + what)
         : mode === 'artists' ? (what + (g.albums.size ? ' · ' + n(g.albums.size, 'album') : ''))
         : mode === 'folders' ? (n(g.count, 'file') + (g.path && g.path !== g.name ? ' · ' + g.path : ''))
         : what;
@@ -29256,7 +29326,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // Tracks added before folders, genres and track numbers were read: fetch those once, in the background.
   async function ppBackfillDetails(){
     if (!(window.PPNative && PPNative.enabled && PPNative.lib && PPNative.lib.mediaDetails)) return;
-    const todo = tracks.filter(t => t.nativeUri && !t.mdv && /^content:/.test(t.nativeUri));
+    const todo = tracks.filter(t => t.nativeUri && (t.mdv || 0) < 2 && /^content:/.test(t.nativeUri));   // 2: album artist and composer too
     for (let i = 0; i < todo.length; i += 150){
       const chunk = todo.slice(i, i + 150);
       let r; try { r = await PPNative.lib.mediaDetails(chunk.map(t => t.nativeUri)); } catch(e){ break; }   // keep what earlier chunks found: saved below
@@ -29264,8 +29334,10 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       chunk.forEach(t => {
         // Marked as done even when the phone had nothing on it (a moved or deleted file): asking again on every start
         // gets the same nothing, and used to rerun this whole pass, and its saves, each time the app opened.
-        t.mdv = 1;
+        t.mdv = 2;
         const o = by.get(t.nativeUri); if (!o) return;
+        if (!t.albumArtist && o.albumArtist) t.albumArtist = o.albumArtist;
+        if (!t.composer && o.composer) t.composer = o.composer;
         if (!t.album && o.album) t.album = o.album;
         if (o.genre) t.genre = o.genre;
         if (o.track) t.trackNo = o.track;
@@ -29285,7 +29357,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (!(P && P.enabled && P.audioInfo && P.audioOptions)) return;
     const npFmt = document.getElementById('np-format'), nowEl = document.getElementById('audio-quality-now');
     const note = document.getElementById('audio-quality-note');
-    const hiTg = document.getElementById('hires-toggle'), upTg = document.getElementById('up16-toggle'), aSel = document.getElementById('adec-select'), vSel = document.getElementById('vdec-select');
+    const hiTg = document.getElementById('hires-toggle'), upTg = document.getElementById('up16-toggle'), bpTg = document.getElementById('bitperfect-toggle'), bpSt = document.getElementById('bitperfect-status'), aSel = document.getElementById('adec-select'), vSel = document.getElementById('vdec-select');
     const CODEC = { 'audio/flac': 'FLAC', 'audio/mpeg': 'MP3', 'audio/mp4a-latm': 'AAC', 'audio/opus': 'Opus', 'audio/vorbis': 'Vorbis', 'audio/raw': 'PCM',
       'audio/alac': 'ALAC', 'audio/ac3': 'Dolby Digital', 'audio/eac3': 'Dolby Digital Plus', 'audio/amr-wb': 'AMR-WB', 'audio/3gpp': 'AMR', 'audio/x-ms-wma': 'WMA',
       'audio/mpeg-L2': 'MP2', 'audio/vnd.dts': 'DTS', 'audio/true-hd': 'TrueHD' };
@@ -29310,6 +29382,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         let out = '';
         if (i.outBits) out = ' Played at ' + (i.outFloat ? '32-bit float' : i.outBits + '-bit') + (i.upconverted ? ' (upconverted from 16-bit)' : '') + (i.rate ? ', ' + khz(i.rate) : '') + '.';
         if (i.bits > 16 && !i.outFloat) out += i.hiRes ? '' : ' Turn on Hi-res output to play it at full depth.';
+        if (i.bitPerfect) out += ' Bit-perfect to the USB DAC: untouched, effects skipped.';
         nowEl.textContent = 'Now playing: ' + full.join(' · ') + '.' + (i.decoder ? ' Decoder: ' + i.decoder + '.' : '') + out;
       }
     }
@@ -29325,16 +29398,17 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
     // Settings
     let saved = null;
-    const changed = () => { if (note && saved) note.hidden = !(hiTg.checked !== saved.hiRes || (upTg && upTg.checked !== saved.up16) || aSel.value !== saved.adec || vSel.value !== saved.vdec); };
-    const save = () => { P.audioOptions.set({ hiRes: hiTg.checked, up16: !!(upTg && upTg.checked), adec: aSel.value, vdec: vSel.value }).catch(() => {}); changed(); };
+    const changed = () => { if (note && saved) note.hidden = !(hiTg.checked !== saved.hiRes || (upTg && upTg.checked !== saved.up16) || (bpTg && bpTg.checked !== saved.bp) || aSel.value !== saved.adec || vSel.value !== saved.vdec); };
+    const save = () => { P.audioOptions.set({ hiRes: hiTg.checked, up16: !!(upTg && upTg.checked), bitPerfect: !!(bpTg && bpTg.checked), adec: aSel.value, vdec: vSel.value }).catch(() => {}); changed(); };
     if (hiTg && aSel && vSel){
       P.audioOptions.get().then(o => {
         // "saved" is what the running player was started with, so the restart note shows until the two agree
-        saved = { hiRes: !!o.activeHiRes, up16: !!o.activeUp16, adec: o.adec || 'auto', vdec: o.vdec || 'auto' };
-        hiTg.checked = !!o.hiRes; if (upTg) upTg.checked = !!o.up16; aSel.value = o.adec || 'auto'; vSel.value = o.vdec || 'auto';
+        saved = { hiRes: !!o.activeHiRes, up16: !!o.activeUp16, bp: !!o.activeBitPerfect, adec: o.adec || 'auto', vdec: o.vdec || 'auto' };
+        hiTg.checked = !!o.hiRes; if (upTg) upTg.checked = !!o.up16; if (bpTg) bpTg.checked = !!o.bitPerfect;
+        if (bpSt) bpSt.textContent = o.activeBitPerfect && o.bitPerfectStatus ? 'Right now: ' + o.bitPerfectStatus + '.' : ''; aSel.value = o.adec || 'auto'; vSel.value = o.vdec || 'auto';
         changed();
       }).catch(() => {});
-      hiTg.addEventListener('change', save); if (upTg) upTg.addEventListener('change', save); aSel.addEventListener('change', save); vSel.addEventListener('change', save);
+      hiTg.addEventListener('change', save); if (upTg) upTg.addEventListener('change', save); if (bpTg) bpTg.addEventListener('change', save); aSel.addEventListener('change', save); vSel.addEventListener('change', save);
     }
   })();
 
@@ -29395,7 +29469,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     const editBtn = ov.querySelector('#song-info-edit');
     let idx = -1, editing = false, native = null;
 
-    const EDIT = [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album'], ['genre', 'Genre'], ['year', 'Year'], ['trackNo', 'Track number'], ['disc', 'Disc']];
+    const EDIT = [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album'], ['albumArtist', 'Album artist'], ['composer', 'Composer'], ['genre', 'Genre'], ['year', 'Year'], ['trackNo', 'Track number'], ['disc', 'Disc']];
     const CODEC = { 'audio/flac': 'FLAC', 'audio/mpeg': 'MP3', 'audio/mp4a-latm': 'AAC', 'audio/opus': 'Opus', 'audio/vorbis': 'Vorbis', 'audio/raw': 'PCM',
       'audio/alac': 'ALAC', 'audio/ac3': 'Dolby Digital', 'audio/eac3': 'Dolby Digital Plus', 'audio/vnd.dts': 'DTS', 'audio/true-hd': 'Dolby TrueHD' };
     const khz = r => (r % 1000 === 0 ? r / 1000 : (r / 1000).toFixed(1)) + ' kHz';
@@ -29457,7 +29531,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       const lists = (t.playlistIds || []).map(id => (playlists.find(p => p.id === id) || {}).name).filter(Boolean);
       const libN = tracks.filter(x => !x.stem).length, libPos = tracks.filter((x, i) => !x.stem && i <= idx).length;
       bodyEl.innerHTML =
-        section('Song', [row('Title', t.title), row('Artist', t.artist && t.artist !== 'Unknown artist' && t.artist !== 'Video' ? t.artist : ''), row('Album', t.album),
+        section('Song', [row('Title', t.title), row('Artist', t.artist && t.artist !== 'Unknown artist' && t.artist !== 'Video' ? t.artist : ''), row('Album', t.album), row('Album artist', t.albumArtist), row('Composer', t.composer),
           row('Genre', t.genre), row('Year', t.year), row('Track', t.trackNo ? t.trackNo + (t.disc ? ' (disc ' + t.disc + ')' : '') : ''),
           row('Split from', t.stem ? (t.stemSrc || 'a song') : '')]) +
         section('Sound & picture', [row('Type', t.kind === 'video' ? 'Video' : 'Audio'), row('Length', d > 0 ? long(d) : ''),
@@ -31587,6 +31661,7 @@ async function ppMp4Chapters(blob){
     const BACKGROUND_EARN_KEY = 'discClickerBackgroundEarnV1';
     const backgroundEarnToggle = document.getElementById('dc-background-earn-toggle');
     function isBackgroundEarnOn(){
+      if (window.ppExtra && !window.ppExtra('clicker')) return false;   // Add-ons: switched off, so it rests
       try { return localStorage.getItem(BACKGROUND_EARN_KEY) === '1'; } catch(e){ return false; }
     }
     function setBackgroundEarn(on){
@@ -32514,7 +32589,7 @@ async function ppMp4Chapters(blob){
         localStorage.setItem(STREAK_RECOVERY_FLAG, '1');
         saveState();
         if (st.count && (st.count > before || bridge)) setTimeout(() => {
-          if (typeof showToast === 'function') showToast('🔥 Your ' + st.count + '-day streak is back! The next 3 days you miss won’t break it.');
+          if (typeof showToast === 'function' && (!window.ppExtra || window.ppExtra('levels'))) showToast('🔥 Your ' + st.count + '-day streak is back! The next 3 days you miss won’t break it.');
         }, 4000);
       } catch(e){ /* ignore */ }
     }
@@ -32784,7 +32859,7 @@ async function ppMp4Chapters(blob){
     };
 
     function currentLevel(){ return levelInfo(state.xp).level; }
-    function isUnlocked(level){ try { if ((localStorage.getItem('ppPlusMode') === '1' || localStorage.getItem('ppPremiumMode') === '1' || localStorage.getItem('ppPlaygroundMode') === '1' || localStorage.getItem('ppFocusMode') === '1') && localStorage.getItem('ppLiteMode') !== '1') return true; } catch(e){} return currentLevel() >= level; }
+    function isUnlocked(level){ try { if (window.ppExtra && !window.ppExtra('levels') && localStorage.getItem('ppLiteMode') !== '1') return true; } catch(e){} try { if ((localStorage.getItem('ppPlusMode') === '1' || localStorage.getItem('ppPremiumMode') === '1' || localStorage.getItem('ppPlaygroundMode') === '1' || localStorage.getItem('ppFocusMode') === '1') && localStorage.getItem('ppLiteMode') !== '1') return true; } catch(e){} return currentLevel() >= level; }
 
     // ---------- EXP shop ----------
     // Spends grooves (the minigame currency, owned by a separate closure
@@ -32999,7 +33074,7 @@ async function ppMp4Chapters(blob){
         bonus = Math.round(XP_PER_MINUTE * Math.min(STREAK_DAILY_MAX_MIN, 10 * Math.pow(STREAK_DAILY_GROWTH, st.count - 1)) * (st.count % 7 === 0 ? 2 : 1));
       }
       markDirty();
-      if (typeof showToast === 'function'){
+      if (typeof showToast === 'function' && (!window.ppExtra || window.ppExtra('levels'))){
         showToast('🔥 ' + st.count + '-day streak! +' + Math.round((streakMultiplier() - 1) * 100) + '% XP' +
           (bonus ? ' and a +' + bonus + ' XP daily bonus' : '') +
           (saved ? ' 🛡️ ' + saved + ' protected day' + (saved === 1 ? '' : 's') + ' used, ' + st.shield + ' left' : ''));
@@ -33076,7 +33151,7 @@ async function ppMp4Chapters(blob){
     function handleLevelUp(before, after){
       const beforeRank = rankForLevel(before), afterRank = rankForLevel(after);
       const newRewards = REWARDS.filter(r => r.level > before && r.level <= after);
-      if (typeof showToast === 'function'){
+      if (typeof showToast === 'function' && (!window.ppExtra || window.ppExtra('levels'))){
         if (afterRank.name !== beforeRank.name){
           showToast('🎉 Rank up! New rank: "' + afterRank.name + '" (Lv ' + after + ')' +
             (newRewards.length ? ' — ' + newRewards.map(r => r.desc).join(' ') : ''));
@@ -36905,6 +36980,324 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   build(); setTimeout(build,1000); setTimeout(build,3000);
 })();
 </script>
+<script id="pp-extras">
+// Settings > Appearance & layout > Add-ons: three switches for the optional extras. State and first-run defaults are in
+// pp-extras-boot.js (it puts pp-x-nolevels / pp-x-nogames / pp-x-noclicker on <html>); this file hides what each one
+// covers and draws the switches. Hiding never deletes anything.
+(function(){
+  if (!window.ppExtra) return;
+  var H = 'html.pp-x-nolevels ', G = 'html.pp-x-nogames ', C = 'html.pp-x-noclicker ';
+  var rules = [
+    // Levels: the level badge, rank, EXP shop, quizzes and The Marathon, and the level widget
+    [H, ['#ppxp-badge-slot', '#ppxp-expshop-entry-section', '#ppxp-quiz-entry-section', '#ppxp-rank-entry-section', '#pp-marathon-section',
+         '.pw-t-level', '.pw-add-tile[data-type="level"]']],
+    // Games: the Games button and screen, Points and its quest toasts, the Playground button, game widgets
+    [G, ['.pp-games-btn', '[data-pp-games]', '#ppx-toast', '#pgr-fab', '.pw-t-game', '.pw-t-games', '.pw-t-playground',
+         '.pw-add-tile[data-type="game"]', '.pw-add-tile[data-type="games"]', '.pw-add-tile[data-type="playground"]']],
+    // Disc clicker: its tab on the disc, its settings and the portfolio
+    [C, ['#dc-widget', '#ppp-entry-section', '.settings-section:has(#dc-sidebar-toggle)', '.settings-section:has(#dc-background-earn-toggle)']]
+  ];
+  var css = rules.map(function(r){ return r[1].map(function(s){ return r[0] + s; }).join(','); }).join(',') + '{display:none !important}';
+  css += '#pp-extras-section .settings-row+.settings-row{margin-top:12px}';
+  var st = document.createElement('style'); st.id = 'pp-extras-style'; st.textContent = css; document.head.appendChild(st);
+
+  var ITEMS = [
+    ['levels', 'Levels and rewards', 'Your level, streak, rank, EXP shop and the quizzes. With this off, every level reward (EQ presets, backgrounds, accent colour and the rest) is unlocked, and your level keeps counting quietly in case you turn it back on.'],
+    ['games', 'Games and Points', 'The Games screen with its ten games, Press Play Points and the Points shop. Your game saves and Points are kept while it is off.'],
+    ['clicker', 'Disc clicker', 'The clicker game on the disc and its portfolio. Its progress is kept while it is off.']
+  ];
+  function build(){
+    if (document.getElementById('pp-extras-section')) return;
+    var pane = document.getElementById('sidebar-pane-settings'); if (!pane) return;
+    var sec = document.createElement('div'); sec.className = 'settings-section'; sec.id = 'pp-extras-section';
+    var h = '<div class="settings-section-label">Add-ons</div>' +
+      '<div class="settings-row-sub" style="margin-bottom:10px">Optional extras. Switch on the ones you want; switching one off only hides it and never deletes progress.</div>';
+    ITEMS.forEach(function(it){
+      h += '<div class="settings-row"><div class="settings-row-text"><div class="settings-row-title"></div><div class="settings-row-sub"></div></div>' +
+        '<label class="settings-switch"><input type="checkbox" data-pp-extra="' + it[0] + '"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>';
+    });
+    sec.innerHTML = h;
+    var rows = sec.querySelectorAll('.settings-row');
+    ITEMS.forEach(function(it, i){
+      rows[i].querySelector('.settings-row-title').textContent = it[1];
+      rows[i].querySelector('.settings-row-sub').textContent = it[2];
+      var cb = rows[i].querySelector('input');
+      cb.checked = window.ppExtra(it[0]);
+      cb.addEventListener('change', function(){
+        window.ppExtraSet(it[0], cb.checked);
+        try { if (window.PPXpApi && window.PPXpApi.refreshUnlocks) window.PPXpApi.refreshUnlocks(); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
+        try { if (window.ppToast) window.ppToast(it[1] + (cb.checked ? ' on' : ' off: hidden, nothing deleted')); } catch(e){}
+      });
+    });
+    pane.appendChild(sec);
+  }
+  build();
+  // Settings groups (pp-settings-groups.js) picks the section up and files it under Appearance & layout.
+})();
+</script>
+<script id="pp-peq">
+// Parametric EQ: any number of filters (up to 16) with their own type, frequency, Q and gain, plus a preamp, on top of
+// the 10-band graphic EQ. Settings > Playback & audio > Parametric EQ. Headphone profiles from AutoEq (or any
+// EqualizerAPO "ParametricEQ.txt") can be imported from a file or pasted in.
+//
+// One set of formulas (RBJ cookbook, the same ones EqualizerAPO and AutoEq use) drives both engines:
+//   - the native player (FxAudioProcessor.kt, Biquad.peaking / shelfQ), sent through PPNative's effect provider;
+//   - the page's Web Audio graph (16-booster-...: rewireFilterChain), as IIRFilterNodes with these exact coefficients,
+//     because Web Audio's own shelf filters ignore Q.
+// State: localStorage ppPeqV1 = { on, pre (dB), name, bands: [{ t: 'pk'|'ls'|'hs', f (Hz), q, g (dB) }] }.
+//
+// The 31-band graphic EQ (Settings > Playback & audio > 31-band equalizer) runs on the same engine: 31 peak filters at the
+// ISO third-octave frequencies, Q 4.32 (one third of an octave wide), ahead of the parametric filters.
+// State: localStorage ppGeq31V1 = { on, g: [31 gains in dB] }.
+(function(){
+  var KEY = 'ppPeqV1', MAX = 16, TYPES = { pk: 0, ls: 1, hs: 2 };
+  var st = load();
+  var G31_F = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000];
+  var G31_Q = 4.32, G31_KEY = 'ppGeq31V1';
+  var g31 = (function(){
+    var o = null; try { o = JSON.parse(localStorage.getItem(G31_KEY) || 'null'); } catch(e){}
+    var g = (o && Array.isArray(o.g) ? o.g : []).slice(0, 31).map(function(v){ return num(v, 0, -12, 12); });
+    while (g.length < 31) g.push(0);
+    return { on: !!(o && o.on), g: g };
+  })();
+  function saveG31(){ try { localStorage.setItem(G31_KEY, JSON.stringify(g31)); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } changed(); }
+  // Every filter that plays: the 31 bands (when on) and then the parametric ones (when on)
+  function allBands(){
+    var out = [];
+    if (g31.on) g31.g.forEach(function(v, i){ if (Math.abs(v) >= 0.05) out.push({ t: 'pk', f: G31_F[i], q: G31_Q, g: v }); });
+    if (st.on) st.bands.forEach(function(b){ if (Math.abs(b.g) >= 0.05) out.push(b); });
+    return out;
+  }
+  function preDb(){ return st.on ? st.pre : 0; }
+  function load(){
+    var o = null; try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch(e){}
+    if (!o || typeof o !== 'object') o = {};
+    var bands = Array.isArray(o.bands) ? o.bands.filter(ok).slice(0, MAX) : [];
+    return { on: !!o.on, pre: num(o.pre, 0, -30, 12), name: typeof o.name === 'string' ? o.name.slice(0, 80) : '', bands: bands };
+  }
+  function num(v, d, lo, hi){ v = +v; if (!isFinite(v)) v = d; return Math.min(hi, Math.max(lo, v)); }
+  function ok(b){ return b && TYPES.hasOwnProperty(b.t) && isFinite(+b.f) && isFinite(+b.q) && isFinite(+b.g); }
+  function clean(b){ return { t: TYPES.hasOwnProperty(b.t) ? b.t : 'pk', f: num(b.f, 1000, 10, 24000), q: num(b.q, 1, 0.05, 30), g: num(b.g, 0, -30, 30) }; }
+  function save(){
+    try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
+    changed();
+  }
+  function active(){ return Math.abs(preDb()) >= 0.05 || allBands().length > 0; }
+
+  // ---------- coefficients (normalised: a0 = 1) ----------
+  function coefs(b, sr){
+    var A = Math.pow(10, b.g / 40), w = 2 * Math.PI * Math.min(b.f, sr * 0.49) / sr, c = Math.cos(w), al = Math.sin(w) / (2 * Math.max(b.q, 0.05));
+    var r;
+    if (b.t === 'pk') r = [1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A];
+    else {
+      var s = b.t === 'hs' ? -1 : 1, sa = 2 * Math.sqrt(A) * al;
+      r = [A * ((A + 1) - s * (A - 1) * c + sa), s * 2 * A * ((A - 1) - s * (A + 1) * c), A * ((A + 1) - s * (A - 1) * c - sa),
+           (A + 1) + s * (A - 1) * c + sa, -s * 2 * ((A - 1) + s * (A + 1) * c), (A + 1) + s * (A - 1) * c - sa];
+    }
+    return { b: [r[0] / r[3], r[1] / r[3], r[2] / r[3]], a: [1, r[4] / r[3], r[5] / r[3]] };
+  }
+  // Magnitude in dB of the whole parametric EQ at f (for the curve)
+  function responseDb(f, sr){
+    var db = preDb(), w = 2 * Math.PI * f / sr;
+    allBands().forEach(function(b){
+      if (Math.abs(b.g) < 0.05) return;
+      var k = coefs(b, sr), cr = Math.cos(w), ci = -Math.sin(w), c2r = Math.cos(2 * w), c2i = -Math.sin(2 * w);
+      var nr = k.b[0] + k.b[1] * cr + k.b[2] * c2r, ni = k.b[1] * ci + k.b[2] * c2i;
+      var dr = 1 + k.a[1] * cr + k.a[2] * c2r, di = k.a[1] * ci + k.a[2] * c2i;
+      db += 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
+    });
+    return db;
+  }
+
+  // ---------- EqualizerAPO / AutoEq import ----------
+  // "Preamp: -6.2 dB" and "Filter 1: ON PK Fc 105 Hz Gain 2.9 dB Q 0.70" (LSC / HSC / LS / HS for shelves).
+  function parse(text){
+    var out = { pre: 0, bands: [] };
+    String(text || '').split(/\r?\n/).forEach(function(line){
+      var m = line.match(/^\s*preamp\s*:\s*(-?[\d.]+)\s*db/i);
+      if (m){ out.pre = num(m[1], 0, -30, 12); return; }
+      m = line.match(/^\s*filter\s*\d*\s*:\s*on\s+(pk|peq|peak|lsc?|hsc?|lowshelf|highshelf)\b(?:\s+[\d.]+\s*db)?\s+fc\s+([\d.]+)\s*hz\s+gain\s+(-?[\d.]+)\s*db(?:\s+q\s+([\d.]+))?/i);
+      if (!m || out.bands.length >= MAX) return;
+      var t = /^(ls|lowshelf)/i.test(m[1]) ? 'ls' : /^(hs|highshelf)/i.test(m[1]) ? 'hs' : 'pk';
+      out.bands.push(clean({ t: t, f: m[2], q: m[4] != null ? m[4] : 0.707, g: m[3] }));
+    });
+    return out;
+  }
+
+  // ---------- Web Audio ----------
+  function sig(){ return active() ? JSON.stringify([preDb(), allBands()]) : ''; }
+  function nodes(ctx){
+    var out = [];
+    if (!active()) return out;
+    if (Math.abs(preDb()) >= 0.05){ var g = ctx.createGain(); g.gain.value = Math.pow(10, preDb() / 20); out.push(g); }
+    allBands().forEach(function(b){
+      if (Math.abs(b.g) < 0.05) return;
+      var k = coefs(b, ctx.sampleRate);
+      try { out.push(ctx.createIIRFilter(k.b, k.a)); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
+    });
+    return out;
+  }
+  // Native player: [type, Hz, Q, dB] per filter, flattened
+  function nativeParams(){
+    if (!active()) return { peq: [], peqPre: 0 };
+    var a = [];
+    allBands().forEach(function(b){ a.push(TYPES[b.t], b.f, b.q, b.g); });
+    return { peq: a, peqPre: preDb() };
+  }
+  function changed(){
+    try { if (typeof window.__ppRewireEq === 'function') window.__ppRewireEq(); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
+    draw();
+  }
+
+  window.PPPeq = { g31: function(){ return g31; }, active: active, sig: sig, nodes: nodes, nativeParams: nativeParams, parse: parse, coefs: coefs, state: function(){ return st; } };
+
+  // ---------- UI ----------
+  var sec = null, canvas = null, list = null, onCb = null, preIn = null, nameEl = null;
+  var TYPE_NAMES = [['pk', 'Peak'], ['ls', 'Low shelf'], ['hs', 'High shelf']];
+  function el(tag, cls, txt){ var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function field(label, val, step, min, max, onIn){
+    var w = el('label', 'peq-f'); w.appendChild(el('span', null, label));
+    var i = el('input'); i.type = 'number'; i.step = step; i.min = min; i.max = max; i.value = val; i.inputMode = 'decimal';
+    i.addEventListener('change', function(){ onIn(i); });
+    w.appendChild(i); return w;
+  }
+  function renderBands(){
+    list.textContent = '';
+    st.bands.forEach(function(b, idx){
+      var row = el('div', 'peq-band');
+      var sel = el('select'); TYPE_NAMES.forEach(function(t){ var o = el('option', null, t[1]); o.value = t[0]; sel.appendChild(o); }); sel.value = b.t;
+      sel.addEventListener('change', function(){ b.t = sel.value; save(); });
+      row.appendChild(sel);
+      row.appendChild(field('Hz', Math.round(b.f), 1, 10, 24000, function(i){ b.f = num(i.value, b.f, 10, 24000); i.value = Math.round(b.f); save(); }));
+      row.appendChild(field('dB', b.g, 0.1, -30, 30, function(i){ b.g = num(i.value, b.g, -30, 30); i.value = b.g; save(); }));
+      row.appendChild(field('Q', b.q, 0.01, 0.05, 30, function(i){ b.q = num(i.value, b.q, 0.05, 30); i.value = b.q; save(); }));
+      var x = el('button', 'peq-x', '\u2715'); x.type = 'button'; x.setAttribute('aria-label', 'Remove this filter');
+      x.addEventListener('click', function(){ st.bands.splice(idx, 1); save(); renderBands(); });
+      row.appendChild(x);
+      list.appendChild(row);
+    });
+  }
+  function renderTop(){
+    if (onCb) onCb.checked = st.on;
+    if (preIn) preIn.value = st.pre;
+    if (nameEl){ nameEl.textContent = st.name ? 'Profile: ' + st.name : ''; nameEl.hidden = !st.name; }
+  }
+  function draw(){
+    if (!canvas || !canvas.isConnected) return;
+    var dpr = window.devicePixelRatio || 1, W = canvas.clientWidth || 300, Hh = canvas.clientHeight || 120;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(Hh * dpr);
+    var c = canvas.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, Hh);
+    var cs = getComputedStyle(document.documentElement), acc = (cs.getPropertyValue('--accent') || '#7c5cff').trim(), dim = 'rgba(128,128,128,.35)';
+    var R = 15, y = function(db){ return Hh / 2 - (db / R) * (Hh / 2 - 6); }, x = function(f){ return Math.log(f / 20) / Math.log(1000) * W; };
+    c.strokeStyle = dim; c.lineWidth = 1; c.font = '10px system-ui, sans-serif'; c.fillStyle = dim;
+    [100, 1000, 10000].forEach(function(f){ c.beginPath(); c.moveTo(x(f), 0); c.lineTo(x(f), Hh); c.stroke(); c.fillText(f >= 1000 ? f / 1000 + 'k' : f, x(f) + 3, Hh - 3); });
+    c.beginPath(); c.moveTo(0, y(0)); c.lineTo(W, y(0)); c.stroke();
+    c.strokeStyle = acc; c.lineWidth = 2; c.globalAlpha = st.on ? 1 : 0.4; c.beginPath();
+    for (var px = 0; px <= W; px += 2){ var f = 20 * Math.pow(1000, px / W), d = Math.max(-R, Math.min(R, responseDb(f, 48000))); if (px) c.lineTo(px, y(d)); else c.moveTo(px, y(d)); }
+    c.stroke(); c.globalAlpha = 1;
+  }
+  function importText(text, name){
+    var p = parse(text);
+    if (!p.bands.length){ toast('No filters found. Use a ParametricEQ.txt file from AutoEq or EqualizerAPO.'); return; }
+    st.bands = p.bands; st.pre = p.pre; st.on = true; st.name = name || '';
+    save(); renderTop(); renderBands();
+    toast('Imported ' + p.bands.length + ' filters' + (p.pre ? ', preamp ' + p.pre + ' dB' : ''));
+  }
+  function toast(m){ try { if (window.ppToast) window.ppToast(m); else if (typeof showToast === 'function') showToast(m); } catch(e){} }
+  function buildG31(){
+    var pane = document.getElementById('sidebar-pane-settings'); if (!pane || document.getElementById('geq31-section')) return;
+    var css = el('style'); css.textContent =
+      '#geq31-section .g31-row{display:flex;gap:2px;overflow-x:auto;padding:6px 2px 4px;-webkit-overflow-scrolling:touch}' +
+      '#geq31-section .g31-b{flex:0 0 30px;display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--text-dim)}' +
+      '#geq31-section .g31-b input{writing-mode:vertical-lr;direction:rtl;-webkit-appearance:slider-vertical;appearance:slider-vertical;width:22px;height:150px;margin:4px 0;accent-color:var(--accent)}' +
+      '#geq31-section .g31-v{font-variant-numeric:tabular-nums;min-height:13px}' +
+      '#geq31-section .peq-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}';
+    document.head.appendChild(css);
+    var s = el('div', 'settings-section'); s.id = 'geq31-section';
+    s.innerHTML = '<div class="settings-section-label">31-band equalizer</div>' +
+      '<div class="settings-row"><div class="settings-row-text"><div class="settings-row-title">31-band equalizer</div>' +
+      '<div class="settings-row-sub">A slider for every third of an octave, from 20 Hz to 20 kHz, up to 12 dB each way. It plays together with the 10-band equalizer and the parametric EQ; the curve under Parametric EQ shows the two together.</div></div>' +
+      '<label class="settings-switch"><input type="checkbox" id="g31-on"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>' +
+      '<div class="g31-row" role="group" aria-label="31 band sliders"></div>' +
+      '<div class="peq-btns"><button type="button" class="g31-flat">Flat</button></div>';
+    var on = s.querySelector('#g31-on'), row = s.querySelector('.g31-row');
+    on.checked = g31.on;
+    on.addEventListener('change', function(){ g31.on = on.checked; saveG31(); });
+    var vals = [], t31 = 0;
+    G31_F.forEach(function(f, i){
+      var b = el('div', 'g31-b'), v = el('span', 'g31-v'), r = el('input');
+      r.type = 'range'; r.min = -12; r.max = 12; r.step = 0.5; r.value = g31.g[i];
+      var name = f >= 1000 ? (f / 1000) + 'k' : String(f);
+      r.setAttribute('aria-label', name + ' hertz'); r.setAttribute('orient', 'vertical');
+      var show = function(){ var x = +r.value; v.textContent = x ? (x > 0 ? '+' : '') + x : '0'; };
+      show(); vals.push([r, show]);
+      // While dragging, the sound follows a moment later (rebuilding the page's filters on every step would click)
+      r.addEventListener('input', function(){ g31.g[i] = +r.value; show(); if (!g31.on){ g31.on = true; on.checked = true; } clearTimeout(t31); t31 = setTimeout(saveG31, 120); });
+      r.addEventListener('change', function(){ clearTimeout(t31); saveG31(); });
+      b.appendChild(v); b.appendChild(r); b.appendChild(el('span', null, name));
+      row.appendChild(b);
+    });
+    s.querySelector('.g31-flat').addEventListener('click', function(){
+      g31.g = g31.g.map(function(){ return 0; }); vals.forEach(function(x){ x[0].value = 0; x[1](); }); saveG31();
+    });
+    pane.appendChild(s);
+  }
+  function build(){
+    var pane = document.getElementById('sidebar-pane-settings'); if (!pane || document.getElementById('peq-section')) return;
+    var css = el('style'); css.textContent =
+      '#peq-section canvas{width:100%;height:120px;display:block;margin:8px 0;border-radius:10px;background:rgba(127,127,127,.08)}' +
+      '#peq-section .peq-band{display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap;margin:6px 0}' +
+      '#peq-section .peq-band select{flex:1 1 96px;min-width:90px}' +
+      '#peq-section .peq-f{display:flex;flex-direction:column;font-size:11px;color:var(--text-dim);flex:1 1 60px}' +
+      '#peq-section .peq-f input{width:100%;min-width:0;box-sizing:border-box}' +
+      '#peq-section .peq-x{flex:0 0 auto;padding:6px 10px}' +
+      '#peq-section .peq-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}' +
+      '#peq-section textarea{width:100%;box-sizing:border-box;min-height:90px;margin-top:8px;font:12px ui-monospace,monospace}' +
+      '#peq-section .peq-name{font-size:12px;color:var(--text-dim);margin-top:4px}';
+    document.head.appendChild(css);
+    sec = el('div', 'settings-section'); sec.id = 'peq-section';
+    sec.innerHTML = '<div class="settings-section-label">Parametric EQ</div>' +
+      '<div class="settings-row"><div class="settings-row-text"><div class="settings-row-title">Parametric EQ</div>' +
+      '<div class="settings-row-sub">Your own filters, each with its frequency, gain and width (Q), after the 10-band equalizer. Import a headphone profile from AutoEq (its ParametricEQ.txt) to correct your headphones.</div></div>' +
+      '<label class="settings-switch"><input type="checkbox" id="peq-on"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>' +
+      '<div class="peq-name" hidden></div><canvas aria-label="Frequency response of the parametric EQ"></canvas>' +
+      '<div class="settings-row"><div class="settings-row-text"><div class="settings-row-title">Preamp</div><div class="settings-row-sub">Lowers the level first, so boosts don\u2019t clip. dB.</div></div></div>' +
+      '<div class="peq-list"></div>' +
+      '<div class="peq-btns"><button type="button" class="peq-add">Add filter</button><button type="button" class="peq-file">Import file</button>' +
+      '<button type="button" class="peq-paste">Paste profile</button><button type="button" class="peq-clear">Clear</button></div>' +
+      '<textarea class="peq-text" hidden placeholder="Preamp: -6.2 dB&#10;Filter 1: ON LSC Fc 105 Hz Gain 2.9 dB Q 0.70&#10;..."></textarea>' +
+      '<div class="peq-btns"><button type="button" class="peq-apply" hidden>Use this profile</button></div>' +
+      '<input type="file" class="peq-input" accept=".txt,text/plain" hidden>';
+    canvas = sec.querySelector('canvas'); list = sec.querySelector('.peq-list'); onCb = sec.querySelector('#peq-on'); nameEl = sec.querySelector('.peq-name');
+    var preRow = sec.querySelectorAll('.settings-row')[1];
+    var pf = field('dB', st.pre, 0.1, -30, 12, function(i){ st.pre = num(i.value, st.pre, -30, 12); i.value = st.pre; save(); });
+    pf.style.flex = '0 0 90px'; preRow.appendChild(pf); preIn = pf.querySelector('input');
+    onCb.addEventListener('change', function(){ st.on = onCb.checked; save(); });
+    sec.querySelector('.peq-add').addEventListener('click', function(){
+      if (st.bands.length >= MAX){ toast('Up to ' + MAX + ' filters.'); return; }
+      st.bands.push({ t: 'pk', f: 1000, q: 1, g: 0 }); st.on = true; save(); renderTop(); renderBands();
+    });
+    sec.querySelector('.peq-clear').addEventListener('click', function(){ st.bands = []; st.pre = 0; st.name = ''; save(); renderTop(); renderBands(); });
+    var fileIn = sec.querySelector('.peq-input');
+    sec.querySelector('.peq-file').addEventListener('click', function(){ fileIn.value = ''; fileIn.click(); });
+    fileIn.addEventListener('change', function(){
+      var f = fileIn.files && fileIn.files[0]; if (!f) return;
+      if (f.size > 200000){ toast('That file is too big to be an EQ profile.'); return; }
+      f.text().then(function(t){ importText(t, f.name.replace(/\.txt$/i, '').replace(/ ParametricEQ$/i, '')); }, function(){ toast('Could not read that file.'); });
+    });
+    var ta = sec.querySelector('.peq-text'), ap = sec.querySelector('.peq-apply');
+    sec.querySelector('.peq-paste').addEventListener('click', function(){ ta.hidden = !ta.hidden; ap.hidden = ta.hidden; if (!ta.hidden) ta.focus(); });
+    ap.addEventListener('click', function(){ importText(ta.value, ''); ta.value = ''; ta.hidden = true; ap.hidden = true; });
+    pane.appendChild(sec);
+    renderTop(); renderBands();
+    requestAnimationFrame(draw);
+    if (window.ResizeObserver) new ResizeObserver(function(){ draw(); }).observe(canvas);
+  }
+  build();
+  buildG31();
+  changed();   // a saved profile goes into a graph that was built before this script ran
+})();
+</script>
 <script id="pp-marathon">
 (function(){
   var BEST='ppMarathonBestV1', BG='ppMarathonBgV1', LEN=30, XP_N=6, SECS=10, BG_NEED=24, PREM_NEED=27;   // 24/30 = 80%, 27/30 = 90%
@@ -37192,7 +37585,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     var lastAt = hist.length ? hist[0].at : 0, last = hist.length ? byId[hist[0].id] : null;
     var add = function(o){ if (o.at > now + 60e3) out.push(o); };
 
-    if (p.rewards && window.__ppProgress && tracks.length){
+    if (p.rewards && window.__ppProgress && tracks.length && (!window.ppExtra || window.ppExtra('levels'))){
       var g = window.__ppProgress(), n = g.streak;
       // the daily bonus, the morning after you last listened (or later today if not yet)
       var bDay = g.listenedToday ? 1 : 0;
@@ -37309,7 +37702,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     ['video','Video & subtitles','film','Video player, frame drops, subtitle styling'],
     ['gest','Gestures & controls','hand','Taps, holds and swipes on the player'],
     ['lib','Library & playlists','list','New files, playlists, loudness'],
-    ['look','Appearance & layout','brush','Theme, layout, tab bar, progress bars'],
+    ['look','Appearance & layout','brush','Theme, layout, tab bar, add-ons'],
     ['ai','Smart features','spark','AI tagging, lyrics, summaries, Bloopy'],
     ['priv','Privacy & internet','shield','Offline mode and everything that goes online'],
     ['notif','Notifications','bell','Reminders, rewards and streaks'],
@@ -37385,6 +37778,8 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     if(id==='playback-position-section'||id==='audio-quality-section'||id==='leave-section'||sec.querySelector('#xf-mode'))return 'play';
     if(id==='extras-settings-section'||id==='playlists-manager-section'||id==='auto-scan-section'||sec.querySelector('#detailed-mode-toggle')||/^Keep MP3 conversions/.test(ft))return 'lib';
     if(id==='downloads-section')return 'dl';
+    if(id==='pp-extras-section')return 'look';
+    if(id==='peq-section'||id==='geq31-section')return 'play';
     if(id==='storage-section'||id==='progress-section')return 'data';
     if(id==='thumbs-section'||id==='tab-headers-section'||id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
     return 'fun';
