@@ -37110,11 +37110,12 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
 //    reduce-motion setting; the sensor is only listened to while the switch is on and the app is on screen.
 //  - iPhone and iPad browsers share motion only after a tap: the switch (or, on a later visit, the first tap) asks.
 (function(){
-  var KEY = 'ppParallaxV1', SKEY = 'ppParallaxStrV1', root = document.documentElement;
+  var KEY = 'ppParallaxV1', SKEY = 'ppParallaxStrV1', VKEY = 'ppParallaxVideoV1', root = document.documentElement;
   function rd(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function wr(k, v){ try { localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } }
   var want = rd(KEY) === '1';
   var strength = Math.max(0.4, Math.min(2, parseFloat(rd(SKEY)) || 1));
+  var videoOn = rd(VKEY) === '1';   // Video parallax: its own switch, off by default
   var calmQ = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   var hasSensor = typeof window.DeviceOrientationEvent !== 'undefined';
   var needsAsk = hasSensor && typeof DeviceOrientationEvent.requestPermission === 'function';   // iPhone, iPad
@@ -37148,6 +37149,9 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     ['#transport > button', 0.5, 0],
     ['#seek-row', 0.35, 0],
     ['#extra-transport > button, #vol-row', 0.25, 0],
+    // Video parallax (its own switch): the picture and the layers drawn over it (frame delay, motion smoothing and
+    // upscaling) move together as the far plane, a little zoomed so no edge shows. Subtitles and controls stay put.
+    ['#video-el, #video-delay-canvas, #memc-canvas', 1, 0, 'video'],
     // the mini player
     ['#pl-mini-art', 0.8, 0],
     ['#pl-mini-title, #pl-mini-artist', 0.4, 0],
@@ -37176,6 +37180,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     '.plx-pv-f{position:absolute;inset:0;border-radius:50%;overflow:hidden;z-index:1;background:conic-gradient(from 30deg, var(--accent), #8b5cff, #ff5fd8, var(--accent))}' +
     '.plx-pv-f::after{content:"";position:absolute;inset:38%;border-radius:50%;background:#0b0c14}' +
     '.plx-pv-hint{position:absolute;left:10px;bottom:6px;font-size:10.5px;color:rgba(255,255,255,.55);pointer-events:none}' +
+    '.plx-vrow{display:flex;align-items:center;gap:12px;margin-top:12px}.plx-vrow>div{flex:1;min-width:0}.plx-vrow b{display:block;font-weight:600;font-size:14px}.plx-vrow small{display:block;font-size:12px;color:var(--text-dim);margin-top:2px}' +
     '.plx-str{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--text-dim)}.plx-str input{flex:1}' +
     '#viz-wrap.viz-3d .plx-shadow, body.pl-video #viz-wrap .plx-shadow{display:none}' +
     '#pp-plx-note{margin-top:6px;font-size:12px;color:var(--text-dim)}#pp-plx-note:empty{display:none}' +
@@ -37222,6 +37227,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   }
   function wake(el){
     var s = el._plxS; el._plxOn = true; el._plxL = null; el._plxW = el.offsetWidth || 100;
+    if ((s[3] || '').indexOf('video') >= 0) return;   // the video gets its layer only while Video parallax is on (draw)
     el.classList.add('plx-on'); if (s[2]) el.classList.add('plx-rot');
     var ex = s[3] || '';
     if (ex.indexOf('sheen') >= 0 && !el._plxSheen){
@@ -37237,6 +37243,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     if (!el._plxOn) return;
     el._plxOn = false; el.classList.remove('plx-on', 'plx-rot');
     el.style.translate = ''; el.style.rotate = '';
+    if (el._plxV){ el.style.scale = ''; el._plxV = false; }
     if (el._plxSheen){ el._plxSheen.remove(); el._plxSheen = null; }
     if (el._plxShadow){ el._plxShadow.remove(); el._plxShadow = null; }
     var i = active.indexOf(el); if (i >= 0) active.splice(i, 1);
@@ -37301,6 +37308,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     var S = strength * PX * (vid ? 0.3 : 1), m = Math.min(1, Math.sqrt(x * x + y * y));
     for (var i = 0; i < active.length; i++){
       var el = active[i], s = el._plxS, d = s[1] * S;
+      if (s[3] === 'video'){ drawVideo(el); continue; }
       var px = x * d, py = y * d;
       var L = el._plxL || (el._plxL = [1e9, 1e9]);
       if (Math.abs(px - L[0]) < 0.04 && Math.abs(py - L[1]) < 0.04) continue;   // under a twentieth of a pixel: nothing to draw
@@ -37313,6 +37321,23 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
       if (el._plxSheen){ var w = el._plxW * 0.35; el._plxSheen.style.translate = (-x * w).toFixed(1) + 'px ' + (-y * w).toFixed(1) + 'px'; }
       if (el._plxShadow) el._plxShadow.style.translate = (-px * 0.7).toFixed(2) + 'px ' + (-py * 0.7 + 4).toFixed(2) + 'px';
     }
+  }
+  // the video picture: up to about 10px (at 100%) the other way from the controls, zoomed just enough to hide the edges
+  function drawVideo(el){
+    if (!(videoOn && document.body.classList.contains('pl-video') && document.body.hasAttribute('data-pl-player'))){
+      if (el._plxV){ el.style.translate = ''; el.style.scale = ''; el.classList.remove('plx-on'); el._plxV = false; el._plxL = null; }
+      return;
+    }
+    var A = 10 * strength;
+    if (!el._plxV || el._plxA !== A){
+      var wrap = document.getElementById('video-wrap'), r = wrap ? wrap.getBoundingClientRect() : { width: 400, height: 300 };
+      el.style.scale = (1 + 2.2 * A / Math.max(120, Math.min(r.width, r.height))).toFixed(4);
+      el.classList.add('plx-on'); el._plxV = true; el._plxA = A; el._plxL = null;
+    }
+    var px = -x * A, py = -y * A, L = el._plxL || (el._plxL = [1e9, 1e9]);
+    if (Math.abs(px - L[0]) < 0.04 && Math.abs(py - L[1]) < 0.04) return;
+    L[0] = px; L[1] = py;
+    el.style.translate = px.toFixed(2) + 'px ' + py.toFixed(2) + 'px';
   }
   function down(e){ if (e && e.target && e.target.closest && e.target.closest('.plx-pv')) return; held++; }
   function up(){ setTimeout(function(){ held = Math.max(0, held - 1); if (!held) kick(); }, 120); }
@@ -37390,6 +37415,8 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
       '<div class="plx-more" id="plx-more" hidden>' +
         '<div class="plx-pv" aria-label="Preview: tilt the phone or drag here"><div class="plx-pv-b"></div><div class="plx-pv-m"><i></i><i></i><i></i></div>' +
           '<div class="plx-pv-fw"><div class="plx-pv-f"></div></div><div class="plx-pv-hint">Tilt the phone, or drag here</div></div>' +
+        '<div class="plx-vrow"><div><b>Video parallax</b><small>The video picture moves too, a little zoomed so no edge shows. Subtitles and controls stay put.</small></div>' +
+          '<label class="settings-switch"><input type="checkbox" id="plx-video-toggle"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>' +
         '<label class="plx-str">Strength <input type="range" min="0.4" max="2" step="0.1" id="plx-strength" aria-label="Parallax strength"><span id="plx-str-v"></span></label>' +
       '</div>';
     sec.appendChild(row);
@@ -37398,7 +37425,14 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     sl.value = strength; sv.textContent = Math.round(strength * 100) + '%';
     sl.addEventListener('input', function(){
       strength = parseFloat(sl.value) || 1; sv.textContent = Math.round(strength * 100) + '%'; wr(SKEY, String(strength));
-      active.forEach(function(el){ el._plxL = null; }); draw();
+      active.forEach(function(el){ el._plxL = null; }); draw();   // (the video's zoom follows in drawVideo)
+    });
+    var vcb = row.querySelector('#plx-video-toggle');
+    vcb.checked = videoOn;
+    vcb.addEventListener('change', function(){
+      videoOn = vcb.checked; wr(VKEY, videoOn ? '1' : '0');
+      active.forEach(function(el){ if (el._plxS[3] === 'video') drawVideo(el); }); kick();
+      try { if (window.ppToast) window.ppToast('Video parallax ' + (videoOn ? 'on' : 'off')); } catch(e){}
     });
     if (!hasSensor) note('This browser doesn’t share a motion sensor. You can still drag the preview to see it.');
     cb.addEventListener('change', function(){
