@@ -37093,20 +37093,30 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     ['#pl-home .ph-row .ph-thumb, #pl-home .ph-page-grid .ph-thumb, #pl-home .ph-lrow .ph-thumb, #pl-home .ph-pl-head .ph-thumb, #pl-home .ph-trk .ph-thumb', 0.95, 0],
     ['#pl-home .ph-hero .ph-thumb', 1.3, 5, 'sheen'],
     ['#ed-strip .ph-thumb', 0.9, 0],
-    // Library
-    ['#playlist .track-thumb', 0.8, 0],
+    // Song rows in every list (Library, album and artist pages, the queue, Home's lists): the row floats a little and
+    // its picture comes forward from it
+    ['#playlist .track, .pq-row, .lib-group, #pl-home .ph-lrow, #pl-home .ph-trk, .found-bundle-head', 0.3, 0],
+    ['#playlist .track-thumb, .pq-art:not(.pq-art-big), .lib-group-art', 0.9, 0],
+    ['.pq-now .pq-art-big', 1.4, 5, 'sheen'],
     // Settings and Downloads
     ['.pp-sg-title, #sidebar-pane-settings .settings-section-label', 0.35, 0],
     ['.pp-sg-ic', 0.85, 0],
     ['.ppx-ico, .dl-ico', 1.0, 8, 'sheen'],
-    // Player
-    ['#np-title, #np-artist', 0.5, 0],
+    // Player: the visualizer ring is the far plane, then the seek bar, the buttons, the title, the play button, the cover
+    ['body:not(.pl-video) #viz', -0.5, 0],
     ['body:not(.pl-video) #art-ring', 1.6, 7, 'sheen shadow'],
+    ['#np-title, #np-artist, #np-format', 0.6, 0],
+    ['#play-btn', 0.8, 0],
+    ['#transport > button', 0.5, 0],
+    ['#seek-row', 0.35, 0],
+    ['#extra-transport > button, #vol-row', 0.25, 0],
+    // the mini player
     ['#pl-mini-art', 0.8, 0],
+    ['#pl-mini-title, #pl-mini-artist', 0.4, 0],
     // the live preview on the Add-ons card
     ['.plx-pv-b', -0.9, 0], ['.plx-pv-m', 0.7, 0], ['.plx-pv-f', 1.8, 12, 'sheen shadow']
   ];
-  var CAPS = [6, 24, 70];   // elements moved at once, by quality tier (2 = everything)
+  var CAPS = [8, 30, 90];   // elements moved at once, by quality tier (2 = everything)
   var tier = 2;
 
   var css =
@@ -37148,9 +37158,10 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     watched.forEach(function(el){ if (!el.isConnected){ io.unobserve(el); watched.delete(el); onScreen.delete(el); park(el); } });
     SPECS.forEach(function(s){
       var list; try { list = document.querySelectorAll(s[0]); } catch(e){ return; }
-      for (var i = 0; i < list.length && watched.size < 700; i++){
+      // long lists: up to 1500 of each kind (the observer is cheap; only those on screen ever move)
+      for (var i = 0, n = 0; i < list.length && n < 1500 && watched.size < 5000; i++){
         var el = list[i]; if (watched.has(el)) continue;
-        el._plxS = s; watched.add(el); io.observe(el);
+        el._plxS = s; watched.add(el); io.observe(el); n++;
       }
     });
     pick();
@@ -37230,7 +37241,6 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     var ms = prevF ? t - prevF : 16.7; prevF = t;
     if (held && !dragging){ prevF = 0; return; }   // a finger is down: hold still (it picks up again on release)
     var dt = Math.min(ms, 50) / 1000;
-    if (document.body.classList.contains('pl-video') && document.body.hasAttribute('data-pl-player')){ tx = ty = 0; }
     for (var s = dt; s > 1e-6; s -= 1 / 120){     // the spring, in small steps for stability
       var h = Math.min(s, 1 / 120);
       vx += (K * (tx - x) - C * vx) * h; x += vx * h;
@@ -37248,7 +37258,9 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     else prevF = 0;
   }
   function draw(){
-    var S = strength * PX, m = Math.min(1, Math.sqrt(x * x + y * y));
+    // on the video player only the controls move, and only a little: the picture itself never moves
+    var vid = document.body.classList.contains('pl-video') && document.body.hasAttribute('data-pl-player');
+    var S = strength * PX * (vid ? 0.3 : 1), m = Math.min(1, Math.sqrt(x * x + y * y));
     for (var i = 0; i < active.length; i++){
       var el = active[i], s = el._plxS, d = s[1] * S;
       var px = x * d, py = y * d;
