@@ -29440,7 +29440,7 @@ async function ppMp4Chapters(blob){
       for (let k = i; k < j; k++) at[k] = b != null ? at[i - 1] + (b - at[i - 1]) * (k - i + 1) / (j - i + 1) : at[k - 1] + 0.35;
       i = j;
     }
-    for (let i = 1; i < at.length; i++) if (at[i] < at[i - 1]) at[i] = at[i - 1];
+    // A word may start before the one written ahead of it (a backing part sung over the lead), so the times are kept as written.
     return { at, end: end != null && end > at[at.length - 1] ? end : null };
   }
   function ppParseLrc(text){

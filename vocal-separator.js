@@ -5240,9 +5240,35 @@
           // How fast this song is sung, in seconds per letter, worked out from its own lines. A line's time slot is never shorter than
           // the singing in it, so the tighter slots show the real speed. 0 = too few lines to tell.
           const stUnits = text => String(text || '').split(/\s+/).filter(Boolean).reduce((n, w) => n + w.length + 1.5, 0);
+          // Backing vocals in lyrics: words inside (), [], {} or their full-width forms, e.g. "I can't stop (can't stop) loving you".
+          // A closing bracket with no opening one before it in the line ends a part that began on the line above, so the words before it
+          // are backing too. Returns one true/false per word (true = backing). Their timing must never push the lead words back.
+          const BV_OPEN = '([{（［｛【〔〈《', BV_CLOSE = ')]}）］｝】〕〉》', BV_RE = /[()[\]{}（）［］｛｝【】〔〕〈〉《》]/g;
+          function bvMark(words) {
+            const out = []; let d = 0;
+            for (const w of words) {
+              let first = null, al = false;                                   // al: the last character was a letter or digit
+              for (const ch of String(w)) {
+                if (BV_OPEN.includes(ch)) { d++; al = false; continue; }
+                // a stray closing bracket only ends a part from the line above right after a word ("want you)"), not in a smiley like ":)"
+                if (BV_CLOSE.includes(ch)) { if (d > 0) d--; else if (al) { out.fill(true); first = true; } al = false; continue; }
+                al = /[\p{L}\p{N}]/u.test(ch); if (first === null && al) first = d > 0;
+              }
+              out.push(first === null ? d > 0 : first);
+            }
+            return out;
+          }
           function stPace(lines) {
-            const rs = [];
-            for (const l of lines || []) { const d = l.e - l.s, t = stClean(l.text); if (d > 0.4 && d < 15 && t.split(/\s+/).filter(Boolean).length >= 3) rs.push(d / stUnits(t)); }
+            // Lines with backing vocals (in brackets) say less about the lead's speed, so they are only used when there are too few others,
+            // and then by their lead words alone.
+            let rs = []; const rb = [];
+            for (const l of lines || []) {
+              const d = l.e - l.s, w = stClean(l.text).split(/\s+/).filter(Boolean), bv = bvMark(w), ld = bv.every(Boolean) ? w : w.filter((x, i) => !bv[i]);
+              if (!(d > 0.4 && d < 15)) continue;
+              if (ld.length === w.length) { if (w.length >= 3) rs.push(d / stUnits(w.join(' '))); }
+              else if (ld.length >= 3) rb.push(d / stUnits(ld.join(' ')));
+            }
+            if (rs.length < 4) rs = rs.concat(rb);
             if (rs.length < 4) return 0;
             rs.sort((a, b) => a - b);
             return Math.max(0.025, Math.min(0.12, rs[Math.floor(rs.length * 0.4)] * 1.1));
@@ -5260,14 +5286,40 @@
             });
             let tot = 0; const len = ws.map(x => { const n = x.textContent.length + 1.5; tot += n; return n; });
             el.__stW = ws;
+            // Backing vocals (words in brackets) play along with the lead. With word times from the file ("Time the words"), every word
+            // lights at its own time, so a backing part (or an echo with no brackets) that overlaps the lead lights with it. Without
+            // them the lead words are timed on their own, and each backing part lights up from the lead word just before it, at the
+            // same pace, so it never holds the lead back.
+            const bv = bvMark(ws.map(x => x.textContent)); if (bv.every(Boolean)) bv.fill(false);
+            const lead = [], at = new Array(ws.length); bv.forEach((b, i) => { if (!b) lead.push(i); });
+            // nx: when a word stops being the one sung now (the next word of the same voice to start); fe: when its fill is full
+            const nx = new Array(ws.length), fe = new Array(ws.length), tail = i => at[i] + 0.25 + len[i] * (pace || 0.07);
+            const after = (set, i) => { let v = Infinity; for (const j of set) if (at[j] > at[i] && at[j] < v) v = at[j]; return v; };
+            const segs = []; for (let a = 0; a < ws.length;) { if (!bv[a]) { a++; continue; } let b = a; while (b + 1 < ws.length && bv[b + 1]) b++; const g = []; for (let i = a; i <= b; i++) g.push(i); segs.push(g); a = b + 1; }
             if (wt && wt.at && wt.at.length === ws.length && ws.length) {   // the file says when each word starts
-              const L = wt.at[ws.length - 1];
-              el.__stAt = wt.at.slice(); el.__stWE = wt.end > L ? wt.end : Math.min(e > L ? e : L + 1, L + 0.25 + len[ws.length - 1] * (pace || 0.07));
+              ws.forEach((x, i) => { at[i] = wt.at[i]; });
+              const Z = ws.length - 1, WE = wt.end > at[Z] ? wt.end : Math.min(e > at[Z] ? e : at[Z] + 1, tail(Z));
+              // A word that starts before the word written ahead of it was sung over it (an echo with no brackets): from there on it is
+              // a second voice, so both light up together.
+              const vo = []; let cur = [], top = -1; lead.forEach(i => { if (cur.length && at[i] < at[cur[cur.length - 1]] - 0.05) { vo.push(cur); cur = []; } cur.push(i); if (top < 0 || at[i] >= at[top]) top = i; }); if (cur.length) vo.push(cur);
+              vo.forEach(g => g.forEach(i => { const v = after(g, i); nx[i] = v < Infinity ? v : i === top ? e : Math.min(e, tail(i)); fe[i] = v < Infinity ? v : Math.min(e, i === Z ? WE : tail(i)); }));
+              segs.forEach(g => g.forEach(i => { const v = after(g, i); nx[i] = fe[i] = v < Infinity ? v : (i === Z ? WE : tail(i)); }));
             } else {
               // No word timings, so each word gets a share of the line by its length, at the song's own pace. Long gaps after a line are not sung.
-              const dur = Math.max(0.3, Math.min(e > s ? e - s : 3, pace > 0 ? 0.15 + tot * pace : 0.5 + ws.length * 0.42 + tot * 0.03)); let acc = 0;
-              el.__stAt = len.map(n => { const a = s + dur * acc / tot; acc += n; return a; }); el.__stWE = s + dur;
+              let lt = 0; lead.forEach(i => { lt += len[i]; });
+              const dur = Math.max(0.3, Math.min(e > s ? e - s : 3, pace > 0 ? 0.15 + lt * pace : 0.5 + lead.length * 0.42 + lt * 0.03)); let acc = 0;
+              lead.forEach(i => { at[i] = s + dur * acc / lt; acc += len[i]; });
+              const leadEnd = s + dur;
+              lead.forEach((i, q) => { const z = q + 1 < lead.length; nx[i] = z ? at[lead[q + 1]] : e; fe[i] = z ? nx[i] : Math.min(e, leadEnd); });
+              segs.forEach(g => {
+                const a = g[0], b = g[g.length - 1]; let st = 0; g.forEach(i => { st += len[i]; });
+                const t0 = a > 0 ? at[a - 1] : at[b + 1], lim = Math.max(leadEnd, e > s ? e : leadEnd);
+                let sd = pace > 0 ? 0.1 + st * pace : g.length * 0.42 + st * 0.03; if (t0 + sd > lim) sd = Math.max(0.3, lim - t0);
+                let acc = 0; g.forEach(i => { at[i] = t0 + sd * acc / st; acc += len[i]; });
+                g.forEach(i => { nx[i] = i < b ? at[i + 1] : t0 + sd; fe[i] = nx[i]; });
+              });
             }
+            el.__stAt = at; el.__stNx = nx; el.__stFe = fe;
             el.classList.remove('st-in'); void el.offsetWidth; if (text) el.classList.add('st-in');
             stDirty = true;
           };
@@ -5276,10 +5328,10 @@
             const hl = !!ST.hl && el.__stS >= 0; el.classList.toggle('st-hl', hl); if (!hl) return;
             now += 0.09;                                             // a word takes a moment to light up, so start it slightly early
             for (let i = 0; i < ws.length; i++) {
-              const w = ws[i], nx = i + 1 < ws.length ? at[i + 1] : el.__stE, a = now >= at[i], c = a && now < nx, st = c ? 2 : a ? 1 : 0;
+              const w = ws[i], nx = el.__stNx[i], a = now >= at[i], c = a && now < nx, st = c ? 2 : a ? 1 : 0;   // a backing word can be sung with a lead word
               if (w.__s !== st) { w.__s = st; w.classList.toggle('on', a); w.classList.toggle('now', c); }
               if (c) {                                               // the word being sung fills in from left to right
-                const we = Math.min(nx, i + 1 < ws.length ? nx : el.__stWE), v = (we > at[i] ? Math.min(1, (now - at[i]) / (we - at[i])) : 1).toFixed(3);
+                const we = el.__stFe[i], v = (we > at[i] ? Math.min(1, (now - at[i]) / (we - at[i])) : 1).toFixed(3);
                 if (w.__p !== v) { w.__p = v; w.style.setProperty('--p', v); }
               }
             }
