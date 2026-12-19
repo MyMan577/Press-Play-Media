@@ -3948,7 +3948,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // is on the home screen, every 30 s otherwise (Android says which, and tells us when one is placed: 'widgetWant').
   var feedLast = '', feedWant = true, feedTimer = 0;
   function feedData(){
-    var A = api(), w = wapi(), t = A ? A.tracks() : [], out = { up: [], pls: [], sleep: null, prog: null, cur: null };
+    var A = api(), w = wapi(), t = A ? A.tracks() : [], out = { up: [], pls: [], sleep: null, prog: null, cur: null, hist: [], fade: 0 };
     try {
       (w && w.upNext ? w.upNext(30) : []).forEach(function(i){ var x = t[i]; if (x) out.up.push({ id: String(x.dbId), t: x.title || '', a: x.artist || '', art: x.nativeArt || '' }); });
     } catch(e){}
@@ -3969,6 +3969,10 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       if (s && s.mode && s.mode !== 'off') out.sleep = { mode: s.mode, end: s.mode === 'duration' && isFinite(s.ms) ? Math.round((Date.now() + s.ms) / 5000) * 5000 : 0, left: s.left || 0 };
       else out.sleep = { mode: 'off' };
     } catch(e){}
+    // For widget buttons pressed while Android holds this page (WidgetActions.kt): Resume plays this history, and the
+    // sleep buttons fade out as the app's own sleep timer does.
+    try { var K = kit(); if (K && K.history) out.hist = K.history().slice(0, 50).map(function(h){ return String(h.id); }); } catch(e){}
+    try { out.fade = +localStorage.getItem('ppSleepFade') || 0; } catch(e){}
     try {
       if (window.__ppProgress){
         var g = window.__ppProgress(), hrs = 0;

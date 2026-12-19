@@ -87,7 +87,7 @@ Playing music and video
 
 * Mediabunny
     By: Vanilagy
-    Why: Reading and writing audio and video files in the page (clip cutter and conversions).
+    Why: Reading and writing audio and video files in the page (clip cutter, conversions, and the smaller Opus split tracks).
     Licence: MPL 2.0. Its source: https://github.com/Vanilagy/mediabunny
     https://mediabunny.dev
 
@@ -264,6 +264,15 @@ AI on your phone: the models
     Licence: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
     https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer
 
+* MVSep Mega (53 instruments)
+    By: Roman Solovyev (ZFTurbo) and the MVSep team (BS-RoFormer by Wei-Tsung Lu et al., ByteDance; code by Phil Wang (lucidrains)
+        and ZFTurbo, Music-Source-Separation-Training)
+    Why: Splits out instruments no other model here does (strings, brass, woodwinds, saxophone, synth, organ and more). Cut by
+        tools/npu/rofo_export.py into a shared part and one small part per instrument, so each instrument downloads on its own
+        (published on "mega-cpu-1", NPU versions on "npu-mega-1").
+    Licence: MIT (the weights, as ZFTurbo stated for this model). The MIT licence text is in Part 2.
+    https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21
+
 * UVR VR models: De-Echo Normal and Aggressive, DeEcho-DeReverb, BVE (lead / backing vocals)
     By: FoxJoy (De-Echo, DeEcho-DeReverb), aufr33 and the Ultimate Vocal Remover project (BVE); VR architecture by tsurumeso
         (vocal-remover); ONNX files by LeeAeron
@@ -274,7 +283,7 @@ AI on your phone: the models
     https://github.com/tsurumeso/vocal-remover
     https://huggingface.co/LeeAeron/uvr_vr
 
-* SCNet (SCNet and SCNet-large stem models)
+* SCNet (SCNet stem model)
     By: Weinan Tong et al. (starrytong/SCNet, ICASSP 2024); checkpoints as released by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); ONNX int8 export by audiojs
     Why: Fast, good 4-stem split (vocals, drums, bass, other), run on the phone's NPU when that is quicker.
     Licence: MIT. Trained on MUSDB18-HQ, which is licensed for educational use.
@@ -323,6 +332,13 @@ AI on your phone: the models
     Changed for the app: its pitch range is fixed to the model's full range, and its two outputs are joined into one.
     Licence: MIT
     https://github.com/lars76/swift-f0
+
+* Basic Pitch (note transcription)
+    By: Spotify's Audio Intelligence Lab
+    Why: Writes down the notes of a split stem: "Also save the notes as MIDI", and the piano and bass parts of Stem Jam.
+    Changed for the app: none. The ONNX file is the project's own; its note maker is rewritten in JavaScript.
+    Licence: Apache 2.0
+    https://github.com/spotify/basic-pitch
 
 * all-MiniLM-L6-v2
     By: The sentence-transformers project (Nils Reimers and others), on MiniLM by Microsoft

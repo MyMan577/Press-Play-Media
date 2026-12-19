@@ -719,6 +719,56 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   };
 })();
 </script>
+<script id="pp-resume-calm">
+// Coming back to the app: open menus stay put.
+// The menus, sheets and pop-ups fade or slide in when they open (CSS transitions with @starting-style, and keyframe
+// animations such as the sheets' slide up). Leaving the app and coming back makes the WebView resize and re-lay out,
+// and things that run on resize (moving a pop-up back into the page and out again, the sheet backdrop, a size
+// breakpoint that flips for a moment) make those opening effects play again from the start. An open menu then
+// vanished for a moment and came back as if it had just been opened.
+// While the app is away, and for a short while after it is back, every transition and animation runs instantly, so
+// whatever is open is simply still there. The quiet spell ends once the app has been back and still for a moment.
+(function(){
+  'use strict';
+  var root = document.documentElement, CLS = 'pp-returning', QUIET_MS = 700, releaseTimer = 0;
+  try {
+    var st = document.createElement('style');
+    st.id = 'pp-resume-calm-css';
+    st.textContent = 'html.' + CLS + ' *, html.' + CLS + ' *::before, html.' + CLS + ' *::after{' +
+      'transition-duration:0s !important; transition-delay:0s !important;' +
+      'animation-duration:0s !important; animation-delay:0s !important; }';
+    (document.head || root).appendChild(st);
+  } catch(e){}
+
+  function away(){
+    clearTimeout(releaseTimer); releaseTimer = 0;
+    root.classList.add(CLS);
+  }
+  // Back: keep things instant until the page has been visible, focused and the same size for a moment.
+  function back(){
+    if (!root.classList.contains(CLS) || document.hidden) return;
+    clearTimeout(releaseTimer);
+    releaseTimer = setTimeout(function(){ releaseTimer = 0; if (!document.hidden) root.classList.remove(CLS); }, QUIET_MS);
+  }
+  document.addEventListener('visibilitychange', function(){ if (document.hidden) away(); else back(); }, true);
+  window.addEventListener('pagehide', away, true);
+  window.addEventListener('pageshow', back, true);
+  window.addEventListener('focus', back, true);
+  // The window also loses focus when a game or video frame inside the app takes it: that is not leaving the app.
+  window.addEventListener('blur', function(e){
+    if (e.target !== window) return;
+    setTimeout(function(){
+      var a = document.activeElement;
+      if (document.hasFocus() || (a && a.tagName === 'IFRAME')) return;
+      away();
+    }, 0);
+  });
+  // A resize while coming back (system bars, insets settling) restarts the wait, so nothing replays at the tail end.
+  window.addEventListener('resize', function(){ if (releaseTimer) back(); });
+  // Safety net: the first touch once the app is visible ends the quiet spell, in case no focus event arrives.
+  document.addEventListener('pointerdown', function(){ if (!document.hidden && !releaseTimer) back(); }, true);
+})();
+</script>
 <script>
 /* One shared 1 s heartbeat for the small periodic checks, so they wake the CPU together instead of six separate times a second. */
 window.ppEvery = (function(){
@@ -3969,12 +4019,14 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
     background:none; color:var(--accent); font:inherit; font-size:13.5px; font-weight:650; cursor:pointer; }
   .enh-apply.on{ background:var(--accent); border-color:var(--accent); color:#0b0c0e; }
   /* Compare: the before | after line over the video, dragged by its grip (see 08-quality) */
-  #enh-split{ position:absolute; z-index:6; width:44px; margin-left:-22px; display:none; touch-action:none; cursor:ew-resize; }
+  #enh-split{ position:absolute; z-index:6; width:52px; margin-left:-26px; display:none; touch-action:none; cursor:ew-resize; }
   #enh-split.on{ display:block; }
-  #enh-split .es-line{ position:absolute; left:50%; top:0; bottom:0; width:2px; margin-left:-1px; background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.35); pointer-events:none; }
-  #enh-split .es-grip{ position:absolute; left:50%; top:50%; width:40px; height:40px; margin:-20px 0 0 -20px; border-radius:50%; background:#fff; color:#111; display:grid; place-items:center; box-shadow:0 2px 10px rgba(0,0,0,.45); transition:transform .12s; }
-  #enh-split .es-grip svg{ width:20px; height:20px; }
+  #enh-split .es-line{ position:absolute; left:50%; top:0; bottom:0; width:3px; margin-left:-1.5px; background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.45), 0 0 6px rgba(0,0,0,.35); pointer-events:none; }
+  #enh-split .es-grip{ position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; background:#fff; color:#111; display:grid; place-items:center; box-shadow:0 2px 10px rgba(0,0,0,.45); transition:transform .12s; }
+  #enh-split .es-grip svg{ width:22px; height:22px; }
   #enh-split.drag .es-grip{ transform:scale(1.12); }
+  #enh-split.out .es-line{ opacity:.35; }
+  #enh-split.out .es-tag{ display:none; }
   #enh-split .es-tag{ position:absolute; top:8px; padding:3px 7px; border-radius:calc(6px*var(--ui-round,1)); background:rgba(0,0,0,.6); color:#fff; font-size:11px; font-weight:600; white-space:nowrap; pointer-events:none; }
   #enh-split .es-l{ right:calc(50% + 8px); }
   #enh-split .es-r{ left:calc(50% + 8px); }
@@ -15134,24 +15186,52 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   enhSplit.innerHTML = '<span class="es-tag es-l">Before</span><span class="es-tag es-r">After</span><i class="es-line"></i>'
     + '<b class="es-grip" aria-label="Drag to compare" role="slider" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></b>';
   videoWrap.appendChild(enhSplit);
-  // The picture's rectangle inside the video box (object-fit: contain).
+  // Where the picture really is on screen, in the video box's own coordinates (its padding box, which #enh-split is
+  // placed in). Fit, Fill, Stretch and the forced ratios (object-fit), then the zoom, pan and ratio scaling that
+  // Fit & zoom puts on the picture's element as a transform around its centre. The visible element is the smoothing
+  // canvas when it is on, the native player's box (the whole video box) in the app, and the <video> otherwise.
+  // vis: the part of the box the picture covers (the box clips the rest).
   function enhPicRect(){
-    const r = videoWrap.getBoundingClientRect();
-    const vw = videoEl.videoWidth || (window.PPNative && PPNative.videoSize && PPNative.videoSize().w) || r.width;
-    const vh = videoEl.videoHeight || (window.PPNative && PPNative.videoSize && PPNative.videoSize().h) || r.height;
+    const W = videoWrap.clientWidth, H = videoWrap.clientHeight;
+    const nat = document.documentElement.classList.contains('pp-native-video');
+    const mc = document.getElementById('memc-canvas');
+    const el = nat ? null : (memcActive && mc && mc.offsetWidth ? mc : videoEl);
+    let ex = 0, ey = 0, ew = W, eh = H;
+    if (el && el.offsetWidth && el.offsetHeight && el.offsetParent === videoWrap){ ex = el.offsetLeft; ey = el.offsetTop; ew = el.offsetWidth; eh = el.offsetHeight; }
+    const vw = videoEl.videoWidth || (window.PPNative && PPNative.videoSize && PPNative.videoSize().w) || ew;
+    const vh = videoEl.videoHeight || (window.PPNative && PPNative.videoSize && PPNative.videoSize().h) || eh;
     const a = vw / Math.max(1, vh);
-    let w = r.width, h = r.height;
-    if (r.width / Math.max(1, r.height) > a) w = r.height * a; else h = r.width / a;
-    return { left: (r.width - w) / 2, top: (r.height - h) / 2, w, h };
+    let fit = '';
+    try { fit = (nat ? getComputedStyle(videoWrap).getPropertyValue('--vfit') : getComputedStyle(el || videoEl).objectFit || '').trim(); } catch (x){}
+    let w = ew, h = eh;
+    if (fit !== 'fill'){
+      const wide = ew / Math.max(1, eh) > a;
+      if (fit === 'cover' ? !wide : wide) w = eh * a; else h = ew / a;
+    }
+    let left = ex + (ew - w) / 2, top = ey + (eh - h) / 2;
+    // the zoom / pan / ratio transform (written inline on all of the picture's elements by Fit & zoom)
+    let sx = 1, sy = 1, tx = 0, ty = 0;
+    try {
+      const t = videoEl.style.transform;
+      if (t && t !== 'none' && typeof DOMMatrix === 'function'){ const m = new DOMMatrix(t); sx = m.a || 1; sy = m.d || 1; tx = m.e || 0; ty = m.f || 0; }
+    } catch (x){}
+    const cx = ex + ew / 2, cy = ey + eh / 2;
+    left = cx + tx + (left - cx) * sx; top = cy + ty + (top - cy) * sy; w *= sx; h *= sy;
+    const vis = { l: Math.max(0, left), t: Math.max(0, top), r: Math.min(W, left + w), b: Math.min(H, top + h) };
+    return { left, top, w, h, vis };
   }
   function enhSplitPaint(){
     const show = enhCompare && enhAnyOn() && currentIndex !== -1 && tracks[currentIndex] && tracks[currentIndex].kind === 'video';
     enhSplit.classList.toggle('on', !!show);
     if (!show) return;
-    const p = enhPicRect();
-    enhSplit.style.left = (p.left + p.w * enhCompareX) + 'px';
-    enhSplit.style.top = p.top + 'px';
-    enhSplit.style.height = p.h + 'px';
+    const p = enhPicRect(), v = p.vis;
+    // The line covers the part of the picture you can see (all of it when zoomed in), at the exact place the GPU
+    // splits the picture. Panned out of view, it waits at the nearest edge so it can be dragged back in.
+    const x = p.left + p.w * enhCompareX, xin = Math.max(v.l, Math.min(v.r, x));
+    enhSplit.classList.toggle('out', Math.abs(xin - x) > 0.5);
+    enhSplit.style.left = xin + 'px';
+    enhSplit.style.top = v.t + 'px';
+    enhSplit.style.height = Math.max(0, v.b - v.t) + 'px';
     enhSplit.querySelector('.es-grip').setAttribute('aria-valuenow', Math.round(enhCompareX * 100));
   }
   function enhAnyOn(){ return memcEnhOn(); }
@@ -15166,7 +15246,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (!enhDrag || e.pointerId !== enhDrag.id) return;
     e.preventDefault(); e.stopPropagation();
     const r = videoWrap.getBoundingClientRect(), p = enhPicRect();
-    enhCompareX = Math.max(0.02, Math.min(0.98, (e.clientX - r.left - p.left) / Math.max(1, p.w)));
+    const px = Math.max(p.vis.l, Math.min(p.vis.r, e.clientX - r.left - videoWrap.clientLeft));   // only where the picture can be seen
+    enhCompareX = Math.max(0.02, Math.min(0.98, (px - p.left) / Math.max(1, p.w)));
     enhSplitPaint();
     if (memcActive) memcRepaint();
     try { nativeMemcPush(); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
@@ -15180,6 +15261,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   document.addEventListener('fullscreenchange', () => setTimeout(enhSplitPaint, 60));
   try { new ResizeObserver(enhSplitPaint).observe(videoWrap); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
   videoEl.addEventListener('loadedmetadata', enhSplitPaint);
+  window.addEventListener('pp-viewmove', enhSplitPaint);   // zoom, pan, fit or ratio changed (Fit & zoom)
 
   // Any enhance change: start/stop the GPU engine as needed, resize its output, and show the result (also while paused).
   // auto (default): a setting was changed, which turns the enhancements on so its effect shows straight away.
@@ -15672,9 +15754,10 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   function ppHoist(d){
     if (ppHoisted.has(d) || !d.classList.contains('open')) return;
     if (getComputedStyle(d).position !== 'absolute') return; // skip static ones in the settings menu
+    const t0 = d.style.transition;
     d.style.transition = 'none';   // Refined look eases popovers in: measure where it ends up, not where the ease starts
     const r = d.getBoundingClientRect();
-    d.style.transition = '';
+    d.style.transition = t0;
     const ph = document.createComment('dropdown');
     d.parentNode.replaceChild(ph, d);
     ppHoisted.set(d, ph);
@@ -15698,10 +15781,16 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       if (ae && ae !== d && d.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !(e && e.type === 'fullscreenchange')){
         ppKeepFocusVisible(d, ae); return;
       }
-      const st = d.scrollTop;
+      // Moving it out of the page and back counts as a fresh insert, which would play the Refined look's fade-in again
+      // (the menu vanished for a moment on every resize, scroll and return to the app). Move it with transitions off
+      // and settle its style before turning them back on, so an open menu just stays open.
+      const st = d.scrollTop, t0 = d.style.transition;
+      d.style.transition = 'none';
       ppUnhoist(d);
       clampDropdownToViewport(d);
       ppHoist(d);
+      void d.offsetWidth;
+      d.style.transition = t0;
       d.scrollTop = st;
     });
   }
@@ -19379,6 +19468,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   let trackEqOverrideActive = false; // when true, eqGains/eqEnabled above are this track's own, not the universal ones
   let globalEqGains = EQ_PRESETS.flat.slice(); // universal ("all songs") EQ, kept aside while an override is active
   let globalEqEnabled = false;
+  let eqSongEntry = null;   // the universal EQ when the current song started (set in loadTrack), so "Override for this song" can leave it as it was
   const TRACK_EQ_KEY = 'playerTrackEq';
 
   function loadTrackEqOverrides(){
@@ -19845,6 +19935,13 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
   eqOverrideToggle.addEventListener('change', () => {
     trackEqOverrideActive = eqOverrideToggle.checked;
+    // Ticked after the EQ was changed on this song: that change is the song's own, so the universal EQ goes back to
+    // what it was when the song started (the live EQ, now the song's, stays as it is).
+    if (trackEqOverrideActive && eqSongEntry && (eqSongEntry.enabled !== globalEqEnabled || eqSongEntry.gains.some((v, i) => Math.abs(v - globalEqGains[i]) > 0.001))){
+      globalEqGains = eqSongEntry.gains.slice();
+      globalEqEnabled = eqSongEntry.enabled;
+      saveSettings();
+    }
     if (!trackEqOverrideActive){
       // Revert to whatever the universal settings currently are.
       eqGains = globalEqGains.slice();
@@ -22268,7 +22365,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       row.insertBefore(selCheck, row.firstChild);
 
       row.addEventListener('click', (e) => {
-        if (performance.now() < selectSuppressClickUntil) return;
+        if (selectTakeReleaseClick()) return;
         if (selectMode){ toggleSelected(t, row); return; }
         if (e.target.classList.contains('track-remove')
           || e.target.classList.contains('track-pl-btn')
@@ -22709,7 +22806,12 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   let selectMode = false;
   const selectedTracks = new Set();
   let selectContextIndices = [];   // absolute indices of the current list (playlist order, before search)
-  let selectSuppressClickUntil = 0;
+  // Lifting the finger after the long-press that starts selecting can be followed by a click on that row, which must not
+  // toggle it straight back off. Only that one click is swallowed, and any new press clears the flag. (This used to be a
+  // 400 ms window, and on Android, where the lift sends no click, it swallowed a quick tap on the second song instead.)
+  let selectSwallowClick = false;
+  document.addEventListener('pointerdown', () => { selectSwallowClick = false; }, true);
+  function selectTakeReleaseClick(){ if (!selectSwallowClick) return false; selectSwallowClick = false; return true; }
   let selectMenuMode = null;       // 'add' | 'move' while the playlist menu is open
   let selectCtxPl = null;          // playlist id when selecting from a Home-screen playlist page
   function selFromPl(){ return selectCtxPl || activePlaylistView; }
@@ -22822,12 +22924,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     });
     row.addEventListener('pointerup', () => {
       // The click that follows releasing a long-press must not toggle the row straight back off.
-      if (fired){ selectSuppressClickUntil = performance.now() + 400; fired = false; }
+      if (fired){ selectSwallowClick = true; fired = false; }
       cancel();
     });
     row.addEventListener('pointercancel', cancel);
     row.addEventListener('pointerleave', cancel);
-    row.addEventListener('contextmenu', (e) => { if (selectMode) e.preventDefault(); });
+    // Also while the hold is still counting: Android's own long-press (400 ms) can come before ours (450 ms), and left
+    // alone it starts the browser's long-press handling, which can eat the next tap.
+    row.addEventListener('contextmenu', (e) => { if (selectMode || timer) e.preventDefault(); });
   }
 
   function selectAllVisible(){
@@ -23949,6 +24053,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     trackEqOverrideActive = savedEq != null;
     eqGains = trackEqOverrideActive ? window.__ppEqNorm(savedEq.gains) : globalEqGains.slice();
     eqEnabled = trackEqOverrideActive ? !!savedEq.enabled : globalEqEnabled;
+    eqSongEntry = { gains: globalEqGains.slice(), enabled: globalEqEnabled };
 
     const savedVizSens = getSavedTrackVizSens(t.dbId);
     trackVizSensOverrideActive = savedVizSens != null;
@@ -24707,6 +24812,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       : '';
     viewTargets.forEach(el => { if (el) el.style.transform = t; });
     if ((prev && prev.sx) !== (rs && rs.sx) || (prev && prev.sy) !== (rs && rs.sy)) window.dispatchEvent(new Event('pp-viewscale'));
+    window.dispatchEvent(new Event('pp-viewmove'));   // the Compare line follows the picture
   }
   function panViewBy(dx, dy){
     if (!viewIsZoomed()) return false;
@@ -24734,6 +24840,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (isDefault) videoWrap.removeAttribute('data-vfit'); else videoWrap.setAttribute('data-vfit', VIEW_FITS[viewFitIdx][0]);
     videoWrap.style.setProperty('--vfit', VIEW_FITS[viewFitIdx][2] ? 'fill' : VIEW_FITS[viewFitIdx][0]);   // a forced ratio draws stretched, then scales (see viewRatioScale)
     videoWrap.style.setProperty('--vzoom', VIEW_ZOOMS[viewZoomIdx]);
+    window.dispatchEvent(new Event('pp-viewmove'));   // the fit (object-fit) is set just above, after the transform
     const fl = document.getElementById('view-fit-label'), zl = document.getElementById('view-zoom-label');
     if (fl) fl.textContent = VIEW_FITS[viewFitIdx][2] ? 'Ratio ' + VIEW_FITS[viewFitIdx][1] : VIEW_FITS[viewFitIdx][1];
     if (zl) zl.textContent = VIEW_ZOOMS[viewZoomIdx] + 'x';
@@ -28123,12 +28230,29 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       };
       go();
     };
+    // Home screen widget buttons pressed while Android held this page: the phone's player already started a queue or set a
+    // sleep timer (WidgetActions.kt). Take them as ours; native-bridge.js then follows the song that is playing (syncTo).
+    PPNative.hooks.widgetHandoff = (h, uri) => {
+      const q = h.queue;
+      if (q && Array.isArray(q.ids)){
+        const byId = new Map(tracks.map((t, i) => [String(t.dbId), i]));
+        const idx = q.ids.map(id => byId.get(String(id))).filter(i => i != null && tracks[i] && !tracks[i].stem);
+        const at = uri ? tracks.findIndex(t => PPNative.sameUri(t.nativeUri || t.remoteUrl, uri)) : -1;
+        // An old hand-off counts only while its queue is still what plays (a car or the page may have changed it since).
+        const fresh = Date.now() - (+q.at || 0) < 60000;
+        if (idx.length && (fresh || idx.indexOf(at) >= 0)){ playQueue = idx; shuffleOrder = []; queueVer++; }
+      }
+      const sl = h.sleep;
+      if (sl && sl.mode === 'duration'){ if (+sl.end > Date.now() + 1000) startSleep('duration', +sl.end); }
+      else if (sl && sl.mode === 'track'){ if (currentIndex !== -1 || uri) startSleepAtEndOfTrack(); }
+      else if (sl && sl.mode === 'off'){ if (sleepTimer.mode !== 'off') clearSleepTimer(); }
+    };
     // Mirror the library to Android (Auto, Assistant, Bluetooth car kits browse it without the UI)
     let ppCatSig = '', ppCatTimer = 0;
     const ppPushCatalog = () => PPNative.pushCatalog(
       tracks.filter(t => t.nativeUri || t.remoteUrl).map(t => ({
         id: String(t.dbId), uri: t.nativeUri || t.remoteUrl, kind: t.kind, title: t.title || '', artist: t.artist || '',
-        album: t.album || '', durMs: t.duration > 0 ? Math.round(t.duration * 1000) : 0, art: t.nativeArt || '', pl: t.playlistIds || [], track: t.trackNo || 0
+        album: t.album || '', durMs: t.duration > 0 ? Math.round(t.duration * 1000) : 0, art: t.nativeArt || '', pl: t.playlistIds || [], track: t.trackNo || 0, stem: !!t.stem
       })),
       playlists.map(p => ({ id: p.id, name: p.name })));
     const ppCatalogCheck = () => {
@@ -29552,6 +29676,8 @@ async function ppMp4Chapters(blob){
   // song" saves the current settings as the song's own; while that song plays, any change goes to the song (captured
   // when it changes and when the song is left). Other songs get the "all songs" settings, which are kept aside
   // (and in localStorage, in case the app closes mid-song) while a song's own are showing.
+  // The "all songs" settings kept aside are the ones the song started with (songOvEntry), not the ones showing when the
+  // switch is ticked: people pick a look first and then tick the switch, and that look is meant for this song only.
   const SONG_OV_KEY = 'ppSongOv', SONG_OV_BASE_KEY = 'ppSongOvBase';
   const songOvGroups = {
     filters: {
@@ -29628,7 +29754,7 @@ async function ppMp4Chapters(blob){
       set: (v) => { viewFitIdx = v.f; viewZoomIdx = v.z; viewPanX = 0; viewPanY = 0; applyViewMode(); }
     }
   };
-  let songOv = {}, songOvBase = {}, songOvTrack = null, songOvBooted = false;
+  let songOv = {}, songOvBase = {}, songOvEntry = {}, songOvTrack = null, songOvBooted = false;
   try { songOv = JSON.parse(localStorage.getItem(SONG_OV_KEY) || '{}') || {}; } catch (e){ songOv = {}; }
   try { songOvBase = JSON.parse(localStorage.getItem(SONG_OV_BASE_KEY) || '{}') || {}; } catch (e){ songOvBase = {}; }
   const songOvSave = () => { try { localStorage.setItem(SONG_OV_KEY, JSON.stringify(songOv)); localStorage.setItem(SONG_OV_BASE_KEY, JSON.stringify(songOvBase)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
@@ -29671,21 +29797,27 @@ async function ppMp4Chapters(blob){
         const b = songOvBase[g]; delete songOvBase[g]; songOvSafeSet(g, b);
       }
     });
+    songOvEntry = {};
+    Object.keys(songOvGroups).forEach(g => { if (!(o && o[g])) try { songOvEntry[g] = songOvGroups[g].get(); } catch (e){} });   // this song started with these
     songOvSave();
     songOvPaint();
   }
   function songOvToggle(g, on){
     const t = songOvTrack; if (!t) return;
     if (on){
-      if (!(g in songOvBase)) songOvBase[g] = songOvGroups[g].get();
+      // Other songs keep what this song started with: a change made just before ticking is this song's, not everyone's.
+      if (!(g in songOvBase)) songOvBase[g] = (g in songOvEntry) ? songOvEntry[g] : songOvGroups[g].get();
+      delete songOvEntry[g];
       (songOv[t.dbId] = songOv[t.dbId] || {})[g] = songOvGroups[g].get();
       showToast('This song keeps its own ' + songOvName(g) + ' from now on');
     } else {
       if (songOv[t.dbId]){ delete songOv[t.dbId][g]; if (!Object.keys(songOv[t.dbId]).length) delete songOv[t.dbId]; }
       if (g in songOvBase){ const b = songOvBase[g]; delete songOvBase[g]; songOvSafeSet(g, b); }
+      try { songOvEntry[g] = songOvGroups[g].get(); } catch (e){}
       showToast('This song uses the ' + songOvName(g) + ' for all songs again');
     }
     songOvSave();
+    try { saveSettings(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // the saved "all songs" filters, FX and subtitle look are the parked ones
     songOvPaint();
   }
   function songOvName(g){ return { filters: 'filters', viz: 'visualizer style', memc: 'motion smoothing', enhance: 'picture enhance', fx: 'FX', subs: 'subtitle look', view: 'fit & zoom' }[g] || 'settings'; }
@@ -29716,9 +29848,11 @@ async function ppMp4Chapters(blob){
   });
   songOvPaint();
   // Changes come from many places (menus, gestures, keys, the quick bar), so they are picked up by looking, not by listening.
-  setInterval(() => { if (songOvTrack) songOvCapture(songOvTrack); }, 1500);
-  window.addEventListener('pagehide', () => { if (songOvTrack) songOvCapture(songOvTrack); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && songOvTrack) songOvCapture(songOvTrack); });
+  // Only while that song is still the one loaded: after "Stop the track" or deleting it, changes are not the song's.
+  const songOvNow = () => { if (songOvTrack && currentIndex !== -1 && tracks[currentIndex] === songOvTrack) songOvCapture(songOvTrack); };
+  setInterval(songOvNow, 1500);
+  window.addEventListener('pagehide', songOvNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) songOvNow(); });
 
   // ---------- Sharper artwork (AI) ----------
   // Covers and video thumbnails are often far smaller than they are shown (a 300 px cover on the player, a 160 px video
@@ -34899,7 +35033,10 @@ async function ppMp4Chapters(blob){
   });
 
   // Long-press a card / playlist row to start selecting
-  let selTimer = null, selFired = false, selSuppressUntil = 0, selX = 0, selY = 0;
+  // selSwallow: the click from lifting the finger that started selecting. Only that one click is swallowed and any new
+  // press clears it (a 400 ms window used to swallow a quick tap on the second song).
+  let selTimer = null, selFired = false, selSwallow = false, selX = 0, selY = 0;
+  document.addEventListener('pointerdown', () => { selSwallow = false; }, true);
   const selCancel = () => { if (selTimer){ clearTimeout(selTimer); selTimer = null; } };
   homeEl.addEventListener('pointerdown', e => {
     const A = window.__ppApi; if (!A || A.sel.active()) return;
@@ -34918,20 +35055,20 @@ async function ppMp4Chapters(blob){
     if (selTimer && PPTouch.moved(selX, selY, e.clientX, e.clientY)) selCancel();
   });
   homeEl.addEventListener('pointerup', () => {
-    if (selFired){ selSuppressUntil = performance.now() + 400; selFired = false; }
+    if (selFired){ selSwallow = true; selFired = false; }
     selCancel();
   });
   homeEl.addEventListener('pointercancel', selCancel);
   homeEl.addEventListener('pointerleave', selCancel);
   homeEl.addEventListener('contextmenu', e => {
     const A = window.__ppApi;
-    if ((A && A.sel.active()) || performance.now() < selSuppressUntil || selFired) e.preventDefault();
+    if ((A && A.sel.active()) || selTimer || selSwallow || selFired) e.preventDefault();   // selTimer: Android's own long-press can come first
   });
   // Runs before the normal click handler: swallow the release click of a long-press,
   // and turn taps into toggles while selecting.
   homeEl.addEventListener('click', e => {
     const A = window.__ppApi; if (!A) return;
-    if (performance.now() < selSuppressUntil){ e.stopImmediatePropagation(); e.preventDefault(); return; }
+    if (selSwallow){ selSwallow = false; e.stopImmediatePropagation(); e.preventDefault(); return; }
     if (!A.sel.active()) return;
     const el = e.target.closest('[data-act]'); if (!el) return;
     const act = el.dataset.act;
@@ -35157,7 +35294,10 @@ async function ppMp4Chapters(blob){
     const btns = [...row.querySelectorAll('.pill-btn, .view-sel')].filter(b => b.getClientRects().length && getComputedStyle(b).display !== 'none');
     const rowCs = getComputedStyle(row), gap = parseFloat(rowCs.columnGap) || 0;
     if (!btns.length || rowCs.position === 'fixed' || rowCs.flexDirection === 'column'){ row.classList.remove('qb-full'); return; }   // landscape rail, or nothing to place
-    const need = btns.reduce((w, b) => w + b.offsetWidth, 0) + gap * (btns.length - 1);
+    // Each button's full size is its slot (--qb-slot, CSS), not its width right now: on a crowded row the slots shrink,
+    // and counting the shrunk widths would make the row look like it fits again and flip back and forth.
+    const slot = parseFloat(rowCs.getPropertyValue('--qb-slot')) || 0;
+    const need = btns.reduce((w, b) => w + (slot || b.offsetWidth), 0) + gap * (btns.length - 1);
     const colCs = getComputedStyle(col);
     const room = col.clientWidth - (parseFloat(colCs.paddingLeft) || 0) - (parseFloat(colCs.paddingRight) || 0);
     row.classList.toggle('qb-full', need + FOOTER_MIN > room);
@@ -37645,7 +37785,10 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     function isOpen(){ return !!(card && card.style.display !== 'none'); }
     // a tap anywhere else (the game frame takes focus, so the app window blurs) closes it
     document.addEventListener('pointerdown', function(e){ if (isOpen() && !card.contains(e.target) && !mini.contains(e.target)) close(); }, true);
-    window.addEventListener('blur', function(){ if (isOpen()) close(); });
+    // Only when the focus went into the game: leaving the app and coming back keeps the card open.
+    window.addEventListener('blur', function(){
+      setTimeout(function(){ var a = document.activeElement; if (isOpen() && !document.hidden && a && a.tagName === 'IFRAME') close(); }, 0);
+    });
     return {
       attach: function(bar, view){
         endPeek(); host = view; card = null; sub = null; openPill = null; clearInterval(timer);
@@ -38736,7 +38879,16 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #transport #play-btn{ width:52px; height:52px; flex-basis:52px; }
     body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #transport #play-btn svg{ width:36px !important; height:36px !important; }
     /* last row: speed / marks / A-B / cut / sleep | volume, pin */
-    body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport{ order:3; height:var(--cv-row); justify-content:flex-start; flex:0 1 auto; min-width:0; }
+    body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport{ order:3; height:var(--cv-row); justify-content:flex-start; flex:0 1 auto; min-width:0; --qb-slot:38px; }
+    /* Every tool button gets the same slot, whether it sits alone (Stems, Headphone space, Marks, Cut) or inside a wrapper
+       with its dropdown (Speed, A-B, Sleep, EQ...). Before, only the lone buttons could shrink, so on a crowded row they
+       took all of the squeeze and came out half size next to full-size neighbours. Now, when the row is short of room,
+       every slot shrinks by the same amount. Cast keeps its own two-button group. */
+    body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport > :not([data-item-wrapper="cast"]),
+    body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport > :is([data-item-wrapper="framestep"], [data-item-wrapper="viewmode"]) > .pill-btn{
+      flex:0 1 var(--qb-slot); width:var(--qb-slot); min-width:0;
+    }
+    body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport > div:not([data-item-wrapper="cast"], [data-item-wrapper="framestep"], [data-item-wrapper="viewmode"]) > .pill-btn{ width:100%; }
     /* Too many tools to share a line with the volume: the row gets its own line, and its buttons spread over it edge to edge,
        lined up with the play controls above (same 6px inset), instead of bunching on the left (pp-quickbar-fit in player-layout.js). */
     body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport.qb-full{
@@ -41482,7 +41634,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   // is on the home screen, every 30 s otherwise (Android says which, and tells us when one is placed: 'widgetWant').
   var feedLast = '', feedWant = true, feedTimer = 0;
   function feedData(){
-    var A = api(), w = wapi(), t = A ? A.tracks() : [], out = { up: [], pls: [], sleep: null, prog: null, cur: null };
+    var A = api(), w = wapi(), t = A ? A.tracks() : [], out = { up: [], pls: [], sleep: null, prog: null, cur: null, hist: [], fade: 0 };
     try {
       (w && w.upNext ? w.upNext(30) : []).forEach(function(i){ var x = t[i]; if (x) out.up.push({ id: String(x.dbId), t: x.title || '', a: x.artist || '', art: x.nativeArt || '' }); });
     } catch(e){}
@@ -41503,6 +41655,10 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       if (s && s.mode && s.mode !== 'off') out.sleep = { mode: s.mode, end: s.mode === 'duration' && isFinite(s.ms) ? Math.round((Date.now() + s.ms) / 5000) * 5000 : 0, left: s.left || 0 };
       else out.sleep = { mode: 'off' };
     } catch(e){}
+    // For widget buttons pressed while Android holds this page (WidgetActions.kt): Resume plays this history, and the
+    // sleep buttons fade out as the app's own sleep timer does.
+    try { var K = kit(); if (K && K.history) out.hist = K.history().slice(0, 50).map(function(h){ return String(h.id); }); } catch(e){}
+    try { out.fade = +localStorage.getItem('ppSleepFade') || 0; } catch(e){}
     try {
       if (window.__ppProgress){
         var g = window.__ppProgress(), hrs = 0;
