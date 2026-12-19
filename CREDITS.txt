@@ -195,12 +195,16 @@ AI on your phone: the models
     Why: High-quality vocal / instrumental splitting, karaoke, crowd and reverb removal, and the vocals in the hybrid multi-stem sets.
     Licence: MIT (Ultimate Vocal Remover)
     https://github.com/Anjok07/ultimatevocalremovergui
+    Web version: the browser downloads the same files from LeeAeron's Hugging Face copy of the UVR release,
+    because GitHub does not let browsers download release files.
+    https://huggingface.co/LeeAeron/uvr_mdx-net
 
 * MDX-Net (kuielab, leaderboard A and B models)
     By: Minseok Kim, Woosung Choi, Jaehwa Chung, Daewon Lee and Soonyoung Jung (KUIELab); files from the UVR model release
     Why: The quick 4-stem sets (vocals, drums, bass, other).
     Licence: MIT
     https://github.com/kuielab/mdx-net
+    Web version: files from LeeAeron's Hugging Face copy of the UVR release (https://huggingface.co/LeeAeron/uvr_mdx-net).
 
 * Demucs, half-precision file (htdemucs fp16 weights)
     By: Meta (Demucs, MIT); ONNX export by adowu
@@ -384,22 +388,28 @@ AI on your phone: the models
     https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512
 
 * LFM2.5 1.2B Instruct
-    By: Liquid AI; LiteRT-LM build by the LiteRT community (Google)
-    Why: A fast, small chat model for Bloopy, run on the phone GPU or CPU.
+    By: Liquid AI; LiteRT-LM build by the LiteRT community (Google); ONNX build (web version) by Liquid AI
+    Why: A fast, small chat model for Bloopy, run on the phone GPU or CPU, or in the browser.
     Licence: LFM Open License v1.0 (text in Part 2). Press Play is free, not commercial use.
     https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct
+    https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-ONNX
 
 * Qwen3 and Qwen3.5 (0.6B, 0.8B, 1.7B, 4B, 4B Instruct 2507)
-    By: The Qwen team, Alibaba Cloud; LiteRT-LM builds by the LiteRT community (Google)
+    By: The Qwen team, Alibaba Cloud; LiteRT-LM builds by the LiteRT community (Google); ONNX builds of Qwen3 0.6B and 1.7B
+    and Qwen2.5 1.5B (web version) by the onnx-community on Hugging Face
     Why: Faster and smarter chat models for Bloopy.
     Licence: Apache 2.0
     https://huggingface.co/Qwen
+    https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX
+    https://huggingface.co/onnx-community/Qwen3-1.7B-ONNX
+    https://huggingface.co/onnx-community/Qwen2.5-1.5B-Instruct
 
 * Gemma 3 1B
-    By: Google DeepMind; LiteRT version by the litert-community on Hugging Face
+    By: Google DeepMind; LiteRT version by the litert-community on Hugging Face; ONNX version (web version) by the onnx-community
     Why: A quick, small chat model for Bloopy.
     Licence: Gemma terms of use (https://ai.google.dev/gemma/terms)
     https://huggingface.co/litert-community/Gemma3-1B-IT
+    https://huggingface.co/onnx-community/gemma-3-1b-it-ONNX
 
 * Phi-4-mini-instruct
     By: Microsoft; LiteRT version by the litert-community on Hugging Face

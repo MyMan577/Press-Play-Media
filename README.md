@@ -35,6 +35,16 @@ What this repository adds on top: `manifest.json`, the icons, `sw.js` (offline c
 
 To update to a newer app version: build `www/` in Terrifying-Press, copy its contents over this folder, put the manifest/icon links and the service worker script back into `index.html`, and bump `CACHE_NAME` in `sw.js`.
 
+### Web-only changes in `vocal-separator.js`
+
+The Android app's AI file is not copied over unchanged. Keep these parts when updating:
+
+- **Background worker:** every model runs in onnxruntime-web's proxy worker (`ORT_PROXY`, `ortSetup`, `tfImport`), so the page stays responsive.
+- **Models the app runs in Java, ported to JS:** the block that starts `web version: Android models that also run in the browser` (just after `const NATIVE`) turns on every app-only model the browser can run, and takes the UVR files from LeeAeron's Hugging Face copy because GitHub release downloads are blocked in browsers. The block that starts `web version: the Android app's Java engines` holds the ports: the multi-model sets (Demucs FT, MDX-Net A/B, hybrids), DrumSep (drum kit) and the UVR VR models (De-Echo, DeEcho-DeReverb, BVE). `runEngine` calls them for `multi` and `vr` models.
+- **Bloopy's chat models:** `WEB_CHAT` swaps the app-only LiteRT-LM models that have a browser-ready ONNX build (LFM2.5 1.2B, Gemma 3 1B, Qwen3 0.6B and 1.7B, Qwen2.5 1.5B) for that build, and `ensureModel` loads it with its own file type and hides Qwen3's thinking.
+
+Still app only: the RoFormers, BS Conformer, MDX23C and Mega (their files are only in Terrifying-Press's GitHub releases), SCNet (left out on purpose), Spleeter 5 stems, Parakeet and Qwen3-ASR, and the 3B to 4B chat models, Gemma 4 and Qwen3.5.
+
 ## Privacy
 
 Your media files stay in your browser's storage and are never uploaded. There are no analytics or tracking, and no accounts apart from the optional one in the Campaign Table game. The app only goes online for the things below, and each one has a switch under **Settings, Privacy & internet**. **Offline mode** there blocks them all at once.
