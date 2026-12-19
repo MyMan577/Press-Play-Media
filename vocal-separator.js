@@ -5595,7 +5595,10 @@
               // A word that starts before the word written ahead of it was sung over it (an echo with no brackets): from there on it is
               // a second voice, so both light up together.
               const vo = []; let cur = [], top = -1; lead.forEach(i => { if (cur.length && at[i] < at[cur[cur.length - 1]] - 0.05) { vo.push(cur); cur = []; } cur.push(i); if (top < 0 || at[i] >= at[top]) top = i; }); if (cur.length) vo.push(cur);
-              vo.forEach(g => g.forEach(i => { const v = after(g, i); nx[i] = v < Infinity ? v : i === top ? e : Math.min(e, tail(i)); fe[i] = v < Infinity ? v : Math.min(e, i === Z ? WE : tail(i)); }));
+              // With more than one voice in the line, the lead's last word stops being lit when it is sung (not at the end of the line),
+              // so it never sits over the backing that comes after it.
+              const multi = segs.length > 0 || vo.length > 1;
+              vo.forEach(g => g.forEach(i => { const v = after(g, i); fe[i] = v < Infinity ? v : Math.min(e, i === Z ? WE : tail(i)); nx[i] = v < Infinity ? v : i === top && !multi ? e : fe[i]; }));
               segs.forEach(g => g.forEach(i => { const v = after(g, i); nx[i] = fe[i] = v < Infinity ? v : (i === Z ? WE : tail(i)); }));
             } else {
               // No word timings, so each word gets a share of the line by its length, at the song's own pace. Long gaps after a line are not sung.
@@ -5603,7 +5606,7 @@
               const dur = Math.max(0.3, Math.min(e > s ? e - s : 3, pace > 0 ? 0.15 + lt * pace : 0.5 + lead.length * 0.42 + lt * 0.03)); let acc = 0;
               lead.forEach(i => { at[i] = s + dur * acc / lt; acc += len[i]; });
               const leadEnd = s + dur;
-              lead.forEach((i, q) => { const z = q + 1 < lead.length; nx[i] = z ? at[lead[q + 1]] : e; fe[i] = z ? nx[i] : Math.min(e, leadEnd); });
+              lead.forEach((i, q) => { const z = q + 1 < lead.length; fe[i] = z ? at[lead[q + 1]] : Math.min(e, leadEnd); nx[i] = z ? fe[i] : segs.length ? fe[i] : e; });
               segs.forEach(g => {
                 const a = g[0], b = g[g.length - 1]; let st = 0; g.forEach(i => { st += len[i]; });
                 const t0 = a > 0 ? at[a - 1] : at[b + 1], lim = Math.max(leadEnd, e > s ? e : leadEnd);
@@ -5668,13 +5671,28 @@
             if (!a) { box.style.display = 'none'; lastId = null; return; }
             if (keyOf(t) !== lastId) { loadCues(); status(); stSync = +syncMap()[t.dbId] || 0; stSyncUi(); }
             const now = aud.currentTime - stSync, n = now - off; let txt = '', s0 = -1, e0 = -1;
-            if (isOn() && cues.length) for (const c of cues) { if (c.s > n) break; if (n < c.e) { txt += (txt ? '\n' : '') + c.text; if (s0 < 0) s0 = c.s; e0 = Math.max(e0, c.e); } }
+            const act = [];
+            if (isOn() && cues.length) for (const c of cues) { if (c.s > n) break; if (n < c.e) { act.push(c); txt += (txt ? '\n' : '') + c.text; if (s0 < 0) s0 = c.s; e0 = Math.max(e0, c.e); } }
             // Whisper and online lyrics save the same words twice (synced lyrics and subtitles). Only one copy shows: the lyrics,
             // which can carry each word's real time for the sing-along highlight; the CC subtitles show when there are no lyrics.
             const lyOn = !!(lyEl && lyEl.classList.contains('show'));
             if (lyOn) txt = '';
             if (!txt && preview && !lyOn) { txt = 'This is how the words will look'; s0 = n - (n % 4); e0 = s0 + 4; }
-            if (txt !== shown) { shown = txt; stFill(sp, txt, s0, e0, cuePace); }
+            if (txt !== shown) {
+              shown = txt;
+              // Two captions on screen at once (a backing line over the lead): each one's words start at its own time, not after the other's.
+              let wt = null;
+              if (act.length > 1 && !ST.sdh) {
+                const at = []; let end = 0;
+                for (const c of act) {
+                  const w = String(c.text).split(/\s+/).filter(Boolean), u = w.map(x => x.length + 1.5), tot = u.reduce((a, b) => a + b, 0) || 1;
+                  const d = Math.max(0.3, Math.min(c.e - c.s, cuePace > 0 ? 0.15 + tot * cuePace : 0.5 + w.length * 0.42 + tot * 0.03)); let acc = 0;
+                  u.forEach(x => { at.push(c.s + d * acc / tot); acc += x; }); end = Math.max(end, c.s + d);
+                }
+                wt = { at, end };
+              }
+              stFill(sp, txt, s0, e0, cuePace, wt);
+            }
             box.style.display = txt && sp.__stT ? 'block' : 'none';
             stMark(sp, n);
             if (lyOn) stMark(lyEl.querySelector('.ly-cur'), now);
