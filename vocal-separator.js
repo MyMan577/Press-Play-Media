@@ -161,18 +161,6 @@
   // ---------- native ONNX bridge (Android app only; the web version is unchanged) ----------
   const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   const NP = NATIVE ? window.Capacitor.Plugins.OnnxSeparator : null;
-  // Models run in a background worker (onnxruntime-web's proxy mode), so the page keeps responding while one works.
-  // Before, every model ran on the page's own thread and the app froze for as long as it took. If the worker ever fails
-  // to start in this browser, ppvOrtNoProxy is set and the next load runs models on the page again.
-  const ORT_PROXY = (() => {
-    if (NATIVE || typeof Worker === 'undefined') return false;
-    try { return localStorage.getItem('ppvOrtNoProxy') !== '1'; } catch (e) { return true; }
-  })();
-  const proxyFailed = e => {
-    if (!ORT_PROXY) return;
-    const m = String((e && e.message) || e || '');
-    if (/initWasm|proxy worker|worker not ready/i.test(m)) { try { localStorage.setItem('ppvOrtNoProxy', '1'); } catch (x) {} }
-  };
   let curStatus = null;
   if (NATIVE) {
     // The separator only needs ort.Tensor from ORT; the real inference happens natively.
@@ -1124,25 +1112,8 @@
   }
 
   // ---------- runtime ----------
-  // In worker mode the worker takes over every buffer it is handed (the arrays here would come back empty), and our loops
-  // reuse their arrays, so run() hands it copies of the inputs. A copy costs far less than the model run itself.
-  function ortSetup() {
-    if (!window.ort || ort.__ppSetup) return;
-    ort.__ppSetup = true;
-    if (!ORT_PROXY) return;
-    ort.env.wasm.proxy = true;
-    const P = ort.InferenceSession.prototype, run0 = P.run;
-    P.run = function (feeds, a, b) {
-      const f = {};
-      for (const k in feeds) {
-        const t = feeds[k];
-        f[k] = t instanceof ort.Tensor && t.location === 'cpu' && t.type !== 'string' ? new ort.Tensor(t.type, t.data.slice(), t.dims) : t;
-      }
-      return run0.call(this, f, a, b);
-    };
-  }
-  const loadOrt = () => window.ort ? Promise.resolve(ortSetup()) : new Promise((res, rej) => {
-    const s = document.createElement('script'); s.src = ORT + 'ort.all.min.js'; s.onload = () => { ortSetup(); res(); }; s.onerror = () => rej(new Error('Could not load onnxruntime-web'));
+  const loadOrt = () => window.ort ? Promise.resolve() : new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = ORT + 'ort.all.min.js'; s.onload = res; s.onerror = () => rej(new Error('Could not load onnxruntime-web'));
     document.head.appendChild(s);
   });
   async function makeSession(key, gpu, lv) {
@@ -1154,7 +1125,7 @@
     if (engineDead) throw new Error('The audio engine crashed earlier and cannot recover until the app is reloaded. Reload the app, then try again.');
     const buf = await getPart(key);
     if (!buf) throw new Error('Model file "' + key + '" is missing. Press Split again to download it.');
-    let u8 = new Uint8Array(buf);
+    const u8 = new Uint8Array(buf);
     if (u8.length < 1024 || u8[0] === 0x3C) {                          // a 404/HTML page or truncated file got saved: drop it so the next run re-downloads
       await idbDel(key).catch(() => {});
       throw new Error('The downloaded model "' + key + '" was not a valid ONNX file (' + u8.length + ' bytes). I deleted it: press Split again to re-download.');
@@ -1175,12 +1146,12 @@
     for (const t of tries) {
       try {
         ort.env.wasm.numThreads = t.th;
-        if (!u8.byteLength) u8 = new Uint8Array(await getPart(key));   // worker mode moved the last try's copy into the worker
+        ort.env.wasm.proxy = false;   // worker mode hands our input buffers to the worker (detaching them), and our loops reuse those buffers
         await new Promise(r => setTimeout(r, 30));          // let the status text paint first
         return await ort.InferenceSession.create(u8, Object.assign({}, base, { executionProviders: t.eps, graphOptimizationLevel: t.opt }));
       } catch (e) {
-        last = e; if (!first) first = e; console.warn('session create failed', key, t, e); proxyFailed(e);
-        if (/abort|not initialized|initializeWebAssembly|initWasm/i.test(errText(e))) { engineDead = true; break; }   // retrying after an abort only produces "WebAssembly is not initialized yet" and hides the real cause
+        last = e; if (!first) first = e; console.warn('session create failed', key, t, e);
+        if (/abort|not initialized|initializeWebAssembly/i.test(errText(e))) { engineDead = true; break; }   // retrying after an abort only produces "WebAssembly is not initialized yet" and hides the real cause
         await new Promise(r => setTimeout(r, 50));
       }
     }
@@ -2719,13 +2690,6 @@
   const whOk = k => !!WH[k] && ((!whPk(k) && !WH[k][2]?.qw) || NATIVE);   // Parakeet only exists in the app
   const LANGS = [['', 'Auto-detect'], ['english', 'English'], ['spanish', 'Spanish'], ['french', 'French'], ['german', 'German'], ['italian', 'Italian'], ['portuguese', 'Portuguese'], ['dutch', 'Dutch'], ['russian', 'Russian'], ['polish', 'Polish'], ['turkish', 'Turkish'], ['arabic', 'Arabic'], ['hindi', 'Hindi'], ['japanese', 'Japanese'], ['korean', 'Korean'], ['chinese', 'Chinese'], ['indonesian', 'Indonesian'], ['swedish', 'Swedish'], ['ukrainian', 'Ukrainian']];
   let tfMod = null, asr = null, asrId = '';
-  // transformers.js (Whisper, Bloopy's chat and voice) has its own copy of onnxruntime-web: same background-worker mode.
-  // The library copies its inputs for the worker itself.
-  const tfImport = async () => {
-    const m = await import(TF_URL);
-    try { if (ORT_PROXY && m.env.backends.onnx.wasm) m.env.backends.onnx.wasm.proxy = true; } catch (e) { if (typeof ppCaught === "function") ppCaught(e); }
-    return m;
-  };
   // Optional: run Whisper on the phone's GPU (WebGPU). Off unless ticked in the Whisper panel; any failure drops back to the CPU for the rest of the session.
   let wGpuFailed = false;
   const wGpu = () => { try { return !wGpuFailed && !!navigator.gpu && localStorage.getItem('ppvWGpu') === '1'; } catch (e) { return false; } };
@@ -2733,7 +2697,7 @@
     const ent0 = Object.values(WH).find(v => v[0] === id), dev = wGpu() && !(ent0 && ent0[2] && ent0[2].noGpu) ? 'webgpu' : 'wasm', key = id + '|' + dev;   // the biggest models are too large for the GPU path
     if (asr && asrId === key) return asr;
     if (asr) { try { await asr.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } asr = null; asrId = ''; }
-    if (!tfMod) { status('Loading Whisper…'); tfMod = await tfImport(); }
+    if (!tfMod) { status('Loading Whisper…'); tfMod = await import(TF_URL); }
     const cb = p => { if (p && p.status === 'progress' && p.file) status('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); else if (p && p.status === 'ready') status('Whisper ready.'); };
     if (dev === 'webgpu') {
       try {
@@ -2810,7 +2774,7 @@
   let whTok = null, whTokId = '';
   async function whTokenizer(repo, status) {
     if (whTok && whTokId === repo) return whTok;
-    if (!tfMod) { status('Loading text tools…'); tfMod = await tfImport(); }
+    if (!tfMod) { status('Loading text tools…'); tfMod = await import(TF_URL); }
     whTok = await tfMod.AutoTokenizer.from_pretrained(repo); whTokId = repo; return whTok;
   }
   let whBankCache = null, whFft = null, whWin = null;
@@ -4903,7 +4867,8 @@
     const freeBg = () => { if (bgCache) { Object.values(bgCache).forEach(s => s && s.release && s.release()); bgCache = null; } };
     const surpDue = () => Date.now() - (parseInt(ls('ppvSurpLast') || '0', 10)) >= parseInt(ls('ppvSurpEv') || '24', 10) * 3600000;
     async function bgTick() {
-      if (bgBusy) return; const bgOn = ls('ppvBg') === '1', surpOn = ls('ppvSurp') === '1' && ls('ppFocusMode') !== '1' && ls('ppLiteMode') !== '1';   // no surprise playlists in Lite or Focus const a = A();
+      if (bgBusy) return; const bgOn = ls('ppvBg') === '1', surpOn = ls('ppvSurp') === '1' && ls('ppFocusMode') !== '1' && ls('ppLiteMode') !== '1';   // no surprise playlists in Lite or Focus
+      const a = A();
       if (!a || (!bgOn && !surpOn)) { freeBg(); return; }
       if (!(await isAway())) { freeBg(); return; }
       bgBusy = true;
@@ -6302,6 +6267,10 @@
       qwen3_17: { id: 'litert-community/Qwen3-1.7B', label: 'Qwen3 1.7B 4-bit (LiteRT-LM, app only, ~980 MB, fast and good)', mb: 980, lm: true, think: true, lid: 'lm_qwen3_17', url: 'https://huggingface.co/litert-community/Qwen3-1.7B/resolve/3e71fdc616e563401dead2e0992fbf39c79390f6/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm' },
       qwen35_08: { id: 'litert-community/Qwen3.5-0.8B', label: 'Qwen3.5 0.8B (LiteRT-LM, app only, ~490 MB, fast)', mb: 490, lm: true, think: true, lid: 'lm_qwen35_08', url: 'https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/3c9bcc8abb15bb26e89ed2b046b9cc800a606760/Qwen3.5-0.8B_mixed48_h1024.litertlm' },
       qwen3_06: { id: 'litert-community/Qwen3-0.6B', label: 'Qwen3 0.6B 4-bit (LiteRT-LM, app only, ~345 MB, tiny and quick)', mb: 345, lm: true, think: true, lid: 'lm_qwen3_06', url: 'https://huggingface.co/litert-community/Qwen3-0.6B/resolve/8d42ab5f1db14cad987fac57aeb17d070f9e180d/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm' },
+      // LFM2.5 1.2B Instruct (Liquid AI, LFM Open License v1.0): a hybrid convolution + attention model, quick on a phone CPU and
+      // ahead of Qwen3 1.7B and Gemma 3 1B on instruction following per its model card. The int4_gpu file runs on the phone GPU and the
+      // CPU (LiteRT-LM 0.16 to 0.20); the app tries the GPU first, the CPU if that fails. Revision pinned.
+      lfm25_12: { id: 'litert-community/LFM2.5-1.2B-Instruct', label: 'LFM2.5 1.2B (LiteRT-LM, app only, ~740 MB, fast and smart for its size)', mb: 736, lm: true, lid: 'lm_lfm25_12', url: 'https://huggingface.co/litert-community/LFM2.5-1.2B-Instruct/resolve/73c3cabdcf10ca251c63c9707e52ee0f6a25ea17/LFM2.5-1.2B-Instruct_int4_gpu.litertlm' },
       // Ministral 3 3B (Mistral, Apache-2.0): the file's graph was rewritten for the phone GPU on 2026-10-06 (revision pinned to it); the app tries the GPU first, the CPU if that fails.
       ministral3: { id: 'litert-community/Ministral-3-3B-Instruct-2512', label: 'Ministral 3 3B (LiteRT-LM, GPU, app only, ~2.3 GB, strong phone)', mb: 2340, lm: true, lid: 'lm_ministral3', url: 'https://huggingface.co/litert-community/Ministral-3-3B-Instruct-2512/resolve/4a82790a583e38c8101b7632aafa0ab84a7dea7d/Ministral-3-3B-Instruct-2512_q4_block32_ekv4096.litertlm' },
       smol135: { id: 'HuggingFaceTB/SmolLM2-135M-Instruct', label: 'SmolLM2 135M (tiny, ~150 MB, the old one)', mb: 150, file: 'onnx/model_quantized.onnx', eos: ['<|im_end|>'], lid: 'llm_smollm2' }
@@ -6408,7 +6377,7 @@
     const vCat = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
     const vDot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
     const vHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h >>> 0; };
-    const tfLoad = async () => { if (!tfMod) tfMod = await tfImport(); try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } return tfMod; };
+    const tfLoad = async () => { if (!tfMod) tfMod = await import(TF_URL); try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } return tfMod; };
     const dlSay = (say, what) => p => { if (say && p && p.status === 'progress' && p.file) say('Downloading ' + what + ' ' + Math.round(p.progress || 0) + '%'); };
     // Ask once before a big download (same pattern as the chat brain). Returns true when it asked, so the caller stops and waits for the answer.
     const dlAsk = (flag, msg, go) => { if (lsGet(flag) === '1') return false; add('bot', msg); actions([['Download', (b, d) => { d.remove(); lsSet(flag, '1'); go(); }], ['Not now', (b, d) => d.remove()]]); return true; };
@@ -7099,7 +7068,7 @@
         if (NATIVE && !llmNativeFailed) {                                // native models don't need the web AI library at all
           if (CHAT_MODELS[chatKey()].lm) { try { gen = await nativeLm(say); lsSet('ppvChatDl', '1'); return gen; } catch (e) { console.warn('Native chat model failed, using the web version', e); llmNativeFailed = true; say('Native brain unavailable, using the web version\u2026'); } }
         }
-        if (!tfMod) tfMod = await tfImport();
+        if (!tfMod) tfMod = await import(TF_URL);
         if (NATIVE && !llmNativeFailed && !CHAT_MODELS[chatKey()].lm) {
           try { gen = await nativeBrain(say); lsSet('ppvChatDl', '1'); return gen; }
           catch (e) { console.warn('Native chat model failed, using the web version', e); llmNativeFailed = true; say('Native brain unavailable, using the web version…'); }
@@ -7234,13 +7203,33 @@
       const ks = await caches.keys();
       for (const k of ks) if (/transformers/i.test(k)) { const c = await caches.open(k); for (const r of await c.keys()) if (/SmolLM2|Qwen2\.5-0\.5B|Llama-3\.2-1B/i.test(r.url)) await c.delete(r); }
     }
-    // Switch the chat model: drop the loaded one, and ask for the new download the next time Bloopy chats.
+    // Is chat model k already on this phone? In the app: its model file. In a browser: its ONNX file in the transformers.js cache
+    // (the app-only models run as Qwen2.5 0.5B there, see webId).
+    async function chatOnDevice(k) {
+      const m = CHAT_MODELS[k]; if (!m) return false;
+      try {
+        if (NATIVE && m.lid) return !!(await NP.exists({ id: m.lid })).ready;
+        if (!window.caches || !(await caches.has('transformers-cache'))) return false;
+        const want = 'huggingface.co/' + webId(k) + '/resolve/', c = await caches.open('transformers-cache');
+        return (await c.keys()).some(r => r.url.includes(want) && /\.onnx(\?|$)/.test(r.url));
+      } catch (e) { return false; }
+    }
+    // ppvChatDl says "the chosen chat model is downloaded". Song Talk, translation, Lyric Fix and the warm start go by it, so keep it
+    // true to what is really on the phone (a model can also be installed or removed from Settings, Downloads).
+    async function syncChatDl() {
+      const k = chatKey(), on = await chatOnDevice(k);
+      if (!gen && chatKey() === k) lsSet('ppvChatDl', on ? '1' : '0');   // skip if the model was switched again meanwhile, or is loaded (then it is surely there)
+    }
+    // Switch the chat model: drop the loaded one. If the new one is already downloaded it is ready at once; otherwise Bloopy
+    // asks before downloading it, the next time he needs it.
     async function setChatModel(k) {
       if (!CHAT_MODELS[k]) return;
+      if (lsGet('ppvBrain') == null && brainOn()) lsSet('ppvBrain', '1');   // the brain was on only because a model was downloaded: picking another keeps it on
       try { localStorage.setItem('ppvChatModel', k); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
       CHAT_MODEL = webId(k); llmNativeFailed = false; dlOk = false;
       await unloadModel();
       lsSet('ppvChatDl', '0');
+      await syncChatDl();
     }
     // AGENT START
     // ---------- Agent: Bloopy does things when asked ----------
@@ -9068,7 +9057,8 @@
       const members = pl ? tr.map((t, i) => i).filter(i => !tr[i].stem && (tr[i].playlistIds || []).includes(pl.id)) : [], mem = new Set(members.map(i => String(tr[i].dbId)));
       const removedNow = new Set(); Object.keys(meta.added).forEach(id => { if (pl && !mem.has(id)) { if (byId.has(id)) removedNow.add(byId.get(id)); delete meta.added[id]; } });   // you took it out: no block, it is only skipped for this pass (use Block to keep it out)
       const cur = A.currentIndex() >= 0 ? String(tr[A.currentIndex()].dbId) : null, lastPlay = {}; s.seq.forEach(e => { lastPlay[e[0]] = Math.max(lastPlay[e[0]] || 0, e[1]); });
-      const drop = members.filter(i => s.blocked[String(tr[i].dbId)]).map(i => String(tr[i].dbId)); let aged = 0;   // blocked songs always leave const maxAged = Math.ceil(mx.size * 0.3);
+      const drop = members.filter(i => s.blocked[String(tr[i].dbId)]).map(i => String(tr[i].dbId)); let aged = 0;   // blocked songs always leave
+      const maxAged = Math.ceil(mx.size * 0.3);   // at most 30% of a mix is refreshed for age in one pass
       Object.entries(meta.added).forEach(([id, at]) => {
         if (id === cur || drop.includes(id)) return;              // never pull the song that is playing
         const sk = s.sk[id], played = (lastPlay[id] || 0) > at, skipped = sk && sk[1] > at && sk[0] >= 2;
@@ -11063,7 +11053,7 @@
       voice: ppVoiceApi,
       songTalk: i => startSongTalk(i),
       lyricFix: i => startLyFix(i),
-      chat: { ctx: ctxOf, ready: () => !!gen || lsGet('ppvChatDl') === '1', mb: () => CHAT_MODELS[chatKey()].mb, ask: async (msgs, opts, say) => { if (chatBusy) throw new Error('Bloopy is busy chatting. Try again in a moment.'); clearTimeout(idleT); const g = await ensureModel(say || (() => {})); try { opts = Object.assign({}, opts || {}); if (opts.onText) { if (g.lm) opts.streamer = { callback_function: opts.onText }; delete opts.onText; } const o = await g(msgs, opts); const gt = o[0].generated_text; return String(Array.isArray(gt) ? gt[gt.length - 1].content : gt).trim(); } finally { idleUnload(); } }, isOn: () => chatOn, setOn: setChatOn, free: freeChat, setModel: setChatModel, models: CHAT_MODELS, key: chatKey, brainOn, setBrain, memory: { get: memN, set: setMem, max: MEM_MAX } },
+      chat: { ctx: ctxOf, ready: () => !!gen || lsGet('ppvChatDl') === '1', mb: () => CHAT_MODELS[chatKey()].mb, ask: async (msgs, opts, say) => { if (chatBusy) throw new Error('Bloopy is busy chatting. Try again in a moment.'); clearTimeout(idleT); const g = await ensureModel(say || (() => {})); try { opts = Object.assign({}, opts || {}); if (opts.onText) { if (g.lm) opts.streamer = { callback_function: opts.onText }; delete opts.onText; } const o = await g(msgs, opts); const gt = o[0].generated_text; return String(Array.isArray(gt) ? gt[gt.length - 1].content : gt).trim(); } finally { idleUnload(); } }, isOn: () => chatOn, setOn: setChatOn, free: freeChat, setModel: setChatModel, onDevice: chatOnDevice, syncDl: syncChatDl, models: CHAT_MODELS, key: chatKey, brainOn, setBrain, memory: { get: memN, set: setMem, max: MEM_MAX } },
       start() { key = ''; set('start', blLine('start', L.start), 900); },
       opened() {
         if (greeted || !on) return; greeted = true;
@@ -11171,7 +11161,22 @@
       cbr.closest('label').insertAdjacentHTML('afterend', '<label class="ppv-c" style="display:block">Chat model: <select id="ppv-chat-model" style="width:100%;display:block"></select></label>');
       const cmod = p.querySelector('#ppv-chat-model');
       cmod.innerHTML = Object.keys(mas.chat.models).filter(k => NATIVE || !mas.chat.models[k].lm).map(k => '<option value="' + k + '">' + mas.chat.models[k].label + '</option>').join('');
-      cmod.value = mas.chat.key(); cmod.onchange = () => mas.chat.setModel(cmod.value);
+      cmod.value = mas.chat.key();
+      // A tick marks the models already on this phone: switching to one of those is instant, the others download when first needed.
+      cmod.insertAdjacentHTML('afterend', '<div class="ppv-note" id="ppv-chat-model-note" style="display:none">\u2713 = already downloaded, ready to use.</div>');
+      const markOn = async () => {
+        let any = false;
+        for (const o of Array.from(cmod.options)) { const on = await mas.chat.onDevice(o.value); any = any || on; o.textContent = (on ? '\u2713 ' : '') + mas.chat.models[o.value].label; }
+        const n = p.querySelector('#ppv-chat-model-note'); if (n) n.style.display = any ? 'block' : 'none';
+      };
+      markOn(); mas.chat.syncDl();
+      cmod.onchange = async () => {
+        const k = cmod.value, m = mas.chat.models[k];
+        await mas.chat.setModel(k);
+        const on = await mas.chat.onDevice(k), name = m.label.replace(/\s*\([^)]*\)\s*$/, '');
+        status(on ? name + ' is ready: it is already downloaded.' : name + ' downloads (about ' + (m.mb >= 1000 ? Math.round(m.mb / 100) / 10 + ' GB' : m.mb + ' MB') + ') the next time Bloopy needs it.');
+        markOn();
+      };
       [['#ppv-clen', chatLenKey], ['#ppv-csty', chatStyleKey], ['#ppv-slen2', sumLenKey], ['#ppv-ssty2', sumStyleKey], ['#ppv-close2', closeKey]].forEach(([q, f]) => { const x = p.querySelector(q); if (x) x.value = f(); });
       { const tp = p.querySelector('#ppv-topics'); tp.value = favTopics(); tp.onchange = () => setFavTopics(tp.value); }
       const ms = p.querySelector('#ppv-mem'), mv = p.querySelector('#ppv-mem-val'), memTxt = n => n === 0 ? 'none' : n + (n === 1 ? ' exchange' : ' exchanges');
@@ -11184,7 +11189,7 @@
         if (NATIVE && lg && ll) { ll.style.display = 'block'; try { lg.checked = localStorage.getItem('ppvLmGpu') !== '0'; } catch (e) { lg.checked = true; }
           lg.onchange = () => { try { localStorage.setItem('ppvLmGpu', lg.checked ? '1' : '0'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }; } }
       cg.onchange = () => { try { localStorage.setItem('ppvChatGpu', cg.checked ? '1' : '0'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
-      p.querySelector('#ppv-chatfree').onclick = async () => { try { await mas.chat.free(); status('Chat download removed.'); } catch (e) { status('Error: ' + errText(e)); } }; }
+      p.querySelector('#ppv-chatfree').onclick = async () => { try { await mas.chat.free(); status('Chat download removed.'); markOn(); } catch (e) { status('Error: ' + errText(e)); } }; }
     p.insertAdjacentHTML('beforeend', '<div class="ppv-bl-set"><div style="margin-top:10px"><b>Bloopy voice and listening</b></div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-mini-on"> Smarter understanding (MiniLM, ~25 MB download)</label>' +
       '<div class="ppv-note">Loose wording finds the right command, and songs can be requested by meaning, like something for a rainy drive. Needs the assistant on.</div>' +
