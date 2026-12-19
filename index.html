@@ -15060,11 +15060,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     PPNative.setMemc(nativeMemcConfig());
     // The AI upscaler's shader passes, built here once and handed to the native engine (8 outputs per pass, frames
     // stored bottom row first there too).
-    if (enhMaster && enhAI !== 'off' && PPNative.setSrModel){
-      if (window.PP_SR_MODELS){ try { const sp = srSpec(enhAI, 8, true); if (sp) PPNative.setSrModel(enhAI, sp); } catch (e){ console.warn('[ai upscale]', e); } }
+    // Built once per model: the bridge sends each model only once anyway, and building the shader source is heavy
+    // (it ran on every Compare drag move and every 700 ms poll below).
+    if (enhMaster && enhAI !== 'off' && PPNative.setSrModel && !nativeSrBuilt[enhAI]){
+      if (window.PP_SR_MODELS){ try { const sp = srSpec(enhAI, 8, true); if (sp){ PPNative.setSrModel(enhAI, sp); nativeSrBuilt[enhAI] = true; } } catch (e){ console.warn('[ai upscale]', e); } }
       else srEnsureLoaded();
     }
   }
+  var nativeSrBuilt = {};   // var: nativeMemcPush can run before this line is reached
   setInterval(nativeMemcPush, 700);   // sliders change these without calling memcSync; the bridge only sends changes
   if (window.PPNative) PPNative.hooks.memcStatus = (st) => {
     memcExtraSec = Math.max(0, (st && st.extraMs) || 0) / 1000;    // subtitles follow the extra picture lag, as on the web
@@ -15248,17 +15251,31 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     try { enhSplit.setPointerCapture(e.pointerId); } catch (x){}
     enhSplit.classList.add('drag');
   });
+  // A finger sends far more moves than the screen shows frames: keep only the newest and do the work once per frame.
+  // Each step moves the line, and redraws the picture only where needed (the native engine redoes just its last pass;
+  // a playing video picks up the new place with its next frame anyway).
+  let enhDragX = 0, enhDragRaf = 0;
+  function enhDragStep(){
+    enhDragRaf = 0;
+    const r = videoWrap.getBoundingClientRect(), p = enhPicRect();
+    const px = Math.max(p.vis.l, Math.min(p.vis.r, enhDragX - r.left - videoWrap.clientLeft));   // only where the picture can be seen
+    const x = Math.max(0.02, Math.min(0.98, (px - p.left) / Math.max(1, p.w)));
+    if (Math.abs(x - enhCompareX) < 0.0005) return;
+    enhCompareX = x;
+    enhSplitPaint();
+    if (memcActive && videoEl.paused) memcRepaint();
+    try { nativeMemcPush(); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
+  }
   enhSplit.addEventListener('pointermove', (e) => {
     if (!enhDrag || e.pointerId !== enhDrag.id) return;
     e.preventDefault(); e.stopPropagation();
-    const r = videoWrap.getBoundingClientRect(), p = enhPicRect();
-    const px = Math.max(p.vis.l, Math.min(p.vis.r, e.clientX - r.left - videoWrap.clientLeft));   // only where the picture can be seen
-    enhCompareX = Math.max(0.02, Math.min(0.98, (px - p.left) / Math.max(1, p.w)));
-    enhSplitPaint();
-    if (memcActive) memcRepaint();
-    try { nativeMemcPush(); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
+    enhDragX = e.clientX;
+    if (!enhDragRaf) enhDragRaf = requestAnimationFrame(enhDragStep);
   });
-  const enhDragEnd = (e) => { if (!enhDrag) return; e.stopPropagation(); enhDrag = null; enhSplit.classList.remove('drag'); };
+  const enhDragEnd = (e) => {
+    if (!enhDrag) return; e.stopPropagation(); enhDrag = null; enhSplit.classList.remove('drag');
+    if (enhDragRaf){ cancelAnimationFrame(enhDragRaf); enhDragStep(); }   // the line ends exactly where the finger left it
+  };
   enhSplit.addEventListener('pointerup', enhDragEnd);
   enhSplit.addEventListener('pointercancel', enhDragEnd);
   // keep the video's own taps and swipes from reacting to the handle
