@@ -189,7 +189,7 @@ function show(id){ document.querySelectorAll('.scr').forEach(function(s){ s.clas
 // A split song's stems are library tracks named "<song> (Vocals)", "(Drums)" ... with stemOf = the song's id.
 // One split adds its stems one after another, so a run of different parts in library order is one split.
 function role(t){
-  var m = /\(\s*([^()]+?)\s*\)\s*$/.exec(t.title || ''), n = (m ? m[1] : '').toLowerCase();
+  var n = tagOf(t);
   if (/^vocals?$/.test(n)) return 'vocals';
   if (/^(drums|bass|other|guitar|piano|lead|backing|male|female|kick|snare|cymbals|toms)$/.test(n)) return n;
   if (/^(instrumental|accompaniment|music)$/.test(n)) return 'inst';
@@ -200,7 +200,21 @@ function role(t){
 function splitsOf(song, all){
   var out = directSplits(song, all);
   out.slice().forEach(function(s){ Object.keys(s).forEach(function(r){ directSplits(s[r], all).forEach(function(sub){ sub.under = s; sub.from = r; out.push(sub); }); }); });
+  out.forEach(function(s){ PARTS.forEach(function(r){ if (s[r]) s[r] = cleanest(s[r], all); }); });
   return out;
+}
+// Clean-up models (noise, reverb, echo, crowd) give "<stem> (No noise)" and "<stem> (Noise)". The cleaned copy of a stem
+// plays and is charted in its place (the same part, clearer notes); the sound that was removed is never a part.
+// Older splits by those models were saved as (Vocals) and (Instrumental) and are read as before.
+var CLEANED = /^no (noise|reverb|echo|echo or reverb|crowd)$/;
+function tagOf(t){ var m = /\(\s*([^()]+?)\s*\)\s*$/.exec(t.title || ''); return m ? m[1].toLowerCase() : ''; }
+function cleanest(t, all){
+  for (var k = 0; k < 4; k++) {                            // cleaned more than once (reverb, then noise): the last copy
+    var id = String(t.dbId), c = null;
+    all.forEach(function(x){ if (x && x.stem && x.url && x !== t && x.stemOf != null && String(x.stemOf) === id && CLEANED.test(tagOf(x))) c = x; });
+    if (!c) break; t = c;
+  }
+  return t;
 }
 function directSplits(song, all){
   var id = String(song.dbId), out = [], cur = null;

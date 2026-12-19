@@ -11,6 +11,21 @@
   // so these files can only be downloaded by the Android app (Java); models marked nativeOnly are hidden in the browser.
   const UVR = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/';
   const RF = 'https://github.com/MyMan577/Terrifying-Press/releases/download/rofo-cpu-1/';
+  // MVSep Mega (ZFTurbo and MVSep, MIT): one BS-RoFormer for 53 instruments, cut in parts by tools/npu/rofo_export.py: a shared trunk
+  // (mega.onnx, spectrogram -> band features) and a small head per instrument (mega_<name>.onnx, band features -> its mask). Each
+  // instrument is downloaded on its own from the Mega menu in the Stems panel; a split runs the trunk once per group of heads.
+  const MG = 'https://github.com/MyMan577/Terrifying-Press/releases/download/mega-cpu-1/';
+  const MEGA_INST = ['accordion', 'acoustic-guitar', 'back-vocal', 'banjo', 'bass', 'bassoon', 'bells', 'bowed_strings', 'brass', 'cello',
+    'clarinet', 'congas', 'digital-piano', 'dobro', 'double-bass', 'drums', 'electric-guitar', 'flute', 'french-horn', 'glockenspiel',
+    'guitar', 'harmonica', 'harp', 'harpsichord', 'hh', 'keys', 'kick', 'lead-vocal', 'mandolin', 'marimba', 'oboe', 'organ', 'percussion',
+    'piano', 'saxophone', 'sitar', 'snare', 'strings', 'synth', 'tambourine', 'timpani', 'toms', 'triangle', 'trombone', 'trumpet', 'tuba',
+    'ukulele', 'viola', 'violin', 'vocal', 'wind', 'wind-chimes', 'woodwind'];   // the order of the model's mask estimators
+  // Track names. The broad ones say so, because they overlap the narrow ones (Guitar holds both guitars, Vocals all the voices).
+  const MEGA_NAMES = { 'back-vocal': 'Backing vocals', 'lead-vocal': 'Lead vocals', vocal: 'All vocals', hh: 'Hi-hat', guitar: 'All guitars',
+    strings: 'All strings', wind: 'All winds', keys: 'All keys', percussion: 'Percussion', drums: 'Drum kit', 'bowed_strings': 'Bowed strings' };
+  const megaName = k => MEGA_NAMES[k] || (k[0].toUpperCase() + k.slice(1)).replace(/[-_]/g, ' ');
+  // Instruments the person downloaded (Mega menu), in the model's order
+  const megaPicked = () => { let a = []; try { a = (localStorage.getItem('ppvMegaInst') || '').split(','); } catch (e) {} return MEGA_INST.filter(k => a.includes(k)); };
   // One MDX pass of a multi-stem set. key: where the file is stored (shared with the 2-stem model of the same file, so nothing downloads twice).
   const KL = (set, stem, nfft, dimT) => ({ kind: 'mdx', key: 'mx_kl' + set + '_' + stem, file: UVR + 'kuielab_' + set + '_' + stem + '.onnx', stem: stem[0].toUpperCase() + stem.slice(1), nfft, dimF: 2048, dimT, comp: 1.035 });
   const VFT = { kind: 'mdx', key: 'mdx_voc', file: 'UVR-MDX-NET-Voc_FT.onnx', stem: 'Vocals', nfft: 7680, dimF: 3072, comp: 1.021 };
@@ -42,11 +57,13 @@
     mdx_kiminst:{ label: 'Clean instrumental · Kim Inst (~67 MB, app only)', kind: 'mdx', file: UVR + 'Kim_Inst.onnx', nativeOnly: true, sources: [], nfft: 7680, dimF: 3072, comp: 1.02, swap: true },
     // Karaoke 2: outputs the instrumental with the backing vocals kept, so the lead vocal is what is left.
     mdx_kara2: { label: 'Karaoke 2 · lead vocal only, keeps backing vocals (~53 MB, app only)', kind: 'mdx', file: UVR + 'UVR_MDXNET_KARA_2.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2048, comp: 1.065, swap: true },
-    // Reverb HQ (FoxJoy): outputs the reverb. Vocals = the reverb that was removed, Instrumental = the song without it (as Crowd HQ 1).
+    // Clean-up models (reverb, echo, noise, crowd): the engines still call their two outputs Vocals and Instrumental, so out gives the names
+    // the app shows and saves instead (engine name -> name). The cleaned sound is first; the removed sound is never taken for a voice or a band part.
+    // Reverb HQ (FoxJoy): outputs the reverb. Reverb (engine: Vocals) = the reverb that was removed, No reverb (engine: Instrumental) = the song without it.
     // It hears reverb as what differs between left and right, so reverb that is the same in both channels (mono) stays.
-    mdx_reverb:{ label: 'Remove reverb · Reverb HQ (~67 MB, app only)', kind: 'mdx', file: UVR + 'Reverb_HQ_By_FoxJoy.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 3072, dimT: 512, comp: 1.035 },
-    // Crowd HQ 1: Instrumental = the recording with the crowd taken out, Vocals = the crowd that was removed.
-    mdx_crowd: { label: 'Remove crowd noise · Crowd HQ 1 (~59 MB, app only)', kind: 'mdx', file: UVR + 'UVR-MDX-NET_Crowd_HQ_1.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.0, swap: true },
+    mdx_reverb:{ label: 'Remove reverb · Reverb HQ (~67 MB, app only)', out: { Instrumental: 'No reverb', Vocals: 'Reverb' }, kind: 'mdx', file: UVR + 'Reverb_HQ_By_FoxJoy.onnx', nativeOnly: true, sources: [], nfft: 6144, dimF: 3072, dimT: 512, comp: 1.035 },
+    // Crowd HQ 1: No crowd = the recording with the crowd taken out, Crowd = the crowd that was removed.
+    mdx_crowd: { label: 'Remove crowd noise · Crowd HQ 1 (~59 MB, app only)', out: { Instrumental: 'No crowd', Vocals: 'Crowd' }, kind: 'mdx', file: UVR + 'UVR-MDX-NET_Crowd_HQ_1.onnx', nativeOnly: true, sources: [], nfft: 5120, dimF: 2560, comp: 1.0, swap: true },
     demucs4:   { label: 'Best · 4 stems (316 MB)', kind: 'demucs', file: 'htdemucs.onnx',    sources: ['drums', 'bass', 'other', 'vocals'] },
     // Same network and same speed as demucs4, weights stored in half precision: half the download (output within 43-70 dB of the full file).
     demucs4s:  { label: 'Best · 4 stems, smaller download (166 MB)', kind: 'demucs', file: 'https://huggingface.co/adowu/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
@@ -58,31 +75,31 @@
     // StemNative.rofo with hop (Mel-Band: 441) and Instrumental = the song minus the model's stem (swap: the stem is the Instrumental).
     rofo_kim:  { label: 'Cleanest vocals · Mel-Band RoFormer Kim (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_vocals_kim.onnx' },
     rofo_kara: { label: 'Karaoke · BS-RoFormer, lead vocal only (~116 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 512, sources: ['vocals'], file: RF + 'bsrofo_karaoke.onnx' },
-    // dereverb: the model gives the voice without reverb; with swap that is the Instrumental and the reverb is Vocals (as Reverb HQ)
-    rofo_derev:{ label: 'Remove reverb · Mel-Band RoFormer dereverb (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_dereverb.onnx' },
+    // dereverb: the model gives the voice without reverb; with swap that is the engine's Instrumental (No reverb) and the reverb is its Vocals (Reverb)
+    rofo_derev:{ label: 'Remove reverb · Mel-Band RoFormer dereverb (~470 MB, slow, app only)', out: { Instrumental: 'No reverb', Vocals: 'Reverb' }, kind: 'rofo', nativeOnly: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_dereverb.onnx' },
     // MDX23C InstVoc HQ (UVR, TFC-TDF-Net v3): rewritten as spectrogram in, Vocals spectrogram out (tools/npu/mdx23c_export.py), so it runs
     // on the MDX-Net path (8192-point FFT, 4096 bins, 256 frames); NPU file in npu-prebuilt-6. On the CPU: about as clean as Kim's RoFormer and nearly 3x faster.
     mdx23c:    { label: 'Clean vocals · MDX23C InstVoc HQ (~225 MB, app only)', kind: 'mdx', nativeOnly: true, sources: [], file: RF + 'mdx23c_instvoc_hq.onnx', nfft: 8192, dimF: 4096, dimT: 256, comp: 1.0 },
     // ViperX 1297: the BS-RoFormer that started the RoFormer line in UVR (vocals SDR 12.97 against Kim's 11.4 on its test set).
     rofo_viperx:{ label: 'Vocals · BS-RoFormer ViperX 1297 (~350 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'bsrofo_vocals_viperx.onnx' },
-    // denoise (aufr33): the model gives the sound without noise; with swap that is the Instrumental and the noise is Vocals (as Reverb HQ)
-    rofo_denoise:{ label: 'Remove noise · Mel-Band RoFormer denoise (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_denoise.onnx' },
-    // crowd (aufr33, viperx): the model gives the crowd, so Vocals = the crowd and Instrumental = the recording without it (as Crowd HQ 1)
-    rofo_crowd:{ label: 'Remove crowd noise · Mel-Band RoFormer crowd (~470 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_crowd.onnx' },
+    // denoise (aufr33): the model gives the sound without noise; with swap that is the engine's Instrumental (No noise) and the noise its Vocals (Noise)
+    rofo_denoise:{ label: 'Remove noise · Mel-Band RoFormer denoise (~470 MB, slow, app only)', out: { Instrumental: 'No noise', Vocals: 'Noise' }, kind: 'rofo', nativeOnly: true, hop: 441, swap: true, sources: ['vocals'], file: RF + 'melrofo_denoise.onnx' },
+    // crowd (aufr33, viperx): the model gives the crowd, so Crowd (engine: Vocals) = the crowd and No crowd (engine: Instrumental) = the recording without it
+    rofo_crowd:{ label: 'Remove crowd noise · Mel-Band RoFormer crowd (~470 MB, slow, app only)', out: { Instrumental: 'No crowd', Vocals: 'Crowd' }, kind: 'rofo', nativeOnly: true, hop: 441, sources: ['vocals'], file: RF + 'melrofo_crowd.onnx' },
     // Male/female (Sucial, CC BY-NC-SA 4.0): splits a vocal (best a Vocals stem) into the male and the female voices. stems replaces
     // the usual Vocals/Instrumental pair: Java finds each stem by its lower-case name in sources.
     rofo_mf:   { label: 'Male / female voices · BS-RoFormer (~270 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['male', 'female'], stems: ['Male', 'Female'], file: RF + 'bsrofo_male_female.onnx' },
     // UVR VR models, run by StemNative.vr (UVR's band pipeline in Java); the network on the NPU with npu-prebuilt-6's files, else CPU. invert: the file written from the model is the
-    // removed part (echo, reverb) and the other stem the input minus it, so the top end above the models' 17.5 kHz stays in the cleaned stem.
-    vr_deecho: { label: 'Remove echo · UVR De-Echo Normal (~127 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Normal.onnx', vr: VRB(''), invert: true },
-    vr_deecho_a:{ label: 'Remove echo, stronger · UVR De-Echo Aggressive (~127 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Aggressive.onnx', vr: VRB(''), invert: true },
-    vr_dereverb:{ label: 'Remove echo and reverb · UVR DeEcho-DeReverb (~223 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-DeEcho-DeReverb.onnx', vr: VRB(''), invert: true },
+    // removed part (echo, reverb; engine: Vocals) and the other stem the input minus it (engine: Instrumental), so the top end above the models' 17.5 kHz stays in the cleaned stem.
+    vr_deecho: { label: 'Remove echo · UVR De-Echo Normal (~127 MB, app only)', out: { Instrumental: 'No echo', Vocals: 'Echo' }, kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Normal.onnx', vr: VRB(''), invert: true },
+    vr_deecho_a:{ label: 'Remove echo, stronger · UVR De-Echo Aggressive (~127 MB, app only)', out: { Instrumental: 'No echo', Vocals: 'Echo' }, kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Aggressive.onnx', vr: VRB(''), invert: true },
+    vr_dereverb:{ label: 'Remove echo and reverb · UVR DeEcho-DeReverb (~223 MB, app only)', out: { Instrumental: 'No echo or reverb', Vocals: 'Echo and reverb' }, kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-DeEcho-DeReverb.onnx', vr: VRB(''), invert: true },
     // BVE: the model's own stem is the backing vocals; Lead = the input minus them (and keeps the top end).
     vr_bve:    { label: 'Lead / backing vocals · UVR BVE (~223 MB, app only)', kind: 'vr', nativeOnly: true, sources: [], stems: ['Lead', 'Backing'], file: VRF + 'UVR-BVE-4B_SN-44100-1.onnx', vr: VRB('stereo_n'), sstem: 'Backing', ostem: 'Lead' },
-    // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): small 4-stem models; the STFT runs in Java, the network on the NPU (SCNet Large's LSTMs on the CPU).
-    // On the S24 Ultra they are not faster than Demucs on the NPU and usually not cleaner, so they are not offered as the quick pick.
+    // SCNet (starrytong/SCNet, MIT; int8 ONNX by audiojs): a small 4-stem model; the STFT runs in Java, the network on the NPU. (SCNet Large was removed: not worth keeping.)
+    // On the S24 Ultra it is not faster than Demucs on the NPU and usually not cleaner, so it is not offered as the quick pick.
+    mega:      { label: 'Mega · pick from 53 instruments, each downloaded on its own (BS-RoFormer, app only)', kind: 'mega', nativeOnly: true, file: MG + 'mega_trunk.onnx', sources: [] },
     scnet:     { label: 'Small 4 stems · SCNet (~13 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
-    scnet_l:   { label: '4 stems · SCNet Large (~45 MB, app only)', kind: 'scnet', nativeOnly: true, file: 'https://huggingface.co/audiojs/scnet-large/resolve/95f22d9e68f6cab78aef358f1a0de248d4edf805/scnet-large.int8.onnx', sources: ['drums', 'bass', 'other', 'vocals'] },
     // ---- Multi-stem sets (Android app): several models run one after another, each gives its own stems. ----
     // kuielab: the MDX-Net models that won the 2021 Music Demixing Challenge (one small model per stem; A has longer chunks).
     // Demucs FT: four runs of the full network (NPU: ready-made files in npu-prebuilt-6 for Snapdragon 8 Gen 3). Instrumental = the song minus the FT vocals.
@@ -189,7 +206,7 @@
   const cpuOnly = new Set((() => { try { return JSON.parse(localStorage.getItem('ppvCpuOnly') || '[]'); } catch (e) { return []; } })());   // models whose NNAPI output came back NaN: always CPU
   const markCpu = key => { cpuOnly.add(key); try { localStorage.setItem('ppvCpuOnly', JSON.stringify([...cpuOnly])); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
   const hasBad = d => { if (!d || !d.length) return true; const st = Math.max(1, (d.length / 512) | 0); for (let i = 0; i < d.length; i += st) if (!Number.isFinite(d[i])) return true; return !Number.isFinite(d[d.length - 1]); };
-  const wantNnapi = key => { if (cpuOnly.has(key) || /^demucs/.test(key) || /^(tgh_|tg_hinst$|tg_hvoice$|tg_hgenre$|tg_effnet$|tg_effstyle$|tg_mn10$|tg_beat$|tg_adtof$|tg_swift$|ww_)/.test(key)) return false;   // tagger models stay on CPU: NNAPI fp16 blurs the embedding and the in-graph log-mel, so every score came out weak
+  const wantNnapi = key => { if (cpuOnly.has(key) || /^demucs/.test(key) || /^(tgh_|tg_hinst$|tg_hvoice$|tg_hgenre$|tg_effnet$|tg_effstyle$|tg_mn10$|tg_beat$|tg_adtof$|tg_swift$|tg_bpitch$|ww_)/.test(key)) return false;   // tagger models stay on CPU: NNAPI fp16 blurs the embedding and the in-graph log-mel, so every score came out weak
      try { return localStorage.getItem('ppvNnapi') !== '0'; } catch (e) { return true; } };
   const b64Memo = new WeakMap();
   async function nativeSession(key) {
@@ -231,7 +248,7 @@
   const idbPut = async (k, v) => { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); };
   const idbDel = async k => { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('models', 'readwrite'); tx.objectStore('models').delete(k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); };
   // [storage key, file name] pairs a model needs
-  const parts = id => { const m = MODELS[id]; return m.kind === 'spleeter' ? Object.entries(m.files).map(([k, f]) => ['sp_' + k, f]) : m.kind === 'sp4' ? Object.entries(m.files).map(([k, f]) => [(m.five ? 'sp5_' : 'sp4_') + k, f]) : m.kind === 'multi' ? m.passes.map(p => [p.key, p.file]) : [[id, m.file]]; };
+  const parts = id => { const m = MODELS[id]; return m.kind === 'spleeter' ? Object.entries(m.files).map(([k, f]) => ['sp_' + k, f]) : m.kind === 'sp4' ? Object.entries(m.files).map(([k, f]) => [(m.five ? 'sp5_' : 'sp4_') + k, f]) : m.kind === 'multi' ? m.passes.map(p => [p.key, p.file]) : m.kind === 'mega' ? [[id, m.file]].concat(megaPicked().map(k => ['mega_' + k, MG + 'mega_' + k + '.onnx'])) : [[id, m.file]]; };
   const legacyKey = k => k.replace('sp_', '');                      // v1 stored spleeter files as 'vocals'/'accomp'
   const getPart = async k => { const v = (await idbGet(k)) || (k.startsWith('sp_') ? await idbGet(legacyKey(k)) : null); return v instanceof Blob ? v.arrayBuffer() : v; };
 
@@ -614,6 +631,26 @@
     }
     return { keep, unsure };
   }
+  // The verdicts come in 1 s steps, so a kept part's edge can be up to a second off. Each edge moves to the nearest clear pause in the
+  // Vocals stem (x: 16 kHz mono) within 0.8 s: a 100 ms frame at most twice as loud as the quietest there, and that quietest under a
+  // quarter of the typical level around the edge. No clear pause: the old fixed padding (0.1 s before, 0.2 s after).
+  function sharpEdges(sp, x) {
+    const W = 1600, n = Math.floor(x.length / W), e = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let s = 0; for (let j = i * W, k = j + W; j < k; j++) s += x[j] * x[j]; e[i] = s / W; }
+    const pause = t => {
+      const a = Math.max(0, Math.floor((t - 0.8) * 10)), b = Math.min(n - 1, Math.ceil((t + 0.8) * 10)); if (b - a < 6) return -1;
+      const w = Array.from(e.subarray(a, b + 1)).sort((p, q) => p - q), lo = w[0], med = w[w.length >> 1];
+      if (!(lo < med * 0.25)) return -1;
+      let at = -1; for (let i = a; i <= b; i++) if (e[i] <= Math.max(lo * 2, 1e-10) && (at < 0 || Math.abs(i + 0.5 - t * 10) < Math.abs(at + 0.5 - t * 10))) at = i;
+      return at;
+    };
+    const out = sp.map(([a, b]) => {
+      const i = a > 0.5 ? pause(a) : -1, k = pause(b);
+      const s = i >= 0 ? i * 0.1 : a - 0.1, f = k >= 0 ? (k + 1) * 0.1 : b + 0.2;
+      return f - s >= 0.3 ? [Math.max(0, s), f] : [Math.max(0, a - 0.1), b + 0.2];
+    });
+    return mergeSpans(out);
+  }
   const mergeSpans = sp => { const o = []; for (const q of sp.slice().sort((a, b) => a[0] - b[0])) { const l = o[o.length - 1]; if (l && q[0] <= l[1] + 0.3) l[1] = Math.max(l[1], q[1]); else o.push([q[0], q[1]]); } return o; };
 
   async function alignedCues(t, o, status) {
@@ -742,6 +779,71 @@
     try { return await wavToMp3Worker(blob, onFrac); }
     catch (e) { console.warn('MP3 worker failed, encoding on the page', e); }
     return wavMp3Core(await blob.arrayBuffer(), onFrac, tick);
+  }
+  // 16-bit PCM WAV (what the Android engines hand back) -> { ch, sr, frames, pcm (interleaved Int16Array) }, else null.
+  function wavPcm16(buf) {
+    const dv = new DataView(buf), len = buf.byteLength;
+    const str = o => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+    if (len < 44 || str(0) !== 'RIFF' || str(8) !== 'WAVE') return null;
+    let p = 12, fmt = null, data = null;
+    while (p + 8 <= len) {
+      const id = str(p), sz = dv.getUint32(p + 4, true);
+      if (id === 'fmt ') fmt = { tag: dv.getUint16(p + 8, true), ch: dv.getUint16(p + 10, true), sr: dv.getUint32(p + 12, true), bits: dv.getUint16(p + 22, true) };
+      else if (id === 'data') { data = { off: p + 8, len: Math.min(sz, len - p - 8) }; break; }
+      p += 8 + sz + (sz & 1);
+    }
+    if (!fmt || !data || fmt.tag !== 1 || fmt.bits !== 16 || fmt.ch < 1 || fmt.ch > 2 || !fmt.sr) return null;
+    const ch = fmt.ch, frames = Math.floor(data.len / (2 * ch));
+    const pcm = data.off % 2 ? new Int16Array(buf.slice(data.off, data.off + frames * ch * 2)) : new Int16Array(buf, data.off, frames * ch);
+    return { ch, sr: fmt.sr, frames, pcm };
+  }
+  // A stem with nothing in it: no stretch of one second anywhere louder than -50 dBFS (RMS). Rare instruments come out like
+  // this on most songs (Mega's harp on a rock song); saving them only fills the phone. Not a WAV: never called silent.
+  const SILENT_RMS = 32768 * Math.pow(10, -50 / 20);
+  function pcmSilent(w) {
+    const n = Math.max(1, w.sr) * w.ch, lim = SILENT_RMS * SILENT_RMS;
+    for (let i = 0; i < w.pcm.length; i += n) {
+      const end = Math.min(w.pcm.length, i + n); let s = 0;
+      for (let j = i; j < end; j++) { const v = w.pcm[j]; s += v * v; }
+      if (s / (end - i) > lim) return false;
+    }
+    return true;
+  }
+  async function stemSilent(blob) {
+    if (!blob || !/wav/i.test(blob.type || '')) return false;
+    const w = wavPcm16(await blob.arrayBuffer());
+    return !!w && w.frames > 0 && pcmSilent(w);
+  }
+  // Smaller split tracks: Opus in an Ogg file at 96 kbps (about 0.7 MB a minute, half of the 192 kbps MP3), made by the
+  // phone's own encoder (WebCodecs, through mediabunny). Opus works at 48 kHz, so the 44.1 kHz stem is resampled on the way.
+  // null when this WebView can't encode Opus: the caller falls back to MP3. At most two run at once (each holds its WAV).
+  const opusQ = { busy: 0, wait: [] };
+  async function wavToOpus(blob, onFrac) {
+    if (typeof AudioEncoder === 'undefined' || !blob) return null;
+    if (opusQ.busy >= 2) await new Promise(r => opusQ.wait.push(r));
+    opusQ.busy++;
+    try {
+      const w = wavPcm16(await blob.arrayBuffer()); if (!w) return null;
+      const mb = mbLib || (mbLib = await import(MB));
+      const q = new mb.Quality(96000);
+      if (!(await mb.canEncodeAudio('opus', { numberOfChannels: w.ch, sampleRate: 48000, quality: q }))) return null;
+      const out = new mb.Output({ format: new mb.OggOutputFormat(), target: new mb.BufferTarget() });
+      const src = new mb.AudioSampleSource({ codec: 'opus', quality: q, transform: { sampleRate: 48000 } });
+      out.addAudioTrack(src);
+      await out.start();
+      for (let i = 0; i < w.frames; i += w.sr) {        // one second per sample
+        const n = Math.min(w.sr, w.frames - i);
+        const s = new mb.AudioSample({ data: w.pcm.slice(i * w.ch, (i + n) * w.ch), format: 's16', numberOfChannels: w.ch, sampleRate: w.sr, timestamp: i / w.sr });
+        await src.add(s); s.close();
+        if (onFrac) onFrac(i / w.frames);
+      }
+      src.close();
+      await out.finalize();
+      if (onFrac) onFrac(1);
+      return new Blob([out.target.buffer], { type: 'audio/ogg' });
+    } finally {
+      opusQ.busy--; const nx = opusQ.wait.shift(); if (nx) nx();
+    }
   }
   function addSplit(files, info) {        // split tracks: kept out of "All tracks", grouped under "Split tracks"
     const A = window.__ppApi;
@@ -1094,39 +1196,82 @@
     });
   }
 
+  // Where the split in progress really runs, for the "Separating on the NPU/CPU… 23%" line, and why it is not on the NPU
+  // (behind an underlined "Why?" on that line). hw comes only from Java: every progress event carries where the piece before it
+  // ran, read from the session that ran it. why and switched come from the 'ran' events (a model's first piece, or a fallback).
+  let sepHw = null;   // { hw: 'NPU' | 'CPU' | 'NPU (NNAPI)' | null, why: text or null, switched: started on the NPU, moved to the CPU }
+  const hwName = a => { a = String(a || ''); return /^nnapi$/i.test(a) ? 'NPU (NNAPI)' : /npu|nnapi|gpu/i.test(a) && /cpu/i.test(a) ? 'NPU + CPU' : /npu|nnapi|gpu/i.test(a) ? 'NPU' : 'CPU'; };
+  const sepLabel = () => sepHw && sepHw.hw ? 'Separating on the ' + sepHw.hw + (sepHw.burst && /NPU/.test(sepHw.hw) ? ' (top speed)' : '') + '\u2026' : 'Separating\u2026';
+  const sepSeen = acc => { if (!acc) return; sepHw = sepHw || { hw: null, why: null, switched: false }; sepHw.hw = hwName(acc); if (/NPU/.test(sepHw.hw)) { sepHw.why = null; sepHw.switched = false; } };
   // Toast from Java the moment a model's first piece has run (where it really ran, how long it took) or a run failed, so the
   // hardware and any NPU trouble are known at the start of a split, not at the end.
   const ranToast = e => {
-    if (!e || !window.ppToast) return;
+    if (!e) return;
     const hw = /npu|nnapi|gpu/i.test(String(e.accel)) ? 'the NPU' : 'the CPU', t = e.firstSec != null ? ' (first piece ' + (+e.firstSec).toFixed(1) + ' s)' : '';
+    if (!e.failed) {
+      sepSeen(e.accel);
+      if (hw === 'the CPU') { if (e.why) sepHw.why = e.why; if (e.switched) sepHw.switched = true; }
+    }
+    if (!window.ppToast) return;
     window.ppToast(e.failed ? 'Stems: ' + e.model + ' failed on ' + hw + ': ' + e.why
       : 'Stems: ' + e.model + ' running on ' + hw + t + (e.why && hw === 'the CPU' ? '. Not on the NPU: ' + e.why : ''));
   };
+  /** The explanation behind "Why?", in full sentences, or '' when there is nothing to explain. */
+  const sepWhy = () => {
+    if (!sepHw || !sepHw.why) return '';
+    let w = String(sepHw.why).trim();
+    w = w.charAt(0).toUpperCase() + w.slice(1);
+    if (!/[.!?)]$/.test(w)) w += '.';
+    const head = sepHw.switched ? 'This split started on the NPU and was moved to the CPU partway. ' : 'This split is running on the CPU instead of the NPU. ';
+    const tip = /Retry the NPU|re-download|downloaded again|next split|next one tries|switched off|turned off|CPU only/i.test(w) ? '' : ' To try the NPU again, turn on \u201cRetry the NPU every time\u201d in the stem settings.';
+    return head + 'Reason: ' + w + tip;
+  };
   const ranListen = () => NP && NP.addListener ? NP.addListener('ran', ranToast) : Promise.resolve({ remove() {} });
+
+  // The split's input file. The app copies the track's own file natively (copyInput); reading the whole song into the page and
+  // sending it over as base64 text (writeInput) is the fallback (older app, a track with no file on the phone, a failed copy).
+  async function nativeInput(SS, track) {
+    const name = 'track-' + Date.now() + '.audio';
+    if (track && track.nativeUri && !/^(blob|data|https?):/i.test(String(track.nativeUri))) {
+      try { return await SS.copyInput({ uri: String(track.nativeUri), name }); }
+      catch (e) { console.warn('native copy of the song failed, sending it over instead', e); }
+    }
+    const blob = await (await fetch(track.url)).blob();
+    const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
+    return SS.writeInput({ name, data: b64 });
+  }
+  // "loading 9 s, model 180 s, audio maths 22 s": where a native split's time went (Java's own clocks, plus the page's copy of the song).
+  const sepTimes = (out, tPrep) => {
+    if (!out || out.tModel == null) return '';
+    const f = x => (x < 10 ? (Math.round(x * 10) / 10) : Math.round(x)) + ' s';
+    const rest = Math.max(0, out.seconds - (out.tDecode || 0) - (out.tLoad || 0) - (out.tModel || 0));
+    return ': song ' + f(tPrep + (out.tDecode || 0)) + ', ' + (out.warm ? 'model already loaded' : 'loading ' + f(out.tLoad || 0)) + ', model ' + f(out.tModel) + ', audio maths and saving ' + f(rest);
+  };
 
   async function nativeStems(m, id, track, wanted, opts, status, onProgress) {
     const SS = window.Capacitor.Plugins.SpleeterSeparator;
     status('Preparing audio…');
-    const blob = await (await fetch(track.url)).blob();
-    const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
-    const saved = await SS.writeInput({ name: 'track-' + Date.now() + '.audio', data: b64 });
+    const tp0 = Date.now(), saved = await nativeInput(SS, track), tPrep = (Date.now() - tp0) / 1000;
     window.__ppLastSep = '';
     // Until the first chunk is done, a seconds counter shows the load is alive (it used to sit silent on "Loading models…").
     let loadLbl = 'Loading models…', running = false; const lt0 = Date.now();
     const ltick = setInterval(() => { if (!running) status(loadLbl + ' ' + Math.round((Date.now() - lt0) / 1000) + ' s'); }, 1000);
+    sepHw = null;
     const hr = await ranListen();
-    const h = await NP.addListener('progress', e => { if (e && e.note) { loadLbl = e.note; running = false; status(e.note); return; } running = true; onProgress(e.fraction); status('Separating… ' + Math.round(e.fraction * 100) + '%'); });
+    const h = await NP.addListener('progress', e => { if (e && e.note) { loadLbl = e.note; running = false; status(e.note); return; } running = true; sepSeen(e.accel); if (sepHw) sepHw.burst = !!e.burst; onProgress(e.fraction); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
     const nm = opts.nmask || (opts.judge || +opts.gate > 0 ? {} : null), hid = !!nm && !wanted.includes('Vocals') && (wanted.includes('Instrumental') || wanted.includes('Other'));
     const W = hid ? wanted.concat('Vocals') : wanted;                 // vocals are needed to put the removed sound back
     const accKey = 'ppvAccel2_' + id, remembered = ls0(accKey);
     // A model that already lost or gave NaN stays on CPU. Demucs and the multi-model sets keep their verdict on the Java side
     // (per model file), so the page's old 'cpu' note does not block them: Demucs now tries the Snapdragon NPU once.
-    const ownVerdict = /^demucs/.test(id) || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr';
+    const ownVerdict = /^demucs/.test(id) || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr' || m.kind === 'mega';
     const useNn = !m.cpu && opts.nnapi !== false && (opts.retry || !cpuOnly.has(id)) && (ownVerdict || opts.retry || remembered !== 'cpu');   // retry: the page's own CPU marks are ignored too
+    if (!useNn) sepHw = { hw: null, switched: false, why: m.cpu ? null : opts.nnapi === false ? 'the NPU is switched off in the stem settings'
+      : 'an earlier run of this model on the NPU failed or was slower than the CPU, so the app keeps it on the CPU (turn on \u201cRetry the NPU every time\u201d to try again)' };
     // tune (optional checkbox): race the NPU/NNAPI against the CPU once per model per phone (verdict remembered natively). Off: the NPU is
     // used straight away, and only a crash or NaN output moves that model to the CPU (also remembered).
     // fast: no optimization level picked, so run flat out (spinning pool, big-model memory arena, less Demucs overlap, rest only at critical heat).
-    const base = { tune: !!opts.tune, retry: !!opts.retry, fast: !opts.lv, input: saved.path, stems: W, nnapi: useNn, duty: opts.lv ? (opts.lv.custom ? opts.lv.duty : ({ Light: 0, Medium: 0, Max: 0.5 }[opts.lv.name] || 0)) : 0,   // Medium: no fixed rest (it added 20% to every split); heat easing still runs
+    const base = { tune: !!opts.tune, retry: !!opts.retry, w8: !!opts.w8, fast: !opts.lv, input: saved.path, stems: W, nnapi: useNn, duty: opts.lv ? (opts.lv.custom ? opts.lv.duty : ({ Light: 0, Medium: 0, Max: 0.5 }[opts.lv.name] || 0)) : 0,   // Medium: no fixed rest (it added 20% to every split); heat easing still runs
       threads: opts.lv && opts.lv.custom ? opts.lv.threads : 0, spin: !!(opts.lv && opts.lv.custom && opts.lv.spin), lean: !!(opts.lv && opts.lv.custom && opts.lv.lean),
       // less overlap (pieces overlap by a tenth, seams still cross-faded) and prepare-ahead are on unless Custom turns them off
       less: opts.lv && opts.lv.custom ? !!opts.lv.less : true, burst: !!(opts.lv && opts.lv.custom && opts.lv.burst), pipe: opts.lv && opts.lv.custom ? !!opts.lv.pipe : true };
@@ -1144,6 +1289,7 @@
       } else if (m.kind === 'demucs') out = await NP.separate(Object.assign({ kind: 'demucs', model: id, sources: m.sources }, base));
       else if (m.kind === 'scnet') out = await NP.separate(Object.assign({ kind: 'scnet', model: id }, base));
       else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, m.hop ? { hop: m.hop, sources: m.sources, swap: !!m.swap } : {}, base));
+      else if (m.kind === 'mega') out = await NP.separate(Object.assign({ kind: 'mega', model: id, sources: W.map(n => n === 'Instrumental' ? 'mega_vocal' : 'mega_' + MEGA_INST.find(k => megaName(k) === n)) }, base));   // one head per wanted track
       else if (m.kind === 'vr') out = await NP.separate(Object.assign({ kind: 'vr', model: id, vr: m.vr, invert: !!m.invert, sstem: m.sstem || (m.invert ? 'Vocals' : 'Instrumental'), ostem: m.ostem || (m.invert ? 'Instrumental' : 'Vocals') }, base));
       else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'drumsep'
           ? { kind: 'drumsep', model: p.key, stems: p.stems }
@@ -1153,10 +1299,11 @@
       else out = await NP.separate(Object.assign({ kind: 'mdx', model: id, nfft: m.nfft, dimF: m.dimF, dimT: m.dimT || 256, comp: m.comp, swap: !!m.swap }, base));
     } finally { h.remove(); hr.remove(); clearInterval(ltick); }
     if (m.cpu) out.npuNote = '';                                       // runs on the CPU by design: nothing to warn about
-    window.__ppLastSep = ' (' + Math.round(out.seconds) + ' s on ' + out.accel + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
+    window.__ppLastSep = ' (' + Math.round(out.seconds + tPrep) + ' s on ' + out.accel + sepTimes(out, tPrep) + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
     try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     if (opts.judge && out.files.Vocals) {                              // after the split: the taggers judge the finished Vocals stem
-      try { const sp = await opts.judge(window.Capacitor.convertFileSrc(out.files.Vocals)); if (sp) { nm.spans = sp; nm.floor = 0; nm.fade = MASKS[3].fade; } }
+      try { const fl = out.files, rest = fl.Instrumental ? [fl.Instrumental] : Object.keys(fl).filter(n => n !== 'Vocals' && typeof fl[n] === 'string').map(n => fl[n]);   // the rest of the split, for the level judge
+        const sp = await opts.judge(window.Capacitor.convertFileSrc(fl.Vocals), rest.map(f => window.Capacitor.convertFileSrc(f))); if (sp) { nm.spans = sp; nm.floor = 0; nm.fade = MASKS[3].fade; } }
       catch (e) { console.warn('vocal check failed', e); window.__ppLastSep += ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
     }
     if (nm && out.files.Vocals) window.__ppLastSep += await nativeGate(nm, out.files.Vocals, opts.gate, status);
@@ -1175,16 +1322,10 @@
   async function nativeSpleeter(track, wanted, opts, status, onProgress) {
     const SS = window.Capacitor.Plugins.SpleeterSeparator;
     status('Preparing audio…');
-    const blob = await (await fetch(track.url)).blob();
-    const b64 = await new Promise((res, rej) => {
-      const fr = new FileReader();
-      fr.onload = () => res(String(fr.result).split(',')[1]);
-      fr.onerror = () => rej(fr.error);
-      fr.readAsDataURL(blob);
-    });
-    const saved = await SS.writeInput({ name: 'track-' + Date.now() + '.audio', data: b64 });
+    const saved = await nativeInput(SS, track);
     window.__ppLastSep = '';
-    const h = await SS.addListener('progress', e => { onProgress(e.fraction); status('Separating… ' + Math.round(e.fraction * 100) + '%'); });
+    sepHw = null;
+    const h = await SS.addListener('progress', e => { sepSeen(e && e.accel); onProgress(e.fraction); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
     const hr = await ranListen();
     let out;
     try { out = await SS.separate({ input: saved.path, sharp: opts.strength, nnapi: opts.nnapi !== false && ls0('ppvAccel_spleeter2') !== 'cpu' && !cpuOnly.has('spleeter2'), tune: false }); try { localStorage.setItem('ppvAccel_spleeter2', /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
@@ -1198,8 +1339,19 @@
     return res;
   }
 
-  // Runs the chosen model; returns {outputName: [L, R]} for just the wanted outputs.
+  // Clean-up models (MODELS[id].out): the engines below still call the two outputs Vocals and Instrumental. run() takes and returns the
+  // models' own names (No noise, Noise...), so those are what the split screen shows and the saved files are called. The removed sound is
+  // not a voice, so the vocal-only steps (mute vocal gaps, the vocal check, the subtitle mask) are left out for these models.
+  const outName = (id, n) => { const o = MODELS[id] && MODELS[id].out; return (o && o[n]) || n; };
+  const engName = (id, n) => { const o = MODELS[id] && MODELS[id].out; if (o) for (const k in o) if (o[k] === n) return k; return n; };
   async function run(id, pcm, wanted, opts, status, onProgress) {
+    if (!(MODELS[id] && MODELS[id].out)) return runEngine(id, pcm, wanted, opts, status, onProgress);
+    const res = await runEngine(id, pcm, [...new Set(wanted.map(n => engName(id, n)))], Object.assign({}, opts, { judge: null, gate: 0, mask: null, nmask: null }), status, onProgress);
+    const out = {}; for (const k in res) out[outName(id, k)] = res[k];
+    return out;
+  }
+  // Runs the chosen model; returns {outputName: [L, R]} for just the wanted outputs (engine names: Vocals, Instrumental, Drums...).
+  async function runEngine(id, pcm, wanted, opts, status, onProgress) {
     const m = MODELS[id]; await loadOrt();
     const mkGate = n => n === 'Vocals' ? makeGate(opts.gate) : null;
     const mask = opts.mask || null;                                   // subtitle mask (JS engines only)
@@ -1207,7 +1359,7 @@
     const W = hid ? wanted.concat('Vocals') : wanted;
     const mkEnc = n => n === 'Vocals' && hid ? { push() {}, finish() { return null; } } : makeEncoder(mkGate(n));
     if (m.kind === 'spleeter' && NATIVE && !pcm) return nativeSpleeter(opts.track, wanted, opts, status, onProgress);
-    if ((m.kind === 'sp4' || m.kind === 'mdx' || m.kind === 'demucs' || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr') && NATIVE && !pcm) return nativeStems(m, id, opts.track, wanted, opts, status, onProgress);
+    if ((m.kind === 'sp4' || m.kind === 'mdx' || m.kind === 'demucs' || m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr' || m.kind === 'mega') && NATIVE && !pcm) return nativeStems(m, id, opts.track, wanted, opts, status, onProgress);
     if (m.kind === 'spleeter') {
       status('Loading models…');
       const sess = { vocals: await makeSession('sp_vocals', false, opts.lv), accomp: await makeSession('sp_accomp', false, opts.lv) };
@@ -1238,7 +1390,7 @@
         return Object.fromEntries(outs.map((o, k) => [o.name, enc[k].finish()]).filter(q => q[1]));   // already {blob, ext}
       } finally { sess.forEach(x => x.release && x.release()); }
     }
-    if (m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr') throw new Error('This model set runs in the Android app only.');
+    if (m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr' || m.kind === 'mega') throw new Error('This model set runs in the Android app only.');
     if (m.kind === 'mdx') {
       status('Loading model…');
       const sess = await makeSession(id, opts.gpu, opts.lv);
@@ -1258,7 +1410,7 @@
       return Object.fromEntries(outs.map((o, k) => [o.name, enc[k].finish()]).filter(q => q[1]));   // already {blob, ext}
     } finally { sess.release && sess.release(); }                       // free RAM right away
   }
-  const stemNames = id => MODELS[id].stems ? MODELS[id].stems.slice() : MODELS[id].kind === 'spleeter' ? ['Vocals', 'Instrumental'] : ['Vocals', 'Instrumental'].concat(MODELS[id].sources.filter(s => s !== 'vocals').map(cap));
+  const stemNames = id => MODELS[id].kind === 'mega' ? megaPicked().map(megaName).concat(megaPicked().includes('vocal') ? ['Instrumental'] : []) : MODELS[id].out ? [MODELS[id].out.Instrumental, MODELS[id].out.Vocals] : MODELS[id].stems ? MODELS[id].stems.slice() : MODELS[id].kind === 'spleeter' ? ['Vocals', 'Instrumental'] : ['Vocals', 'Instrumental'].concat(MODELS[id].sources.filter(s => s !== 'vocals').map(cap));
 
   // ---------- Auto-tagging ----------
   // 1) Essentia Discogs-EffNet (16 MB) + small heads: instruments, voice or instrumental, Discogs styles. CC BY-NC-SA 4.0 (non-commercial).
@@ -1275,6 +1427,8 @@
     // Stem Jam: ADTOF drum transcription (CC BY-NC-SA 4.0, 2 MB) and SwiftF0 pitch (MIT, 135 KB; one input and one output for the app's engine)
     tg_adtof: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/adtof_drums.onnx',
     tg_swift: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/swiftf0.onnx',
+    // Basic Pitch (Spotify, Apache 2.0, 230 KB): note transcription for MIDI and the Stem Jam piano and bass parts
+    tg_bpitch: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/basic_pitch.onnx',
     tg_hgenre: 'genre_discogs400-discogs-effnet-1.onnx',                // looked up in your HF_BASE repo first; Essentia is the fallback (TAG_FALLBACK)
     // Public fallback for the Styles section: MTG/Essentia's unmodified Discogs-EffNet ONNX (also outputs the 400 Discogs style activations).
     tg_effstyle: HFM + 'Heyian/discogs-effnet-onnx/resolve/main/discogs-effnet-bsdynamic-1.onnx'
@@ -2204,8 +2358,12 @@
   // Three taggers vote on every patch that has sound in it: the vocal head (voice or instrumental), the instrument head's "voice"
   // score, and the AudioSet tagger's singing/speech classes (5 s around the patch). A tagger that cannot load sits the vote out.
   // Quiet patches are not voted on, but their fingerprints are kept for stemVerdict's sound-alike check.
-  // Returns { keep: [[a,b]...], unsure: [{a,b,v,d,why}], cut: [{a,b,what}], nJ, x16, note } in seconds.
-  async function judgeStem(x32, status, lv) {
+  // Two more judges when they have something to go on (extra):
+  //  - level (extra.inst: the rest of the split, 32 kHz mono): the Vocals stem is not more than 15 dB quieter, next to the rest of the
+  //    split, than it is in the song's clear singing. Leftover bleed during a solo is much quieter there than real singing.
+  //  - lyrics (extra.lyr: sung-line spans from the synced lyrics): a sung line covers at least half a second of the patch.
+  // Returns { keep: [[a,b]...], unsure: [{a,b,v,d,why}], cut: [{a,b,what}], nJ, x16, lyr, note } in seconds.
+  async function judgeStem(x32, status, lv, extra) {
     await loadOrt();
     const low = !!(lv && lv.blob);
     for (const k of ['tg_effnet', 'tg_hinst', 'tg_hvoice', 'tg_mel']) await ensureTagFile(k, status, low);
@@ -2281,13 +2439,37 @@
       }
     } finally { own.forEach(s => { try { s.release && s.release(); } catch (e) {} }); }
     if (!nJ) throw new Error('none of the taggers could run.' + note);
+    const nT = nJ, lyr = extra && extra.lyr && extra.lyr.length ? extra.lyr : null;
+    // judge 4: level. Its bar is the song's own clear singing (patches every tagger called voice), so a quiet mix or a loud one does not matter.
+    if (extra && extra.inst) {
+      const I = extra.inst, rd = new Float32Array(nP).fill(NaN), ref = [];
+      for (const p of idx) {
+        const a = Math.round(p * HOP * 32000), b = Math.min(x32.length, I.length, a + 65536); if (b - a < 3200) continue;
+        let v = 0, w = 0; for (let j = a; j < b; j++) { v += x32[j] * x32[j]; w += I[j] * I[j]; }
+        rd[p] = 10 * Math.log10((v + 1e-9) / (w + 1e-9)); if (yes[p] >= nT) ref.push(rd[p]);
+      }
+      if (ref.length >= 6) {
+        ref.sort((a, b) => a - b); const bar = ref[ref.length >> 1] - 15;
+        nJ++; note += ' The level check voted too (Vocals against the other stems).';
+        for (const p of idx) { const r = isFinite(rd[p]) ? rd[p] : bar; if (r >= bar) yes[p]++; near[p] += Math.max(0, Math.min(1, (r - bar + 12) / 12)); }
+      } else note += ' The level check sat out (too little clear singing to compare with).';
+    }
+    // judge 5: the synced lyrics
+    if (lyr) {
+      nJ++; note += ' The synced lyrics voted too.';
+      for (const p of idx) {
+        const a = p * HOP, b = a + 2.048; let o = 0;
+        for (const q of lyr) if (q[1] > a && q[0] < b) o += Math.min(b, q[1]) - Math.max(a, q[0]);
+        if (o >= 0.5) { yes[p]++; near[p] += 1; } else near[p] += o / 0.5;
+      }
+    }
     const nS = Math.max(1, Math.ceil(x16.length / 16000 / HOP));
     const v = await stemVerdict({ yes, loud, near, feat, what, nP, nJ, nS, HOP }, status);
     if (v.nearCut) note += ' ' + v.nearCut + ' second' + (v.nearCut > 1 ? 's' : '') + ' next to or between cut parts ' + (v.nearCut > 1 ? 'were' : 'was') + ' cut too or listed for you, set to Cut.';
     if (v.long) note += ' The track is too long to compare its parts with each other, so only the taggers\' votes were used.';
     if (v.rescued) note += ' ' + v.rescued + ' second' + (v.rescued > 1 ? 's' : '') + ' the taggers would have cut sounded like singing, so ' + (v.rescued > 1 ? 'they were' : 'it was') + ' listed for you instead.';
     if (v.suspects) note += ' ' + v.suspects + ' second' + (v.suspects > 1 ? 's' : '') + ' sounded like a part that was cut, so ' + (v.suspects > 1 ? 'they were' : 'it was') + ' listed for you, set to Cut.';
-    return { keep: v.keep, unsure: v.unsure, cut: v.cut, nJ, x16, note: note.trim() };
+    return { keep: v.keep, unsure: v.unsure, cut: v.cut, nJ, x16, lyr, note: note.trim() };
   }
   // ---------- Saved tags (small, in localStorage) ----------
   const TAGS_KEY = 'ppTagsV2';
@@ -2784,6 +2966,24 @@
   const WT_RE = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g, WT_TAG = /<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g;
   const wtSec = m => +m[1] * 60 + +m[2] + (m[3] ? +m[3].padEnd(3, '0').slice(0, 3) / 1000 : 0);
   const wtNorm = w => String(w).toLowerCase().replace(/[’‘`']/g, '').replace(/[^a-z0-9À-￿]+/g, '');
+  // Backing vocals in lyrics: words inside (), [], {} or their full-width forms, e.g. "I can't stop (can't stop) loving you".
+  // A closing bracket with no opening one before it in the line ends a part that began on the line above, so the words before it
+  // are backing too. Returns one true/false per word (true = backing). Their timing must never push the lead words back.
+  const BV_OPEN = '([{（［｛【〔〈《', BV_CLOSE = ')]}）］｝】〕〉》', BV_RE = /[()[\]{}（）［］｛｝【】〔〕〈〉《》]/g;
+  function bvMark(words) {
+    const out = []; let d = 0;
+    for (const w of words) {
+      let first = null, al = false;                                   // al: the last character was a letter or digit
+      for (const ch of String(w)) {
+        if (BV_OPEN.includes(ch)) { d++; al = false; continue; }
+        // a stray closing bracket only ends a part from the line above right after a word ("want you)"), not in a smiley like ":)"
+        if (BV_CLOSE.includes(ch)) { if (d > 0) d--; else if (al) { out.fill(true); first = true; } al = false; continue; }
+        al = /[\p{L}\p{N}]/u.test(ch); if (first === null && al) first = d > 0;
+      }
+      out.push(first === null ? d > 0 : first);
+    }
+    return out;
+  }
   // The lines that can be timed: one time stamp and some words. s/next are song times (the file's offset and the per-song timing applied).
   function wtLines(raw, sync) {
     const rows = String(raw).split(/\r?\n/), lines = [], starts = []; let off = 0;
@@ -2802,38 +3002,120 @@
   // Lines the lyric words up with the heard words, in order (like a diff). A heard word only counts for a lyric word if it is
   // the same word (or nearly) and was sung near that line's time. Words in between are spread out; a line where too few
   // words were heard is left alone. Returns the lyrics with a <mm:ss.xx> tag before each word.
+  // The lead and the backing vocals are tracked each on their own, so every word keeps the time it was really sung, even where a
+  // backing part overlaps the lead: first the lead words (all words not in brackets), then the backing words and any lead word still
+  // unmatched (an echo with no brackets often overlaps the next lead words), against the heard words that are left. The tags can then
+  // go back in time inside a line; the lyrics view lights each word at its own time. heard.env (optional): where singing was heard,
+  // { hop, act } with act[i] = 1 for every hop seconds that has singing (from a backing vocals track when the song has one).
   function wtApply(raw, plan, heard, sync) {
     const L = [], H = heard.map(w => ({ s: w.s, e: w.e, n: wtNorm(w.text) })).filter(w => w.n && isFinite(w.s));
-    plan.lines.forEach((l, li) => l.words.forEach((w, k) => L.push({ li, k, n: wtNorm(w) })));
-    const n = L.length, m = H.length, W = 4, C = m + 1;
-    if (!n || !m || n * m > 6e6) return { text: raw, timed: 0 };
-    const sim = (i, j) => {
-      const a = L[i].n, b = H[j].n, l = plan.lines[L[i].li];
-      if (!a || H[j].s < l.s - W || H[j].s > l.next + W) return 0;
-      if (a === b) return 1;
-      const mx = Math.max(a.length, b.length); if (mx < 3) return 0;
-      const r = 1 - rpLev(a, b) / mx; return r >= 0.6 ? r * 0.8 : 0;
+    plan.lines.forEach((l, li) => { l.bv = bvMark(l.words); if (l.bv.every(Boolean)) l.bv.fill(false);   // a line that is all backing is timed like any line
+      l.words.forEach((w, k) => L.push({ li, k, n: wtNorm(w), bv: l.bv[k] })); });
+    const m = H.length, C = m + 1;
+    if (!L.length || !m || L.length * m > 6e6) return { text: raw, timed: 0 };
+    const T = plan.lines.map(l => l.words.map(() => null)), E = plan.lines.map(l => l.words.map(() => null)), used = new Uint8Array(m), lj = new Map();
+    // win(x): [lo, hi], how far before its line's time and after the next line's time word x may be heard. Returns the matches.
+    const pass = (Ls, win) => {
+      const n = Ls.length, got = []; if (!n) return got;
+      const sim = (i, j) => {
+        if (used[j]) return 0;
+        const a = Ls[i].n, b = H[j].n, l = plan.lines[Ls[i].li], w = win(Ls[i]);
+        if (!a || H[j].s < l.s - w[0] || H[j].s > l.next + w[1]) return 0;
+        const g = Ls[i].bv ? 0.75 : 1;                                // a word heard once goes to the lead, not to its backing echo
+        if (a === b) return g;
+        const mx = Math.max(a.length, b.length); if (mx < 3) return 0;
+        const r = 1 - rpLev(a, b) / mx; return r >= 0.6 ? r * 0.8 * g : 0;
+      };
+      const S = new Float32Array((n + 1) * C), D = new Uint8Array((n + 1) * C);
+      for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+        let best = S[(i - 1) * C + j], d = 1; const lf = S[i * C + j - 1]; if (lf > best) { best = lf; d = 2; }
+        const q = sim(i - 1, j - 1); if (q > 0 && S[(i - 1) * C + j - 1] + q > best) { best = S[(i - 1) * C + j - 1] + q; d = 3; }
+        S[i * C + j] = best; D[i * C + j] = d;
+      }
+      for (let i = n, j = m; i > 0 && j > 0;) { const d = D[i * C + j]; if (d === 3) { const x = Ls[i - 1]; T[x.li][x.k] = H[j - 1].s; E[x.li][x.k] = H[j - 1].e; used[j - 1] = 1; lj.set(j - 1, x); got.push([x, j - 1]); i--; j--; } else if (d === 1) i--; else j--; }
+      return got;
     };
-    const S = new Float32Array((n + 1) * C), D = new Uint8Array((n + 1) * C);
-    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
-      let best = S[(i - 1) * C + j], d = 1; const lf = S[i * C + j - 1]; if (lf > best) { best = lf; d = 2; }
-      const q = sim(i - 1, j - 1); if (q > 0 && S[(i - 1) * C + j - 1] + q > best) { best = S[(i - 1) * C + j - 1] + q; d = 3; }
-      S[i * C + j] = best; D[i * C + j] = d;
-    }
-    const T = plan.lines.map(l => l.words.map(() => null)), E = plan.lines.map(l => l.words.map(() => null));
-    for (let i = n, j = m; i > 0 && j > 0;) { const d = D[i * C + j]; if (d === 3) { const x = L[i - 1]; T[x.li][x.k] = H[j - 1].s; E[x.li][x.k] = H[j - 1].e; i--; j--; } else if (d === 1) i--; else j--; }
+    // First all words in the order they are written (an echo sung after its lead words is matched here, each copy to its own word);
+    // a backing word must be heard close to its own line.
+    pass(L, x => x.bv ? [1, 0.7] : [4, 4]);
+    // Then, over the heard words that are left, the backing words still missing: these were sung over the lead, out of the written
+    // order. Then, only in a line with backing parts or whose lead words repeat two words in a row ("can't stop can't stop": an echo
+    // with no brackets always repeats something), the lead words still missing, inside their own line. Such a word may be sung before the words
+    // written ahead of it (that is the echo), but never after the next lead word that was heard in order, and a short word (1-2
+    // letters, like "I" or "oh") only counts next to another word of its line found the same way. Anything else stays unmatched.
+    pass(L.filter(x => x.bv), () => [1, 0.7]);
+    const rep2 = plan.lines.map(l => { const w = l.words.filter((x, k) => !l.bv[k]).map(wtNorm), seen = new Set(); for (let k = 0; k + 1 < w.length; k++) { const g = w[k] + ' ' + w[k + 1]; if (w[k] && w[k + 1] && seen.has(g)) return true; seen.add(g); } return false; });
+    const T1 = T.map(r => r.slice()), p3 = pass(L.filter(x => !x.bv && T[x.li][x.k] == null && (rep2[x.li] || plan.lines[x.li].bv.some(Boolean))), () => [0.5, 0.5]);
+    const nextHeard = x => { const r = T1[x.li], bv = plan.lines[x.li].bv; for (let k = x.k + 1; k < r.length; k++) if (!bv[k] && r[k] != null) return r[k]; return Infinity; };
+    const drop = ([x, j]) => { T[x.li][x.k] = E[x.li][x.k] = null; used[j] = 0; lj.delete(j); };
+    p3.filter(([x, j]) => H[j].s > nextHeard(x) + 0.05).forEach(drop);
+    const mate = (x, k, s0) => k >= 0 && k < T[x.li].length && T1[x.li][k] == null && T[x.li][k] != null && !plan.lines[x.li].bv[k] && Math.abs(T[x.li][k] - s0) <= 1.5;
+    p3.filter(([x, j]) => T[x.li][x.k] != null && x.n.length < 3 && !mate(x, x.k - 1, H[j].s) && !mate(x, x.k + 1, H[j].s)).forEach(drop);
+    // Where singing was heard that no lead word covers: the backing parts nobody could make out go there.
+    const env = heard.env && heard.env.act && heard.env.hop > 0 ? heard.env : null, free = env ? env.act.slice() : null;
+    // In the vocals, the singing of every word that was made out is taken away first: what is left in the lead's pauses is singing
+    // nobody could make out. A backing vocals track only holds the backing, so nothing is taken from it.
+    if (free && !env.own) H.forEach(h => { for (let f = Math.max(0, Math.floor((h.s - 0.05) / env.hop)), z = Math.min(free.length, Math.ceil((h.e + 0.05) / env.hop)); f < z; f++) free[f] = 0; });
+    // The first stretch of singing that starts in [a, b] and is long enough for n words: [start, end], or null. In the vocals it must
+    // start after a pause (singing that just goes on is the lead holding a note); a backing track may already be singing at a.
+    const sung = (a, b, n) => {
+      if (!free) return null;
+      for (let f = Math.max(0, Math.ceil(a / env.hop)); f * env.hop <= b && f < free.length; f++) {
+        if (!free[f] || (f > 0 && free[f - 1] && (!env.own || f * env.hop > a + env.hop))) continue;
+        let z = f; while (z + 1 < free.length && free[z + 1] && (z + 1 - f) * env.hop < n * 0.6) z++;
+        if ((z - f + 1) * env.hop >= Math.max(0.15, n * 0.12)) return [f * env.hop, (z + 1) * env.hop];
+      }
+      return null;
+    };
     const rows = plan.rows.slice(), fmt = v => { v = Math.max(0, v); const mm = Math.floor(v / 60); return '<' + pad2(mm) + ':' + (v - mm * 60).toFixed(2).padStart(5, '0') + '>'; };
     let timed = 0;
-    plan.lines.forEach((l, li) => {
-      const t = T[li], K = t.length, idx = []; t.forEach((v, k) => { if (v != null) idx.push(k); });
-      if (idx.length < Math.max(1, Math.ceil(K * 0.4))) return;
+    // Fills in the words that were not heard, along seq (word indexes in order): before the first heard one, between heard ones, and
+    // after the last one (up to the next line). Heard words keep their own time. Returns when the last word of seq ends.
+    const fill = (l, t, e, seq) => {
+      const P = seq.length, idx = [], at = p => t[seq[p]], hd = seq.map(k => t[k] != null); seq.forEach((k, p) => { if (t[k] != null) idx.push(p); });
       const f = idx[0], z = idx[idx.length - 1];
-      for (let k = 0; k < f; k++) { const lo = Math.min(l.s, t[f] - 0.25 * f); t[k] = lo + (t[f] - lo) * k / f; }
-      for (let a = 0; a + 1 < idx.length; a++) { const p = idx[a], q = idx[a + 1]; for (let k = p + 1; k < q; k++) t[k] = t[p] + (t[q] - t[p]) * (k - p) / (q - p); }
-      const ez = E[li][z] != null ? E[li][z] : t[z] + 0.3;
-      if (z < K - 1) { const hi = Math.max(t[z], Math.min(l.next - 0.05, ez + 0.35 * (K - 1 - z))); for (let k = z + 1; k < K; k++) t[k] = t[z] + (hi - t[z]) * (k - z) / (K - z); }
-      for (let k = 1; k < K; k++) if (t[k] < t[k - 1]) t[k] = t[k - 1];
-      const end = z === K - 1 ? Math.min(ez, l.next) : null, lrc = v => v - sync + l.off;   // back into the file's own time
+      for (let p = 0; p < f; p++) { const lo = Math.min(l.s, at(f) - 0.25 * f); t[seq[p]] = lo + (at(f) - lo) * p / f; }
+      for (let a = 0; a + 1 < idx.length; a++) { const p = idx[a], q = idx[a + 1]; for (let r = p + 1; r < q; r++) t[seq[r]] = at(p) + (at(q) - at(p)) * (r - p) / (q - p); }
+      const ez = e[seq[z]] != null ? e[seq[z]] : at(z) + 0.3;
+      if (z < P - 1) { const hi = Math.max(at(z), Math.min(l.next - 0.05, ez + 0.35 * (P - 1 - z))); for (let r = z + 1; r < P; r++) t[seq[r]] = at(z) + (hi - at(z)) * (r - z) / (P - z); }
+      for (let r = 1; r < P; r++) if (!hd[r] && at(r) < at(r - 1)) t[seq[r]] = at(r - 1);
+      return ez;
+    };
+    plan.lines.forEach((l, li) => {
+      const t = T[li], e = E[li], K = t.length, bv = l.bv, lead = [], heard = t.map(v => v != null);
+      for (let k = 0; k < K; k++) if (!bv[k]) lead.push(k);
+      if (lead.filter(k => heard[k]).length < Math.max(1, Math.ceil(lead.length * 0.4))) return;
+      const ez = fill(l, t, e, lead);
+      // the lead's own pace in this line, seconds per word: a backing part nobody heard is spread at it
+      const sp = lead.length > 1 ? Math.max(0.15, Math.min(0.5, (t[lead[lead.length - 1]] - t[lead[0]]) / (lead.length - 1))) : 0.3;
+      for (let a = 0; a < K;) {                                      // each backing part
+        if (!bv[a]) { a++; continue; }
+        let b = a; while (b + 1 < K && bv[b + 1]) b++;
+        const seg = []; for (let k = a; k <= b; k++) seg.push(k);
+        // t0: where it would start by the words alone: an echo comes as the lead word before it ends; a part that opens the line
+        // comes just before the lead's first word
+        const n = seg.length, t0 = a > 0 ? (e[a - 1] != null ? e[a - 1] : t[a - 1] + 0.25) : Math.max(l.s - 0.3, t[b + 1] - n * sp);
+        // A backing word heard before the lead word written ahead of it, or out of order with the other words of its part, was
+        // someone else's word: it is left as not heard.
+        let lastH = -Infinity; for (const k of seg) if (heard[k]) { if ((a > 0 && t[k] < t[a - 1] - 0.5) || t[k] > l.next + 0.7 || t[k] < lastH) { heard[k] = false; t[k] = e[k] = null; } else lastH = t[k]; }
+        const hk = seg.filter(k => heard[k]);
+        if (hk.length) {                                              // heard: its own times; the others of the part at the lead's pace around them
+          for (let r = 0; r < n; r++) {
+            const k = seg[r]; if (heard[k]) continue;
+            const p = hk.filter(q => q < k).pop(), q = hk.find(q => q > k);
+            t[k] = p != null && q != null ? t[p] + (t[q] - t[p]) * (k - p) / (q - p) : p != null ? t[p] + sp * (k - p) : t[q] - sp * (q - k);
+          }
+        } else {
+          // Singing nobody made out is only trusted for a part that ends the line, in the pause after the lead (in the middle of a
+          // line it is as likely the lead's own missed words); a backing vocals track only holds the backing, so it is trusted anywhere.
+          const run = env && env.own ? sung(t0 - 0.4, l.next + 1, n) : b === K - 1 ? sung(Math.max(t0, ez) - 0.05, Math.min(l.next - 0.3, Math.max(t0, ez) + 1.5), n) : null;
+          if (run) { const d = Math.max(n * 0.2, run[1] - run[0]); seg.forEach((k, r) => { t[k] = run[0] + d * r / n; }); if (b === K - 1) e[b] = run[0] + d; }
+          else if (a > 0 && b + 1 < K && t[b + 1] > t0) { const st = Math.min(sp, (t[b + 1] - t0) / n); seg.forEach((k, r) => { t[k] = t0 + st * r; }); }   // not heard: between the lead words around it
+          else { const st = Math.max(0.05, Math.min(sp, (l.next - 0.05 - t0) / n)); seg.forEach((k, r) => { t[k] = t0 + st * r; }); }   // not heard, at an end of the line
+        }
+        a = b + 1;
+      }
+      const end = heard[K - 1] || e[K - 1] != null ? Math.min(e[K - 1] != null ? e[K - 1] : t[K - 1] + 0.3, l.next) : null, lrc = v => v - sync + l.off;   // back into the file's own time
       rows[l.ri] = l.head + l.words.map((w, k) => fmt(lrc(t[k])) + w).join(' ') + (end != null && end > t[K - 1] ? ' ' + fmt(lrc(end)) : '');
       timed++;
     });
@@ -2913,18 +3195,21 @@
   function rpAlign(src, lines) {
     const A = [], B = [];
     src.forEach(r => { const w = rpNorm(r.text).split(' ').filter(Boolean), tot = w.reduce((a, x) => a + x.length + 1, 0) || 1; let acc = 0; w.forEach(x => { A.push({ w: x, t: r.s + (r.e - r.s) * acc / tot }); acc += x.length + 1; }); });
-    lines.forEach((l, li) => rpNorm(l).split(' ').filter(Boolean).forEach(w => B.push({ w, li })));
-    const n = A.length, m = B.length, W = m + 1, H = new Int16Array((n + 1) * W), TR = new Uint8Array((n + 1) * W);
+    // Backing words (in brackets) count a little less, so a line sung once is matched to the lead and not to its backing echo.
+    lines.forEach((l, li) => { const tk = String(l).split(/\s+/).filter(Boolean), bv = bvMark(tk);
+      tk.forEach((x, k) => rpNorm(x.replace(BV_RE, ' ')).split(' ').filter(Boolean).forEach(w => B.push({ w, li, bv: bv[k] }))); });
+    const n = A.length, m = B.length, W = m + 1, H = new Int32Array((n + 1) * W), TR = new Uint8Array((n + 1) * W);
     if (!n || !m) return { starts: lines.map(() => 0), anchored: lines.map(() => false), ratio: 0 };
-    const ms = (a, b) => a === b ? 2 : (a.length >= 4 && b.length >= 4 && Math.abs(a.length - b.length) <= 2 && rpLev(a, b) <= (a.length >= 7 ? 2 : 1)) ? 1 : -1;
-    for (let i = 1; i <= n; i++) { H[i * W] = -i; TR[i * W] = 1; }
-    for (let j = 1; j <= m; j++) { H[j] = -j; TR[j] = 2; }
+    const ms = (a, b, bv) => a === b ? (bv ? 3 : 4) : (a.length >= 4 && b.length >= 4 && Math.abs(a.length - b.length) <= 2 && rpLev(a, b) <= (a.length >= 7 ? 2 : 1)) ? (bv ? 1 : 2) : -2;
+    for (let i = 1; i <= n; i++) { H[i * W] = -2 * i; TR[i * W] = 1; }
+    for (let j = 1; j <= m; j++) { H[j] = -2 * j; TR[j] = 2; }
     for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
-      const d = H[(i - 1) * W + j - 1] + ms(A[i - 1].w, B[j - 1].w), u = H[(i - 1) * W + j] - 1, l = H[i * W + j - 1] - 1; let v = d, t = 0;
-      if (u > v) { v = u; t = 1; } if (l > v) { v = l; t = 2; } H[i * W + j] = v; TR[i * W + j] = t;
+      const d = H[(i - 1) * W + j - 1] + ms(A[i - 1].w, B[j - 1].w, B[j - 1].bv), u = H[(i - 1) * W + j] - 2, l = H[i * W + j - 1] - 2; let v = d, t = 0;
+      // on a tie a heard word goes to the earlier of two same lyric words: the lead comes first, an echo or repeat after it
+      if (u > v) { v = u; t = 1; } if (l >= v) { v = l; t = 2; } H[i * W + j] = v; TR[i * W + j] = t;
     }
-    const T = new Array(m).fill(null); let i = n, j = m, hit = 0;
-    while (i > 0 || j > 0) { const t = TR[i * W + j]; if (i > 0 && j > 0 && t === 0) { if (ms(A[i - 1].w, B[j - 1].w) > 0) { T[j - 1] = A[i - 1].t; hit++; } i--; j--; } else if (i > 0 && (t === 1 || j === 0)) i--; else j--; }
+    const T = new Array(m).fill(null); let i = n, j = m, hit = 0, hitB = 0;
+    while (i > 0 || j > 0) { const t = TR[i * W + j]; if (i > 0 && j > 0 && t === 0) { if (ms(A[i - 1].w, B[j - 1].w, B[j - 1].bv) > 0) { T[j - 1] = A[i - 1].t; hit++; if (B[j - 1].bv) hitB++; } i--; j--; } else if (i > 0 && (t === 1 || j === 0)) i--; else j--; }
     const nl = lines.length, first = new Array(nl).fill(-1), cnt = new Array(nl).fill(0); B.forEach((b, k) => { if (first[b.li] < 0) first[b.li] = k; cnt[b.li]++; });
     const starts = new Array(nl).fill(null), anchored = new Array(nl).fill(false);
     for (let li = 0; li < nl; li++) { for (let k = 0; k < cnt[li]; k++) { const t = T[first[li] + k]; if (t != null) { starts[li] = Math.max(0, t - k * 0.3); anchored[li] = true; break; } } }
@@ -2939,7 +3224,8 @@
       else { let dn = 0; for (let z = k; z < q; z++) dn += wc(z); starts[k] = Math.max(0, starts[q] - dn * 0.4); }
     }
     for (let k = 1; k < nl; k++) if (starts[k] < starts[k - 1] + 0.2) starts[k] = starts[k - 1] + 0.2;
-    return { starts, anchored, ratio: hit / m };
+    const den = B.filter(b => !b.bv).length + hitB;                 // backing words that were not heard do not lower the match
+    return { starts, anchored, ratio: hit / (den || m) };
   }
   const rpAltsLoad = id => { try { return (JSON.parse(localStorage.getItem('ppvAlts') || '{}')[id]) || []; } catch (e) { return []; } };
   const rpAltsSave = (id, items) => {
@@ -2976,6 +3262,20 @@
   const findVocalsStem = (list, t) => {
     if (!t || t.stem) return null; const id = String(t.dbId), title = String(t.title || '');
     return (list || []).find(x => isVocalsStem(x) && x.dbId !== t.dbId && ((x.stemOf != null && String(x.stemOf) === id) || (!x.stemOf && x.stemSrc && x.stemSrc === title))) || null;
+  };
+  // A lead / backing split of this song (UVR BVE on its vocals, or Mega's backing vocals), if one was made: its backing track says
+  // when the backing singers sing, for timing the backing words nobody could make out.
+  const findBackingStem = (list, t) => {
+    if (!t || t.stem) return null; const vs = findVocalsStem(list, t), ids = [String(t.dbId)].concat(vs ? [String(vs.dbId)] : []), names = [String(t.title || '')].concat(vs ? [String(vs.title || '')] : []);
+    return (list || []).find(x => !!x && !!x.stem && /\(\s*backing(\s+vocals?)?\s*\)\s*$/i.test(x.title || '') && ((x.stemOf != null && ids.includes(String(x.stemOf))) || (!x.stemOf && x.stemSrc && names.includes(x.stemSrc)))) || null;
+  };
+  // Where there is singing, every hop seconds: { hop, act } (1 = singing), or null if the clip is too quiet to tell.
+  const singEnv = (x, hop) => {
+    const F = Math.round(16000 * hop), n = Math.floor(x.length / F); if (n < 8) return null;
+    const r = new Float32Array(n); for (let i = 0; i < n; i++) { let q = 0; const a = i * F; for (let j = 0; j < F; j++) { const v = x[a + j]; q += v * v; } r[i] = Math.sqrt(q / F); }
+    const ref = Array.from(r).sort((u, v) => u - v)[Math.floor(n * 0.9)]; if (!(ref > 0.002)) return null;
+    const act = new Uint8Array(n); for (let i = 0; i < n; i++) act[i] = r[i] > ref * 0.15 ? 1 : 0;
+    return { hop, act };
   };
   let heavyJob = false;                                               // stem split or Whisper running: two at once runs out of memory
   async function transcribe(t, o, status) {
@@ -3015,6 +3315,7 @@
       // Keep the vocals as a split track, exactly like a normal split, so the next transcription (or a split) reuses them.
       if (eb && !t.stem) {
         try {
+          if (eext === 'wav' && ls0('ppvSmall') === '1') { try { const op = await wavToOpus(eb, f => status('Saving the vocals… ' + Math.round(f * 100) + '%')); if (op) { eb = op; eext = 'ogg'; } } catch (e) { console.warn('WAV to Opus failed, using MP3', e); } }   // Smaller split tracks (Stems panel)
           if (eext === 'wav') { try { const mp = await wavToMp3(eb, f => status('Saving the vocals… ' + Math.round(f * 100) + '%')); if (mp) { eb = mp; eext = 'mp3'; } } catch (e) { console.warn('WAV to MP3 failed, keeping the WAV', e); } }
           const mk = ls0('ppvMkPl') === '1';
           addSplit([new File([eb], t.title + ' (Vocals).' + eext, { type: eb.type || 'audio/wav' })], { srcId: t.dbId, srcTitle: t.title, makePlaylist: mk, showInTab: mk && ls0('ppvPlTab') === '1' });
@@ -3036,15 +3337,25 @@
     try {
       if (o.lv && o.lv.wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
       const x = await whAudio(t, o, status), regs = speechRegions(x, 16000);
+      // when the singing is: from the song's backing vocals track if it has one, otherwise from the vocals heard here
+      const withEnv = async words => {
+        if (!o.env) return words;                                     // only "Time the words" asks for it
+        try {
+          const A0 = window.__ppApi, bs = findBackingStem(A0 && A0.tracks(), t); let env = null;
+          if (bs) { try { status('Reading the backing vocals track…'); env = singEnv(await decodeMono(bs.url, 16000), 0.05); if (env) env.own = true; } catch (e) { console.warn('Could not read the backing vocals track', e); } }
+          words.env = env || (o.clean || isVocalsStem(t) ? singEnv(x, 0.05) : null);   // the whole mix says nothing about the singing
+        } catch (e) { console.warn('singing envelope', e); }
+        return words;
+      };
       if (whPk(o.size) && NATIVE) {
-        try { return await parakeetWords(x, regs, o, status); }
+        try { return await withEnv(await parakeetWords(x, regs, o, status)); }
         catch (e) { console.warn('Parakeet failed', e); status('Parakeet failed: ' + errText(e) + ' Using Whisper instead…'); }
         finally { NP.parakeetUnload().catch(() => {}); }
       }
       const ids = [whPk(o.size) || !WH[o.size] ? WH.base_en[0] : WH[o.size][0], 'onnx-community/whisper-base_timestamped'];
       let err = null;
       for (const id of ids) {
-        try { return await whWordsWith(id, x, regs, o, status); }
+        try { return await withEnv(await whWordsWith(id, x, regs, o, status)); }
         catch (e) { console.warn('Word timings failed with ' + id, e); err = e; if (id !== ids[ids.length - 1]) status('This model cannot time single words. Trying Whisper Base for word timings…'); }
       }
       throw err;
@@ -4108,7 +4419,7 @@
   }
   function smartUI(p, h) {
     const css = document.createElement('style');
-    css.textContent = '#ppv-panel details,.ppv-scope details{margin-top:10px;border-top:1px solid #333;padding-top:8px}#ppv-panel summary,.ppv-scope summary{cursor:pointer;font-weight:600;padding:2px 0}#ppv-panel input[type=text],.ppv-scope input[type=text]{width:100%;box-sizing:border-box;margin-top:6px;padding:7px;border-radius:8px;background:#2a2b31;color:#eee;border:1px solid #444}#ppv-panel .ppv-note,.ppv-scope .ppv-note{opacity:.6;font-size:11px;margin-top:4px}#ppv-panel .ppv-out,.ppv-scope .ppv-out{margin-top:6px;font-size:12px;white-space:pre-wrap}#ppv-panel .ppv-row,.ppv-scope .ppv-row{display:flex;gap:6px}#ppv-panel .ppv-row button,.ppv-scope .ppv-row button{margin-top:8px}#ppv-panel .ppv-grid label,.ppv-scope .ppv-grid label{display:block;margin:4px 0}.ppv-scope{color:var(--text,#eee);font:13px system-ui,sans-serif;margin:8px 0;padding:0 2px}.ppv-scope button{width:100%;margin-top:8px;padding:9px;border-radius:8px;border:0;background:var(--accent,#7c3aed);color:#fff;font:600 13px system-ui}.ppv-scope button:disabled{opacity:.5}.ppv-scope button.ppv-sec{background:transparent;border:1px solid var(--line,#555);color:inherit;font-weight:500;font-size:12px;padding:6px}.ppv-scope select{width:100%;margin-top:6px;padding:7px;border-radius:8px;background:var(--bg,#2a2b31);color:inherit;border:1px solid var(--line,#444)}.ppv-scope label.ppv-c{display:inline-block;margin:6px 10px 0 0}.ppv-scope details{border-top-color:var(--line,#333)}#ppv-edrows .er{display:flex;gap:4px;align-items:center;margin-top:5px}#ppv-edrows .er input{margin:0!important;padding:6px!important}#ppv-edrows .et{width:74px!important;flex:none;text-align:center}#ppv-edrows .er button{width:auto;margin:0;padding:5px 8px;flex:none}#ppv-edrows .er.on input{border-color:var(--accent,#7c3aed)}.ppv-pbar{height:6px;background:var(--line,#333);border-radius:3px;margin-top:8px}.ppv-pbar i{display:block;height:100%;width:0;background:var(--accent,#7c3aed);border-radius:3px}';
+    css.textContent = '#ppv-panel details,.ppv-scope details{margin-top:10px;border-top:1px solid #333;padding-top:8px}#ppv-panel summary,.ppv-scope summary{cursor:pointer;font-weight:600;padding:2px 0}#ppv-panel input[type=text],.ppv-scope input[type=text]{width:100%;box-sizing:border-box;margin-top:6px;padding:7px;border-radius:8px;background:#2a2b31;color:#eee;border:1px solid #444}#ppv-panel .ppv-note,.ppv-scope .ppv-note{opacity:.6;font-size:11px;margin-top:4px}#ppv-panel .ppv-out,.ppv-scope .ppv-out{margin-top:6px;font-size:12px;white-space:pre-wrap}#ppv-panel .ppv-row,.ppv-scope .ppv-row{display:flex;gap:6px}#ppv-panel .ppv-row button,.ppv-scope .ppv-row button{margin-top:8px}#ppv-panel .ppv-grid label,.ppv-scope .ppv-grid label{display:block;margin:4px 0}.ppv-scope{color:var(--text,#eee);font:13px system-ui,sans-serif;margin:8px 0;padding:0 2px}.ppv-scope button{width:100%;margin-top:8px;padding:9px;border-radius:8px;border:0;background:var(--accent,#7c3aed);color:#fff;font:600 13px system-ui}.ppv-scope button:disabled{opacity:.5}.ppv-scope button.ppv-sec{background:transparent;border:1px solid var(--line,#555);color:inherit;font-weight:500;font-size:12px;padding:6px}.ppv-scope select{width:100%;margin-top:6px;padding:7px;border-radius:8px;background:var(--bg,#2a2b31);color:inherit;border:1px solid var(--line,#444)}.ppv-scope label.ppv-c{display:inline-block;margin:6px 10px 0 0}.ppv-scope details{border-top-color:var(--line,#333)}#ppv-edrows .er{display:flex;gap:4px;align-items:center;margin-top:5px}#ppv-edrows .er input{margin:0!important;padding:6px!important}#ppv-edrows .et{width:74px!important;flex:none;text-align:center}#ppv-edrows .er button{width:auto;margin:0;padding:5px 8px;flex:none}#ppv-edrows .er.on input{border-color:var(--accent,#7c3aed)}.ppv-pbar{height:6px;background:var(--line,#333);border-radius:3px;margin-top:8px}.ppv-pbar i{display:block;height:100%;width:0;background:var(--accent,#7c3aed);border-radius:3px}button.ppv-why{display:inline!important;width:auto!important;margin:0!important;padding:0 2px!important;border:0!important;background:none!important;color:var(--accent,#a78bfa)!important;font:inherit!important;font-weight:600!important;text-decoration:underline!important;cursor:pointer;pointer-events:auto}button.ppv-whyc{margin-top:4px!important;display:inline-block!important}.ppv-whyt{-webkit-user-select:text!important;user-select:text!important;cursor:text;margin-top:4px;padding:6px 8px;border-radius:8px;background:rgba(127,127,127,.12);opacity:1;font-size:12px;line-height:1.4;white-space:normal}';
     document.head.appendChild(css);
     const d1 = document.createElement('details'), d2 = document.createElement('details');
     d1.innerHTML = '<summary>Library tools (tags)</summary>' +
@@ -4654,14 +4965,14 @@
         if (ls('ppvWClean') === null) wclean.checked = true;          // untouched: listen to the vocals only
         { const m = WH[wsize.value] && WH[wsize.value][2]; if (m && m.big && ls('ppvWBig_' + wsize.value) !== '1') { if (!confirm('This model is a ~' + m.big + ' MB download and needs plenty of free memory. Continue?')) { busy(false); return; } ls('ppvWBig_' + wsize.value, '1'); } }
         const wst = s => { h.status(s); const m = /(\d+)%/.exec(s); if (m) document.querySelectorAll('.ppv-bar-wh i').forEach(e => e.style.width = m[1] + '%'); };
-        const heard = await transcribeWords(t, { size: wsize.value, lang: wlang.disabled ? '' : wlang.value, clean: wclean.checked, model: h.sel.value, strength: +h.sl.value, lv: h.LV() }, wst);
+        const heard = await transcribeWords(t, { env: true, size: wsize.value, lang: wlang.disabled ? '' : wlang.value, clean: wclean.checked, model: h.sel.value, strength: +h.sl.value, lv: h.LV() }, wst);
         if (!heard.length) throw new Error('No singing was heard in this song.');
         if (lyr.get(t.dbId) !== raw) throw new Error('The lyrics were changed while listening. Try again.');
         const res = wtApply(raw, plan, heard, sync);
         if (!res.timed) throw new Error('The words heard did not match these lyrics well enough, so nothing was changed. Check that the lyrics belong to this song and are roughly in time.');
         lyr.set(t.dbId, res.text);
         if (!ST_hlOn()) wout.textContent = 'Turn on "Sing-along highlight" in the CC menu (Look and effects) to see it.\n';
-        wout.textContent = res.timed + ' of ' + plan.lines.length + ' lines now follow each word. The words themselves were not changed.' + (res.timed < plan.lines.length ? ' Lines it could not hear clearly keep the estimated timing.' : '') + (wout.textContent ? '\n' + wout.textContent : '');
+        wout.textContent = res.timed + ' of ' + plan.lines.length + ' lines now follow each word. The words themselves were not changed.' + (heard.env && heard.env.own ? ' Backing vocals were timed with the split backing vocals track.' : '') + (res.timed < plan.lines.length ? ' Lines it could not hear clearly keep the estimated timing.' : '') + (wout.textContent ? '\n' + wout.textContent : '');
         h.status('Done.');
       } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
       busy(false);
@@ -5240,24 +5551,6 @@
           // How fast this song is sung, in seconds per letter, worked out from its own lines. A line's time slot is never shorter than
           // the singing in it, so the tighter slots show the real speed. 0 = too few lines to tell.
           const stUnits = text => String(text || '').split(/\s+/).filter(Boolean).reduce((n, w) => n + w.length + 1.5, 0);
-          // Backing vocals in lyrics: words inside (), [], {} or their full-width forms, e.g. "I can't stop (can't stop) loving you".
-          // A closing bracket with no opening one before it in the line ends a part that began on the line above, so the words before it
-          // are backing too. Returns one true/false per word (true = backing). Their timing must never push the lead words back.
-          const BV_OPEN = '([{（［｛【〔〈《', BV_CLOSE = ')]}）］｝】〕〉》', BV_RE = /[()[\]{}（）［］｛｝【】〔〕〈〉《》]/g;
-          function bvMark(words) {
-            const out = []; let d = 0;
-            for (const w of words) {
-              let first = null, al = false;                                   // al: the last character was a letter or digit
-              for (const ch of String(w)) {
-                if (BV_OPEN.includes(ch)) { d++; al = false; continue; }
-                // a stray closing bracket only ends a part from the line above right after a word ("want you)"), not in a smiley like ":)"
-                if (BV_CLOSE.includes(ch)) { if (d > 0) d--; else if (al) { out.fill(true); first = true; } al = false; continue; }
-                al = /[\p{L}\p{N}]/u.test(ch); if (first === null && al) first = d > 0;
-              }
-              out.push(first === null ? d > 0 : first);
-            }
-            return out;
-          }
           function stPace(lines) {
             // Lines with backing vocals (in brackets) say less about the lead's speed, so they are only used when there are too few others,
             // and then by their lead words alone.
@@ -5455,7 +5748,8 @@
 
     // ---------- Smart features: one place to switch every smart menu and automation on or off ----------
     // Menus only get hidden (nothing is deleted); automations stop. Tags, playlists and history stay as they are.
-    // It lives in the app's Settings tab when there is one, otherwise at the bottom of the Stems panel.
+    // It lives in the app's Settings tab when there is one, otherwise at the bottom of the Stems panel. With Settings, Bloopy's
+    // own settings move here from the Stems panel too.
     {
       const FEATS = [
         { g: 'Menus', id: 'tagmenu', label: 'Tagging menu (Library tab)', key: 'ppvShowTag', def: 1, ui: 1 },
@@ -5509,6 +5803,34 @@
       // keep these in step when the same switch is changed in its own panel
       document.addEventListener('change', e => { if (e.target && /^ppv-(live|lmix|surp|bg|aeq|askip|mas|bub|hdr|chat-on|mini-on|voice-on|mic-on|wake-on)$/.test(e.target.id)) syncBoxes(); });
       (document.getElementById('sidebar-pane-settings') || p).appendChild(box);
+      // Bloopy's own settings (mascot, assistant, chat brain, replies, voice) used to fill the bottom of the Stems panel. They live
+      // here now, under Bloopy, so the Stems panel is only about splitting. The rows are moved, not rebuilt: same ids, saved values
+      // and handlers. Their own switches stand in for the short Bloopy rows above, which stay in the page, hidden, so
+      // "All smart features" still turns them all off and back on.
+      if (box.parentNode !== p) {
+        const blocks = [...p.querySelectorAll(':scope > .ppv-bl-set')];
+        if (blocks.length) {
+          const css = document.createElement('style'); css.textContent = '#ppv-smartset .ppv-fs-dup{display:none!important}'; document.head.appendChild(css);
+          const wrap = document.createElement('div'); wrap.id = 'ppv-blset';
+          blocks.forEach(x => wrap.appendChild(x));
+          box.querySelector(':scope > details').appendChild(wrap);
+          BL_FEATS.forEach(id => { const f = F(id), el = box.querySelector('#ppv-fs-' + id); if (el && f.box && wrap.querySelector('#' + f.box)) el.closest('label').classList.add('ppv-fs-dup'); });
+          // Messages from these rows (a download removed, a model switched) went to the Stems panel's status line. Here they
+          // show for a few seconds under the row that was used.
+          const sst = document.getElementById('ppv-sst'), msg = document.createElement('div');
+          msg.className = 'ppv-note'; msg.id = 'ppv-blmsg'; msg.style.display = 'none';
+          let until = 0, hideT = 0;
+          const arm = e => { const c = e.target.closest('label') || e.target.closest('button, select'); if (!c || !wrap.contains(c)) return; until = Date.now() + 20000; c.after(msg); };
+          wrap.addEventListener('click', e => { if (e.target.closest('button')) arm(e); });
+          wrap.addEventListener('change', arm);
+          if (sst) new MutationObserver(() => {
+            if (Date.now() > until) return;
+            const t = ((sst.querySelector('.ppv-stt') || sst).textContent || '').trim();
+            if (!t || t === 'Ready') return;
+            msg.textContent = t; msg.style.display = ''; clearTimeout(hideT); hideT = setTimeout(() => { msg.style.display = 'none'; }, 6000);
+          }).observe(sst, { childList: true, characterData: true, subtree: true });
+        }
+      }
       if (sb) sb.addEventListener('click', () => setTimeout(applyShow, 0));
       if (eb) eb.addEventListener('click', () => setTimeout(applyShow, 0));
       syncBoxes(); applyShow(); lyStart(() => window.ppNet ? ppNet.ok('lyrics') && ppNet.ok('lyauto') : ls('ppvLyAuto') === '1');   // switch: Settings, Privacy & internet
@@ -5517,7 +5839,7 @@
 
   // ---------- UI ----------
   // ---------- Bloopy, the little ball mascot ----------
-  // Lives in the Stem separator panel (all the AI features). Reacts to the panel's own status messages, so every
+  // Sits at the top of the Stem separator panel (its settings are in Smart features). Reacts to the panel's own status messages, so every
   // feature (splitting, tagging, playlists, Whisper) gets it for free. Pops up as a small floating bubble when a
   // task finishes while the panel is closed. Can be switched off with the "Show Bloopy" checkbox.
   function mascot(panel) {
@@ -10701,7 +11023,7 @@
 
   function ui() {
     const css = document.createElement('style');
-    css.textContent = '#ppv-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:99998;width:min(320px,calc(100vw - 24px));max-height:70vh;overflow:auto;padding:12px;border-radius:12px;background:#1b1c20;color:#eee;font:13px system-ui,sans-serif;display:none;box-shadow:0 6px 24px #0008}#ppv-panel button{width:100%;margin-top:8px;padding:9px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:600 13px system-ui}#ppv-panel button:disabled{opacity:.5}#ppv-panel button.ppv-x{width:auto;margin:0;padding:0 8px;background:transparent;font-size:22px;line-height:1}#ppv-panel button.ppv-sec{background:transparent;border:1px solid #555;font-weight:500;font-size:12px;padding:6px}#ppv-panel select{width:100%;margin-top:6px;padding:7px;border-radius:8px;background:#2a2b31;color:#eee;border:1px solid #444}#ppv-panel label.ppv-c{display:inline-block;margin:6px 10px 0 0}#ppv-bar{height:6px;background:#333;border-radius:3px;margin-top:8px}#ppv-bar i{display:block;height:100%;width:0;background:#7c3aed;border-radius:3px}';
+    css.textContent = '#ppv-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:99998;width:min(320px,calc(100vw - 24px));max-height:70vh;overflow:auto;padding:12px;border-radius:12px;background:#1b1c20;color:#eee;font:13px system-ui,sans-serif;display:none;box-shadow:0 6px 24px #0008}#ppv-panel button{width:100%;margin-top:8px;padding:9px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:600 13px system-ui}#ppv-panel button:disabled{opacity:.5}#ppv-panel button.ppv-x{width:auto;margin:0;padding:0 8px;background:transparent;font-size:22px;line-height:1}#ppv-panel button.ppv-sec{background:transparent;border:1px solid #555;font-weight:500;font-size:12px;padding:6px}#ppv-panel select{width:100%;margin-top:6px;padding:7px;border-radius:8px;background:#2a2b31;color:#eee;border:1px solid #444}#ppv-panel label.ppv-c{display:inline-block;margin:6px 10px 0 0}#ppv-panel details.ppv-more{margin:2px 0 0;border:0;padding:0}#ppv-panel details.ppv-more>summary{font-weight:400;font-size:11px;opacity:.6;padding:0}#ppv-panel details.ppv-sec-d>summary{font-size:13px}#ppv-bar{height:6px;background:#333;border-radius:3px;margin-top:8px}#ppv-bar i{display:block;height:100%;width:0;background:#7c3aed;border-radius:3px}';
     document.head.appendChild(css);
     // The Stems pill lives in index.html as a normal quick-bar item (data-item-wrapper="stems"), so the
     // menu / quick bar system owns where it sits. Only build one ourselves if the page doesn't have it.
@@ -10712,39 +11034,44 @@
     }
     const p = document.createElement('div'); p.id = 'ppv-panel';
     p.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><b>Stem separator</b><button id="ppv-x" class="ppv-x" type="button" aria-label="Close">&times;</button></div><select id="ppv-model">' + Object.entries(MODELS).filter(([, m]) => NATIVE || !m.nativeOnly).map(([k, m]) => '<option value="' + k + '">' + m.label + '</option>').join('') + '</select>' +
-      '<div style="margin-top:8px">Optimization</div><select id="ppv-lvl"><option value="0">Off</option><option value="1">Light</option><option value="2">Medium</option><option value="3">Max</option><option value="4">Custom (pick each setting)</option></select><div id="ppv-lvi" style="opacity:.6;font-size:11px;margin-top:4px"></div>' +
+      '<details class="ppv-sec-d"><summary>Speed</summary>' +
+      '<div style="margin-top:6px">Optimization</div><select id="ppv-lvl"><option value="0">Off</option><option value="1">Light</option><option value="2">Medium</option><option value="3">Max</option><option value="4">Custom</option></select><div id="ppv-lvi" style="opacity:.6;font-size:11px;margin-top:4px"></div>' +
       '<div id="ppv-cust" style="display:none;margin-top:6px;padding:8px;border:1px solid rgba(128,128,128,.35);border-radius:8px">' +
       '<div>CPU threads</div><select id="ppv-c-th"><option value="0">Auto (fast cores)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option><option value="8">8</option></select><div id="ppv-c-thn" style="opacity:.6;font-size:11px;margin-top:2px"></div>' +
-      '<div style="margin-top:8px">Rest between chunks: <span id="ppv-c-rv">0</span>%</div><input id="ppv-c-rest" type="range" min="0" max="100" step="5" value="0" style="width:100%"><div style="opacity:.6;font-size:11px">Idle time after each chunk. Higher = cooler and easier on the battery, but slower.</div>' +
-      '<label class="ppv-c" style="display:block;margin-top:8px"><input type="checkbox" id="ppv-c-lean"> Lean memory (less RAM, a bit slower)</label>' +
-      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-skip"> Skip stems that are not ticked</label>' +
-      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-smooth"> Keep the app responsive while processing</label>' +
+      '<div style="margin-top:8px">Rest between chunks: <span id="ppv-c-rv">0</span>%</div><input id="ppv-c-rest" type="range" min="0" max="100" step="5" value="0" style="width:100%"><div style="opacity:.6;font-size:11px">Higher = cooler, slower.</div>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-lean"> Lean memory (less RAM, slower)</label>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-skip"> Skip unticked stems</label>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-smooth"> Keep the app responsive</label>' +
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-wake"> Keep the screen awake</label>' +
       '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-blob"> Low-RAM model download</label>' +
-      '<label id="ppv-c-spinl" class="ppv-c" style="display:none;margin-top:6px"><input type="checkbox" id="ppv-c-spin"> Keep threads busy between steps (faster, hotter, uses more battery)</label>' +
-      '<div id="ppv-c-npu" style="display:none"><div style="margin-top:10px;opacity:.8">Speed-ups (app)</div>' +
-      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-less"> Less overlap between pieces (BS-RoFormer ~1.8x, SCNet ~1.5x, Demucs ~1.15x faster; a faint seam is possible on long held notes)</label>' +
-      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-burst"> NPU burst mode (top NPU speed; hotter, may slow down on long songs when the phone heats up)</label>' +
-      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-pipe"> Prepare the next piece while the NPU works (RoFormer and MDX models; a little faster, same result)</label></div></div>' +
-      '<div id="ppv-stems"></div>' +
-      '<div style="margin-top:8px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><div style="opacity:.6;font-size:11px;margin-top:4px">Silences leftover noise between sung lines, soft piano or drums in a solo included. That sound goes to the instrumental.</div>' +
-      '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AIs check the Vocals stem)</label><div style="opacity:.6;font-size:11px;margin-top:4px">After the split, three taggers listen to the Vocals stem 2 seconds at a time and say voice or instrument. Parts with no voice (solos, synths) move to Instrumental / Other, and you are told what was moved. Parts they are unsure about are listed for you to hear and keep or cut, and so are parts that sound like a cut part elsewhere in the song (repeats of the same solo or synth line) or a cut part that sounds like the singing.</div>' +
-      '<div id="ppv-spl" style="margin-top:8px">Strength: <span id="ppv-sv">1</span><input id="ppv-sl" type="range" min="1" max="4" step="0.5" value="1" style="width:100%"><div style="opacity:.6;font-size:11px">Higher = less bleed, more watery artifacts</div><div style="margin-top:8px">Quality</div><select id="ppv-q"><option value="0">Standard</option><option value="1">Better (smooth seams, ~1.3x time)</option><option value="2">Best (+ averaged 2nd pass, ~2.7x time)</option></select></div>' +
-      '<label id="ppv-nn" class="ppv-c" style="display:none;margin-top:8px"><input type="checkbox" id="ppv-nnc"> Phone GPU/NPU (experimental). Demucs: Snapdragon NPU only, CPU on other phones</label>' +
-      '<label id="ppv-tn" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-tnc"> Speed test NPU vs CPU on first use (slower first split, then keeps the faster one)</label>' +
-      '<label id="ppv-rt" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-rtc"> Retry the NPU every time (ignore remembered CPU choices, for Demucs, SCNet and the rest)</label>' +
-      '<label id=\"ppv-vidl\" class=\"ppv-c\" style=\"display:block;margin-top:8px\"><input type=\"checkbox\" id=\"ppv-vid\"> Keep the original video (videos, and songs converted from video)</label><div class=\"ppv-note\">Saves each stem as a video with its sound replaced. Takes the video\u2019s full length per stem, keep the screen on.</div>' +
-      '<details><summary>Where split tracks go</summary><div class="ppv-note">Split tracks never count as new library tracks. They are all kept together under \u201cSplit tracks\u201d in the library\u2019s view selector.</div>' +
-      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-mkpl"> Also make a playlist for each split song</label>' +
-      '<label id="ppv-tabl" class="ppv-c" style="display:block"><input type="checkbox" id="ppv-pltab"> Show those playlists in the Playlists tab</label>' +
-      '<div class="ppv-note">Off = they only appear in the library\u2019s playlist selector.</div>' +
-      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-sect"> Give each split song its own section</label>' +
-      '<div class="ppv-note">In \u201cSplit tracks\u201d, each song gets a collapsible section with all its stems.</div>' +
-      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-splpl"> Show split tracks as a playlist (Playlists tab)</label>' +
-      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-surpst"> Mix some split tracks into surprises</label>' +
-      '<div class="ppv-note">Which ones: <label class="ppv-c"><input type="checkbox" class="ppv-sk" value="instrumental"> Instrumental</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="vocals"> Vocals</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="drums"> Drums</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="bass"> Bass</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="other"> Other</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="piano"> Piano</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="guitar"> Guitar</label></div>' +
+      '<label id="ppv-c-spinl" class="ppv-c" style="display:none;margin-top:6px"><input type="checkbox" id="ppv-c-spin"> Keep threads busy (faster, hotter)</label>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-small"> Smaller files (Opus, about half of MP3)</label>' +
+      '<div id="ppv-c-npu" style="display:none"><div style="margin-top:10px;opacity:.8">Speed-ups</div>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-less"> Less overlap (up to ~1.8x faster)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">BS-RoFormer ~1.8x, SCNet ~1.5x, Demucs ~1.15x. A faint seam is possible on long held notes.</div></details>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-burst"> NPU burst (fastest, hotter)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Can slow down on long songs once the phone heats up.</div></details>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-c-pipe"> Prepare the next piece early</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">RoFormer and MDX models. A little faster, same result.</div></details>' +
+      '<div id="ppv-w8" style="display:none"><label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-w8c"> 8-bit NPU models (test)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Off uses the original 16-bit files. Covers MDX23C, Demucs 4, 6 and FT, and BS-RoFormer ViperX: smaller files, maybe faster, maybe a faint hiss in quiet parts. Switching downloads the other file once.</div></details></div></div></div>' +
+      '<div id="ppv-nn" style="display:none"><label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-nnc"> Phone GPU/NPU (experimental)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Demucs uses the Snapdragon NPU only; other phones use the CPU.</div></details></div>' +
+      '<label id="ppv-tn" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-tnc"> Speed-test NPU vs CPU once</label>' +
+      '<label id="ppv-rt" class="ppv-c" style="display:none;margin-top:4px;margin-left:22px"><input type="checkbox" id="ppv-rtc"> Always retry the NPU</label>' +
       '</details>' +
-      '<div id="ppv-sst" style="margin-top:8px;opacity:.8">Ready</div><div id="ppv-bar"><i></i></div><button id="ppv-go">Split current track</button><button id="ppv-del" class="ppv-sec">Free up space (delete this model)</button>';
+      '<div id="ppv-mega" style="display:none"></div>' +
+      '<div id="ppv-stems"></div>' +
+      '<div id="ppv-voc"><details class="ppv-sec-d"><summary>Vocal clean-up</summary><div style="margin-top:6px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><details class="ppv-more"><summary>More</summary><div class="ppv-note">Silences leftover noise between sung lines, soft piano or drums in a solo too. That sound goes to the instrumental.</div></details>' +
+      '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AI check)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">After the split, AIs listen to the Vocals stem 2 seconds at a time and judge voice or instrument, helped by how loud each stem is and the synced lyrics. Parts with no voice move to Instrumental / Other, and you are told what moved. Parts they are unsure of are listed for you to keep or cut.</div></details></details></div>' +
+      '<div id="ppv-spl" style="margin-top:8px"><details class="ppv-sec-d"><summary>Model tuning</summary>Strength: <span id="ppv-sv">1</span><input id="ppv-sl" type="range" min="1" max="4" step="0.5" value="1" style="width:100%"><div style="opacity:.6;font-size:11px">Higher = less bleed, more watery</div><div style="margin-top:8px">Quality</div><select id="ppv-q"><option value="0">Standard</option><option value="1">Better (~1.3x time)</option><option value="2">Best (2 passes, ~2.7x time)</option></select></details></div>' +
+      '<details class="ppv-sec-d"><summary>Saving</summary>' +
+      '<label id="ppv-vidl" class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-vid"> Keep the video (for videos)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Each stem is saved as the video with that stem as its sound. The picture is copied, a second or two per stem. If that fails it is re-recorded in real time (keep the screen on); if that fails too, the stem is saved as audio only. The video tool loads from the internet, so this may need a connection.</div></details>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-skipsil"> Skip silent stems</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">For instruments the song doesn\u2019t have. If every stem is silent, they are all kept.</div></details>' +
+      '<label class="ppv-c" style="display:block;margin-top:6px"><input type="checkbox" id="ppv-midi"> Also save the notes as MIDI</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">Basic Pitch writes the notes of each pitched stem (not drums or effects) into one MIDI file, a track per stem. Adds a few seconds per stem.</div></details>' +
+      '<details><summary>Where split tracks go</summary><div class="ppv-note">Split tracks stay together under \u201cSplit tracks\u201d in the library, apart from your songs.</div>' +
+      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-mkpl"> Make a playlist per split song</label>' +
+      '<label id="ppv-tabl" class="ppv-c" style="display:block"><input type="checkbox" id="ppv-pltab"> Show them in the Playlists tab</label>' +
+      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-sect"> A section per split song</label>' +
+      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-splpl"> Split tracks as a playlist (Playlists tab)</label>' +
+      '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-surpst"> Mix some into surprises</label>' +
+      '<div class="ppv-note">Which ones: <label class="ppv-c"><input type="checkbox" class="ppv-sk" value="instrumental"> Instrumental</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="vocals"> Vocals</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="drums"> Drums</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="bass"> Bass</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="other"> Other</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="piano"> Piano</label><label class="ppv-c"><input type="checkbox" class="ppv-sk" value="guitar"> Guitar</label></div>' +
+      '</details></details>' +      '<div id="ppv-sst" style="margin-top:8px;opacity:.8">Ready</div><div id="ppv-bar"><i></i></div><button id="ppv-go">Split current track</button><button id="ppv-del" class="ppv-sec">Delete this model</button>';
     document.body.appendChild(p);
     const mas = mascot(p);
     mas.ball.onclick = () => mas.tap();
@@ -10813,7 +11140,7 @@
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-wake-on"> Wake word (listens while this page is open)</label>' +
       '<div class="ppv-note">Say the wake phrase and he listens. It uses the mic continuously, which costs some battery, and loud music can hide the voice or cause false wakes. The phrase is Hey Jarvis.</div>' +
       '<button id="ppv-voicefree" class="ppv-sec" type="button">Free up voice downloads</button></div>');
-    { const V = mas.voice, g = id => p.querySelector('#' + id);
+    { const V = mas.voice, g = id => p.querySelector('#' + id) || document.getElementById(id);   // these rows move to Smart features in Settings
       const boxes = [['ppv-mini-on', 'ppvMini'], ['ppv-voice-on', 'ppvVoice'], ['ppv-mic-on', 'ppvMic'], ['ppv-wake-on', 'ppvWake'], ['ppv-voice-nat', 'ppvVoiceNat'], ['ppv-mic-nat', 'ppvEarsNat']];
       if (NATIVE) { g('ppv-mic-natl').style.display = 'block'; if (window.Capacitor.Plugins.PPSpeech) g('ppv-voice-natl').style.display = 'block'; }
       const sync = () => boxes.forEach(([id, k]) => { g(id).checked = V.get(k); });
@@ -10829,6 +11156,7 @@
       who.onchange = () => V.setWho(who.value); when.onchange = () => V.setWhen(when.value);
       g('ppv-voicefree').onclick = async () => { try { await V.free(); sync(); status('Voice downloads removed.'); } catch (e) { status('Error: ' + errText(e)); } };
       sync(); }
+    // Smaller split tracks stays in Custom, above Speed-ups, where the owner asked for it (Dec 19).
     // Keep the pill attached: if it's ever detached (or was never in the page), put it back in the quick bar
     // when the user has it enabled there, otherwise in its menu slot. Never moves it while it's attached.
     const place = () => {
@@ -10843,14 +11171,65 @@
     const $ = s => p.querySelector(s), st = $('#ppv-sst'), bar = $('#ppv-bar i'), go = $('#ppv-go'), sel = $('#ppv-model'), sl = $('#ppv-sl'), sv = $('#ppv-sv'), lsel = $('#ppv-lvl'), lvi = $('#ppv-lvi'), qsel = $('#ppv-q'), gsel = $('#ppv-gate'), agree = $('#ppv-agree');
     const LV = () => +lsel.value === 4 ? customLevel() : LEVELS[+lsel.value] || null, showLv = () => { const l = LV(); lvi.textContent = !l ? 'No limits. Fastest, but can crash weak phones.' : l.custom ? 'Custom: ' + (l.threads ? l.threads + ' thread' + (l.threads > 1 ? 's' : '') : 'auto threads') + ', ' + Math.round(l.duty * 100) + '% rest.' : l.info; };
     let holdUntil = 0;                                                // keep "Done"/"Error" visible instead of being wiped by "Ready" a split second later
-    const status = t => { st.textContent = t; document.querySelectorAll('.ppv-stx').forEach(e => { e.textContent = t; }); if (/^(Done|Error)/.test(t)) holdUntil = Date.now() + 5000; mas.react(t); }, ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    // "Separating on the NPU/CPU… 23%" with an underlined "Why?" when the split is not on the NPU; tapping it opens the reason
+    // under the line with a Copy button. It stays open while the split runs; progress updates only change the line's own text,
+    // so a long-press selection in the reason is not wiped every few seconds.
+    let whyOpen = false;
+    const copyText = async (txt, btn) => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
+        try { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e2) { }
+      }
+      btn.textContent = ok ? 'Copied' : 'Press and hold the text to copy it';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1800);
+    };
+    const paint = (el, t) => {
+      const why = /^Separating on the /.test(t) ? sepWhy() : '';
+      let line = el.querySelector(':scope > .ppv-stt');
+      if (!why) { if (line) el.textContent = ''; el.textContent = t; return; }
+      if (!line) {
+        el.textContent = '';
+        line = document.createElement('span'); line.className = 'ppv-stt';
+        const a = document.createElement('button');
+        a.type = 'button'; a.className = 'ppv-why';
+        a.onclick = ev => { ev.stopPropagation(); whyOpen = !whyOpen; status(el.__ppT || t); };
+        const d = document.createElement('div'); d.className = 'ppv-whyt';
+        const dt = document.createElement('span'); dt.className = 'ppv-whyx';
+        const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'ppv-why ppv-whyc'; cp.textContent = 'Copy';
+        cp.onclick = ev => { ev.stopPropagation(); copyText(dt.textContent + (el.__ppT ? '\n(' + el.__ppT + ')' : ''), cp); };
+        d.append(dt, document.createElement('br'), cp);
+        el.append(line, ' ', a, d);
+      }
+      el.__ppT = t;
+      line.textContent = t;
+      el.querySelector(':scope > .ppv-why').textContent = whyOpen ? 'Hide' : 'Why?';
+      const d = el.querySelector(':scope > .ppv-whyt'), dt = d.querySelector('.ppv-whyx');
+      d.style.display = whyOpen ? '' : 'none';
+      if (dt.textContent !== why) dt.textContent = why;   // only when it changes: keeps a selection alive
+    };
+    const status = t => { paint(st, t); document.querySelectorAll('.ppv-stx').forEach(e => paint(e, t)); if (/^(Done|Error)/.test(t)) holdUntil = Date.now() + 5000; mas.react(t); }, ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
     const nnc = $('#ppv-nnc'); if (NATIVE) { $('#ppv-nn').style.display = 'block'; nnc.checked = ls('ppvNnapi') !== '0'; nnc.onchange = () => { ls('ppvNnapi', nnc.checked ? '1' : '0'); syncTn(); }; }
-    const tnc = $('#ppv-tnc'), rtc = $('#ppv-rtc'), syncTn = () => { $('#ppv-tn').style.opacity = nnc.checked ? 1 : .4; tnc.disabled = !nnc.checked; $('#ppv-rt').style.opacity = nnc.checked ? 1 : .4; rtc.disabled = !nnc.checked; };
+    const tnc = $('#ppv-tnc'), rtc = $('#ppv-rtc'), w8c = $('#ppv-w8c'), syncTn = () => { $('#ppv-tn').style.opacity = nnc.checked ? 1 : .4; tnc.disabled = !nnc.checked; $('#ppv-rt').style.opacity = nnc.checked ? 1 : .4; rtc.disabled = !nnc.checked; $('#ppv-w8').style.opacity = nnc.checked ? 1 : .4; w8c.disabled = !nnc.checked; };
     if (NATIVE) { $('#ppv-tn').style.display = 'block'; tnc.checked = ls('ppvTune') === '1'; tnc.onchange = () => ls('ppvTune', tnc.checked ? '1' : '0'); syncTn(); }
     if (NATIVE) {   // turning it on also forgets what was remembered so far (native verdicts and the page's own CPU marks)
       $('#ppv-rt').style.display = 'block'; rtc.checked = ls('ppvRetry') === '1';
+      $('#ppv-w8').style.display = 'block'; w8c.checked = ls('ppvW8') === '1'; w8c.onchange = () => ls('ppvW8', w8c.checked ? '1' : '0');   // off by default: the original 16-bit file
       rtc.onchange = () => { ls('ppvRetry', rtc.checked ? '1' : '0'); if (rtc.checked) { try { NP.clearTune(); Object.keys(localStorage).filter(k => /^ppvAccel2?_/.test(k) || k === 'ppvCpuOnly').forEach(k => localStorage.removeItem(k)); cpuOnly.clear(); } catch (e) { if (typeof ppCaught === 'function') ppCaught(e); } } };
       syncTn();
+    }
+    if (NATIVE && NP && NP.lastNpuFail) {   // the last NPU error, saved when it happened: still readable and copyable after a crash
+      NP.lastNpuFail({}).then(r => {
+        if (!r || !r.text) return;
+        const d = document.createElement('div'); d.className = 'ppv-whyt';
+        const h = document.createElement('b'); h.textContent = 'Last NPU error (saved, also after a crash):';
+        const tx = document.createElement('span'); tx.className = 'ppv-whyx'; tx.textContent = r.text;
+        const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'ppv-why ppv-whyc'; cp.textContent = 'Copy';
+        cp.onclick = ev => { ev.stopPropagation(); copyText(r.text, cp); };
+        const cl = document.createElement('button'); cl.type = 'button'; cl.className = 'ppv-why ppv-whyc'; cl.textContent = 'Dismiss';
+        cl.onclick = ev => { ev.stopPropagation(); NP.lastNpuFail({ clear: true }).catch(() => {}); d.remove(); };
+        d.append(h, document.createElement('br'), tx, document.createElement('br'), cp, ' ', cl);
+        st.parentNode.insertBefore(d, st.nextSibling);
+      }).catch(e => { if (typeof ppCaught === 'function') ppCaught(e); });
     }
     const savedModel = ls('ppvModel'); if (savedModel && MODELS[savedModel] && (NATIVE || !MODELS[savedModel].nativeOnly)) sel.value = savedModel;
     if (ls('ppvStrength')) { sl.value = ls('ppvStrength'); sv.textContent = sl.value; }
@@ -10868,6 +11247,9 @@
     mkpl.onchange = () => { ls('ppvMkPl', mkpl.checked ? '1' : '0'); syncPl(); };
     pltab.onchange = () => ls('ppvPlTab', pltab.checked ? '1' : '0');
     const vid = $('#ppv-vid'); vid.checked = ls('ppvVid') === '1'; vid.onchange = () => ls('ppvVid', vid.checked ? '1' : '0');
+    const small = $('#ppv-small'); small.checked = ls('ppvSmall') === '1'; small.onchange = () => ls('ppvSmall', small.checked ? '1' : '0');
+    const skipSil = $('#ppv-skipsil'); skipSil.checked = ls('ppvSkipSil') !== '0'; skipSil.onchange = () => ls('ppvSkipSil', skipSil.checked ? '1' : '0');
+    const midiSw = $('#ppv-midi'); midiSw.checked = ls('ppvMidi') === '1'; midiSw.onchange = () => ls('ppvMidi', midiSw.checked ? '1' : '0');
     const sect = $('#ppv-sect'); sect.checked = ls('ppvSect') === '1';
     sect.onchange = () => { ls('ppvSect', sect.checked ? '1' : '0'); const A = window.__ppApi; A && A.setStemSections && A.setStemSections(sect.checked); };
     { const A = window.__ppApi; A && A.setStemSections && A.setStemSections(sect.checked); }
@@ -10882,18 +11264,52 @@
     function syncCust() { $('#ppv-cust').style.display = +lsel.value === 4 ? 'block' : 'none'; }
     { const c = customLoad(); cEl.th.value = String(c.threads); cEl.rest.value = c.rest; cEl.rv.textContent = c.rest; cEl.lean.checked = !!c.lean; cEl.skip.checked = !!c.skip; cEl.smooth.checked = !!c.smooth; cEl.wake.checked = !!c.wake; cEl.blob.checked = !!c.blob; cEl.spin.checked = !!c.spin; cEl.less.checked = !!c.less; cEl.burst.checked = !!c.burst; cEl.pipe.checked = !!c.pipe;
       if (NATIVE) { $('#ppv-c-spinl').style.display = 'block'; $('#ppv-c-npu').style.display = 'block'; }
-      $('#ppv-c-thn').textContent = 'This phone reports ' + (navigator.hardwareConcurrency || '?') + ' cores. Auto uses the fast ones only (max 4). More threads is not always faster.';
+      $('#ppv-c-thn').textContent = (navigator.hardwareConcurrency || '?') + ' cores. Auto uses up to 4 fast ones.';
       Object.values(cEl).forEach(e => { e.onchange = cSave; }); cEl.rest.oninput = cSave; syncCust(); showLv(); }
     const picked = () => [...p.querySelectorAll('#ppv-stems input:checked')].map(i => i.value);
     async function refresh() {
       const lo = !!LV();
       if (window.__ppvSyncModelList) window.__ppvSyncModelList();   // the list follows the (hidden) select
-      const id = sel.value, saved = (ls('ppvStems_' + id) || 'Vocals,Instrumental').split(',');
-      $('#ppv-stems').innerHTML = stemNames(id).map(n => '<label class="ppv-c"><input type="checkbox" value="' + n + '"' + (saved.includes(n) ? ' checked' : '') + '> ' + n + '</label>').join('');
+      // a choice saved before a model had its own output names (Vocals, Instrumental) is read with the new names; none left: tick them all
+      const id = sel.value, names = stemNames(id);
+      let saved = (ls('ppvStems_' + id) || 'Vocals,Instrumental').split(',').map(n => outName(id, n));
+      if (!saved.some(n => names.includes(n))) saved = names.slice();
+      $('#ppv-voc').style.display = names.includes('Vocals') ? '' : 'none';   // mute vocal gaps and the vocal check only work on a Vocals stem
+      $('#ppv-stems').innerHTML = names.map(n => '<label class="ppv-c"><input type="checkbox" value="' + n + '"' + (saved.includes(n) ? ' checked' : '') + '> ' + n + '</label>').join('');
       $('#ppv-stems').querySelectorAll('input').forEach(i => i.onchange = () => ls('ppvStems_' + id, picked().join(',')));
       $('#ppv-spl').style.display = MODELS[id].kind === 'spleeter' ? 'block' : 'none';
+      megaMenu();
       const have = await haveModel(id); $('#ppv-del').style.display = have ? 'block' : 'none';
       if (!go.disabled && Date.now() > holdUntil) status(have ? 'Ready' : 'Model not downloaded yet (one time).');
+    }
+    // Mega: every instrument listed by name, each downloaded (or deleted) on its own. The part they share comes with the first one.
+    function megaMenu() {
+      const box = $('#ppv-mega'), on = sel.value === 'mega';
+      box.style.display = on ? 'block' : 'none'; if (!on) return;
+      const have = megaPicked();
+      box.innerHTML = '<div style="margin-top:8px">Mega instruments (' + have.length + ' of ' + MEGA_INST.length + ' downloaded)</div>' +
+        '<div class="ppv-note">Download only the ones you want, one at a time: about 25 MB each, plus a 66 MB part they all share that comes with the first. The ones you have show up as tracks to tick below. “All” tracks overlap the others (All guitars holds both guitars). With All vocals downloaded you also get an Instrumental track: the song without its vocals.</div>' +
+        '<div style="max-height:40vh;overflow:auto;margin-top:6px">' + MEGA_INST.map(k => '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0"><span>' + megaName(k) + '</span>' +
+          '<button class="ppv-sec" data-k="' + k + '" style="width:auto;margin:0;padding:4px 12px">' + (have.includes(k) ? 'Delete' : 'Download') + '</button></div>').join('') + '</div>';
+      box.querySelectorAll('button[data-k]').forEach(b => b.onclick = async () => {
+        const k = b.dataset.k, list = megaPicked();
+        if (go.disabled || heavyJob) { status('Wait for the split to finish first.'); return; }   // (splitting is declared further down)
+        box.querySelectorAll('button[data-k]').forEach(x => { x.disabled = true; });
+        try {
+          if (list.includes(k)) {
+            if (NATIVE) await NP.remove({ id: 'mega_' + k }).catch(() => {});
+            ls('ppvMegaInst', list.filter(x => x !== k).join(','));
+            status(megaName(k) + ' deleted.');
+          } else {
+            if (!NATIVE) throw new Error('Mega runs in the Android app only.');
+            if (!(await NP.exists({ id: 'mega' })).ready) { status('Downloading the part the instruments share…'); await nativeFetch('mega', MODELS.mega.file, status); }
+            if (!(await NP.exists({ id: 'mega_' + k })).ready) { status('Downloading ' + megaName(k) + '…'); await nativeFetch('mega_' + k, MG + 'mega_' + k + '.onnx', status); }
+            ls('ppvMegaInst', list.concat(k).join(','));
+            status(megaName(k) + ' downloaded. Tick it below to split it out.'); holdUntil = Date.now() + 4000;
+          }
+        } catch (e) { status('Error: ' + errText(e)); holdUntil = Date.now() + 8000; }
+        refresh();
+      });
     }
     $('#ppv-x').onclick = () => { p.style.display = 'none'; };
     sel.onchange = () => { ls('ppvModel', sel.value); refresh(); };
@@ -10909,25 +11325,24 @@
       mdx_kiminst:{ g: 0, n: 'Kim Inst', sz: '67 MB', pro: 'clean instrumental, different character', con: 'bigger than HQ 5', use: 'Try it if HQ 5 leaves artifacts on a song. Otherwise HQ 5.' },
       rofo_kim:   { g: 0, n: 'Mel-Band RoFormer Kim', sz: '470 MB', pro: 'the cleanest vocals and instrumental here (a newer kind of model than MDX-Net)', con: 'big download; fast on the Snapdragon 8 Gen 3 NPU, slow on other phones (CPU)', use: 'When quality matters more than time. Otherwise Kim Vocal 2 or Inst HQ 5.' },
       mdx23c:     { g: 0, n: 'MDX23C InstVoc HQ', sz: '225 MB', pro: 'nearly as clean as the RoFormers, about 3x faster than them; the best vocals-and-instrumental model in UVR before RoFormers', con: 'a minute or two per song on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'The middle ground: cleaner than Kim Vocal 2, quicker than Mel-Band RoFormer Kim.' },
-      rofo_viperx:{ g: 0, n: 'BS-RoFormer ViperX 1297', sz: '350 MB', pro: 'very clean vocals, a different sound from Kim (worth a try when Kim leaves something in)', con: 'slow on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'Second opinion to Mel-Band RoFormer Kim; smaller download.' },
+      rofo_viperx:{ g: 0, n: 'BS-RoFormer ViperX 1297', sz: '350 MB', pro: 'very clean vocals; a different kind of model than Kim, trained on other songs, so it makes different mistakes: try it when Kim leaves music in the vocals or cuts part of the voice', con: 'slow on phones without its NPU version (Snapdragon 8 Gen 3 has one; first NPU use downloads about 450 MB)', use: 'Second opinion to Mel-Band RoFormer Kim; smaller download.' },
       mdx_kim2:   { g: 0, n: 'Kim Vocal 2', sz: '64 MB', rec: 'vocals', pro: 'clearest vocals', con: 'slower than Lite, instrumental less clean', use: 'Best for an acapella. For the instrumental use Inst HQ 5.' },
       mdx_voc:    { g: 0, n: 'Voc FT', sz: '67 MB', pro: 'clean vocals, also in the browser', con: 'older than Kim Vocal 2', use: 'Use over Lite for quality; Kim Vocal 2 (app) is clearer.' },
       mdx_lite:   { g: 0, n: 'MDX Lite', sz: '30 MB', pro: 'tiny, balanced', con: 'softer, older', use: 'Smallest decent model. Inst HQ 5 is cleaner for about twice the size.' },
       mdx_kara:   { g: 0, n: 'Karaoke 1 (lead only)', sz: '30 MB', pro: 'removes the lead, keeps backing vocals', con: 'only for karaoke', use: 'Older: Karaoke 2 is cleaner. Smaller download.' },
       rofo_kara:  { g: 0, n: 'Karaoke RoFormer (lead only)', sz: '116 MB', pro: 'the cleanest karaoke split here: removes the lead, keeps backing vocals', con: 'slow on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'Best karaoke when you can wait; Karaoke 2 is the quick one.' },
       mdx_kara2:  { g: 0, n: 'Karaoke 2 (lead only)', sz: '53 MB', pro: 'newer, cleaner than Karaoke 1, removes the lead and keeps backing vocals', con: 'only for karaoke', use: 'Use over Karaoke 1. The Vocals stem is the lead singer on their own.' },
-      rofo_derev: { g: 0, n: 'Dereverb RoFormer', sz: '470 MB', pro: 'removes reverb better than Reverb HQ, also reverb that is the same in both speakers', con: 'made for vocals (also partly splits vocals from music); big; slow on phones without its NPU version', use: 'Best on a Vocals stem. Instrumental is the voice without reverb, Vocals the reverb removed.' },
-      mdx_reverb: { g: 0, n: 'Reverb HQ', sz: '67 MB', pro: 'takes the reverb out of a song or a vocal stem', con: 'misses reverb that is the same in both speakers (mono)', use: 'Special use. Instrumental is the song without reverb, Vocals is the reverb that was removed.' },
-      rofo_crowd: { g: 0, n: 'Crowd RoFormer', sz: '470 MB', pro: 'removes applause and cheering better than Crowd HQ 1', con: 'big; slow on phones without its NPU version', use: 'Live recordings when you can wait. The Vocals stem is the crowd that was removed.' },
-      rofo_denoise:{ g: 0, n: 'Denoise RoFormer', sz: '470 MB', pro: 'removes hiss, hum and background noise', con: 'made for vocals; big; slow on phones without its NPU version', use: 'Best on a Vocals stem or a voice recording. Instrumental is the cleaned sound, Vocals the noise removed.' },
-      rofo_mf:    { g: 0, n: 'Male / female voices', sz: '270 MB', pro: 'splits a duet or choir into the male and the female voices', con: 'only for vocals (run it on a Vocals stem); cannot split voices that take turns, only ones singing together; trained on Chinese pop; slow on phones without its NPU version', use: 'Split a song first (Kim Vocal 2 or a RoFormer), then run this on its Vocals.' },
-      vr_deecho:  { g: 0, n: 'De-Echo Normal', sz: '127 MB', pro: 'takes out echo (repeats of the voice), keeps the voice natural', con: 'made for vocals; nothing above 17.5 kHz is processed', use: 'On a Vocals stem with echo. Instrumental is the voice without echo, Vocals the echo removed.' },
-      vr_deecho_a:{ g: 0, n: 'De-Echo Aggressive', sz: '127 MB', pro: 'removes more echo than Normal', con: 'can thin the voice a little', use: 'When Normal leaves echo in.' },
-      vr_dereverb:{ g: 0, n: 'DeEcho-DeReverb', sz: '223 MB', pro: 'removes echo and reverb together', con: 'made for vocals; slower than De-Echo', use: 'On a Vocals stem with a big room sound. The RoFormer dereverb is cleaner on reverb alone.' },
-      vr_bve:     { g: 0, n: 'Lead / backing vocals (BVE)', sz: '223 MB', pro: 'splits the lead singer from the backing vocals and harmonies', con: 'for vocals only: run it on a Vocals stem', use: 'Split a song first, then run this on its Vocals: Lead is the main singer, Backing the harmonies.' },
-      mdx_crowd:  { g: 0, n: 'Crowd HQ 1', sz: '59 MB', pro: 'removes audience noise from live recordings', con: 'live recordings only', use: 'Special use. The Vocals stem is the crowd that was removed.' },
-      scnet_l:    { g: 1, n: 'SCNet Large', sz: '45 MB', pro: 'small download', con: 'not faster than Demucs on the NPU (its LSTM layers run on the CPU), usually not cleaner than Demucs, no piano or guitar', use: 'Demucs is the better pick. SCNet Large only if storage is tight.' },
-      scnet:      { g: 1, n: 'SCNet', sz: '13 MB', pro: 'tiny download', con: 'weaker than Demucs and SCNet Large, not much faster', use: 'Only if storage is very tight.' },
+      rofo_derev: { g: 4, n: 'Dereverb RoFormer', sz: '470 MB', pro: 'removes reverb better than Reverb HQ, also reverb that is the same in both speakers', con: 'made for vocals (also partly splits vocals from music); big; slow on phones without its NPU version', use: 'Best on a Vocals stem. Gives No reverb (the voice without reverb) and Reverb (the reverb removed).' },
+      mdx_reverb: { g: 4, n: 'Reverb HQ', sz: '67 MB', pro: 'takes the reverb out of a song or a vocal stem', con: 'misses reverb that is the same in both speakers (mono)', use: 'Gives No reverb (the song without reverb) and Reverb (the reverb that was removed).' },
+      rofo_crowd: { g: 4, n: 'Crowd RoFormer', sz: '470 MB', pro: 'removes applause and cheering better than Crowd HQ 1', con: 'big; slow on phones without its NPU version', use: 'Live recordings when you can wait. Gives No crowd (the recording) and Crowd (the crowd that was removed).' },
+      rofo_denoise:{ g: 4, n: 'Denoise RoFormer', sz: '470 MB', pro: 'removes hiss, hum and background noise', con: 'made for vocals; big; slow on phones without its NPU version', use: 'Best on a Vocals stem or a voice recording. Gives No noise (the cleaned sound) and Noise (the noise removed).' },
+      rofo_mf:    { g: 5, n: 'Male / female voices', sz: '270 MB', pro: 'splits a duet or choir into the male and the female voices', con: 'only for vocals (run it on a Vocals stem); cannot split voices that take turns, only ones singing together; trained on Chinese pop; slow on phones without its NPU version', use: 'Split a song first (Kim Vocal 2 or a RoFormer), then run this on its Vocals.' },
+      vr_deecho:  { g: 4, n: 'De-Echo Normal', sz: '127 MB', pro: 'takes out echo (repeats of the voice), keeps the voice natural', con: 'made for vocals; nothing above 17.5 kHz is processed', use: 'On a Vocals stem with echo. Gives No echo (the voice without echo) and Echo (the echo removed).' },
+      vr_deecho_a:{ g: 4, n: 'De-Echo Aggressive', sz: '127 MB', pro: 'removes more echo than Normal', con: 'can thin the voice a little', use: 'When Normal leaves echo in.' },
+      vr_dereverb:{ g: 4, n: 'DeEcho-DeReverb', sz: '223 MB', pro: 'removes echo and reverb together', con: 'made for vocals; slower than De-Echo', use: 'On a Vocals stem with a big room sound. Gives No echo or reverb, and Echo and reverb (what was removed). The RoFormer dereverb is cleaner on reverb alone.' },
+      vr_bve:     { g: 5, n: 'Lead / backing vocals (BVE)', sz: '223 MB', pro: 'splits the lead singer from the backing vocals and harmonies', con: 'for vocals only: run it on a Vocals stem', use: 'Split a song first, then run this on its Vocals: Lead is the main singer, Backing the harmonies.' },
+      mdx_crowd:  { g: 4, n: 'Crowd HQ 1', sz: '59 MB', pro: 'removes audience noise from live recordings', con: 'live recordings only', use: 'Live recordings. Gives No crowd (the recording) and Crowd (the crowd that was removed).' },
+      scnet:      { g: 1, n: 'SCNet', sz: '13 MB', pro: 'tiny download', con: 'weaker than Demucs, not much faster', use: 'Only if storage is very tight.' },
       demucs4s:   { g: 1, n: 'Demucs 4 stems, small', sz: '166 MB', rec: '4 stems', pro: 'best 4 stems here, best bass, runs on the Snapdragon NPU, same quality as the big file', con: 'bigger download', use: 'Use over the 316 MB file: identical output, half the download.' },
       demucs4:    { g: 1, n: 'Demucs 4 stems', sz: '316 MB', pro: 'proven, best bass', con: 'biggest download', use: 'Skip it: the small Demucs gives the same result.' },
       dft4:       { g: 1, n: 'Demucs FT', sz: '660 MB', pro: 'the fine-tuned Demucs: cleaner vocals and a little cleaner drums, bass and other than Demucs', con: 'four times the work of Demucs (slow on phones without its NPU version), biggest download', use: 'When quality matters more than time. Instrumental is the song minus the FT vocals.' },
@@ -10935,6 +11350,7 @@
       mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick, 4 separate small models', con: '2021 quality, more bleed', use: 'Older. Demucs is cleaner.' },
       mdx4_a:     { g: 1, n: 'MDX-Net A, 4 stems', sz: '119 MB', pro: 'longer context than B, a bit smoother', con: '2021 quality, slower than B', use: 'Older. Use Demucs.' },
       spleeter5:  { g: 2, n: 'Spleeter 5 stems', sz: '~100 MB', rec: 'quick piano', pro: 'separate piano, much quicker than Demucs', con: 'more bleed, no guitar, new and untested', use: 'Quick piano stem. App only.' },
+      mega:       { g: 2, n: 'Mega (53 instruments)', sz: '66 MB + 25 MB per instrument', pro: 'instruments no other model here separates: strings, brass, woodwinds, sax, synth, organ, harmonica and 40 more, each downloaded on its own', con: 'each instrument a bit weaker than a model made for it (its guitar scores 8.25 against SW\u2019s 9.01 on MVSep); the \u201cAll\u201d tracks overlap the others', use: 'For instruments the other models lump into Other.' },
       rofo6:      { g: 2, n: 'BS-RoFormer SW', sz: '360 MB + 640 MB NPU', pro: 'cleanest 6 stems here, much better piano and guitar than Demucs, runs on the Snapdragon NPU', con: 'big download, new (first NPU run on your phone)', use: 'Try it first for piano, guitar or a clean full split.' },
       drumkit:    { g: 2, n: 'Drum kit (DrumSep)', sz: '~330 MB', rec: 'drum parts', pro: 'splits the drums into kick, snare, cymbals and toms, plus the usual 4 stems', con: 'toms are the weakest part; the drum split adds time (less on phones with its NPU version)', use: 'For drummers and remixes. Shares its Demucs download with Demucs 4 stems, small.' },
       demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', rec: 'piano and guitar', pro: 'piano and guitar, cleaner than Spleeter', con: 'those two stems are weaker, big download', use: 'Pick it only when you need piano or guitar.' },
@@ -10942,7 +11358,7 @@
       hyb4:       { g: 3, n: 'Kim Vocal 2 + Demucs', sz: '380 MB', pro: 'best vocals and best bass together', con: 'slowest, biggest', use: 'When quality matters more than time.' },
       hyb6:       { g: 3, n: 'Kim Vocal 2 + Demucs 6', sz: '380 MB', pro: 'best vocals plus piano and guitar', con: 'slowest, biggest', use: 'When you need piano or guitar and clean vocals.' }
     };
-    const MODEL_GROUPS = ['Vocals and instrumental (2 stems)', '4 stems (drums, bass, other, vocals)', 'Piano and more stems', 'Best vocals + stems (two models, slow)'];
+    const MODEL_GROUPS = ['Vocals and instrumental (2 stems)', '4 stems (drums, bass, other, vocals)', 'Piano and more stems', 'Best vocals + stems (two models, slow)', 'Clean up a recording (noise, reverb, echo, crowd)', 'Split a vocal (lead and backing, male and female)'];
     (function modelList() {
       if (!document.getElementById('ppv-ml-css')) {
         const c = document.createElement('style'); c.id = 'ppv-ml-css';
@@ -10980,7 +11396,7 @@
       const cur = box.querySelector('.ml-i.on'); if (cur) setTimeout(() => { try { cur.scrollIntoView({ block: 'nearest' }); } catch (e) {} }, 0);
     })();
     b.onclick = () => { p.style.display = p.style.display === 'block' ? 'none' : 'block'; if (p.style.display === 'block') { mas.opened(); document.getElementById('ppv-mfloat').style.display = 'none'; } refresh(); };
-    $('#ppv-del').onclick = async () => { await deleteModel(sel.value); status('Deleted.'); refresh(); };
+    $('#ppv-del').onclick = async () => { const mega = sel.value === 'mega'; await deleteModel(sel.value); if (mega) ls('ppvMegaInst', ''); status('Deleted.'); refresh(); };   // Mega: the shared part and every instrument
     let splitting = false;
     async function splitTrack(t) {
       if (splitting || heavyJob) { status('Already splitting or transcribing. Wait for it to finish.'); return; }   // two runs at once is a sure way to run out of memory
@@ -10990,7 +11406,7 @@
         if (LV() && LV().wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
         const id = sel.value, want = picked();
         if (!t) throw new Error('Play or select a track first.');
-        if (!want.length) throw new Error('Tick at least one stem.');
+        if (!want.length) throw new Error(id === 'mega' && !megaPicked().length ? 'Download at least one instrument in the Mega list first.' : 'Tick at least one stem.');
         await downloadModel(id, status, !!(LV() && LV().blob));
         let maskNote = '', judgedNative = false;
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
@@ -11014,6 +11430,7 @@
             const e = c.end > c.start ? c.end : c.start + sungSecs(txt);
             spans.push([c.start - 0.5, e + 0.5]);
           }
+          if (j.lyr) for (const q of j.lyr) spans.push(q);               // a stretch the synced lyrics sing is not wordless, whatever the transcriber heard
           const words = (a, b) => spans.some(w => w[0] < b && w[1] > a);
           const keep = [], moved = []; let secs = 0;
           for (const [a, b] of j.keep) {
@@ -11028,30 +11445,39 @@
           if (secs) j.note = ((j.note || '') + ' ' + Math.round(secs) + ' second' + (Math.round(secs) === 1 ? '' : 's') + ' sounded sung but had no clear words, so ' + (moved.length > 1 ? 'they were' : 'it was') + ' listed for you, set to Cut.').trim();
         };
         // After the split: taggers judge the Vocals stem; unsure parts go to you. Returns padded keep spans.
-        const judge = async url => {
+        // url: the Vocals stem. rest: the other stems (the level judge sums them). The synced lyrics, when there are complete ones, vote too.
+        const judge = async (url, rest) => {
           status('Checking the Vocals stem…');
-          const j = await judgeStem(await decodeMono(url, 32000), status, LV());
+          const x32 = await decodeMono(url, 32000);
+          let inst = null;
+          try { for (const u of rest || []) { const y = await decodeMono(u, 32000); if (!inst) inst = y; else for (let i = 0, n = Math.min(inst.length, y.length); i < n; i++) inst[i] += y[i]; } }
+          catch (e) { console.warn('level judge: could not read the other stems', e); inst = null; }
+          let lyr = null; try { let tg = null; try { tg = loadTags()[t.dbId]; } catch (e) {} const ls1 = subtitleSpans(t.dbId, 3, x32.length / 32000, tg); if (ls1 && ls1.spans) lyr = ls1.spans; } catch (e) {}
+          const j = await judgeStem(x32, status, LV(), { inst, lyr });
           await skeptic(j);
           const ref = { cut: [], left: j.unsure, note: j.note ? ' ' + j.note : '' }; let kept = [];   // unsure parts go straight to you (transcriber referees were too slow)
           const msgs = [];
-          if (j.cut.length) msgs.push('The taggers heard no voice in ' + j.cut.length + ' part' + (j.cut.length > 1 ? 's' : '') + ' of the Vocals stem, so ' + (j.cut.length > 1 ? 'they were' : 'it was') + ' moved out: ' + j.cut.map(c => fmt(c.a) + '–' + fmt(c.b) + ' (' + c.what + ')').join(', ') + '.');
+          if (j.cut.length) msgs.push('The judges heard no voice in ' + j.cut.length + ' part' + (j.cut.length > 1 ? 's' : '') + ' of the Vocals stem, so ' + (j.cut.length > 1 ? 'they were' : 'it was') + ' moved out: ' + j.cut.map(c => fmt(c.a) + '–' + fmt(c.b) + ' (' + c.what + ')').join(', ') + '.');
           const cutMsg = msgs.join(' ');
           if (ref.left.length) { status((cutMsg ? cutMsg + ' ' : '') + ref.left.length + ' part' + (ref.left.length > 1 ? 's' : '') + ' still unclear: listen and choose below.'); kept = await reviewClips(ref.left, j.x16, j.nJ, cutMsg); }
           else if (cutMsg) status(cutMsg);
           const sp = mergeSpans(j.keep.concat(kept));
           maskNote = ' Vocal check: ' + (j.cut.length + ref.cut.length ? cutMsg : 'every noisy part of the Vocals stem sounded like a voice.') + (ref.left.length ? ' You judged ' + ref.left.length + ' unclear part' + (ref.left.length > 1 ? 's' : '') + '.' : '') + ref.note;
-          const pd = sp.map(q => [Math.max(0, q[0] - 0.1), q[1] + 0.2]);
+          const pd = sharpEdges(sp, j.x16);
           return pd.length ? pd : [[-10, -9]];
         };
         status('Decoding audio…');
-        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'vr'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
-        const mask = null, nmask = null, wantJ = agree.checked && !want.includes('Vocals') ? want.concat('Vocals') : want;
-        const res = await run(id, pcm, pcm ? wantJ : want, { judge: agree.checked && !pcm ? (u => { judgedNative = true; return judge(u); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
+        let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'vr', 'mega'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
+        const chk = agree.checked && stemNames(id).includes('Vocals');    // no vocal check for models that give no Vocals (clean-up, lead/backing...)
+        const mask = null, nmask = null, wantJ = chk && !want.includes('Vocals') ? want.concat('Vocals') : want;
+        const res = await run(id, pcm, pcm ? wantJ : want, { judge: chk && !pcm ? ((u, r) => { judgedNative = true; return judge(u, r); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked, w8: NATIVE && nnc.checked && w8c.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
         pcm = null;
-        if (agree.checked && !judgedNative && res.Vocals) {               // in-page engines: judge the finished Vocals, then move the cut parts
+        if (chk && !judgedNative && res.Vocals) {               // in-page engines: judge the finished Vocals, then move the cut parts
           const toUrl = e => URL.createObjectURL(e.blob || encode(e).blob);
           const vu = toUrl(res.Vocals); let spans = null;
-          try { spans = await judge(vu); } catch (e) { console.warn('vocal check failed', e); maskNote = ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
+          const ru = (res.Instrumental ? ['Instrumental'] : Object.keys(res).filter(n => n !== 'Vocals')).map(n => toUrl(res[n]));
+          try { spans = await judge(vu, ru); } catch (e) { console.warn('vocal check failed', e); maskNote = ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
+          ru.forEach(u => URL.revokeObjectURL(u));
           const m = spans ? makeMask(spans, 3) : null;
           const V = await decode(vu); URL.revokeObjectURL(vu);
           const ex = []; for (const n of ['Instrumental', 'Other']) if (res[n]) { const u = toUrl(res[n]); ex.push([n, await decode(u)]); URL.revokeObjectURL(u); }
@@ -11064,13 +11490,26 @@
         const encd = {}, frac = {}; let lastPct = -1, muxing = false;
         const encStatus = () => { const k = Object.keys(frac); if (!k.length || muxing) return; const p = Math.round(k.reduce((a, q) => a + frac[q], 0) / k.length * 100); if (p !== lastPct) { lastPct = p; status('Encoding ' + (k.length > 1 ? k.length + ' stems' : k[0]) + '… ' + p + '%'); } };
         status('Encoding…'); await tick();
-        for (const n of want) {
-          const e = res[n].blob ? res[n] : encode(res[n]); delete res[n];
+        // Stems that came out silent (an instrument the song doesn't have) are not saved, unless every stem is silent.
+        const enc0 = {}, silent = [];
+        for (const n of want) { if (res[n]) { enc0[n] = res[n].blob ? res[n] : encode(res[n]); delete res[n]; } }
+        let keepN = want.filter(n => enc0[n]);
+        if (skipSil.checked && keepN.length > 1) {
+          for (const n of keepN) { try { if (await stemSilent(enc0[n].blob)) silent.push(n); } catch (e) { console.warn('silence check failed', e); } }
+          if (silent.length < keepN.length) { keepN = keepN.filter(n => !silent.includes(n)); silent.forEach(n => delete enc0[n]); }
+          else silent.length = 0;
+        }
+        // WAV from the Android engines: 192 kbps MP3 (the default), or Opus when Smaller split tracks is on (about half the size; MP3 if it fails).
+        const toMp3 = (n, e) => wavToMp3(e.blob, f => { frac[n] = f; encStatus(); }).then(mp => mp ? { blob: mp, ext: 'mp3' } : e, err => { console.warn('WAV to MP3 failed, keeping the WAV:', err); return e; });
+        for (const n of keepN) {
+          const e = enc0[n]; delete enc0[n];
           if (e.ext !== 'wav') { encd[n] = Promise.resolve(e); continue; }
           frac[n] = 0;
-          encd[n] = wavToMp3(e.blob, f => { frac[n] = f; encStatus(); }).then(mp => mp ? { blob: mp, ext: 'mp3' } : e, err => { console.warn('WAV to MP3 failed, keeping the WAV:', err); return e; });
+          encd[n] = !small.checked ? toMp3(n, e)
+            : wavToOpus(e.blob, f => { frac[n] = f; encStatus(); }).catch(err => { console.warn('WAV to Opus failed, using MP3:', err); return null; })
+              .then(op => op ? { blob: op, ext: 'ogg' } : toMp3(n, e));
         }
-        for (const n of want) {
+        for (const n of keepN) {
           const e = await encd[n]; delete encd[n];
           let blob = e.blob, ext = e.ext;
           if (vid.checked && (t.kind === 'video' || t.convertedFromVideo)) {   // a song turned into audio with To MP3 still holds its video
@@ -11081,8 +11520,27 @@
           files.push(new File([blob], t.title + ' (' + n + ').' + ext, { type: blob.type }));
         }
         videoBlobCache = null; videoBlobFor = null;
+        // Notes as MIDI: Basic Pitch on each pitched stem, one file with a track per stem (a failure never stops the split)
+        let midiNote = '';
+        if (midiSw.checked) {
+          const unp = /\b(drums?|drum kit|kick|snare|toms?|hi-?hat|cymbals?|ride|crash|percussion|claps?|crowd|noise|reverb|echo|breath|room|applause|effects?|sfx)\b/i;
+          const parts = [];
+          for (let k = 0; k < keepN.length; k++) {
+            if (unp.test(keepN[k])) continue;
+            const u = URL.createObjectURL(files[k]);
+            try { const r = await basicPitch(u, status, 'Finding the notes in ' + keepN[k]); if (r.notes.length) parts.push({ name: keepN[k], notes: r.notes }); }
+            catch (e) { console.warn('Basic Pitch failed on', keepN[k], e); }
+            finally { URL.revokeObjectURL(u); }
+          }
+          if (parts.length) {
+            const nm = t.title.replace(/[\\/:*?"<>|]+/g, '_') + ' (notes).mid', mb = midiFile(parts);
+            try { if (window.ppSaveBlob) await window.ppSaveBlob(mb, nm); else { const a = document.createElement('a'); a.href = URL.createObjectURL(mb); a.download = nm; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+              midiNote = ' Notes saved as ' + nm + '.'; }
+            catch (e) { console.warn('saving the MIDI failed', e); midiNote = ' Saving the MIDI failed (' + errText(e) + ').'; }
+          } else midiNote = ' No notes found for MIDI.';
+        }
         addSplit(files, { srcId: t.dbId, srcTitle: t.title, makePlaylist: mkpl.checked, showInTab: mkpl.checked && pltab.checked });
-        status('Done. Added ' + files.length + ' split track' + (files.length > 1 ? 's' : '') + ' to Split tracks' + (mkpl.checked ? ' + a playlist.' : '.') + (window.__ppLastSep || '') + maskNote + (vidFail ? ' ' + vidFail + ' stem' + (vidFail > 1 ? 's' : '') + ' saved as audio only (video failed).' : ''));
+        status('Done. Added ' + files.length + ' split track' + (files.length > 1 ? 's' : '') + ' to Split tracks' + (mkpl.checked ? ' + a playlist.' : '.') + (window.__ppLastSep || '') + maskNote + midiNote + (silent.length ? ' Not saved, silent: ' + silent.join(', ') + '.' : '') + (vidFail ? ' ' + vidFail + ' stem' + (vidFail > 1 ? 's' : '') + ' saved as audio only (video failed).' : ''));
       } catch (e) { console.error(e); status('Error: ' + errText(e)); if (window.ppToast) window.ppToast('Splitting failed: ' + errText(e)); }
       if (NATIVE) NP.keepAlive({ on: false }).catch(() => {});
       wl && wl.release().catch(() => {});
@@ -11463,6 +11921,123 @@
     }
     return notes;
   }
+  // ---------- Basic Pitch (Spotify, Apache 2.0, 230 KB): the notes of any pitched stem, chords included ----------
+  // The model hears 2 s windows of mono 22050 Hz sound and gives, every 256 samples, an onset and a note score for each of the
+  // 88 piano keys. bpNotes turns those into notes exactly as basic-pitch's own note maker does with its defaults
+  // (onsets 0.5, frames 0.3, notes at least 11 frames, extra onsets from jumps in the frames, and the "melodia" pass).
+  // x: mono Float32Array at 22050 Hz. Returns [{ t, end, p, v }]: seconds, MIDI number, velocity 1..127.
+  const BP_N = 43844, BP_HOP = 256, BP_OL = 30, BP_F = 172, BP_B = 8;
+  async function bpRun(x, status, label) {
+    await ensureTagFile('tg_bpitch', status, false);
+    const olap = BP_OL * BP_HOP, hop = BP_N - olap, pad = olap / 2, keep = BP_F - BP_OL, h = BP_OL / 2;
+    const nWin = Math.ceil((x.length + pad) / hop), nT = Math.min(nWin * keep, Math.floor(x.length / hop * keep));
+    const note = new Float32Array(nWin * keep * 88), onset = new Float32Array(nWin * keep * 88);
+    let run, done;
+    if (NATIVE) {
+      await NP.load({ id: 'tg_bpitch', nnapi: false, tune: false });
+      run = async (buf, b) => { const r = await NP.run({ id: 'tg_bpitch', data: await toB64(buf), dims: [b, BP_N, 1], all: true });
+        return [await fromB64(r.data), await fromB64(r.more[0].data)]; };            // the graph's outputs: onsets, notes, contours
+      done = () => NP.unload({ id: 'tg_bpitch' }).catch(() => {});
+    } else {
+      await loadOrt();
+      const s = await makeSession('tg_bpitch', false, null);
+      run = async (buf, b) => { const o = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', buf, [b, BP_N, 1]) });
+        return [o['StatefulPartitionedCall:2'].data, o['StatefulPartitionedCall:1'].data]; };
+      done = () => { s.release && s.release(); };
+    }
+    try {
+      for (let w0 = 0; w0 < nWin; w0 += BP_B) {
+        const b = Math.min(BP_B, nWin - w0), buf = new Float32Array(b * BP_N);
+        for (let k = 0; k < b; k++) {                                   // window w starts at w * hop in the signal padded with 'pad' zeros in front
+          const a = (w0 + k) * hop - pad;
+          for (let j = 0; j < BP_N; j++) { const i = a + j; if (i >= 0 && i < x.length) buf[k * BP_N + j] = x[i]; }
+        }
+        if (status) status(label + ' ' + Math.round(100 * w0 / nWin) + '%');
+        const [on, nt] = await run(buf, b);
+        for (let k = 0; k < b; k++) {                                   // drop half the overlap at each end of each window
+          const src = (k * BP_F + h) * 88, dst = (w0 + k) * keep * 88;
+          note.set(nt.subarray(src, src + keep * 88), dst); onset.set(on.subarray(src, src + keep * 88), dst);
+        }
+        await tick();
+      }
+    } finally { done(); }
+    return { note, onset, n: nT };
+  }
+  function bpNotes(o, minP, maxP) {
+    const n = o.n, F = 88, fr = o.note.slice(0, n * F), on0 = o.onset.slice(0, n * F), TH_ON = 0.5, TH_FR = 0.3, MINL = 11, TOL = 11;
+    const lo = minP != null ? Math.max(0, minP - 21) : 0, hi = maxP != null ? Math.min(F, maxP - 21) : F;
+    for (let t = 0; t < n; t++) for (let f = 0; f < F; f++) if (f < lo || f >= hi) { fr[t * F + f] = 0; on0[t * F + f] = 0; }
+    // extra onsets where the frame score jumps (the smaller of the 1- and 2-frame rises), scaled to the onsets' peak
+    let mOn = 0, mD = 0; const dif = new Float32Array(n * F);
+    for (let i = 0; i < n * F; i++) if (on0[i] > mOn) mOn = on0[i];
+    for (let t = 2; t < n; t++) for (let f = 0; f < F; f++) {
+      const i = t * F + f, d = Math.max(0, Math.min(fr[i] - fr[i - F], fr[i] - fr[i - 2 * F]));
+      dif[i] = d; if (d > mD) mD = d;
+    }
+    const ons = new Float32Array(n * F);
+    for (let i = 0; i < n * F; i++) ons[i] = Math.max(on0[i], mD > 0 ? dif[i] * mOn / mD : 0);
+    const rem = fr.slice(), out = [], zero = (t, f) => { rem[t * F + f] = 0; if (f < F - 1) rem[t * F + f + 1] = 0; if (f > 0) rem[t * F + f - 1] = 0; };
+    const amp = (a, b, f) => { let s = 0; for (let t = a; t < b; t++) s += fr[t * F + f]; return b > a ? s / (b - a) : 0; };
+    // onset peaks (higher than the frame before and after), latest first
+    for (let t = n - 2; t >= 1; t--) for (let f = F - 1; f >= 0; f--) {
+      const v = ons[t * F + f]; if (v < TH_ON || !(v > ons[(t - 1) * F + f] && v > ons[(t + 1) * F + f])) continue;
+      let i = t + 1, k = 0;
+      while (i < n - 1 && k < TOL) { k = rem[i * F + f] < TH_FR ? k + 1 : 0; i++; }
+      i -= k;
+      if (i - t <= MINL) continue;
+      for (let j = t; j < i; j++) zero(j, f);
+      out.push([t, i, f, amp(t, i, f)]);
+    }
+    // melodia: notes with no onset, grown from the strongest frame left (highest first)
+    const cand = [];
+    for (let i = 0; i < n * F; i++) if (rem[i] > TH_FR) cand.push(i);
+    cand.sort((a, b) => rem[b] - rem[a]);
+    for (const c of cand) {
+      if (rem[c] <= TH_FR) continue;                                    // cleared by an earlier note
+      const tm = (c / F) | 0, f = c % F; rem[c] = 0;
+      let i = tm + 1, k = 0;
+      while (i < n - 1 && k < TOL) { k = rem[i * F + f] < TH_FR ? k + 1 : 0; zero(i, f); i++; }
+      const e = i - 1 - k;
+      i = tm - 1; k = 0;
+      while (i > 0 && k < TOL) { k = rem[i * F + f] < TH_FR ? k + 1 : 0; zero(i, f); i--; }
+      const s = i + 1 + k;
+      if (e - s <= MINL) continue;
+      out.push([s, e, f, amp(s, e, f)]);
+    }
+    // frame -> seconds as basic-pitch does (each 2 s window shifts a little)
+    const woff = (BP_HOP / 22050) * (BP_F - BP_N / BP_HOP) + 0.0018, sec = q => q * BP_HOP / 22050 - woff * Math.floor(q / BP_F);
+    return out.map(([a, b, f, m]) => ({ t: Math.max(0, sec(a)), end: sec(b), p: f + 21, v: Math.max(1, Math.min(127, Math.round(127 * m))) }))
+      .sort((p, q) => p.t - q.t || p.p - q.p);
+  }
+  // Notes of a stem or a song: { notes, dur }. minP/maxP: MIDI range to keep (null: all 88 keys).
+  async function basicPitch(url, status, label, minP, maxP) {
+    let x = await decodeMono(url, 22050); const dur = x.length / 22050;
+    const o = await bpRun(x, status, label || 'Finding the notes'); x = null;
+    return { notes: bpNotes(o, minP, maxP), dur };
+  }
+  // A Standard MIDI File (type 1, 120 BPM, 480 ticks a beat) with one track per part: [{ name, notes }].
+  function midiFile(parts) {
+    const bytes = [], u32 = v => [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255];
+    const vlq = v => { const o = [v & 127]; while ((v >>>= 7)) o.unshift((v & 127) | 128); return o; };
+    const prog = nm => /bass/i.test(nm) ? 33 : /guitar/i.test(nm) ? 25 : /string|violin|viola|cello|bowed/i.test(nm) ? 48 : /vocal|voice|choir|sing/i.test(nm) ? 52
+      : /flute|wind|clarinet|oboe|sax|bassoon/i.test(nm) ? 73 : /brass|trumpet|trombone|horn|tuba/i.test(nm) ? 61 : /organ/i.test(nm) ? 19 : /synth/i.test(nm) ? 80 : 0;
+    const trk = ev => { const b = [0x4D, 0x54, 0x72, 0x6B]; const body = ev.concat([0, 0xFF, 0x2F, 0]); return b.concat(u32(body.length), body); };
+    const tempo = trk([0, 0xFF, 0x51, 3, 0x07, 0xA1, 0x20]);           // 500000 us a beat
+    const tracks = [tempo];
+    parts.forEach((pt, k) => {
+      const ch = k >= 9 ? (k + 1) % 16 : k % 16, nm = Array.from(new TextEncoder().encode(pt.name || 'Notes')).slice(0, 120);
+      const ev = [], list = [];
+      for (const q of pt.notes) { const a = Math.round(q.t * 960), b = Math.max(a + 1, Math.round(q.end * 960)); list.push([a, 1, q.p, q.v], [b, 0, q.p, 0]); }
+      list.sort((p, q) => p[0] - q[0] || p[1] - q[1]);                // note-offs before note-ons at the same tick
+      ev.push(0, 0xFF, 0x03, ...vlq(nm.length), ...nm, 0, 0xC0 | ch, prog(pt.name || ''));
+      let last = 0;
+      for (const [tk, isOn, p, v] of list) { ev.push(...vlq(tk - last), (isOn ? 0x90 : 0x80) | ch, p & 127, isOn ? v : 0); last = tk; }
+      tracks.push(trk(ev));
+    });
+    bytes.push(0x4D, 0x54, 0x68, 0x64, ...u32(6), 0, 1, (tracks.length >> 8) & 255, tracks.length & 255, 0x01, 0xE0);
+    for (const t of tracks) for (let i = 0; i < t.length; i++) bytes.push(t[i]);
+    return new Blob([new Uint8Array(bytes)], { type: 'audio/midi' });
+  }
   window.__ppRhythmAI = {
     // drum hits: [{ t: seconds, k: 0 kick, 1 snare, 2 toms, 3 hi-hat, 4 cymbals }]
     drums: async (url, status) => {
@@ -11539,7 +12114,12 @@
       status = status || (() => {});
       status('Reading the ' + kind + '…'); let x = await decodeMono(url, 22050);
       const dur = x.length / 22050;
-      status('Finding the ' + kind + ' notes…'); const notes = await pitchedNotes(x, kind);
+      status('Finding the ' + kind + ' notes…');
+      try {                                                             // Basic Pitch first (bass: E1 to G4); the signal maths if it fails
+        const o = await bpRun(x, status, 'Finding the ' + kind + ' notes'), notes = bpNotes(o, kind === 'bass' ? 28 : null, kind === 'bass' ? 68 : null);
+        if (notes.length) { x = null; return { notes, dur }; }
+      } catch (e) { console.warn('Basic Pitch failed, using the signal maths', e); }
+      const notes = await pitchedNotes(x, kind);
       x = null;
       return { notes, dur };
     },
@@ -11555,7 +12135,7 @@
     }
   };
 
-  window.PPVocals = { muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
+  window.PPVocals = { basicPitch, midiFile, muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
   const boot = () => { try { ui(); } catch (e) { console.error(e); } };
   if (typeof document !== 'undefined' && document.body) boot();
   else if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', boot);
