@@ -160,7 +160,31 @@
 
   // ---------- native ONNX bridge (Android app only; the web version is unchanged) ----------
   const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  // ---------- web version: Android models that also run in the browser ----------
+  // GitHub release downloads send no CORS headers, so the browser takes the UVR files from LeeAeron's Hugging Face copy of the
+  // same release (MIT; byte-for-byte the same sizes as UVR's own files). The RoFormers, MDX23C, BS Conformer and Mega stay app only:
+  // their files exist only in this app's own GitHub releases. SCNet stays app only on purpose.
+  const WEB_UVR = 'https://huggingface.co/LeeAeron/uvr_mdx-net/resolve/main/';
+  const webFile = f => !NATIVE && typeof f === 'string' && f.startsWith(UVR) ? WEB_UVR + f.slice(UVR.length) : f;
+  const WEB_KINDS = { mdx: 1, demucs: 1, drumsep: 1, vr: 1 };
+  const webRuns = m => m.kind === 'multi' ? m.passes.every(webRuns) : !!WEB_KINDS[m.kind] && !String(m.file || '').startsWith(RF);
+  if (!NATIVE) for (const m of Object.values(MODELS)) if (m.nativeOnly && webRuns(m)) {
+    delete m.nativeOnly; m.web = true;
+    m.label = m.label.replace(/, (slow, )?app only\)/, (x, slow) => slow ? ', slow)' : ')');
+  }
   const NP = NATIVE ? window.Capacitor.Plugins.OnnxSeparator : null;
+  // Models run in a background worker (onnxruntime-web's proxy mode), so the page keeps responding while one works.
+  // Before, every model ran on the page's own thread and the app froze for as long as it took. If the worker ever fails
+  // to start in this browser, ppvOrtNoProxy is set and the next load runs models on the page again.
+  const ORT_PROXY = (() => {
+    if (NATIVE || typeof Worker === 'undefined') return false;
+    try { return localStorage.getItem('ppvOrtNoProxy') !== '1'; } catch (e) { return true; }
+  })();
+  const proxyFailed = e => {
+    if (!ORT_PROXY) return;
+    const m = String((e && e.message) || e || '');
+    if (/initWasm|proxy worker|worker not ready/i.test(m)) { try { localStorage.setItem('ppvOrtNoProxy', '1'); } catch (x) {} }
+  };
   let curStatus = null;
   if (NATIVE) {
     // The separator only needs ort.Tensor from ORT; the real inference happens natively.
@@ -257,6 +281,7 @@
   const getPart = async k => { const v = (await idbGet(k)) || (k.startsWith('sp_') ? await idbGet(legacyKey(k)) : null); return v instanceof Blob ? v.arrayBuffer() : v; };
 
   async function fetchPart(key, file, onProgress, low) {
+    file = webFile(file);
     const abs = /^https?:/.test(file), alt = !abs && /^(vocals|drums|bass|other)(\.fp16)?\.onnx$/.test(file) ? SP4 + file : null;
     let r = await fetch(abs ? file : HF_BASE + file, { mode: 'cors' }).catch(e => { if (!alt) throw e; return { ok: false }; });
     if (!r.ok && alt) r = await fetch(alt, { mode: 'cors' });
@@ -1111,9 +1136,295 @@
     }
   }
 
+  // ---------- web version: the Android app's Java engines (StemNative), ported to JS ----------
+  // Same maths as StemNative.drumsep / .vr and OnnxSeparatorPlugin's "multi" runner, so the browser gives the same stems.
+  const fftCache = {};
+  const fftOf = n => fftCache[n] || (fftCache[n] = makeFFT(n));
+  const hannP = n => { const w = new Float64Array(n); for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n); return w; };
+
+  // DrumSep (HDemucs fine-tune): a drum track into kick, snare, cymbals, toms. The ONNX file leaves Demucs' STFT outside:
+  // in mix [1, 2, 441000] and mag [1, 4, 2048, 431]; out freq [1, 4, 4, 2048, 431] and time [1, 4, 2, 441000].
+  // rows[o] = the stems (0 kick, 1 snare, 2 cymbals, 3 toms) summed into output o. sink(chunks, start) as in separateDemucs.
+  async function separateDrumsep(drums, session, rows, onProgress, sink, pause = 0) {
+    const W = 441000, n = 4096, H = 1024, F = 2048, T = 431, overlap = W >> 2, stride = W - overlap, pad = H / 2 * 3;
+    const len = drums[0].length, nChunks = Math.max(1, Math.ceil(Math.max(0, len - overlap) / stride));
+    const sc = 1 / Math.sqrt(n), fftN = fftOf(n), win = hannP(n);
+    const envl = new Float64Array(W);
+    for (let t = 0; t < T + 4; t++) for (let i = 0; i < n; i++) { const j = (t - 2) * H - pad + i; if (j >= 0 && j < W) envl[j] += win[i] * win[i]; }
+    const re = new Float64Array(n), im = new Float64Array(n), ola = new Float64Array(W);
+    const x = new Float32Array(2 * W), mag = new Float32Array(4 * F * T), used = [false, false, false, false];
+    rows.forEach(r => r.forEach(k => { used[k] = true; }));
+    const stem = used.map(u => u ? [new Float32Array(W), new Float32Array(W)] : null);
+    const acc = rows.map(() => [new Float32Array(W), new Float32Array(W)]), weight = new Float32Array(W), w = new Float32Array(W);
+    const names = session.inputNames, inMix = names.includes('mix') ? 'mix' : names[0], inMag = names.find(q => q !== inMix);
+    for (let ci = 0; ci < nChunks; ci++) {
+      const start = ci * stride, end = Math.min(start + W, len), cl = end - start, last = ci === nChunks - 1;
+      x.fill(0); x.set(drums[0].subarray(start, end), 0); x.set(drums[1].subarray(start, end), W);
+      for (let c = 0; c < 2; c++) for (let t = 0; t < T; t++) {
+        const q0 = t * H - pad;
+        for (let i = 0; i < n; i++) { let q = q0 + i; if (q < 0) q = -q; else if (q >= W) q = 2 * (W - 1) - q; re[i] = x[c * W + q] * win[i]; im[i] = 0; }
+        fftN(re, im);
+        const br = (c * 2) * F * T + t, bi = (c * 2 + 1) * F * T + t;
+        for (let f = 0; f < F; f++) { mag[br + f * T] = re[f] * sc; mag[bi + f * T] = im[f] * sc; }
+        if ((t & 63) === 63) await tick();
+      }
+      const res = await session.run({ [inMix]: new ort.Tensor('float32', x.slice(), [1, 2, W]), [inMag]: new ort.Tensor('float32', mag.slice(), [1, 4, F, T]) });
+      let FO = null, TO = null;
+      for (const v of Object.values(res)) { if (v.data.length === 4 * 2 * W) TO = v.data; else FO = v.data; }
+      for (let k = 0; k < 4; k++) if (used[k]) for (let c = 0; c < 2; c++) {
+        ola.fill(0);
+        const br = (k * 4 + c * 2) * F * T, bi = br + F * T;
+        for (let t = 0; t < T; t++) {
+          re.fill(0); im.fill(0);
+          for (let f = 0; f < F; f++) { re[f] = FO[br + f * T + t]; im[f] = -FO[bi + f * T + t]; }   // conjugate: a forward FFT then gives the inverse
+          for (let f = 1; f < F; f++) { re[n - f] = re[f]; im[n - f] = -im[f]; }                // bin F (Nyquist) stays 0
+          im[0] = 0;
+          fftN(re, im);
+          const j0 = t * H - pad;
+          for (let i = 0; i < n; i++) { const j = j0 + i; if (j >= 0 && j < W) ola[j] += re[i] / n / sc * win[i]; }
+          if ((t & 63) === 63) await tick();
+        }
+        const out = stem[k][c], tb = (k * 2 + c) * W;
+        for (let j = 0; j < W; j++) out[j] = (envl[j] > 1e-11 ? ola[j] / envl[j] : 0) + TO[tb + j];
+      }
+      for (const r of Object.values(res)) r.dispose && r.dispose();
+      for (let j = 0; j < cl; j++) {
+        let g = 1;
+        if (ci > 0 && j < overlap) g = j / (overlap - 1);
+        if (end < len && j >= W - overlap) g = Math.min(g, (W - 1 - j) / (overlap - 1));
+        w[j] = g; weight[j] += g;
+      }
+      rows.forEach((r, o) => { for (let c = 0; c < 2; c++) { const a = acc[o][c]; for (const k of r) { const s = stem[k][c]; for (let j = 0; j < cl; j++) a[j] += s[j] * w[j]; } } });
+      const nn = last ? cl : stride;
+      sink(acc.map(ch => ch.map(a => { const o = new Float32Array(nn); for (let j = 0; j < nn; j++) o[j] = a[j] / Math.max(weight[j], 1e-8); return o; })), start);
+      if (!last) { for (const ch of acc) for (const a of ch) { a.copyWithin(0, stride); a.fill(0, W - stride); } weight.copyWithin(0, stride); weight.fill(0, W - stride); }
+      onProgress && onProgress((ci + 1) / nChunks);
+      await tick(); if (pause) await new Promise(r => setTimeout(r, pause));
+    }
+  }
+
+  // Multi-model sets: several models one after another, each giving its own stems (OnnxSeparatorPlugin "multi").
+  // Only the passes that give a wanted stem run. A vocal pass before Demucs always runs, and Demucs then gets the song without
+  // those vocals. A Demucs pass's Instrumental is its input minus its vocals. DrumSep splits the Drums of the Demucs pass before it.
+  async function separateMulti(m, pcm, W, mkEnc, opts, status, onProgress) {
+    const want = new Set(W), lv = opts.lv, pause = lv ? lv.pause[1] : 0, ye = lv ? lv.ye : 0;
+    const drumsNeeded = m.passes.some(p => p.kind === 'drumsep' && p.stems.some(s => want.has(s)));
+    const demucsNeeded = m.passes.some(p => p.kind === 'demucs' && p.stems.some(s => want.has(s) || (drumsNeeded && s === 'Drums')));
+    const todo = m.passes.filter(p => p.kind === 'drumsep' ? p.stems.some(s => want.has(s))
+      : p.kind === 'demucs' ? p.stems.some(s => want.has(s) || (drumsNeeded && s === 'Drums'))
+      : want.has(p.stem) || (p.stem === 'Vocals' && (want.has('Instrumental') || demucsNeeded)));
+    const enc = {}; W.forEach(nm => { enc[nm] = mkEnc(nm); });
+    let demucsIn = pcm, drumsIn = null;
+    for (let pi = 0; pi < todo.length; pi++) {
+      const p = todo[pi], lo = pi / todo.length, span = 1 / todo.length, pr = f => onProgress && onProgress(Math.min(0.999, lo + f * span));
+      status('Loading model ' + (pi + 1) + ' of ' + todo.length + '…');
+      const sess = await makeSession(p.key, opts.gpu, lv);            // one model in memory at a time
+      try {
+        status('Separating (model ' + (pi + 1) + ' of ' + todo.length + ')…');
+        if (p.kind === 'drumsep') {
+          if (!drumsIn) throw new Error('The drum split needs the drums from Demucs first.');
+          const srcs = ['kick', 'snare', 'cymbals', 'toms'], mine = p.stems.filter(s => want.has(s));
+          await separateDrumsep(drumsIn, sess, mine.map(s => [srcs.indexOf(s.toLowerCase())]), pr, chunks => chunks.forEach((c, k) => enc[mine[k]].push(c[0], c[1])), pause);
+          drumsIn = null;
+        } else if (p.kind === 'demucs') {
+          const mine = p.stems.filter(s => want.has(s) || (drumsNeeded && s === 'Drums')), vi = p.sources.indexOf('vocals'), src = demucsIn;
+          const outs = mine.map(s => ({ name: s, rows: [s === 'Instrumental' ? vi : p.sources.indexOf(s.toLowerCase())] }));
+          if (mine.includes('Drums') && drumsNeeded) drumsIn = [new Float32Array(src[0].length), new Float32Array(src[0].length)];
+          await separateDemucs(src, sess, outs, pr, (chunks, at) => chunks.forEach((c, k) => {
+            const nm = outs[k].name; let o = c;
+            if (nm === 'Instrumental') o = c.map((v, ch) => { const r = new Float32Array(v.length), s = src[ch]; for (let j = 0; j < v.length; j++) r[j] = s[at + j] - v[j]; return r; });
+            if (nm === 'Drums' && drumsIn) { drumsIn[0].set(c[0], at); drumsIn[1].set(c[1], at); }
+            if (want.has(nm)) enc[nm].push(o[0], o[1]);
+          }), pause);
+        } else {
+          const st = p.stem, rest = st === 'Vocals' && demucsNeeded && demucsIn === pcm ? [new Float32Array(pcm[0].length), new Float32Array(pcm[0].length)] : null;
+          await separateMdx(pcm, sess, p, pr, (v, a, at) => {
+            if (want.has(st)) enc[st].push(v[0], v[1]);
+            if (st === 'Vocals' && want.has('Instrumental')) enc.Instrumental.push(a[0], a[1]);
+            if (rest) { rest[0].set(a[0], at); rest[1].set(a[1], at); }
+          }, pause, ye);
+          if (rest) demucsIn = rest;
+        }
+      } finally { sess.release && sess.release(); }
+    }
+    onProgress && onProgress(1);
+    const out = {}; W.forEach(nm => { const r = enc[nm].finish(); if (r) out[nm] = r; }); return out;
+  }
+
+  // UVR VR (v5.1 multi-band: De-Echo, DeEcho-DeReverb, BVE). The ONNX file is UVR's predict_mask: magnitudes [1, 2, bins + 1,
+  // window] scaled by the song's peak -> mask [1, 2, bins + 1, window - 2 * offset]. Around it, UVR's band pipeline: the song
+  // resampled to each band's rate, an STFT per band, the bands' crops stacked; after the mask each band is cut back out, filtered,
+  // inverted, resampled up and added. Arrays here are flat: [f * T + t].
+  const vrCfg = v => ({ bins: v.bins, preStart: v.pre_filter_start, preStop: v.pre_filter_stop, offset: v.offset, window: v.window,
+    b: v.bands.map(o => ({ sr: o.sr, hl: o.hl, nfft: o.n_fft, cropStart: o.crop_start, cropStop: o.crop_stop, hpfStart: o.hpf_start, hpfStop: o.hpf_stop, lpfStart: o.lpf_start, lpfStop: o.lpf_stop, stereoN: o.convert_channels === 'stereo_n' })) });
+  const besselI0 = x => { let s = 1, t = 1; for (let k = 1; k < 60; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < 1e-16 * s) break; } return s; };
+  const firCache = {};
+  function vrFir(q) {                                                   // Kaiser-windowed sinc (beta 8), 24 * q taps each side, gain 1
+    if (firCache[q]) return firCache[q];
+    const half = 24 * q, m = 2 * half + 1, h = new Float64Array(m); let sum = 0;
+    for (let i = 0; i < m; i++) {
+      const xx = (i - half) / q, sinc = xx === 0 ? 1 : Math.sin(Math.PI * xx) / (Math.PI * xx), r = 2 * i / (m - 1) - 1;
+      h[i] = sinc * besselI0(8 * Math.sqrt(Math.max(0, 1 - r * r))) / besselI0(8); sum += h[i];
+    }
+    for (let i = 0; i < m; i++) h[i] /= sum;
+    return (firCache[q] = h);
+  }
+  function vrDown(x, q) {
+    if (q === 1) return x;
+    const h = vrFir(q), H = (h.length - 1) / 2, n = x.length, no = Math.ceil(n / q), y = new Float32Array(no);
+    for (let o = 0; o < no; o++) { const i = o * q; let a = 0; for (let k = 0; k < h.length; k++) { const j = i + H - k; if (j >= 0 && j < n) a += h[k] * x[j]; } y[o] = a; }
+    return y;
+  }
+  function vrUp(x, q) {
+    if (q === 1) return x;
+    const h = vrFir(q), H = (h.length - 1) / 2, n = x.length * q, y = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let a = 0;
+      for (let k = (i + H) % q; k < h.length; k += q) { const j = i + H - k; if (j >= 0 && j < n) a += h[k] * x[j / q]; }
+      y[i] = a * q;
+    }
+    return y;
+  }
+  function vrStft(x, n, hl) {                                           // librosa.stft(center=True, reflect), periodic Hann
+    const len = x.length, T = 1 + Math.floor(len / hl), F = n / 2 + 1, fftN = fftOf(n), w = hannP(n);
+    const re = new Float64Array(n), im = new Float64Array(n), R = new Float32Array(F * T), I = new Float32Array(F * T);
+    for (let t = 0; t < T; t++) {
+      for (let i = 0; i < n; i++) { let q = t * hl + i - n / 2; if (q < 0) q = -q; if (q >= len) q = 2 * (len - 1) - q; if (q < 0) q = 0; re[i] = x[q] * w[i]; im[i] = 0; }
+      fftN(re, im);
+      for (let f = 0; f < F; f++) { R[f * T + t] = re[f]; I[f * T + t] = im[f]; }
+    }
+    return { R, I, T };
+  }
+  function vrIstft(R, I, n, hl, T) {                                    // librosa.istft(center=True), length (T - 1) * hl
+    const F = n / 2 + 1, L = (T - 1) * hl, fftN = fftOf(n), w = hannP(n);
+    const re = new Float64Array(n), im = new Float64Array(n), y = new Float64Array(L), e = new Float64Array(L);
+    for (let t = 0; t < T; t++) {
+      for (let f = 0; f < F; f++) { re[f] = R[f * T + t]; im[f] = -I[f * T + t]; }
+      im[0] = 0; im[F - 1] = 0;
+      for (let f = 1; f < F - 1; f++) { re[n - f] = re[f]; im[n - f] = -im[f]; }
+      fftN(re, im);
+      for (let i = 0; i < n; i++) { const j = t * hl + i - n / 2; if (j >= 0 && j < L) { y[j] += re[i] / n * w[i]; e[j] += w[i] * w[i]; } }
+    }
+    const out = new Float32Array(L); for (let j = 0; j < L; j++) out[j] = y[j] / Math.max(e[j], 1e-11); return out;
+  }
+  const vrLp = (nb, a, b) => { const m = new Float64Array(nb); for (let i = 0; i < nb; i++) m[i] = i < a - 1 ? 1 : i <= b - 1 ? (b - a === 0 ? 1 : 1 - (i - (a - 1)) / (b - a)) : 0; return m; };
+  const vrHp = (nb, a, b) => { const m = new Float64Array(nb); for (let i = 0; i < nb; i++) m[i] = i <= b ? 0 : i <= a + 1 ? (a - b === 0 ? 1 : (i - (b + 1)) / (a - b)) : 1; return m; };
+  async function vrAnalyse(seg, c) {                                    // -> { R: [ch][NB * l], I, l }
+    const nb = c.b.length, NB = c.bins + 1, waves = new Array(nb), sp = new Array(nb);
+    waves[nb - 1] = seg; let l = Infinity;
+    for (let d = nb - 1; d >= 0; d--) {
+      if (d < nb - 1) { const q = c.b[d + 1].sr / c.b[d].sr; waves[d] = [vrDown(waves[d + 1][0], q), vrDown(waves[d + 1][1], q)]; }
+      let w = waves[d];
+      if (c.b[d].stereoN) { const n = w[0].length, a = new Float32Array(n), b = new Float32Array(n); for (let i = 0; i < n; i++) { a[i] = (w[0][i] + w[1][i] * 0.25) / 0.9375; b[i] = (w[1][i] + w[0][i] * 0.25) / 0.9375; } w = [a, b]; }
+      sp[d] = [vrStft(w[0], c.b[d].nfft, c.b[d].hl), vrStft(w[1], c.b[d].nfft, c.b[d].hl)];
+      l = Math.min(l, sp[d][0].T);
+      await tick();
+    }
+    const pre = vrLp(NB, c.preStart, c.preStop), R = [new Float32Array(NB * l), new Float32Array(NB * l)], I = [new Float32Array(NB * l), new Float32Array(NB * l)];
+    let off = 0;
+    for (let d = 0; d < nb; d++) {
+      const h = c.b[d].cropStop - c.b[d].cropStart;
+      for (let ch = 0; ch < 2; ch++) {
+        const s = sp[d][ch], T = s.T;
+        for (let k = 0; k < h; k++) { const g = pre[off + k], src = (c.b[d].cropStart + k) * T, dst = (off + k) * l; for (let t = 0; t < l; t++) { R[ch][dst + t] = s.R[src + t] * g; I[ch][dst + t] = s.I[src + t] * g; } }
+      }
+      off += h;
+    }
+    return { R, I, l };
+  }
+  async function vrSynth(R, I, l, c) {                                  // back to audio at 44.1 kHz: [L, R] of (l - 1) * the top band's hop
+    const nb = c.b.length; let wave = null, off = 0;
+    for (let d = 0; d < nb; d++) {
+      const b = c.b[d], F = b.nfft / 2 + 1, h = b.cropStop - b.cropStart, g = new Float64Array(F).fill(1);
+      if (d === nb - 1) { const hp = vrHp(F, b.hpfStart, b.hpfStop - 1); for (let f = 0; f < F; f++) g[f] *= hp[f]; }
+      else if (d === 0) { const lp = vrLp(F, b.lpfStart, b.lpfStop); for (let f = 0; f < F; f++) g[f] *= lp[f]; }
+      else { const hp = vrHp(F, b.hpfStart, b.hpfStop - 1), lp = vrLp(F, b.lpfStart, b.lpfStop); for (let f = 0; f < F; f++) g[f] *= hp[f] * lp[f]; }
+      const w = [];
+      for (let ch = 0; ch < 2; ch++) {
+        const sr = new Float32Array(F * l), si = new Float32Array(F * l);
+        for (let k = 0; k < h; k++) { const f = b.cropStart + k, gg = g[f]; if (gg === 0) continue; const src = (off + k) * l; for (let t = 0; t < l; t++) { sr[f * l + t] = R[ch][src + t] * gg; si[f * l + t] = I[ch][src + t] * gg; } }
+        w.push(vrIstft(sr, si, b.nfft, b.hl, l));
+      }
+      if (b.stereoN) { const n = w[0].length; for (let i = 0; i < n; i++) { const a = w[0][i], bb = w[1][i]; w[0][i] = a - bb * 0.25; w[1][i] = bb - a * 0.25; } }
+      off += h;
+      if (d === nb - 1) { for (let ch = 0; ch < 2; ch++) { const n = Math.min(w[ch].length, wave[ch].length); for (let i = 0; i < n; i++) wave[ch][i] += w[ch][i]; } }
+      else {
+        if (d > 0) for (let ch = 0; ch < 2; ch++) { const n = Math.min(w[ch].length, wave[ch].length); for (let i = 0; i < n; i++) w[ch][i] += wave[ch][i]; }
+        const q = c.b[d + 1].sr / b.sr; wave = [vrUp(w[0], q), vrUp(w[1], q)];
+      }
+      await tick();
+    }
+    return wave;
+  }
+  // invert = false: the synthesized stem (sStem) is the masked song; invert = true: it is (1 - mask). oStem = the song minus it.
+  // 30 s pieces with 2 s cross-fades; the magnitudes are scaled by the whole song's peak, as UVR does.
+  async function separateVr(m, pcm, session, enc, sStem, oStem, onProgress, pause = 0) {
+    const c = vrCfg(m.vr), invert = !!m.invert, SEG = 30 * 44100, overlap = 2 * 44100, stride = SEG - overlap, len = pcm[0].length, NB = c.bins + 1;
+    const Wn = c.window, off = c.offset, roi = Wn - 2 * off, nChunks = Math.max(1, Math.ceil(Math.max(0, len - overlap) / stride));
+    const seg = start => { const end = Math.min(start + SEG, len); return [pcm[0].slice(start, end), pcm[1].slice(start, end)]; };
+    let peak = 0;                                                       // first pass: the song's peak magnitude
+    for (let ci = 0; ci < nChunks; ci++) {
+      const sp = await vrAnalyse(seg(ci * stride), c);
+      for (let ch = 0; ch < 2; ch++) { const R = sp.R[ch], I = sp.I[ch]; for (let i = 0; i < R.length; i++) { const v = Math.hypot(R[i], I[i]); if (v > peak) peak = v; } }
+      onProgress && onProgress(0.1 * (ci + 1) / nChunks);
+    }
+    const sc = peak > 0 ? 1 / peak : 1;
+    const accS = [new Float32Array(SEG), new Float32Array(SEG)], accO = [new Float32Array(SEG), new Float32Array(SEG)];
+    const weight = new Float32Array(SEG), wt = new Float32Array(SEG), X = new Float32Array(2 * NB * Wn), inName = session.inputNames[0];
+    for (let ci = 0; ci < nChunks; ci++) {
+      const start = ci * stride, end = Math.min(start + SEG, len), cl = end - start, last = ci === nChunks - 1, sg = seg(start);
+      const { R, I, l } = await vrAnalyse(sg, c);
+      const pr = roi - l % roi + off, nWin = (off + l + pr - 2 * off) / roi | 0;
+      const mask = [new Float32Array(NB * l), new Float32Array(NB * l)];
+      for (let wi = 0; wi < nWin; wi++) {
+        X.fill(0);
+        for (let ch = 0; ch < 2; ch++) for (let f = 0; f < NB; f++) for (let k = 0; k < Wn; k++) {
+          const t = wi * roi + k - off;
+          if (t >= 0 && t < l) { const q = f * l + t; X[(ch * NB + f) * Wn + k] = Math.hypot(R[ch][q], I[ch][q]) * sc; }
+        }
+        const res = await session.run({ [inName]: new ort.Tensor('float32', X.slice(), [1, 2, NB, Wn]) }), M = res[session.outputNames[0]].data;
+        for (let ch = 0; ch < 2; ch++) for (let f = 0; f < NB; f++) for (let k = 0; k < roi; k++) { const t = wi * roi + k; if (t < l) mask[ch][f * l + t] = M[(ch * NB + f) * roi + k]; }
+        for (const r of Object.values(res)) r.dispose && r.dispose();
+        onProgress && onProgress(0.1 + 0.9 * (ci + (wi + 1) / (nWin + 1)) / nChunks);
+        await tick();
+      }
+      for (let ch = 0; ch < 2; ch++) for (let i = 0; i < NB * l; i++) { const g = invert ? 1 - mask[ch][i] : mask[ch][i]; R[ch][i] *= g; I[ch][i] *= g; }
+      const y = await vrSynth(R, I, l, c);
+      for (let j = 0; j < cl; j++) {
+        let g = 1;
+        if (ci > 0 && j < overlap) g = j / (overlap - 1);
+        if (end < len && j >= SEG - overlap) g = Math.min(g, (SEG - 1 - j) / (overlap - 1));
+        wt[j] = g; weight[j] += g;
+      }
+      for (let ch = 0; ch < 2; ch++) for (let j = 0; j < cl; j++) { const v = j < y[ch].length ? y[ch][j] : 0; accS[ch][j] += v * wt[j]; accO[ch][j] += (sg[ch][j] - v) * wt[j]; }
+      const nn = last ? cl : stride, take = a => a.map(x => { const o = new Float32Array(nn); for (let j = 0; j < nn; j++) o[j] = x[j] / Math.max(weight[j], 1e-8); return o; });
+      if (enc[sStem]) { const o = take(accS); enc[sStem].push(o[0], o[1]); }
+      if (enc[oStem]) { const o = take(accO); enc[oStem].push(o[0], o[1]); }
+      if (!last) { for (const a of [accS, accO]) for (const x of a) { x.copyWithin(0, stride); x.fill(0, SEG - stride); } weight.copyWithin(0, stride); weight.fill(0, SEG - stride); }
+      await tick(); if (pause) await new Promise(r => setTimeout(r, pause));
+    }
+  }
+
   // ---------- runtime ----------
-  const loadOrt = () => window.ort ? Promise.resolve() : new Promise((res, rej) => {
-    const s = document.createElement('script'); s.src = ORT + 'ort.all.min.js'; s.onload = res; s.onerror = () => rej(new Error('Could not load onnxruntime-web'));
+  // In worker mode the worker takes over every buffer it is handed (the arrays here would come back empty), and our loops
+  // reuse their arrays, so run() hands it copies of the inputs. A copy costs far less than the model run itself.
+  function ortSetup() {
+    if (!window.ort || ort.__ppSetup) return;
+    ort.__ppSetup = true;
+    if (!ORT_PROXY) return;
+    ort.env.wasm.proxy = true;
+    const P = ort.InferenceSession.prototype, run0 = P.run;
+    P.run = function (feeds, a, b) {
+      const f = {};
+      for (const k in feeds) {
+        const t = feeds[k];
+        f[k] = t instanceof ort.Tensor && t.location === 'cpu' && t.type !== 'string' ? new ort.Tensor(t.type, t.data.slice(), t.dims) : t;
+      }
+      return run0.call(this, f, a, b);
+    };
+  }
+  const loadOrt = () => window.ort ? Promise.resolve(ortSetup()) : new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = ORT + 'ort.all.min.js'; s.onload = () => { ortSetup(); res(); }; s.onerror = () => rej(new Error('Could not load onnxruntime-web'));
     document.head.appendChild(s);
   });
   async function makeSession(key, gpu, lv) {
@@ -1125,7 +1436,7 @@
     if (engineDead) throw new Error('The audio engine crashed earlier and cannot recover until the app is reloaded. Reload the app, then try again.');
     const buf = await getPart(key);
     if (!buf) throw new Error('Model file "' + key + '" is missing. Press Split again to download it.');
-    const u8 = new Uint8Array(buf);
+    let u8 = new Uint8Array(buf);
     if (u8.length < 1024 || u8[0] === 0x3C) {                          // a 404/HTML page or truncated file got saved: drop it so the next run re-downloads
       await idbDel(key).catch(() => {});
       throw new Error('The downloaded model "' + key + '" was not a valid ONNX file (' + u8.length + ' bytes). I deleted it: press Split again to re-download.');
@@ -1133,7 +1444,7 @@
     ort.env.wasm.wasmPaths = ORT;
     const threads = lv && lv.custom ? (self.crossOriginIsolated && lv.threads ? Math.min(lv.threads, navigator.hardwareConcurrency || lv.threads) : 1) : !lv && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;   // custom: the person's pick
     const big = u8.length > 100e6;                                       // Demucs (316 MB): keep every extra copy of the weights out of memory
-    const base = { graphOptimizationLevel: lv || big || /^mdx_/.test(key) ? 'basic' : 'all' };
+    const base = { graphOptimizationLevel: lv || big || /^(mdx_|mx_)/.test(key) ? 'basic' : 'all' };
     if (big) { base.enableCpuMemArena = false; base.enableMemPattern = false; base.executionMode = 'sequential'; }   // MDX: 'all' makes the load slow and memory hungry
     if (lv && lv.lean) { base.enableCpuMemArena = false; base.enableMemPattern = false; base.executionMode = 'sequential'; }
     // try in order: WebGPU (if asked) -> wasm with threads -> wasm single thread, basic optimization (smallest memory)
@@ -1146,12 +1457,12 @@
     for (const t of tries) {
       try {
         ort.env.wasm.numThreads = t.th;
-        ort.env.wasm.proxy = false;   // worker mode hands our input buffers to the worker (detaching them), and our loops reuse those buffers
+        if (!u8.byteLength) u8 = new Uint8Array(await getPart(key));   // worker mode moved the last try's copy into the worker
         await new Promise(r => setTimeout(r, 30));          // let the status text paint first
         return await ort.InferenceSession.create(u8, Object.assign({}, base, { executionProviders: t.eps, graphOptimizationLevel: t.opt }));
       } catch (e) {
-        last = e; if (!first) first = e; console.warn('session create failed', key, t, e);
-        if (/abort|not initialized|initializeWebAssembly/i.test(errText(e))) { engineDead = true; break; }   // retrying after an abort only produces "WebAssembly is not initialized yet" and hides the real cause
+        last = e; if (!first) first = e; console.warn('session create failed', key, t, e); proxyFailed(e);
+        if (/abort|not initialized|initializeWebAssembly|initWasm/i.test(errText(e))) { engineDead = true; break; }   // retrying after an abort only produces "WebAssembly is not initialized yet" and hides the real cause
         await new Promise(r => setTimeout(r, 50));
       }
     }
@@ -1393,6 +1704,17 @@
         await separate4(pcm, sess, outs, onProgress, chunks => { maskChunks(mask, nm, chunks); chunks.forEach((c, k) => enc[k].push(c[0], c[1])); }, lv ? lv.pause[0] : 0, lv ? lv.ye : 0);
         return Object.fromEntries(outs.map((o, k) => [o.name, enc[k].finish()]).filter(q => q[1]));   // already {blob, ext}
       } finally { sess.forEach(x => x.release && x.release()); }
+    }
+    if (m.kind === 'multi' && m.web) return separateMulti(m, pcm, W, mkEnc, opts, status, onProgress);
+    if (m.kind === 'vr' && m.web) {
+      status('Loading model…');
+      const sess = await makeSession(id, opts.gpu, opts.lv);
+      try {
+        const enc = {}; W.forEach(n => { enc[n] = mkEnc(n); });
+        status('Separating…');
+        await separateVr(m, pcm, sess, enc, m.sstem || (m.invert ? 'Vocals' : 'Instrumental'), m.ostem || (m.invert ? 'Instrumental' : 'Vocals'), onProgress, opts.lv ? opts.lv.pause[1] : 0);
+        const out = {}; W.forEach(n => { const r = enc[n].finish(); if (r) out[n] = r; }); return out;
+      } finally { sess.release && sess.release(); }
     }
     if (m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr' || m.kind === 'mega') throw new Error('This model set runs in the Android app only.');
     if (m.kind === 'mdx') {
@@ -2690,6 +3012,13 @@
   const whOk = k => !!WH[k] && ((!whPk(k) && !WH[k][2]?.qw) || NATIVE);   // Parakeet only exists in the app
   const LANGS = [['', 'Auto-detect'], ['english', 'English'], ['spanish', 'Spanish'], ['french', 'French'], ['german', 'German'], ['italian', 'Italian'], ['portuguese', 'Portuguese'], ['dutch', 'Dutch'], ['russian', 'Russian'], ['polish', 'Polish'], ['turkish', 'Turkish'], ['arabic', 'Arabic'], ['hindi', 'Hindi'], ['japanese', 'Japanese'], ['korean', 'Korean'], ['chinese', 'Chinese'], ['indonesian', 'Indonesian'], ['swedish', 'Swedish'], ['ukrainian', 'Ukrainian']];
   let tfMod = null, asr = null, asrId = '';
+  // transformers.js (Whisper, Bloopy's chat and voice) has its own copy of onnxruntime-web: same background-worker mode.
+  // The library copies its inputs for the worker itself.
+  const tfImport = async () => {
+    const m = await import(TF_URL);
+    try { if (ORT_PROXY && m.env.backends.onnx.wasm) m.env.backends.onnx.wasm.proxy = true; } catch (e) { if (typeof ppCaught === "function") ppCaught(e); }
+    return m;
+  };
   // Optional: run Whisper on the phone's GPU (WebGPU). Off unless ticked in the Whisper panel; any failure drops back to the CPU for the rest of the session.
   let wGpuFailed = false;
   const wGpu = () => { try { return !wGpuFailed && !!navigator.gpu && localStorage.getItem('ppvWGpu') === '1'; } catch (e) { return false; } };
@@ -2697,7 +3026,7 @@
     const ent0 = Object.values(WH).find(v => v[0] === id), dev = wGpu() && !(ent0 && ent0[2] && ent0[2].noGpu) ? 'webgpu' : 'wasm', key = id + '|' + dev;   // the biggest models are too large for the GPU path
     if (asr && asrId === key) return asr;
     if (asr) { try { await asr.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } asr = null; asrId = ''; }
-    if (!tfMod) { status('Loading Whisper…'); tfMod = await import(TF_URL); }
+    if (!tfMod) { status('Loading Whisper…'); tfMod = await tfImport(); }
     const cb = p => { if (p && p.status === 'progress' && p.file) status('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); else if (p && p.status === 'ready') status('Whisper ready.'); };
     if (dev === 'webgpu') {
       try {
@@ -2774,7 +3103,7 @@
   let whTok = null, whTokId = '';
   async function whTokenizer(repo, status) {
     if (whTok && whTokId === repo) return whTok;
-    if (!tfMod) { status('Loading text tools…'); tfMod = await import(TF_URL); }
+    if (!tfMod) { status('Loading text tools…'); tfMod = await tfImport(); }
     whTok = await tfMod.AutoTokenizer.from_pretrained(repo); whTokId = repo; return whTok;
   }
   let whBankCache = null, whFft = null, whWin = null;
@@ -6275,6 +6604,19 @@
       ministral3: { id: 'litert-community/Ministral-3-3B-Instruct-2512', label: 'Ministral 3 3B (LiteRT-LM, GPU, app only, ~2.3 GB, strong phone)', mb: 2340, lm: true, lid: 'lm_ministral3', url: 'https://huggingface.co/litert-community/Ministral-3-3B-Instruct-2512/resolve/4a82790a583e38c8101b7632aafa0ab84a7dea7d/Ministral-3-3B-Instruct-2512_q4_block32_ekv4096.litertlm' },
       smol135: { id: 'HuggingFaceTB/SmolLM2-135M-Instruct', label: 'SmolLM2 135M (tiny, ~150 MB, the old one)', mb: 150, file: 'onnx/model_quantized.onnx', eos: ['<|im_end|>'], lid: 'llm_smollm2' }
     };
+    // Web version: the app-only LiteRT-LM models that have a browser-ready ONNX build run as that build here (transformers.js), so
+    // picking one in the browser gives that model and not Qwen2.5 0.5B. dt = the file for the CPU and for WebGPU (4-bit is fine
+    // at 1B and up); ext = files whose weights sit in a separate .onnx_data file the repo's config does not list.
+    // Left out on purpose: the 4B models, Phi-4-mini and Ministral (too big for a browser tab's memory), Gemma 4 and Qwen3.5
+    // (no ONNX build this app's transformers.js version can run), and the two 4-bit community builds (same models as Qwen2.5 0.5B / 1.5B).
+    const WEB_CHAT = {
+      lfm25_12: { id: 'LiquidAI/LFM2.5-1.2B-Instruct-ONNX', label: 'LFM2.5 1.2B (~850 MB, fast and smart for its size)', mb: 850, dt: { cpu: 'q4', gpu: 'q4f16' } },
+      gemma3_1b: { id: 'onnx-community/gemma-3-1b-it-ONNX', label: 'Gemma 3 1B (~860 MB, fast)', mb: 860, dt: { cpu: 'q4', gpu: 'q4f16' }, ext: { 'model_q4.onnx': 1, 'model_q4f16.onnx': 1 } },
+      qwen3_06: { id: 'onnx-community/Qwen3-0.6B-ONNX', label: 'Qwen3 0.6B (~620 MB, tiny and quick)', mb: 620, think: true, dt: { cpu: 'q8', gpu: 'q4f16' } },
+      qwen3_17: { id: 'onnx-community/Qwen3-1.7B-ONNX', label: 'Qwen3 1.7B (~1.7 GB, fast and good, needs a strong phone)', mb: 1740, think: true, dt: { cpu: 'q8', gpu: 'q4f16' } },
+      qwen15lm: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', label: 'Qwen2.5 1.5B (~1.6 GB, needs a strong phone)', mb: 1580, dt: { cpu: 'q8', gpu: 'q4f16' } }
+    };
+    if (!NATIVE) for (const k of Object.keys(WEB_CHAT)) if (CHAT_MODELS[k]) CHAT_MODELS[k] = Object.assign({ lid: CHAT_MODELS[k].lid }, WEB_CHAT[k]);
     window.__ppvChatModels = CHAT_MODELS;   // read by Settings, Downloads
     // Users who already downloaded the old SmolLM2 keep it; everyone else gets Qwen2.5 0.5B.
     const chatKey = () => {
@@ -6377,7 +6719,7 @@
     const vCat = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
     const vDot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
     const vHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h >>> 0; };
-    const tfLoad = async () => { if (!tfMod) tfMod = await import(TF_URL); try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } return tfMod; };
+    const tfLoad = async () => { if (!tfMod) tfMod = await tfImport(); try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } return tfMod; };
     const dlSay = (say, what) => p => { if (say && p && p.status === 'progress' && p.file) say('Downloading ' + what + ' ' + Math.round(p.progress || 0) + '%'); };
     // Ask once before a big download (same pattern as the chat brain). Returns true when it asked, so the caller stops and waits for the answer.
     const dlAsk = (flag, msg, go) => { if (lsGet(flag) === '1') return false; add('bot', msg); actions([['Download', (b, d) => { d.remove(); lsSet(flag, '1'); go(); }], ['Not now', (b, d) => d.remove()]]); return true; };
@@ -7068,7 +7410,7 @@
         if (NATIVE && !llmNativeFailed) {                                // native models don't need the web AI library at all
           if (CHAT_MODELS[chatKey()].lm) { try { gen = await nativeLm(say); lsSet('ppvChatDl', '1'); return gen; } catch (e) { console.warn('Native chat model failed, using the web version', e); llmNativeFailed = true; say('Native brain unavailable, using the web version\u2026'); } }
         }
-        if (!tfMod) tfMod = await import(TF_URL);
+        if (!tfMod) tfMod = await tfImport();
         if (NATIVE && !llmNativeFailed && !CHAT_MODELS[chatKey()].lm) {
           try { gen = await nativeBrain(say); lsSet('ppvChatDl', '1'); return gen; }
           catch (e) { console.warn('Native chat model failed, using the web version', e); llmNativeFailed = true; say('Native brain unavailable, using the web version…'); }
@@ -7076,9 +7418,27 @@
         const gpuOn = lsGet('ppvChatGpu') === '1' && navigator.gpu;
         try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // fewer threads = less RAM
         const pcb = p => { if (p && p.status === 'progress' && p.file) say('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); };
-        try { gen = await tfMod.pipeline('text-generation', CHAT_MODEL, { dtype: gpuOn ? 'fp16' : 'q8', device: gpuOn ? 'webgpu' : 'wasm', progress_callback: pcb }); }   // q4 is too lossy for a 135M model: it prints garbage
-        catch (e) { if (!gpuOn) throw e; gen = await tfMod.pipeline('text-generation', CHAT_MODEL, { dtype: 'q8', device: 'wasm', progress_callback: pcb }); }
-        { const pipe = gen; gen = new Proxy(pipe, { apply: (f, th, a) => { const o = Object.assign({}, a[1] || {}); delete o.ppStop; delete o.ppMaxWords; delete o.ppQuiet; return f.call(th, a[0], o); } }); }   // the app's own options are for the native engines only
+        const wm = CHAT_MODELS[chatKey()] || {}, dt = wm.dt || { cpu: 'q8', gpu: 'fp16' }, ext = wm.ext ? { use_external_data_format: wm.ext } : {};
+        try { gen = await tfMod.pipeline('text-generation', CHAT_MODEL, Object.assign({ dtype: gpuOn ? dt.gpu : dt.cpu, device: gpuOn ? 'webgpu' : 'wasm', progress_callback: pcb }, ext)); }   // q4 is too lossy for a 135M model: it prints garbage
+        catch (e) { if (!gpuOn) throw e; gen = await tfMod.pipeline('text-generation', CHAT_MODEL, Object.assign({ dtype: dt.cpu, device: 'wasm', progress_callback: pcb }, ext)); }
+        { const pipe = gen, think = !!wm.think;
+          // Qwen3 thinks out loud first unless told /no_think; its <think> block never reaches the chat (streamed or returned).
+          const unthink = t => t.replace(/<think>[\s\S]*?<\/think>\s*/g, '').replace(/<think>[\s\S]*$/, '');
+          gen = new Proxy(pipe, { apply: (f, th, a) => {
+            const o = Object.assign({}, a[1] || {}); delete o.ppStop; delete o.ppMaxWords; delete o.ppQuiet;   // the app's own options are for the native engines only
+            let msgs = a[0];
+            if (!think || !Array.isArray(msgs)) return f.call(th, msgs, o);
+            msgs = msgs.slice();
+            if (msgs[0] && msgs[0].role === 'system') msgs[0] = Object.assign({}, msgs[0], { content: '/no_think\n' + msgs[0].content }); else msgs.unshift({ role: 'system', content: '/no_think' });
+            if (o.streamer && typeof o.streamer.callback_function === 'function') {
+              const cb = o.streamer.callback_function; let raw = '', shown = '';
+              o.streamer.callback_function = x => { raw += x; let vis = unthink(raw); const pt = vis.match(/<(t(h(i(n(k)?)?)?)?)?$/); if (pt) vis = vis.slice(0, pt.index); vis = vis.replace(/^\s+/, ''); const piece = vis.slice(shown.length); shown = vis; if (piece) cb(piece); };
+            }
+            return Promise.resolve(f.call(th, msgs, o)).then(out => {
+              try { const gt = out[0].generated_text; if (Array.isArray(gt)) { const l = gt[gt.length - 1]; if (l && typeof l.content === 'string') l.content = unthink(l.content).trim(); } else if (typeof gt === 'string') out[0].generated_text = unthink(gt); } catch (e) { if (typeof ppCaught === "function") ppCaught(e); }
+              return out;
+            });
+          } }); }
         lsSet('ppvChatDl', '1');
         try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // ask the browser not to evict the downloaded model files
         return gen;
@@ -11403,7 +11763,7 @@
       mdx23c:     { g: 0, n: 'MDX23C InstVoc HQ', sz: '225 MB', pro: 'nearly as clean as the RoFormers, about 3x faster than them; the best vocals-and-instrumental model in UVR before RoFormers', con: 'a minute or two per song on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'The middle ground: cleaner than Kim Vocal 2, quicker than Mel-Band RoFormer Kim.' },
       rofo_viperx:{ g: 0, n: 'BS-RoFormer ViperX 1297', sz: '350 MB', pro: 'very clean vocals; a different kind of model than Kim, trained on other songs, so it makes different mistakes: try it when Kim leaves music in the vocals or cuts part of the voice', con: 'slow on phones without its NPU version (Snapdragon 8 Gen 3 has one; first NPU use downloads about 450 MB)', use: 'Second opinion to Mel-Band RoFormer Kim; smaller download.' },
       mdx_kim2:   { g: 0, n: 'Kim Vocal 2', sz: '64 MB', rec: 'vocals', pro: 'clearest vocals', con: 'slower than Lite, instrumental less clean', use: 'Best for an acapella. For the instrumental use Inst HQ 5.' },
-      mdx_voc:    { g: 0, n: 'Voc FT', sz: '67 MB', pro: 'clean vocals, also in the browser', con: 'older than Kim Vocal 2', use: 'Use over Lite for quality; Kim Vocal 2 (app) is clearer.' },
+      mdx_voc:    { g: 0, n: 'Voc FT', sz: '67 MB', pro: 'clean vocals, also in the browser', con: 'older than Kim Vocal 2', use: 'Use over Lite for quality; Kim Vocal 2 is clearer.' },
       mdx_lite:   { g: 0, n: 'MDX Lite', sz: '30 MB', pro: 'tiny, balanced', con: 'softer, older', use: 'Smallest decent model. Inst HQ 5 is cleaner for about twice the size.' },
       mdx_kara:   { g: 0, n: 'Karaoke 1 (lead only)', sz: '30 MB', pro: 'removes the lead, keeps backing vocals', con: 'only for karaoke', use: 'Older: Karaoke 2 is cleaner. Smaller download.' },
       rofo_kara:  { g: 0, n: 'Karaoke RoFormer (lead only)', sz: '116 MB', pro: 'the cleanest karaoke split here: removes the lead, keeps backing vocals', con: 'slow on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'Best karaoke when you can wait; Karaoke 2 is the quick one.' },
