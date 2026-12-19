@@ -37100,8 +37100,13 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
 // it and a soft shadow that moves the other way.
 //
 // Built to stay smooth:
-//  - Only `translate` and `rotate` change, on elements that are their own GPU layer (will-change), so a frame needs no
-//    layout and no repaint. The shine and the shadow are pre-drawn layers that only slide.
+//  - Movement is a Web Animation on `translate` (and `rotate`, `scale`) added on top of whatever else animates there.
+//    Nothing writes to an element's style or classes per frame, so no other code (layout animations, observers)
+//    reacts to it, and a frame needs no layout and no repaint. The shine and the shadow are pre-drawn layers that slide.
+//  - Everything on screen moves: every panel, bar, sheet, menu and overlay is a plate found automatically (the
+//    outermost positioned box that holds nothing pinned to the screen), and the items listed below sit at their own
+//    depths on top of their plate. Kept still: the video picture (unless Video parallax is on), subtitles, the
+//    tutorial, the loading screen and a running game; everything holds still while you type in a box.
 //  - Only what is on screen moves (IntersectionObserver), and at most a set number of elements at a time.
 //  - The sensor only stores a target. Drawing happens once per display frame (requestAnimationFrame) through a spring
 //    with a slight overshoot, and stops completely once everything is still.
@@ -37163,7 +37168,6 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
 
   var css =
     // only elements being moved get their own GPU layer
-    '.plx-on{will-change:translate}.plx-on.plx-rot{will-change:translate,rotate}' +
     'html.pp-plx #viz-wrap, html.pp-plx .ph-hero, html.pp-plx .ppx-tile, html.pp-plx .plx-pv{perspective:700px}' +
     // the shine: a soft light pre-drawn once, larger than its card, that only slides (clipped by the card)
     '.plx-sheen{position:absolute;inset:-60%;pointer-events:none;z-index:3;will-change:translate;' +
@@ -37187,6 +37191,66 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     '#pp-plx-row{flex-wrap:wrap}#pp-plx-row .plx-more{flex:1 0 100%}#pp-plx-row .plx-more[hidden]{display:none}';
   var st = document.createElement('style'); st.id = 'pp-parallax-style'; st.textContent = css; document.head.appendChild(st);
 
+  // ---------- moving an element without touching its style ----------
+  var COMP = (function(){ try { var a = document.documentElement.animate([{ translate: '0px 0px' }, { translate: '0px 0px' }], { duration: 1, composite: 'add' }); var ok = a.effect && a.effect.composite === 'add'; a.cancel(); return ok ? 'add' : 'replace'; } catch(e){ return 'replace'; } })();
+  var canAnim = !!(document.documentElement.animate && window.KeyframeEffect && KeyframeEffect.prototype.setKeyframes);
+  function setFx(el, kf){
+    if (!canAnim) return;
+    var a = el._plxA;
+    if (a && a.playState !== 'idle'){ try { a.effect.setKeyframes([kf, kf]); return; } catch(e){} }
+    try { el._plxA = el.animate([kf, kf], { duration: 1e9, fill: 'both', composite: COMP }); } catch(e){ el._plxA = null; }
+  }
+  function clearFx(el){ if (el._plxA){ try { el._plxA.cancel(); } catch(e){} el._plxA = null; } }
+
+  // ---------- plates: every panel, bar, sheet, menu and overlay ----------
+  // A moving box becomes the frame of reference for anything inside it that is positioned against the screen or an
+  // outer box, so a plate must be positioned itself and must not hold anything pinned to the screen (position:fixed,
+  // found from the style sheets), a frame (a game) or anything that has to stay still. Where a box does hold one, its
+  // children are tried instead.
+  var STILL = '#video-wrap, #subtitle-overlay, #pp-tut, #pp-loader, #pp-game, iframe, video';   // never move, nor what holds them
+  var SKIP = STILL + ', script, style, link, template, audio, .plx-sheen, .plx-shadow';
+  var PLATE = ['', 0.3, 0, 'plate'], PLATE_FIXED = ['', 0.5, 0, 'plate'];
+  var fixedSel = null, sheetsN = -1, plates = [], platesAt = 0;
+  function fixedSelectors(){
+    if (document.styleSheets.length === sheetsN && fixedSel !== null) return fixedSel;
+    sheetsN = document.styleSheets.length;
+    var out = {};
+    function walkRules(rules){
+      for (var i = 0; i < rules.length; i++){
+        var r = rules[i];
+        if (r.cssRules && !r.selectorText) { walkRules(r.cssRules); continue; }
+        if (!r.style || r.style.position !== 'fixed' || !r.selectorText) continue;
+        r.selectorText.split(',').forEach(function(sel){
+          var last = sel.trim().split(/[\s>+~]+/).pop() || '';
+          last = last.replace(/::?[a-z-]+(\([^)]*\))?/gi, '').replace(/\[[^\]]*\]/g, '');
+          if (/^[#.a-z][\w#.-]*$/i.test(last)) out[last] = 1;
+        });
+      }
+    }
+    for (var i = 0; i < document.styleSheets.length; i++){ try { walkRules(document.styleSheets[i].cssRules || []); } catch(e){} }
+    fixedSel = Object.keys(out).join(',');
+    return fixedSel;
+  }
+  function findPlates(){
+    var pins = [], sel = fixedSelectors();
+    try { if (sel) pins = [].slice.call(document.querySelectorAll(sel)); } catch(e){
+      sel.split(',').forEach(function(q){ try { pins = pins.concat([].slice.call(document.querySelectorAll(q))); } catch(err){} });
+    }
+    pins = pins.concat([].slice.call(document.querySelectorAll('[style*="fixed"], ' + STILL)));
+    var out = [];
+    function walk(el, lvl){
+      if (lvl > 8 || out.length >= 60 || el.nodeType !== 1) return;
+      if (el.matches(SKIP)) return;
+      var cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return;
+      var holds = false;
+      for (var i = 0; i < pins.length; i++){ var p = pins[i]; if (p !== el && el.contains(p)){ holds = true; break; } }
+      if (!holds && cs.position !== 'static' && (!cs.translate || cs.translate === 'none')){ el._plxPlate = cs.position === 'fixed' ? PLATE_FIXED : PLATE; out.push(el); return; }
+      for (var c = el.firstElementChild; c; c = c.nextElementSibling) walk(c, lvl + 1);
+    }
+    for (var c = document.body.firstElementChild; c; c = c.nextElementSibling) walk(c, 0);
+    return out;
+  }
+
   // ---------- the elements on screen ----------
   var io = null, watched = new Set(), onScreen = new Set(), active = [], rescanT = 0;
   function depthOf(el){ var s = el._plxS; return Math.abs(s[1]) + s[2] / 4; }
@@ -37199,11 +37263,22 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
       pick(); kick();
     }, { rootMargin: '40px' });
     watched.forEach(function(el){ if (!el.isConnected){ io.unobserve(el); watched.delete(el); onScreen.delete(el); park(el); } });
+    // plates (at most once a second: it reads styles)
+    var now = Date.now();
+    if (now - platesAt > 1000){
+      platesAt = now;
+      var np = findPlates();
+      plates.forEach(function(el){ if (np.indexOf(el) < 0){ el._plxPlate = null; if (!el._plxS || el._plxS[3] === 'plate'){ io.unobserve(el); watched.delete(el); onScreen.delete(el); park(el); el._plxS = null; } } });
+      np.forEach(function(el){ if (!el._plxS){ el._plxS = el._plxPlate; } if (!watched.has(el)){ watched.add(el); io.observe(el); } });
+      plates = np;
+    } else if (!rescanT) { rescanT = setTimeout(rescan, 1000 - (now - platesAt)); }
     SPECS.forEach(function(s){
       var list; try { list = document.querySelectorAll(s[0]); } catch(e){ return; }
       // long lists: up to 1500 of each kind (the observer is cheap; only those on screen ever move)
       for (var i = 0, n = 0; i < list.length && n < 1500 && watched.size < 5000; i++){
-        var el = list[i]; if (watched.has(el)) continue;
+        var el = list[i];
+        if (el._plxS && el._plxS[3] === 'plate'){ park(el); el._plxS = s; }   // a listed item keeps its own depth even if it is also a plate
+        if (watched.has(el)) continue;
         el._plxS = s; watched.add(el); io.observe(el); n++;
       }
     });
@@ -37217,9 +37292,9 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   }
   // the elements that move this frame: deepest first, up to the tier's cap
   function pick(){
-    var all = []; onScreen.forEach(function(el){ if (el.isConnected) all.push(el); });
+    var all = [], pl = []; onScreen.forEach(function(el){ if (el.isConnected && el._plxS) (el._plxS[3] === 'plate' ? pl : all).push(el); });
     all.sort(function(a, b){ return depthOf(b) - depthOf(a); });
-    var keep = all.slice(0, CAPS[tier]);
+    var keep = pl.slice(0, 40).concat(all.slice(0, CAPS[tier]));   // plates always (they are few and carry the rest)
     active.slice().forEach(function(el){ if (keep.indexOf(el) < 0) park(el); });
     keep.forEach(function(el){ if (!el._plxOn) wake(el); });
     active = keep;
@@ -37227,9 +37302,8 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   }
   function wake(el){
     var s = el._plxS; el._plxOn = true; el._plxL = null; el._plxW = el.offsetWidth || 100;
-    if ((s[3] || '').indexOf('video') >= 0) return;   // the video gets its layer only while Video parallax is on (draw)
-    el.classList.add('plx-on'); if (s[2]) el.classList.add('plx-rot');
     var ex = s[3] || '';
+    if (ex === 'video' || ex === 'plate') return;
     if (ex.indexOf('sheen') >= 0 && !el._plxSheen){
       if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
       var sh = document.createElement('div'); sh.className = 'plx-sheen'; sh.setAttribute('aria-hidden', 'true'); el.appendChild(sh); el._plxSheen = sh;
@@ -37241,11 +37315,9 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   }
   function park(el){
     if (!el._plxOn) return;
-    el._plxOn = false; el.classList.remove('plx-on', 'plx-rot');
-    el.style.translate = ''; el.style.rotate = '';
-    if (el._plxV){ el.style.scale = ''; el._plxV = false; }
-    if (el._plxSheen){ el._plxSheen.remove(); el._plxSheen = null; }
-    if (el._plxShadow){ el._plxShadow.remove(); el._plxShadow = null; }
+    el._plxOn = false; clearFx(el); el._plxV = false;
+    if (el._plxSheen){ clearFx(el._plxSheen); el._plxSheen.remove(); el._plxSheen = null; }
+    if (el._plxShadow){ clearFx(el._plxShadow); el._plxShadow.remove(); el._plxShadow = null; }
     var i = active.indexOf(el); if (i >= 0) active.splice(i, 1);
   }
   // the shadow copies its card's box once (and again when the size changes), then only slides
@@ -37279,12 +37351,15 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   }
   function kick(){ if (!raf && active.length && (listening || dragging || x || y || vx || vy)) raf = requestAnimationFrame(frame); }
 
-  var prevF = 0, slow = 0, quick = 0, ema = 16.7, lastMs = 0;
+  var prevF = 0, slow = 0, quick = 0, ema = 16.7, lastMs = 0, typing = false;
+  document.addEventListener('focusout', function(){ if (typing){ typing = false; setTimeout(kick, 50); } }, true);
   var K = 140, C = 2 * 0.62 * Math.sqrt(140);   // spring: quick, with a slight overshoot
   function frame(t){
     raf = 0;
     var ms = prevF ? t - prevF : 16.7; prevF = t;
     if (held && !dragging){ prevF = 0; return; }   // a finger is down: hold still (it picks up again on release)
+    var ae = document.activeElement;              // typing in a box: hold still
+    if (ae && (ae.tagName === 'TEXTAREA' || ae.isContentEditable || (ae.tagName === 'INPUT' && /^(text|search|email|url|tel|password|number|)$/.test(ae.type || '')))){ prevF = 0; typing = true; return; }
     var dt = Math.min(ms, 50) / 1000;
     for (var s = dt; s > 1e-6; s -= 1 / 120){     // the spring, in small steps for stability
       var h = Math.min(s, 1 / 120);
@@ -37313,31 +37388,32 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
       var L = el._plxL || (el._plxL = [1e9, 1e9]);
       if (Math.abs(px - L[0]) < 0.04 && Math.abs(py - L[1]) < 0.04) continue;   // under a twentieth of a pixel: nothing to draw
       L[0] = px; L[1] = py;
-      el.style.translate = px.toFixed(2) + 'px ' + py.toFixed(2) + 'px';
+      var kf = { translate: px.toFixed(2) + 'px ' + py.toFixed(2) + 'px' };
       if (s[2]){
         var deg = m * s[2] * Math.min(1.5, strength);
-        el.style.rotate = deg > 0.05 ? (-y).toFixed(3) + ' ' + x.toFixed(3) + ' 0 ' + deg.toFixed(2) + 'deg' : 'none';
+        kf.rotate = deg > 0.05 ? (-y).toFixed(3) + ' ' + x.toFixed(3) + ' 0 ' + deg.toFixed(2) + 'deg' : '0deg';
       }
-      if (el._plxSheen){ var w = el._plxW * 0.35; el._plxSheen.style.translate = (-x * w).toFixed(1) + 'px ' + (-y * w).toFixed(1) + 'px'; }
-      if (el._plxShadow) el._plxShadow.style.translate = (-px * 0.7).toFixed(2) + 'px ' + (-py * 0.7 + 4).toFixed(2) + 'px';
+      setFx(el, kf);
+      if (el._plxSheen){ var w = el._plxW * 0.35; setFx(el._plxSheen, { translate: (-x * w).toFixed(1) + 'px ' + (-y * w).toFixed(1) + 'px' }); }
+      if (el._plxShadow) setFx(el._plxShadow, { translate: (-px * 0.7).toFixed(2) + 'px ' + (-py * 0.7 + 4).toFixed(2) + 'px' });
     }
   }
   // the video picture: up to about 10px (at 100%) the other way from the controls, zoomed just enough to hide the edges
   function drawVideo(el){
     if (!(videoOn && document.body.classList.contains('pl-video') && document.body.hasAttribute('data-pl-player'))){
-      if (el._plxV){ el.style.translate = ''; el.style.scale = ''; el.classList.remove('plx-on'); el._plxV = false; el._plxL = null; }
+      if (el._plxV){ clearFx(el); el._plxV = false; el._plxL = null; }
       return;
     }
     var A = 10 * strength;
-    if (!el._plxV || el._plxA !== A){
+    if (!el._plxV || el._plxAmp !== A){
       var wrap = document.getElementById('video-wrap'), r = wrap ? wrap.getBoundingClientRect() : { width: 400, height: 300 };
-      el.style.scale = (1 + 2.2 * A / Math.max(120, Math.min(r.width, r.height))).toFixed(4);
-      el.classList.add('plx-on'); el._plxV = true; el._plxA = A; el._plxL = null;
+      el._plxZ = (1 + 2.2 * A / Math.max(120, Math.min(r.width, r.height))).toFixed(4);
+      el._plxV = true; el._plxAmp = A; el._plxL = null;
     }
     var px = -x * A, py = -y * A, L = el._plxL || (el._plxL = [1e9, 1e9]);
     if (Math.abs(px - L[0]) < 0.04 && Math.abs(py - L[1]) < 0.04) return;
     L[0] = px; L[1] = py;
-    el.style.translate = px.toFixed(2) + 'px ' + py.toFixed(2) + 'px';
+    setFx(el, { translate: px.toFixed(2) + 'px ' + py.toFixed(2) + 'px', scale: el._plxZ });
   }
   function down(e){ if (e && e.target && e.target.closest && e.target.closest('.plx-pv')) return; held++; }
   function up(){ setTimeout(function(){ held = Math.max(0, held - 1); if (!held) kick(); }, 120); }
@@ -37368,6 +37444,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     } else {
       if (mo){ mo.disconnect(); mo = null; }
       clearTimeout(rescanT); rescanT = 0;
+      platesAt = 0; plates.forEach(function(el){ el._plxPlate = null; if (el._plxS && el._plxS[3] === 'plate') el._plxS = null; }); plates = [];
       if (io){ io.disconnect(); }
       watched.clear(); onScreen.clear();
       tx = ty = x = y = vx = vy = 0; active.slice().forEach(park); active = [];
