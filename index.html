@@ -37133,30 +37133,36 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   // Five depth tiers. Every moving thing sits on exactly one, and its final place on screen is its tier's offset however
   // deeply it is nested (a child moves only by the difference to the nearest moving box around it), so everything on
   // the same tier moves exactly the same amount: the screen is a few clean planes, not a pile of sums.
-  var T = { back: -0.7, surface: 0.4, card: 0.85, content: 1.35, front: 1.9 };
+  var T = { back: -0.7, surface: 0.4, card: 0.85, content: 1.35, front: 1.9, libRow: 0.6, libArt: 0.8 };
   // [selector, tier offset, 3D tilt in degrees at full tilt, extras]. The first matching line wins.
+  // 3D: the third number is how far it tips toward the tilt, around its own middle, seen through a vanishing point
+  // (the box around it gets a perspective). A thing inside another tipping thing tips only by the difference, like
+  // the depth. 'sheen' adds a light that slides across it; 'soft' a fainter one for big surfaces.
   var SPECS = [
     // front: the covers, the big Continue card's picture and the play button
-    ['body:not(.pl-video) #art-ring', T.front, 7, 'sheen shadow'],
-    ['#pl-home .ph-hero .ph-thumb', T.front, 5, 'sheen'],
-    ['.pq-now .pq-art-big', T.front, 5, 'sheen'],
+    ['body:not(.pl-video) #art-ring', T.front, 9, 'sheen shadow'],
+    ['#pl-home .ph-hero .ph-thumb', T.front, 8, 'sheen'],
+    ['.pq-now .pq-art-big', T.front, 8, 'sheen'],
     ['.plx-pv-f', T.front, 12, 'sheen shadow'],
-    // content: pictures and icons
-    ['.ppx-ico, .dl-ico', T.content, 8, 'sheen'],
-    ['#pl-home .ph-row .ph-thumb, #pl-home .ph-page-grid .ph-thumb', T.content, 0, 'sheen'],
-    ['#pl-home .ph-thumb, #ed-strip .ph-thumb, #playlist .track-thumb, .pq-art, .lib-group-art, .pwf-art, .pp-sg-ic, #pl-mini-art, .pw-img', T.content, 0],
-    // card: song rows, cards, chips, widget boxes, folder tiles, settings rows and cards, player buttons, the seek bar
-    // cards tip toward the tilt (3D); long rows only a little
-    ['#pl-home .ph-card, .pwf-tile, .lib-group', T.card, 6],
-    ['#playlist .track, .pq-row, .found-bundle-head, #pl-home .ph-lrow, #pl-home .ph-trk, #pl-home .ph-pl-head', T.card, 2],
-    ['.pw-box, .ppx-tile, .dl-card', T.card, 3],
-    ['#pl-home .ph-chip, .pgr-sb, .pp-sg-row', T.card, 0],
-    // (the player's button bars move as whole bars: their buttons slide into place with their own animation)
-    ['#transport, #extra-transport, #seek-row, #vol-row, .plx-pv-m', T.card, 0],
+    // content: every picture and icon (song covers, video thumbnails, album and artist art, widget pictures)
+    ['.ppx-ico, .dl-ico, .pp-sg-ic', T.content, 10, 'sheen'],
+    ['#pl-home .ph-thumb, #ed-strip .ph-thumb, .pq-art, .pwf-art, #pl-mini-art, .pw-img, .pw-art, .pw-np-art', T.content, 10, 'sheen'],
+    // the Library: a light shift only, no tip (you chose this)
+    ['#playlist .track-thumb, .lib-group-art', T.libArt, 0],
+    ['#playlist .track, .lib-group, .found-bundle-head', T.libRow, 0],
+    // card: cards, widget boxes, folder tiles, the mini player, rows, chips, settings rows and cards, player bars
+    ['#pl-home .ph-card, .pwf-tile', T.card, 7],
+    ['.pw-box, .ppx-tile, .dl-card', T.card, 5, 'soft'],
+    ['#pl-mini', T.card, 6, 'soft'],
+    ['.pq-row, #pl-home .ph-lrow, #pl-home .ph-trk, #pl-home .ph-pl-head', T.card, 4],
+    ['#pl-home .ph-chip, .pgr-sb, .pp-sg-row', T.card, 5],
+    // (the player's button bars move and tip as whole bars: their buttons slide into place with their own animation)
+    ['#transport, #extra-transport, #seek-row, #vol-row, .plx-pv-m', T.card, 4],
     // back: the visualizer ring behind the cover, and the preview's backdrop
     ['body:not(.pl-video) #viz, .plx-pv-b', T.back, 0],
-    // Video parallax (its own switch): the picture and the layers drawn over it move together, zoomed so no edge shows
-    ['#video-el, #video-delay-canvas, #memc-canvas', 1, 0, 'video']
+    // Video parallax (its own switch): the picture and the layers drawn over it move and tip together, zoomed so no
+    // edge shows, with a light across it under the subtitles
+    ['#video-el, #video-delay-canvas, #memc-canvas', 1, 4, 'video']
   ];
   // Everything else (text, headings, panels, bars, menus, sheets, widgets' insides) is on the surface tier, carried
   // by the plates below.
@@ -37169,8 +37175,14 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     // the meter (Show meter on the parallax card)
     '#plx-meter{position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top,0px));z-index:2147483000;pointer-events:none;font:600 11px/1.35 ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.72);padding:6px 8px;border-radius:8px;white-space:pre}' +
     // the shine: a soft light pre-drawn once, larger than its card, that only slides (clipped by the card)
-    '.plx-sheen{position:absolute;inset:-60%;pointer-events:none;z-index:3;' +
-      'background:radial-gradient(circle at 50% 50%, rgba(255,255,255,.22), rgba(255,255,255,.07) 22%, rgba(255,255,255,0) 45%)}' +
+    '.plx-sheen{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;z-index:3}' +
+    '.plx-sheen i{position:absolute;inset:-60%;background:radial-gradient(circle at 50% 50%, rgba(255,255,255,.22), rgba(255,255,255,.07) 22%, rgba(255,255,255,0) 45%)}' +
+    '.plx-sheen.soft i{background:radial-gradient(circle at 50% 50%, rgba(255,255,255,.10), rgba(255,255,255,.035) 24%, rgba(255,255,255,0) 46%)}' +
+    '.plx-vsheen{position:absolute;inset:0;overflow:hidden;pointer-events:none}' +
+    '.plx-vsheen i{position:absolute;inset:-40%;background:radial-gradient(circle at 50% 50%, rgba(255,255,255,.13), rgba(255,255,255,.04) 24%, rgba(255,255,255,0) 46%)}' +
+    // pictures and cards that had no shadow get a soft one (drawn once; it tips with them)
+    'html.pp-plx :is(.pq-art, .pwf-art, .pw-img, .pp-sg-ic, .ppx-ico, .dl-ico){box-shadow:0 6px 14px -4px rgba(0,0,0,.55)}' +
+    'html.pp-plx :is(.pw-box, .ppx-tile, .dl-card, .pwf-tile){box-shadow:0 10px 24px -12px rgba(0,0,0,.6)}' +
     // the shadow: pre-blurred once, slides the other way
     '.plx-shadow{position:absolute;pointer-events:none;z-index:0;border-radius:50%;box-shadow:0 18px 40px rgba(0,0,0,.55)}' +
     // the live preview
@@ -37213,9 +37225,9 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   // never move as a plate, nor what holds them: a game while it is played and the tutorial (its highlights sit on what
   // they point at). The video picture and the layers drawn over it move only with the Video parallax switch.
   var STILL = '#pp-tut, #pp-game, iframe, video, #video-delay-canvas, #memc-canvas';
-  var SKIP = STILL + ', script, style, link, template, audio, .plx-sheen, .plx-shadow';
+  var SKIP = STILL + ', script, style, link, template, audio, .plx-sheen, .plx-shadow, .plx-vsheen';
   var PLATE = ['', T.surface, 0, 'plate'], PLATE_FIXED = PLATE;
-  var fixedSel = null, sheetsN = -1, plates = [], platesAt = 0;
+  var fixedSel = null, sheetsN = -1, plates = [], platesAt = 0, fixedPins = [];
   function fixedSelectors(){
     if (document.styleSheets.length === sheetsN && fixedSel !== null) return fixedSel;
     sheetsN = document.styleSheets.length;
@@ -37253,7 +37265,9 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     try { if (sel) pins = [].slice.call(document.querySelectorAll(sel)); } catch(e){
       sel.split(',').forEach(function(q){ try { pins = pins.concat([].slice.call(document.querySelectorAll(q))); } catch(err){} });
     }
-    pins = pins.concat([].slice.call(document.querySelectorAll('[style*="fixed"], ' + STILL)));
+    pins = pins.concat([].slice.call(document.querySelectorAll('[style*="fixed"]')));
+    fixedPins = pins.slice();
+    pins = pins.concat([].slice.call(document.querySelectorAll(STILL)));
     var out = [];
     function walk(el, lvl){
       if (lvl > 12 || out.length >= 160 || el.nodeType !== 1) return;
@@ -37305,13 +37319,13 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   function schedule(recs){
     if (rescanT || !running()) return;
     // only new elements matter (text that changes, like the clock or the time played, does not)
-    if (recs){ var any = false; for (var i = 0; i < recs.length && !any; i++){ var a = recs[i].addedNodes; for (var j = 0; j < a.length; j++) if (a[j].nodeType === 1 && !(a[j].className && /plx-(sheen|shadow)/.test(a[j].className))){ any = true; break; } } if (!any) return; }
+    if (recs){ var any = false; for (var i = 0; i < recs.length && !any; i++){ var a = recs[i].addedNodes; for (var j = 0; j < a.length; j++) if (a[j].nodeType === 1 && !(a[j].className && /plx-v?(sheen|shadow)/.test(a[j].className))){ any = true; break; } } if (!any) return; }
     rescanT = setTimeout(rescan, 250);
   }
   // the elements that move this frame: deepest first, up to the tier's cap
   // the elements that move: plates always, then whole tiers (front, content, card, back) while they fit in the cap, so
   // two things on the same tier never move differently
-  var ORDER = [T.front, T.content, T.card, T.back];
+  var ORDER = [T.front, T.content, T.libArt, T.card, T.libRow, T.back];
   function pick(){
     var by = {}, pl = [];
     onScreen.forEach(function(el){ if (!el.isConnected || !el._plxS) return; if (el._plxS[3] === 'plate') pl.push(el); else (by[el._plxS[1]] = by[el._plxS[1]] || []).push(el); });
@@ -37326,31 +37340,59 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     active.forEach(function(el){
       var p = el.parentElement; while (p && !p._plxOn) p = p.parentElement;
       var s = el._plxS; if (s[3] === 'video') return;
-      el._plxD = s[1] - (p && p._plxS && p._plxS[3] !== 'video' ? p._plxS[1] : 0); el._plxK = null;
+      var pm = p && p._plxS && p._plxS[3] !== 'video';
+      el._plxD = s[1] - (pm ? p._plxS[1] : 0); el._plxK = null;
+      el._plxR = Math.max(0, s[2] - (pm ? p._plxS[2] : 0));
       if (el._plxShadow) el._plxShadow._plxK = null;
     });
     if (keep.length) kick();
   }
   function wake(el){
-    var s = el._plxS; el._plxOn = true; el._plxD = 0; el._plxK = null;
+    var s = el._plxS; el._plxOn = true; el._plxD = 0; el._plxR = s[2]; el._plxK = null;
     var ex = s[3] || '';
-    if (ex === 'video'){ fitVideo(); return; }
     if (ex === 'plate') return;
-    if (ex.indexOf('sheen') >= 0 && !el._plxSheen){
-      if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-      var sh = document.createElement('div'); sh.className = 'plx-sheen'; sh.setAttribute('aria-hidden', 'true');
-      el._plxW = Math.round((el.offsetWidth || 100) * 0.35); el.appendChild(sh); el._plxSheen = sh;
-    }
+    if (s[2]) persp(el);
+    if (ex === 'video'){ fitVideo(); return; }
+    if (ex.indexOf('sheen') >= 0 || ex.indexOf('soft') >= 0) addSheen(el, ex.indexOf('sheen') < 0);
     if (ex.indexOf('shadow') >= 0 && !el._plxShadow && el.parentNode){
       var sd = document.createElement('div'); sd.className = 'plx-shadow'; sd.setAttribute('aria-hidden', 'true');
       el.parentNode.insertBefore(sd, el); el._plxShadow = sd; fitShadow(el);
     }
   }
+  // a box that has nothing pinned to the screen inside it
+  function freeOfPins(p){ for (var i = 0; i < fixedPins.length; i++){ var f = fixedPins[i]; if (f !== p && p.contains(f)) return false; } return true; }
+  // the vanishing point: a tipping thing looks 3D only through a perspective on the box around it. Given once when it
+  // wakes (never per frame) and taken back when nothing inside tips any more. Only where it changes no layout: the box
+  // holds nothing pinned to the screen and nothing placed against a box further out.
+  function persp(el){
+    var p = el.parentElement;
+    if (!p || p === document.body || p === root) return;
+    if (p._plxPN){ p._plxPN++; el._plxPP = p; return; }
+    var cs = getComputedStyle(p);
+    if (cs.perspective !== 'none' || !freeOfPins(p)) return;
+    if (cs.position === 'static' && !staticSafe(p)) return;
+    var d = Math.max(520, Math.min(1500, 2.4 * Math.max(p.offsetWidth, p.offsetHeight)));
+    p._plxPN = 1; p._plxPO = p.style.perspective; p.style.perspective = Math.round(d) + 'px';
+    el._plxPP = p;
+  }
+  function unpersp(el){
+    var p = el._plxPP; el._plxPP = null;
+    if (p && --p._plxPN <= 0){ p._plxPN = 0; p.style.perspective = p._plxPO || ''; }
+  }
+  // the light: a soft glow pre-drawn once, inside a box clipped to the item's shape, that only slides
+  function addSheen(el, soft){
+    if (el._plxSheen || /^(IMG|VIDEO|CANVAS|INPUT|TEXTAREA|SELECT|svg|SVG|PICTURE)$/.test(el.tagName)) return;
+    if (getComputedStyle(el).position === 'static'){ if (!staticSafe(el)) return; el.style.position = 'relative'; el._plxPos = 1; }
+    var box = document.createElement('div'); box.className = 'plx-sheen' + (soft ? ' soft' : ''); box.setAttribute('aria-hidden', 'true');
+    var i = document.createElement('i'); box.appendChild(i); el.appendChild(box);
+    el._plxSheen = i; el._plxSheenBox = box; el._plxW = Math.round((el.offsetWidth || 100) * 0.35);
+  }
   function park(el){
     if (!el._plxOn) return;
-    el._plxOn = false; clearFx(el);
-    if (el._plxSheen){ el._plxSheen.remove(); el._plxSheen = null; }
+    el._plxOn = false; clearFx(el); unpersp(el);
+    if (el._plxSheenBox){ el._plxSheenBox.remove(); el._plxSheenBox = el._plxSheen = null; if (el._plxPos){ el.style.position = ''; el._plxPos = 0; } }
     if (el._plxShadow){ el._plxShadow.remove(); el._plxShadow = null; }
+    if (el._plxS && el._plxS[3] === 'video') videoSheen(false);
     var i = active.indexOf(el); if (i >= 0) active.splice(i, 1);
   }
   // the shadow copies its card's box once (and again when the size changes), then only slides
@@ -37364,26 +37406,63 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
 
   // ---------- motion: a target from the sensor, a spring that follows it ----------
   var tx = 0, ty = 0, x = 0, y = 0, vx = 0, vy = 0;
-  var bx = null, by = null, lastT = 0, raf = 0, held = 0, listening = false, gotEvent = false, waitTimer = 0, dragging = false;
+  var lastT = 0, raf = 0, held = 0, listening = false, gotEvent = false, waitTimer = 0, dragging = false;
   var RANGE = 16;   // degrees from straight for the full movement
   function clamp(v){ return v < -1 ? -1 : v > 1 ? 1 : v; }
   function angle(){ var a = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0); return ((a % 360) + 360) % 360; }
+  // The tilt is read as the direction of "down" in the phone's own frame (worked out from the angles the browser
+  // gives). The raw angles flip around when the phone is held near upright (beta near 90 degrees makes gamma jump),
+  // which is what made the tilt go wrong after a while; the direction of down never jumps. How far it has turned
+  // from a resting direction gives the movement. The resting direction follows the phone slowly, so wherever it is
+  // held becomes the middle after a few seconds (much faster after a big change, like lying down), and Recenter (the
+  // button, a two-finger tap, coming back to the app, turning the phone) makes the current way it's held the middle.
+  var D2R = Math.PI / 180, rest = null, SR = Math.sin(RANGE * D2R);
+  function downVec(e){ var b = e.beta * D2R, g = e.gamma * D2R, cb = Math.cos(b); return [-Math.sin(g) * cb, Math.sin(b), Math.cos(g) * cb]; }
+  function norm(v){ var l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
   function onTilt(e){
     if (e.beta == null || e.gamma == null) return;
     if (!gotEvent){ gotEvent = true; note(''); }
     sensorN++;
-    var a = angle(), ax, ay;
-    if (a === 90){ ax = e.beta; ay = -e.gamma; } else if (a === 270){ ax = -e.beta; ay = e.gamma; } else if (a === 180){ ax = -e.gamma; ay = -e.beta; } else { ax = e.gamma; ay = e.beta; }
+    var u = downVec(e);
     var now = performance.now(), dt = lastT ? Math.min(0.25, (now - lastT) / 1000) : 0; lastT = now;
-    if (bx == null){ bx = ax; by = ay; }
-    var k = 1 - Math.exp(-dt / 3.5);            // the straight angle follows the phone slowly, so a new grip settles to the middle
-    bx += (ax - bx) * k; by += (ay - by) * k;
+    if (!rest){ rest = u; fx.v = fy.v = null; }
+    var dot = rest[0] * u[0] + rest[1] * u[1] + rest[2] * u[2];
+    var k = 1 - Math.exp(-dt / (dot < 0.6 ? 0.4 : 4));   // follows slowly; quickly after a big change (over ~53 degrees)
+    rest = norm([rest[0] + (u[0] - rest[0]) * k, rest[1] + (u[1] - rest[1]) * k, rest[2] + (u[2] - rest[2]) * k]);
     if (dragging) return;
+    // the turn from the resting direction, about the phone's own side-to-side and top-to-bottom lines
+    var rx = rest[1] * u[2] - rest[2] * u[1], ry = rest[2] * u[0] - rest[0] * u[2];
+    var dx = -ry, dy = -rx, a = angle(), ax, ay;
+    if (a === 90){ ax = dy; ay = -dx; } else if (a === 270){ ax = -dy; ay = dx; } else if (a === 180){ ax = -dx; ay = -dy; } else { ax = dx; ay = dy; }
     // a One Euro filter: steady when the phone is still (sensor noise never reaches the screen), quick when it moves
-    tx = oneEuro(fx, Math.sin(clamp((ax - bx) / RANGE) * Math.PI / 2), dt);
-    ty = oneEuro(fy, Math.sin(clamp((ay - by) / RANGE) * Math.PI / 2), dt);
+    tx = oneEuro(fx, Math.sin(clamp(ax / SR) * Math.PI / 2), dt);
+    ty = oneEuro(fy, Math.sin(clamp(ay / SR) * Math.PI / 2), dt);
     kick();
   }
+  // makes the way the phone is held right now the middle; the screen glides back to centre
+  function recenter(say){
+    rest = null; fx.v = fy.v = null; tx = ty = 0; kick();
+    if (say){ try { if (window.ppToast) window.ppToast('Tilt recentred'); } catch(e){} }
+  }
+  // a quick two-finger tap anywhere recentres (not on the video, where a two-finger tap has its own action)
+  var tf = null;
+  document.addEventListener('touchstart', function(e){
+    if (!want) return;
+    if (e.touches.length === 2){ var t0 = e.touches[0], t1 = e.touches[1];
+      tf = (e.target && e.target.closest && e.target.closest('#video-wrap, canvas, input, textarea, .pp-peq, #pp-game, #pp-tut')) ? null :
+        { t: performance.now(), p: [t0.clientX, t0.clientY, t1.clientX, t1.clientY] }; }
+    else if (e.touches.length > 2) tf = null;
+  }, { passive: true, capture: true });
+  document.addEventListener('touchmove', function(e){
+    if (!tf || e.touches.length < 2) return;
+    var t0 = e.touches[0], t1 = e.touches[1], p = tf.p;
+    if (Math.abs(t0.clientX - p[0]) + Math.abs(t0.clientY - p[1]) > 14 || Math.abs(t1.clientX - p[2]) + Math.abs(t1.clientY - p[3]) > 14) tf = null;
+  }, { passive: true, capture: true });
+  document.addEventListener('touchend', function(e){
+    if (!tf || e.touches.length) return;
+    var ok = performance.now() - tf.t < 350; tf = null;
+    if (ok && running()) recenter(true);
+  }, { passive: true, capture: true });
   var fx = { v: null, d: 0 }, fy = { v: null, d: 0 };
   function lp(cut, dt){ var r = 2 * Math.PI * cut * dt; return r / (r + 1); }
   function oneEuro(f, v, dt){
@@ -37429,22 +37508,51 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     for (var i = 0; i < active.length; i++){
       var el = active[i], s = el._plxS;
       if (s[3] === 'video'){
-        var vx2 = vOn ? q(-x * A, 0.25) : 0, vy2 = vOn ? q(-y * A, 0.25) : 0, vk = vx2 + ',' + vy2 + ',' + (vOn ? vz : 1);
-        if (el._plxK !== vk){ el._plxK = vk; if (vOn) setFx(el, { translate: vx2 + 'px ' + vy2 + 'px', scale: String(vz) }); else clearFx(el), el._plxK = vk; }
+        var vx2 = vOn ? q(-x * A, 0.25) : 0, vy2 = vOn ? q(-y * A, 0.25) : 0, vd = vOn ? q(m * s[2] * rs, 0.1) : 0;
+        var vk = vx2 + ',' + vy2 + ',' + (vOn ? vz : 1) + ',' + vd;
+        if (el._plxK !== vk){
+          el._plxK = vk;
+          if (vOn) setFx(el, { translate: vx2 + 'px ' + vy2 + 'px', scale: String(vz), rotate: vd > 0 ? (-y).toFixed(3) + ' ' + (x + 0.0001).toFixed(3) + ' 0 ' + vd + 'deg' : '0deg' });
+          else clearFx(el), el._plxK = vk;
+        }
         continue;
       }
       var px = q(x * el._plxD * S, 0.25), py = q(y * el._plxD * S, 0.25);
-      var deg = s[2] ? q(m * s[2] * rs, 0.1) : 0;
+      var deg = el._plxR ? q(m * el._plxR * rs, 0.1) : 0;
       var k = px + ',' + py + ',' + deg;
       if (el._plxK === k) continue;
       el._plxK = k;
       var kf = { translate: px + 'px ' + py + 'px' };
-      if (s[2]) kf.rotate = deg > 0 ? (-y).toFixed(3) + ' ' + (x + 0.0001).toFixed(3) + ' 0 ' + deg + 'deg' : '0deg';
+      if (el._plxR) kf.rotate = deg > 0 ? (-y).toFixed(3) + ' ' + (x + 0.0001).toFixed(3) + ' 0 ' + deg + 'deg' : '0deg';
       setFx(el, kf);
+      if (el._plxSheenBox && el._plxSheenBox.parentNode !== el) el.appendChild(el._plxSheenBox);   // its picture was redrawn
       if (el._plxSheen) setFx(el._plxSheen, { translate: q(-x * el._plxW, 0.5) + 'px ' + q(-y * el._plxW, 0.5) + 'px' });
       if (el._plxShadow){ var sd = (el._plxD - 1.7 * s[1]) * S; setFx(el._plxShadow, { translate: q(x * sd, 0.25) + 'px ' + q(y * sd, 0.25) + 'px' }); }
     }
-    if (vOn) nativeVideo(-x * A, -y * A, vz); else if (nvLast && nvLast !== '0,0,1.0000') nativeVideo(0, 0, 1);
+    var vdeg = 4 * Math.min(1.5, strength);
+    if (vOn){
+      nativeVideo(-x * A, -y * A, vz, -y * m * vdeg, x * m * vdeg);
+      if (videoSheen(true)){ var sk = q(-x * vshW, 0.5) + 'px ' + q(-y * vshW, 0.5) + 'px'; if (vsh._plxK !== sk){ vsh._plxK = sk; setFx(vsh, { translate: sk }); } }
+    } else {
+      if (nvLast && nvLast !== '0,0,1.0000,0.0,0.0') nativeVideo(0, 0, 1, 0, 0);
+      if (vshBox) videoSheen(false);
+    }
+  }
+  // the light across the video: a layer in the video box over the picture (the phone's own video sits under the page,
+  // so it shows there too) and under the subtitles and controls. Made once, then it only slides.
+  var vsh = null, vshBox = null, vshW = 0;
+  function videoSheen(on){
+    if (!on){ if (vshBox){ clearFx(vsh); vshBox.remove(); vshBox = vsh = null; } return false; }
+    var wrap = document.getElementById('video-wrap'); if (!wrap) return false;
+    if (vshBox && vshBox.parentNode === wrap) return true;
+    var after = document.getElementById('memc-canvas') || document.getElementById('video-el'); if (!after || after.parentNode !== wrap) return false;
+    vshBox = document.createElement('div'); vshBox.className = 'plx-vsheen'; vshBox.setAttribute('aria-hidden', 'true');
+    var z = 0; ['video-el', 'video-delay-canvas', 'memc-canvas'].forEach(function(id){ var e = document.getElementById(id); if (e){ var n = parseInt(getComputedStyle(e).zIndex, 10); if (n > z) z = n; } });
+    if (z) vshBox.style.zIndex = String(z);
+    vsh = document.createElement('i'); vshBox.appendChild(vsh);
+    wrap.insertBefore(vshBox, after.nextSibling);
+    vshW = Math.round((wrap.offsetWidth || 400) * 0.3);
+    return true;
   }
   // the video's zoom: just enough to hide the edges at the largest offset (worked out on start and resize only)
   var vz = 1;
@@ -37456,13 +37564,13 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   // On the phone, with the native video player, the picture is drawn by the app under the page, where the page can't
   // move it: the same offset and zoom go to the app's renderer (at most once a frame, only when they change).
   var nvLast = '', nvAt = 0;
-  function nativeVideo(px, py, z){
+  function nativeVideo(px, py, z, rx, ry){
     var P = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.PPPlayer;
     if (!P || !P.setVideoParallax) return;
-    var d = window.devicePixelRatio || 1, k = Math.round(px * d) + ',' + Math.round(py * d) + ',' + z.toFixed(4);
+    var d = window.devicePixelRatio || 1, k = Math.round(px * d) + ',' + Math.round(py * d) + ',' + z.toFixed(4) + ',' + rx.toFixed(1) + ',' + ry.toFixed(1);
     var t = performance.now(); if (k === nvLast || (t - nvAt < 12 && !(px === 0 && py === 0))) return;
     nvLast = k; nvAt = t;
-    try { var r = P.setVideoParallax({ dx: Math.round(px * d), dy: Math.round(py * d), s: z }); if (r && r.catch) r.catch(function(){}); } catch(e){}
+    try { var r = P.setVideoParallax({ dx: Math.round(px * d), dy: Math.round(py * d), s: z, rx: +rx.toFixed(2), ry: +ry.toFixed(2) }); if (r && r.catch) r.catch(function(){}); } catch(e){}
   }
   function down(e){ if (e && e.target && e.target.closest && e.target.closest('.plx-pv')) return; held++; }
   function up(){ setTimeout(function(){ held = Math.max(0, held - 1); if (!held) kick(); }, 120); }
@@ -37473,7 +37581,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     if (on === listening) return;
     listening = on;
     if (on){
-      bx = by = null; lastT = 0; fx.v = fy.v = null;
+      rest = null; lastT = 0; fx.v = fy.v = null;
       window.addEventListener('deviceorientation', onTilt);
       clearTimeout(waitTimer);
       waitTimer = setTimeout(function(){ if (listening && !gotEvent) note('No tilt readings yet: this phone or browser may not share its motion sensor. You can still drag the preview to try it.'); }, 2500);
@@ -37517,7 +37625,9 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   document.addEventListener('pointercancel', up, true);
   document.addEventListener('visibilitychange', apply);
   if (calmQ.addEventListener) calmQ.addEventListener('change', apply); else if (calmQ.addListener) calmQ.addListener(apply);
-  window.addEventListener('orientationchange', function(){ bx = by = null; });
+  window.addEventListener('orientationchange', function(){ recenter(false); });
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function(){ recenter(false); });
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) recenter(false); });
 
   // ---------- its card in Add-ons: switch, strength and a live preview you can also drag ----------
   var cb = null, noteEl = null;
@@ -37542,6 +37652,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
         '<div class="plx-pv" aria-label="Preview: tilt the phone or drag here"><div class="plx-pv-b"></div><div class="plx-pv-m"><i></i><i></i><i></i></div>' +
           '<div class="plx-pv-fw"><div class="plx-pv-f"></div></div><div class="plx-pv-hint">Tilt the phone, or drag here</div></div>' +
         '<label class="plx-mrow"><span>Show meter (frames per second, frame time, items moving, sensor rate)</span><input type="checkbox" id="plx-meter-toggle"></label>' +
+        '<div class="plx-mrow"><span>Tilt off-centre? Recenter makes the way you hold the phone now the middle (a two-finger tap does it too).</span><button type="button" class="pill-btn" id="plx-recenter">Recenter</button></div>' +
         '<label class="plx-str">Strength <input type="range" min="0.4" max="2" step="0.1" id="plx-strength" aria-label="Parallax strength"><span id="plx-str-v"></span></label>' +
       '</div>';
     sec.appendChild(row);
@@ -37559,6 +37670,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
       strength = parseFloat(sl.value) || 1; sv.textContent = Math.round(strength * 100) + '%'; wr(SKEY, String(strength));
       active.forEach(function(el){ el._plxK = null; }); fitVideo(); draw();
     });
+    row.querySelector('#plx-recenter').addEventListener('click', function(){ recenter(true); });
     var mcb = row.querySelector('#plx-meter-toggle');
     mcb.checked = rd('ppParallaxMeterV1') === '1'; meter(mcb.checked);
     mcb.addEventListener('change', function(){ wr('ppParallaxMeterV1', mcb.checked ? '1' : '0'); meter(mcb.checked); });
