@@ -37170,10 +37170,14 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   var tier = 2;
 
   var css =
-    // cards tip in 3D: the boxes that hold them give the depth
-    'html.pp-plx #viz-wrap, html.pp-plx .ph-hero, html.pp-plx .ph-row, html.pp-plx .ph-page-grid, html.pp-plx #playlist, html.pp-plx .pq-list, html.pp-plx .lib-groups, html.pp-plx .pwf-tiles, html.pp-plx .plx-pv, html.pp-plx #pp-extras-section{perspective:900px}' +
+    // the preview gives its own depth; everywhere else a box gets a perspective only when it is safe (persp below)
+    'html.pp-plx .plx-pv{perspective:900px}' +
+    // pages never scroll sideways, even if a tipped card pokes a pixel past the edge
+    'html.pp-plx .sidebar-pane{overflow-x:hidden}' +
+    // the parallax card's own rows always wrap inside the card
+    '#pp-plx-row .plx-more{min-width:0;max-width:100%}#pp-plx-row :is(.plx-mrow, .plx-str) > span{min-width:0;white-space:normal;overflow-wrap:anywhere}#pp-plx-row .plx-mrow > :not(span){flex:none}' +
     // the meter (Show meter on the parallax card)
-    '#plx-meter{position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top,0px));z-index:2147483000;pointer-events:none;font:600 11px/1.35 ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.72);padding:6px 8px;border-radius:8px;white-space:pre}' +
+    '#plx-meter{position:fixed;right:8px;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:2147483000;pointer-events:none;font:600 10px/1.35 ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.55);padding:5px 7px;border-radius:8px;white-space:pre;opacity:.85}' +
     // the shine: a soft light pre-drawn once, larger than its card, that only slides (clipped by the card)
     '.plx-sheen{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;z-index:3}' +
     '.plx-sheen i{position:absolute;inset:-60%;background:radial-gradient(circle at 50% 50%, rgba(255,255,255,.22), rgba(255,255,255,.07) 22%, rgba(255,255,255,0) 45%)}' +
@@ -37290,6 +37294,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   function rescan(){
     rescanT = 0;
     if (!running()) return;
+    [].forEach.call(document.querySelectorAll('.sidebar-pane'), function(p){ if (p.scrollLeft) p.scrollLeft = 0; });
     if (!io) io = new IntersectionObserver(function(es){
       es.forEach(function(e){ if (e.isIntersecting) onScreen.add(e.target); else { onScreen.delete(e.target); park(e.target); } });
       pick(); kick();
@@ -37342,16 +37347,17 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
       var s = el._plxS; if (s[3] === 'video') return;
       var pm = p && p._plxS && p._plxS[3] !== 'video';
       el._plxD = s[1] - (pm ? p._plxS[1] : 0); el._plxK = null;
-      el._plxR = Math.max(0, s[2] - (pm ? p._plxS[2] : 0));
+      el._plxR = el._plxBig ? 0 : Math.max(0, s[2] - (pm && !p._plxBig ? p._plxS[2] : 0));
       if (el._plxShadow) el._plxShadow._plxK = null;
     });
     if (keep.length) kick();
   }
   function wake(el){
     var s = el._plxS; el._plxOn = true; el._plxD = 0; el._plxR = s[2]; el._plxK = null;
+    el._plxBig = s[3] !== 'video' && (el.offsetHeight > innerHeight * 0.45 || el.offsetWidth > innerWidth + 1);   // too big to tip: it only shifts
     var ex = s[3] || '';
     if (ex === 'plate') return;
-    if (s[2]) persp(el);
+    if (s[2] && !el._plxBig) persp(el);
     if (ex === 'video'){ fitVideo(); return; }
     if (ex.indexOf('sheen') >= 0 || ex.indexOf('soft') >= 0) addSheen(el, ex.indexOf('sheen') < 0);
     if (ex.indexOf('shadow') >= 0 && !el._plxShadow && el.parentNode){
@@ -37369,11 +37375,22 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     if (!p || p === document.body || p === root) return;
     if (p._plxPN){ p._plxPN++; el._plxPP = p; return; }
     var cs = getComputedStyle(p);
-    if (cs.perspective !== 'none' || !freeOfPins(p)) return;
+    if ((cs.perspective && cs.perspective !== 'none') || !freeOfPins(p)) return;
+    // a perspective makes the box the frame that position:fixed things inside it are placed in, so a box pinned to the
+    // screen (like the player's controls, whose title bar is pinned to the top) or holding anything pinned never gets one
+    if (cs.position === 'fixed' || holdsFixed(p)) return;
+    // never a page or a long list: only a card, a row of cards or a small box around the tipping thing
+    if (/(auto|scroll)/.test(cs.overflowY) || p.offsetHeight > innerHeight * 0.6 || p.offsetWidth > innerWidth + 1) return;
     if (cs.position === 'static' && !staticSafe(p)) return;
     var d = Math.max(520, Math.min(1500, 2.4 * Math.max(p.offsetWidth, p.offsetHeight)));
     p._plxPN = 1; p._plxPO = p.style.perspective; p.style.perspective = Math.round(d) + 'px';
     el._plxPP = p;
+  }
+  // looks at the computed position of everything inside (up to 600 boxes; a bigger box counts as holding one)
+  function holdsFixed(p){
+    var all = p.getElementsByTagName('*'); if (all.length > 600) return true;
+    for (var i = 0; i < all.length; i++){ var e = all[i]; if (e.className && /plx-/.test(e.className)) continue; if (getComputedStyle(e).position === 'fixed') return true; }
+    return false;
   }
   function unpersp(el){
     var p = el._plxPP; el._plxPP = null;
@@ -37410,33 +37427,42 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   var RANGE = 16;   // degrees from straight for the full movement
   function clamp(v){ return v < -1 ? -1 : v > 1 ? 1 : v; }
   function angle(){ var a = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0); return ((a % 360) + 360) % 360; }
-  // The tilt is read as the direction of "down" in the phone's own frame (worked out from the angles the browser
-  // gives). The raw angles flip around when the phone is held near upright (beta near 90 degrees makes gamma jump),
-  // which is what made the tilt go wrong after a while; the direction of down never jumps. How far it has turned
-  // from a resting direction gives the movement. The resting direction follows the phone slowly, so wherever it is
-  // held becomes the middle after a few seconds (much faster after a big change, like lying down), and Recenter (the
-  // button, a two-finger tap, coming back to the app, turning the phone) makes the current way it's held the middle.
-  var D2R = Math.PI / 180, rest = null, SR = Math.sin(RANGE * D2R);
-  function downVec(e){ var b = e.beta * D2R, g = e.gamma * D2R, cb = Math.cos(b); return [-Math.sin(g) * cb, Math.sin(b), Math.cos(g) * cb]; }
-  function norm(v){ var l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+  // The tilt is read as the phone's whole orientation (the browser's angles turned into one rotation, a quaternion)
+  // and compared with a resting orientation. The raw angles flip around when the phone is held near upright (beta near
+  // 90 degrees makes the other two jump), which is what made the tilt go wrong after a while; the rotation they
+  // describe never jumps. Turning about the phone's own up-down line moves the screen sideways, tipping about its
+  // side-to-side line moves it up and down, at any angle it is held. The resting orientation follows the phone slowly,
+  // so wherever it is held becomes the middle after a few seconds (quickly after a big change, like lying down; this
+  // also soaks up the compass drift some phones have), and Recenter (the button, a two-finger tap, coming back to the
+  // app, turning the phone) makes the way it is held right now the middle.
+  var D2R = Math.PI / 180, rest = null, RR = RANGE * D2R;
+  function qmul(p, r){ return [p[0]*r[0] - p[1]*r[1] - p[2]*r[2] - p[3]*r[3], p[0]*r[1] + p[1]*r[0] + p[2]*r[3] - p[3]*r[2], p[0]*r[2] - p[1]*r[3] + p[2]*r[0] + p[3]*r[1], p[0]*r[3] + p[1]*r[2] - p[2]*r[1] + p[3]*r[0]]; }
+  function quat(e){
+    var a = (e.alpha || 0) * D2R / 2, b = e.beta * D2R / 2, g = e.gamma * D2R / 2;
+    return qmul(qmul([Math.cos(a), 0, 0, Math.sin(a)], [Math.cos(b), Math.sin(b), 0, 0]), [Math.cos(g), 0, Math.sin(g), 0]);
+  }
+  function qnorm(v){ var l = Math.sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2] + v[3]*v[3]) || 1; return [v[0]/l, v[1]/l, v[2]/l, v[3]/l]; }
   function onTilt(e){
     if (e.beta == null || e.gamma == null) return;
     if (!gotEvent){ gotEvent = true; note(''); }
     sensorN++;
-    var u = downVec(e);
+    var u = quat(e);
     var now = performance.now(), dt = lastT ? Math.min(0.25, (now - lastT) / 1000) : 0; lastT = now;
     if (!rest){ rest = u; fx.v = fy.v = null; }
-    var dot = rest[0] * u[0] + rest[1] * u[1] + rest[2] * u[2];
-    var k = 1 - Math.exp(-dt / (dot < 0.6 ? 0.4 : 4));   // follows slowly; quickly after a big change (over ~53 degrees)
-    rest = norm([rest[0] + (u[0] - rest[0]) * k, rest[1] + (u[1] - rest[1]) * k, rest[2] + (u[2] - rest[2]) * k]);
+    var dot = rest[0]*u[0] + rest[1]*u[1] + rest[2]*u[2] + rest[3]*u[3];
+    if (dot < 0){ u = [-u[0], -u[1], -u[2], -u[3]]; dot = -dot; }
+    // follows slowly while it is a small tilt to look; the further off, the quicker (a new grip settles in about a second)
+    var off = 2 * Math.acos(Math.min(1, dot)) / D2R, tau = off < 6 ? 3 : off > 14 ? 0.35 : 3 - 2.65 * (off - 6) / 8;
+    var k = 1 - Math.exp(-dt / tau);
+    rest = qnorm([rest[0] + (u[0] - rest[0]) * k, rest[1] + (u[1] - rest[1]) * k, rest[2] + (u[2] - rest[2]) * k, rest[3] + (u[3] - rest[3]) * k]);
     if (dragging) return;
-    // the turn from the resting direction, about the phone's own side-to-side and top-to-bottom lines
-    var rx = rest[1] * u[2] - rest[2] * u[1], ry = rest[2] * u[0] - rest[0] * u[2];
-    var dx = -ry, dy = -rx, a = angle(), ax, ay;
+    // the turn from the resting orientation, in the phone's own frame
+    var rel = qmul([rest[0], -rest[1], -rest[2], -rest[3]], u); if (rel[0] < 0) rel = [-rel[0], -rel[1], -rel[2], -rel[3]];
+    var dx = 2 * rel[2], dy = 2 * rel[1], a = angle(), ax, ay;
     if (a === 90){ ax = dy; ay = -dx; } else if (a === 270){ ax = -dy; ay = dx; } else if (a === 180){ ax = -dx; ay = -dy; } else { ax = dx; ay = dy; }
     // a One Euro filter: steady when the phone is still (sensor noise never reaches the screen), quick when it moves
-    tx = oneEuro(fx, Math.sin(clamp(ax / SR) * Math.PI / 2), dt);
-    ty = oneEuro(fy, Math.sin(clamp(ay / SR) * Math.PI / 2), dt);
+    tx = oneEuro(fx, Math.sin(clamp(ax / RR) * Math.PI / 2), dt);
+    ty = oneEuro(fy, Math.sin(clamp(ay / RR) * Math.PI / 2), dt);
     kick();
   }
   // makes the way the phone is held right now the middle; the screen glides back to centre
@@ -37512,7 +37538,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
         var vk = vx2 + ',' + vy2 + ',' + (vOn ? vz : 1) + ',' + vd;
         if (el._plxK !== vk){
           el._plxK = vk;
-          if (vOn) setFx(el, { translate: vx2 + 'px ' + vy2 + 'px', scale: String(vz), rotate: vd > 0 ? (-y).toFixed(3) + ' ' + (x + 0.0001).toFixed(3) + ' 0 ' + vd + 'deg' : '0deg' });
+          if (vOn) setFx(el, { translate: vx2 + 'px ' + vy2 + 'px', scale: String(vz), rotate: vd > 0 ? (-y).toFixed(3) + ' ' + (x + 0.0001).toFixed(3) + ' 0 ' + vd.toFixed(1) + 'deg' : '0deg' });
           else clearFx(el), el._plxK = vk;
         }
         continue;
@@ -37523,7 +37549,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
       if (el._plxK === k) continue;
       el._plxK = k;
       var kf = { translate: px + 'px ' + py + 'px' };
-      if (el._plxR) kf.rotate = deg > 0 ? (-y).toFixed(3) + ' ' + (x + 0.0001).toFixed(3) + ' 0 ' + deg + 'deg' : '0deg';
+      if (el._plxR) kf.rotate = deg > 0 ? (-y).toFixed(3) + ' ' + (x + 0.0001).toFixed(3) + ' 0 ' + deg.toFixed(1) + 'deg' : '0deg';
       setFx(el, kf);
       if (el._plxSheenBox && el._plxSheenBox.parentNode !== el) el.appendChild(el._plxSheenBox);   // its picture was redrawn
       if (el._plxSheen) setFx(el._plxSheen, { translate: q(-x * el._plxW, 0.5) + 'px ' + q(-y * el._plxW, 0.5) + 'px' });
@@ -37722,7 +37748,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   if (!build()){ var tries = 0, iv = setInterval(function(){ if (build() || ++tries > 40) clearInterval(iv); }, 500); }
   apply();
   // for checking on a phone (console): tier, how many move, and the last frame's drawing time in ms
-  window.__ppParallax = { tier: function(){ return tier; }, active: function(){ return active.length; }, drawMs: function(){ return lastMs; } };
+  window.__ppParallax = { tier: function(){ return tier; }, active: function(){ return active.length; }, drawMs: function(){ return lastMs; }, tilt: function(){ return [tx, ty, x, y]; } };
 })();
 </script>
 <script id="pp-peq">
