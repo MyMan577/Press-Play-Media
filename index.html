@@ -53653,11 +53653,14 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     list.hidden = false;
     var A = window.__ppApi, W = (A && A.w) || (window.__ppQueue && window.__ppQueue.w), n = +(body.getAttribute('data-lsa-next-n') || 2);
     var ids = W && W.upNext ? W.upNext(n) : [], tr = A && A.tracks ? A.tracks() : [];
-    var s = n + ':' + ids.join(',') + ':' + ids.map(function(i){ return tr[i] && tr[i].title; }).join('|');
+    // the cover as the page can show it (the song's own cover, or a frame of a video): the phone's file path
+    // (nativeArt) can't be loaded in the page, which drew broken pictures here
+    var arts = ids.map(function(i){ var t = tr[i]; try { return t && window.__ppThumbSrc ? window.__ppThumbSrc(t) || '' : ''; } catch(e){ return ''; } });
+    var s = n + ':' + ids.join(',') + ':' + ids.map(function(i){ return tr[i] && tr[i].title; }).join('|') + ':' + arts.map(function(a){ return a ? a.length + a.slice(-12) : ''; }).join(',');
     if (s === sig) return; sig = s;
-    list.innerHTML = '<div class="pn-h">Up next</div>' + (ids.length ? ids.map(function(i){
-      var t = tr[i] || {}, art = t.nativeArt || t.art || '';
-      return '<button type="button" class="pn-row" data-i="' + i + '">' + (art ? '<img alt="" loading="lazy" src="' + esc(art) + '">' : '<i></i>') +
+    list.innerHTML = '<div class="pn-h">Up next</div>' + (ids.length ? ids.map(function(i, k){
+      var t = tr[i] || {}, art = arts[k];
+      return '<button type="button" class="pn-row" data-i="' + i + '">' + (art ? '<img alt="" loading="lazy" src="' + esc(art) + '" onerror="this.replaceWith(document.createElement(\'i\'))">' : '<i></i>') +
         '<span><b>' + esc(t.title || 'Untitled') + '</b><small>' + esc(t.artist || '') + '</small></span></button>';
     }).join('') : '<div class="pn-none">Nothing after this song</div>');
     body.style.setProperty('--pl-next-h', list.offsetHeight + 'px');
@@ -53874,6 +53877,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       cv.classList.toggle('pv-over', !!(row && row.over));
     }
     cv.classList.add('on');
+    // where a row over the cover's foot starts (the captions keep above it: vocal-separator stLayout)
+    var rt = row && row.over ? String(Math.round(row.base - row.h)) : '';
+    if (cv.getAttribute('data-row-top') !== rt){ if (rt) cv.setAttribute('data-row-top', rt); else cv.removeAttribute('data-row-top'); }
     var ox = Math.round(f.l - c.l), oy = Math.round(f.t - c.t);
     P = { kind:kind, w:Math.round(f.r - f.l), h:Math.round(f.b - f.t),
       x:-ox, y:-oy, cw:W, ch:H, cx:-ox + W / 2, cy:-oy + H / 2, R:R,
@@ -54097,6 +54103,13 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   body.player-layout.player-layout[data-pl-player].pl-vlay:not([data-lsa-mode="deck"]) #viz-wrap #art-ring > :is(#art-img, #art-fallback){ visibility:hidden !important; }
   body.player-layout.player-layout[data-pl-player].pl-vlay:not([data-lsa-mode="deck"]) #viz-wrap{ scale:none !important; }
   body.player-layout.player-layout[data-pl-player].pl-vlay:not([data-lsa-mode="deck"]) #viz-wrap #art-ring{ background:transparent !important; }
+  /* a video never thumps with the beat: the kick's scale goes on the cover box (art-ring), and the video lies on that box */
+  body.player-layout.player-layout[data-pl-player].pl-vlay:not([data-lsa-mode="deck"]) #viz-wrap #art-ring{ scale:none !important; }
+  /* Big cover: a wide video leaves much more room than a square cover, so it sits in the middle of the room above the
+     controls instead of up under the top bar, with the visualizer's row under it */
+  @media not all and (max-height:480px) and (orientation:landscape){
+    body.player-layout.player-layout[data-pl-player].pl-vlay:not(.pl-video)[data-lsa-base="art"][data-lsa-mode="big"] #main{ justify-content:center !important; }
+  }
 
   body.player-layout.player-layout[data-pl-player].pl-vlay #video-wrap{
     display:block; position:fixed !important; inset:auto !important;
@@ -54112,6 +54125,18 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   /* Circle: a video is never cut to a circle; it keeps its own shape, with rounded corners */
   body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-base="art"][data-lsa-art-frame="circle"]{ --art-car:var(--art-ar, 1); --art-r:calc(26px*var(--ui-round,1)); }
   body.player-layout.player-layout[data-pl-player].pl-vlay[data-lsa-base="art"][data-lsa-art-frame="circle"] #viz-wrap #art-ring{ box-shadow:0 26px 60px -22px rgba(0,0,0,.85) !important; }
+
+  /* ambient light: the picture's colours glowing into the room round it (Artwork, Big cover). Above the backdrop, under
+     the cover box, so the visualizer's bars stand over it. */
+  #vl-amb{ display:none; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay:is([data-lsa-mode="art"], [data-lsa-mode="big"]) #vl-amb{
+    display:block; position:fixed; z-index:0; pointer-events:none;
+    left:var(--vl-ax, 0px); top:var(--vl-ay, 0px); width:var(--vl-aw, 0px); height:var(--vl-ah, 0px);
+    filter:blur(46px) saturate(1.5); opacity:.62;
+    -webkit-mask:radial-gradient(closest-side, #000 38%, rgba(0,0,0,.45) 66%, transparent); mask:radial-gradient(closest-side, #000 38%, rgba(0,0,0,.45) 66%, transparent);
+    transition:left .4s cubic-bezier(.2,.8,.2,1), top .4s cubic-bezier(.2,.8,.2,1), width .4s cubic-bezier(.2,.8,.2,1), height .4s cubic-bezier(.2,.8,.2,1);
+  }
+  html.pp-native-video body.player-layout[data-pl-player].pl-vlay #vl-amb{ clip-path:var(--vl-ahole, none); }
 
   /* the video tools (subtitles, filters, picture-in-picture, snapshot...) leave the picture for a row of their own under
      the title (moved into the controls by pp-video-layouts.js) */
@@ -54132,6 +54157,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
      whole page leave a hole there (--vl-hole), or they would cover the picture */
   html.pp-native-video body.player-layout[data-pl-player].pl-vlay #art-backdrop,
   html.pp-native-video body.player-layout[data-pl-player].pl-vlay #main::before{ clip-path:var(--vl-hole, none); }
+  /* the cover box under the picture too (its own coordinates), so it isn't hidden: the visualizer round it and the
+     card behind it stay */
+  html.pp-native-video body.player-layout[data-pl-player].pl-vlay #viz-wrap{ clip-path:var(--vl-hole-v, none); }
 
   /* the disc clicker's pull tab moves off the picture */
   body.player-layout[data-pl-player].pl-vlay #dc-widget{ top:var(--vl-tab-y, 50%); }
@@ -54270,7 +54298,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   function setVars(v){
     var k = JSON.stringify(v); if (k === last) return; last = k;
     var s = body.style;
-    ['--vl-x', '--vl-y', '--vl-w', '--vl-h', '--vl-clip', '--vl-r', '--vl-hole', '--vl-rx', '--vl-ry', '--vl-rd', '--vl-rd0', '--vl-tab-y'].forEach(function(n){ s.removeProperty(n); });
+    ['--vl-x', '--vl-y', '--vl-w', '--vl-h', '--vl-clip', '--vl-r', '--vl-hole', '--vl-hole-v', '--vl-rx', '--vl-ry', '--vl-rd', '--vl-rd0', '--vl-tab-y', '--vl-ax', '--vl-ay', '--vl-aw', '--vl-ah', '--vl-ahole'].forEach(function(n){ s.removeProperty(n); });
     Object.keys(v).forEach(function(n){ s.setProperty(n, v[n]); });
     try { if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect(); } catch(e){}
   }
@@ -54290,6 +54318,11 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     // leave a hole there, or it would cover the picture
     var X1 = px(p.x), Y1 = px(p.y), X2 = px(p.x + p.w), Y2 = px(p.y + p.h);
     v['--vl-hole'] = 'polygon(evenodd, -50vw -50vh, 150vw -50vh, 150vw 150vh, -50vw 150vh, -50vw -50vh, ' + X1 + ' ' + Y1 + ', ' + X2 + ' ' + Y1 + ', ' + X2 + ' ' + Y2 + ', ' + X1 + ' ' + Y2 + ', ' + X1 + ' ' + Y1 + ')';
+    var vr = viz.getBoundingClientRect();
+    if (vr.width > 0 && body.getAttribute('data-lsa-mode') !== 'deck'){
+      var a1 = px(p.x - vr.left), b1 = px(p.y - vr.top), a2 = px(p.x + p.w - vr.left), b2 = px(p.y + p.h - vr.top);
+      v['--vl-hole-v'] = 'polygon(evenodd, -200% -200%, 300% -200%, 300% 300%, -200% 300%, -200% -200%, ' + a1 + ' ' + b1 + ', ' + a2 + ' ' + b1 + ', ' + a2 + ' ' + b2 + ', ' + a1 + ' ' + b2 + ', ' + a1 + ' ' + b1 + ')';
+    }
     lastPic = p;
     return { v:v, p:p };
   }
@@ -54417,6 +54450,37 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     img.style.display = 'block'; if (fb) fb.style.display = 'none';
   }
 
+  // ---------------- ambient light: the picture's own colours glowing into the room round it (Artwork, Big cover) ----------------
+  // A tiny copy of the frame (32 x 18), each new look blended over the last so colours drift rather than jump, drawn
+  // big and blurred behind the picture. Where the page can't read the frames (the phone's renderer) the cover picture
+  // (a frame taken earlier) is used instead.
+  var amb = document.createElement('canvas'); amb.id = 'vl-amb'; amb.width = 32; amb.height = 18; amb.setAttribute('aria-hidden', 'true');
+  var ambX = amb.getContext('2d'), ambT = 0, ambSrc = '';
+  (function(){ var bd = $('art-backdrop'), main = $('main'); if (main) main.insertBefore(amb, bd && bd.parentNode === main ? bd.nextSibling : main.firstChild); })();
+  function ambWanted(){ var m = body.getAttribute('data-lsa-mode'); return body.classList.contains('pl-vlay') && body.hasAttribute('data-pl-player') && (m === 'art' || m === 'big'); }
+  function ambient(force){
+    if (!ambWanted()) return;
+    var now = Date.now(); if (!force && now - ambT < 450) return; ambT = now;
+    try {
+      if (!nativeOn() && V.readyState >= 2 && V.videoWidth){
+        var b = box();
+        ambX.globalAlpha = force ? 1 : 0.3;
+        ambX.drawImage(V, b.x * V.videoWidth, b.y * V.videoHeight, b.w * V.videoWidth, b.h * V.videoHeight, 0, 0, 32, 18);
+      } else if (img.complete && img.naturalWidth && img.getAttribute('src') !== ambSrc){
+        ambSrc = img.getAttribute('src'); ambX.globalAlpha = 1; ambX.drawImage(img, 0, 0, 32, 18);
+      }
+    } catch(e){}
+  }
+  function ambPlace(p, v){
+    if (!ambWanted() || !p) return;
+    // the glow reaches out round the picture by half its size, and fades out (pp-video-layouts.css masks it)
+    var gx = Math.max(p.w * 0.5, 120), gy = Math.max(p.h * 0.75, 140), x = p.x - gx, y = p.y - gy, w = p.w + 2 * gx, h = p.h + 2 * gy;
+    v['--vl-ax'] = px(x); v['--vl-ay'] = px(y); v['--vl-aw'] = px(w); v['--vl-ah'] = px(h);
+    // a hole where the picture is, for the phone's renderer (see --vl-hole)
+    var a1 = px(p.x - x), b1 = px(p.y - y), a2 = px(p.x + p.w - x), b2 = px(p.y + p.h - y);
+    v['--vl-ahole'] = 'polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ' + a1 + ' ' + b1 + ', ' + a2 + ' ' + b1 + ', ' + a2 + ' ' + b2 + ', ' + a1 + ' ' + b2 + ', ' + a1 + ' ' + b1 + ')';
+  }
+
   // ---------------- the video tools: off the picture, into the controls ----------------
   var vt = $('video-tools'), vtHome = vt && vt.parentNode, vtNext = vt && vt.nextSibling;
   function tools(){
@@ -54432,6 +54496,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var v = {};
     if (vl){
       v = (body.getAttribute('data-lsa-mode') === 'deck' ? deckPlace() : artPlace()) || {};
+      ambPlace(lastPic, v);
       // the disc clicker's pull tab on the left edge: moved off the picture, above or below it
       var tab = $('dc-tab'), pic = lastPic;
       if (tab && pic && pic.x < 30){
@@ -54462,17 +54527,17 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   var tick = 0;
   setInterval(function(){
     if (!body.hasAttribute('data-pl-player') || !(body.classList.contains('pl-vlay') || body.classList.contains('pl-video'))){ if (last !== '{}') { body.classList.remove('vl-placed'); setVars({}); } return; }
-    place(); subSize(); if (++tick % 4 === 0) coverPic(false);
+    place(); subSize(); ambient(false); if (++tick % 4 === 0) coverPic(false);
   }, 250);
   window.addEventListener('resize', schedule);
   window.addEventListener('ppstudio', function(){ coverPic(true); schedule(); });
   var seenKey = '';
   new MutationObserver(function(){
     var k = body.classList.contains('pl-vlay') + ':' + body.getAttribute('data-lsa-mode') + ':' + body.hasAttribute('data-pl-player') + ':' + body.classList.contains('pl-video');
-    if (k !== seenKey){ seenKey = k; tools(); coverPic(true); }
+    if (k !== seenKey){ seenKey = k; tools(); coverPic(true); ambSrc = ''; ambient(true); }
     schedule();
   }).observe(body, { attributes:true, attributeFilter:['class', 'data-pl-player', 'data-lsa-mode'] });
-  ['loadeddata', 'playing'].forEach(function(ev){ V.addEventListener(ev, function(){ setTimeout(function(){ coverPic(true); }, 400); }); });
+  ['loadeddata', 'playing'].forEach(function(ev){ V.addEventListener(ev, function(){ setTimeout(function(){ coverPic(true); ambSrc = ''; ambient(true); }, 400); }); });
   if ('ResizeObserver' in window){ var ro = new ResizeObserver(schedule); [viz, ring, $('controls-col')].forEach(function(el){ if (el) ro.observe(el); }); }
 })();
 </script>
