@@ -5826,6 +5826,9 @@
               if (nr && nr.top > r.top + r.height / 2) bot = Math.min(bot, nr.top - 4);
               // very little room under the cover (sideways, where it fills the height): the words ride up over its lower part,
               // with room for two lines at full size, instead of shrinking to a size that can't be read
+              // the layouts' visualizer row laid over the cover's foot (Up next, Big cover): the words sit above its bars
+              const pv = document.querySelector('#pl-viz.on[data-row-top]'), rowTop = pv ? +pv.getAttribute('data-row-top') : NaN;
+              if (rowTop > r.top + 40) bot = Math.min(bot, rowTop - 4);
               const want = Math.min(r.height * 0.32, 110);
               if (bot - top < want) top = bot - Math.max(44, want);
             }
