@@ -55115,7 +55115,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       var r2 = bLearned('c2') || r * 0.45;
       hours = (80 - lv) / r + 20 / r2;
     }
-    return { rate: r, ms: hours * BH, src: src };
+    // never a wild number: past 4 days on battery (or a day charging) it only says it is that long or more
+    var cap = ch ? 24 : 96;
+    return { rate: r, ms: Math.min(hours, cap) * BH, src: src, over: hours > cap };
   }
   function bFmt(ms){ var m = Math.round(ms / 60000); return m >= 2880 ? Math.round(m / 1440) + ' days' : m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; }
   function battText(){ return batt ? Math.round(batt.level * 100) + '%' + (batt.charging ? ' charging' : '') : ''; }
@@ -55782,7 +55784,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (id === 'battery'){
       if (!batt) return '<p class="bbx-note">The phone does not share its battery here.</p>';
       var lv = Math.round(batt.level * 100), est = battEstimate(), full = batt.charging && lv >= 100;
-      var when = full ? 'Charged' : est && est.rate ? (est.src === 'learned' ? 'about ' : '') + bFmt(est.ms) : 'Learning';
+      var when = full ? 'Charged' : est && est.rate ? (est.over ? 'over ' : est.src === 'learned' ? 'about ' : '') + bFmt(est.ms) : 'Estimating\u2026';
       return '<div class="bbx-big">' + lv + '%</div><div class="bbx-prog"><i style="width:' + lv + '%"></i></div><div class="bbx-stats">' + stat('state', batt.charging ? 'Charging' : 'On battery') + stat(batt.charging ? 'until full' : 'time left', when) +
         (est && est.rate && !full ? stat(batt.charging ? 'charging pace' : 'use right now', (est.rate < 10 ? Math.round(est.rate * 10) / 10 : Math.round(est.rate)) + '% an hour') : '') + '</div>' +
         '<p class="bbx-note">' + (full ? 'It keeps updating while this is open.' : !est || !est.rate ? 'Measured from how fast your battery really ' + (batt.charging ? 'fills' : 'drops') + '. It shows a time once the level has moved 2%.'
