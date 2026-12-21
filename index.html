@@ -30125,6 +30125,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // Saves the whole song or video as it came in: the same bytes under the same file name, never re-encoded, so its sound,
   // tags, cover and anything else inside stay as they were. What only the library knows (a cover you picked, lyrics or
   // subtitles, tags you edited) goes next to it in files of the same name, because putting it inside would change the file.
+  // A song that is one part of a whole-album file (CUE sheet) is taken out of it on its own, still without loss
+  // (SongCutter.java): the file is a new one, so the song's tags and cover go inside it.
   (function(){
     const btn = document.getElementById('download-btn');
     let busy = false;
@@ -30138,11 +30140,25 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     }
     function nameOf(t){ return String(t.fileName || '').split(/[\\/]/).pop().trim(); }
 
+    const uriOf = t => String(t.nativeUri || '').split('#pp-cue=')[0];
+    // One part of an album file? Not when the sheet gives every song a file of its own: then it is a file like any other.
+    function isPart(t){
+      if (t.cueStart == null) return false;
+      const album = tracks.find(x => x.dbId === t.cueOf), len = album && album.duration;
+      return !(t.cueStart < 0.01 && (t.cueEnd == null ? !tracks.some(x => x !== t && x.cueOf === t.cueOf) : len > 0 && Math.abs(len - t.cueEnd) < 0.5));
+    }
+    async function cueOf(t){
+      const album = tracks.find(x => x.dbId === t.cueOf) || {}, art = t.artDbId ? await dbGet(t.artDbId) : album.artDbId ? await dbGet(album.artDbId) : null;
+      const s = v => v == null ? '' : String(v);
+      return { start: t.cueStart, end: t.cueEnd > t.cueStart ? t.cueEnd : 0, title: s(t.title), artist: t.artist === 'Unknown artist' ? '' : s(t.artist), album: s(t.album), albumArtist: s(t.albumArtist || album.albumArtist),
+        composer: s(t.composer), genre: s(t.genre), year: s(t.year), track: s(t.trackNo), disc: s(t.disc), cover: art && art.size ? await b64Of(art) : '', art: s(t.nativeArt) };
+    }
+
     // The tags inside the file, in the library's own names. {} when it has none or they cannot be read.
     async function tagsInFile(t, blob){
       try {
         if (t.nativeUri){
-          const r = await PPNative.lib.mediaDetails([t.nativeUri]), o = (r && r.items && r.items[0]) || {};
+          const r = await PPNative.lib.mediaDetails([uriOf(t)]), o = (r && r.items && r.items[0]) || {};
           return { title: o.title, artist: o.artist, album: o.album, albumArtist: o.albumArtist, composer: o.composer, genre: o.genre, year: o.year, trackNo: o.track, disc: o.disc };
         }
         if (!blob) return {};
@@ -30195,9 +30211,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
     // [{ end: what follows the song's name, blob, what, cover }]
     async function extrasOf(t, blob, name){
-      const out = [], inFile = await tagsInFile(t, blob);
+      const out = [], part = isPart(t), inFile = part ? {} : await tagsInFile(t, blob);
       const add = (end, what, text) => out.push({ end, what, blob: new Blob([text], { type: 'text/plain' }) });
-      const art = t.artDbId ? await dbGet(t.artDbId) : null;
+      const art = t.artDbId && !part ? await dbGet(t.artDbId) : null;
       if (art && art.size && !(await sameBytes(art, inFile.picture)) && !(await isOwnFrame(t, art))) out.push({ end: '.' + coverExt(art), what: 'cover', blob: art, cover: true });
       const lrc = ppJson(PP_LRC_KEY)[t.dbId] || '', subs = getSavedSubtitleEntry(t.dbId);
       if (lrc.trim() && lrc.trim() !== (inFile.lyrics || '').trim()) add('.lrc', 'lyrics', lrc);
@@ -30206,7 +30222,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         if (t.kind === 'video' || !lrc.trim()) add('.srt', t.kind === 'video' ? 'subtitles' : 'lyrics', toSrt(subs.cues, subs.offset, c => c.text));
         if (subs.cues.some(c => c.tr)) add('.' + ((subs.trLang || '').replace(/[^\w-]/g, '') || 'translated') + '.srt', 'translation', toSrt(subs.cues, subs.offset, c => c.tr));
       }
-      const edits = editedTags(t, inFile, name);
+      const edits = part ? [] : editedTags(t, inFile, name);
       if (edits.length) add('.details.txt', 'edited details', edits.join('\n') + '\n');
       return out;
     }
@@ -30228,15 +30244,18 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         const blob = t.nativeUri ? null : (await dbGet(t.dbId)) || (t.url ? await fetch(t._origUrl || t.url).then(r => r.blob()) : null);
         if (!t.nativeUri && !(blob && blob.size)) throw new Error('its file could not be found');
         let name = nameOf(t) || (t.nativeUri && !t.nativeLocal ? '' : fallbackName(t)), kept = [], place = '';
-        if ((t.size || 0) > 60 * 1024 * 1024) showToast('Saving ' + (t.title || 'the file') + '…');
+        const part = isPart(t);
+        if (part || (t.size || 0) > 60 * 1024 * 1024) showToast('Saving ' + (t.title || 'the file') + '…');
         const extras = await extrasOf(t, blob, name || fallbackName(t));
 
         if (t.nativeUri && app){
           const list = [];
           for (const x of extras) list.push({ end: x.end, what: x.what, cover: !!x.cover, data: await b64Of(x.blob) });
-          const r = await P.PPBackup.saveFile({ uri: t.nativeUri, name, fallback: fallbackName(t), extras: list });
+          const r = await P.PPBackup.saveFile({ uri: uriOf(t), cue: part ? await cueOf(t) : undefined, name, fallback: fallbackName(t), extras: list });
           name = r.name || name; place = r.location || ''; kept = (r.kept || '').split('|').filter(Boolean);
           if (r.failed) showToast('Could not save its ' + listOf(r.failed.split('|').filter(Boolean)) + '.', 'warn');
+        } else if (part){
+          throw new Error('one song of a CUE sheet can only be saved in the Android app');
         } else if (t.nativeUri){
           throw new Error('this needs Android 10 or newer');
         } else {
@@ -30263,8 +30282,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
           }
         }
         kept = kept.filter((x, i) => kept.indexOf(x) === i);
-        showToast((place ? 'Saved ' : 'Downloaded ') + name + (kept.length ? ' with its ' + listOf(kept) : '') + (place ? ' to ' + place : '') + '.' +
-          (t.cueStart != null ? ' This song is part of one album file, so you got the whole file.' : ''));
+        showToast((place ? 'Saved ' : 'Downloaded ') + name + (kept.length ? ' with its ' + listOf(kept) : '') + (place ? ' to ' + place : '') + '.');
       } catch(e){
         showToast('Could not save this track: ' + ((e && e.message) || 'unknown error'), 'error');
       } finally { busy = false; if (btn) btn.disabled = false; }
