@@ -5824,7 +5824,10 @@
               top = r.top + r.height * 0.875; bot = Math.min(vh - 8, r.bottom + 70);
               const np = document.getElementById('now-playing'), nr = np && np.offsetParent ? np.getBoundingClientRect() : null;
               if (nr && nr.top > r.top + r.height / 2) bot = Math.min(bot, nr.top - 4);
-              if (bot - top < 44) top = bot - 44;                    // very little room under the disc: let it ride up over the edge of it
+              // very little room under the cover (sideways, where it fills the height): the words ride up over its lower part,
+              // with room for two lines at full size, instead of shrinking to a size that can't be read
+              const want = Math.min(r.height * 0.32, 110);
+              if (bot - top < want) top = bot - Math.max(44, want);
             }
             const key = [Math.round(r.left), Math.round(top), Math.round(bot), vw, ST.size].join(',');
             if (key !== stKey) { stKey = key; stDirty = true; wrap.style.left = (m - r.left) + 'px'; wrap.style.width = (vw - 2 * m) + 'px'; wrap.style.top = (top - r.top) + 'px'; wrap.style.height = (bot - top) + 'px'; }
