@@ -5891,11 +5891,13 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
                 <div id="viz-style-seg" class="viz-grid">
                   <button type="button" data-v="bars">Bars</button><button type="button" data-v="blocks">Blocks</button><button type="button" data-v="pulse">Pulse</button><button type="button" data-v="wave">Wave</button><button type="button" data-v="scope">Scope</button><button type="button" data-v="disc3d">3D disc</button><button type="button" data-v="off">Off</button>
                 </div>
-                <p class="tool-dropdown-label viz-gap"><span>Cover</span></p>
+                <p class="viz-status" id="viz-layout-note">This player layout draws Bars, Blocks or Pulse. Wave, Scope and 3D disc are for Disc.</p>
+                <p class="tool-dropdown-label viz-gap" id="viz-pres-label"><span>Cover</span></p>
                 <div id="viz-pres-seg" class="viz-grid">
                   <button type="button" data-v="ring" title="Round cover with the visualizer around it">Ring</button><button type="button" data-v="square" title="The whole cover, with the bars around its edges">Square</button><button type="button" data-v="below" title="The whole cover, with the bars underneath">Bars below</button>
                 </div>
                 <label class="override-toggle viz-gap"><input type="checkbox" id="viz-spin-toggle"><span>Spin the bars round the cover</span></label>
+                <label class="override-toggle viz-gap"><input type="checkbox" id="viz-thump-toggle"><span>Cover thumps with the beat</span></label>
                 <p class="viz-status" id="viz-pres-note" style="display:none">Square and Bars below draw Bars or Blocks; the other styles are for Ring.</p>
                 <label class="override-toggle viz-gap" id="viz-tilt-row" style="display:none"><input type="checkbox" id="viz-tilt-toggle"><span>Tilt the 3D view with the phone</span></label>
                 <label class="override-toggle viz-gap"><input type="checkbox" id="viz-stem-toggle"><span>Stem visuals (split songs)</span></label>
@@ -21659,6 +21661,11 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // below), and a kick gives them a push. vizSpinPh is how far round, in laps (0..1). Off: they stay put.
   let vizSpinOn = true, vizSpinPh = 0, vizSpinV = 0, vizSpinT = 0;
   try { vizSpinOn = localStorage.getItem('ppVizSpin') !== '0'; } catch(e){}
+  // Visualizer > Cover thumps with the beat: off keeps the cover still in every layout (no kick scale on the cover, no
+  // Breathes with the bass in Artwork, no swelling ring or 3D disc). body.viz-no-thump tells the layouts' CSS and scripts.
+  let vizThump = true;
+  try { vizThump = localStorage.getItem('ppVizThump') !== '0'; } catch(e){}
+  document.body.classList.toggle('viz-no-thump', !vizThump);
   function vizSpin(){
     const now = performance.now(), dts = Math.min(0.1, (now - (vizSpinT || now)) / 1000); vizSpinT = now;
     if (!vizSpinOn){ vizSpinPh = vizSpinV = 0; return; }
@@ -21695,7 +21702,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   (function(){
     const styleSeg = document.getElementById('viz-style-seg'), hapSeg = document.getElementById('viz-haptic-seg'), presSeg = document.getElementById('viz-pres-seg');
     const paint = () => {
-      styleSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === vizStyle));
+      // a layout other than Disc draws only some styles (pp-layout-viz.js): the one it actually draws is lit
+      const eff = window.PPLayoutViz ? PPLayoutViz.style(vizStyle) : vizStyle;
+      styleSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === eff));
       if (presSeg) presSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === vizPres));
       vizApplyPres();
       hapSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.v === hapticBass));
@@ -21717,6 +21726,12 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       paint();
     });
     { const spinTog = document.getElementById('viz-spin-toggle');
+      const thumpTog = document.getElementById('viz-thump-toggle');
+      if (thumpTog){ thumpTog.checked = vizThump; thumpTog.addEventListener('change', () => {
+        vizThump = thumpTog.checked; document.body.classList.toggle('viz-no-thump', !vizThump);
+        try { localStorage.setItem('ppVizThump', vizThump ? '1' : '0'); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
+        if (!vizThump) vizSetDiscScale(1);
+        vizIdle = false; }); }
       if (spinTog){ spinTog.checked = vizSpinOn; spinTog.addEventListener('change', () => { vizSpinOn = spinTog.checked; try { localStorage.setItem('ppVizSpin', vizSpinOn ? '1' : '0'); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); } vizIdle = false; }); } }
     hapSeg.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
@@ -21725,6 +21740,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       if (hapticBass && navigator.vibrate){ try { navigator.vibrate(hapticBass === 2 ? 30 : 14); } catch(x){} }   // feel what was picked
     });
     paint();
+    window.__ppVizPaint = paint;
     // Timing: only the native player can be shifted (the page's own analyser is already exactly on the sound).
     const trimRow = document.getElementById('viz-trim-row'), trim = document.getElementById('viz-trim'), trimVal = document.getElementById('viz-trim-value');
     if (trimRow && PPNative.enabled && PPNative.vizTrim){
@@ -21776,10 +21792,12 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (vizStyle === 'off') return false;
     const b = document.body;
     if (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) return false;
+    if (window.PPLayoutViz && PPLayoutViz.owns()) return false;   // Artwork, Big cover, Up next, Turntable draw their own (pp-layout-viz.js)
     return !document.hidden && vizWrap.offsetParent !== null && vizWrap.style.display !== 'none';
   }
-  // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualiser widget. Read only, never changed by it.
-  window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity) });
+  // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualiser widget and the layouts' own visualizer
+  // (pp-layout-viz.js), with the chosen style, Spin, and when the last beat landed (a rAF time). Read only, never changed.
+  window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, spin: vizSpinOn, beatAt: vizBeatAt });
   let vizLast = 0, vizIdle = false, vizEverLive = false;
   function drawViz(ts){
     const vizLive = audioCtx && isPlaying && currentIndex !== -1;
@@ -21793,7 +21811,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if ((!vizShown && !hapticOnly) || (vizIdle && !vizLive)){ vizLast = 0; setTimeout(() => requestAnimationFrame(drawViz), document.hidden ? 250 : 100); return; }
     requestAnimationFrame(drawViz);
     // 60 fps: smooth falls and peaks without paying for 120. Lite and Focus draw at 30 (the motion is time-based, so it moves the same).
-    if (ts - vizLast < (hapticOnly || window.ppSaver ? 30 : 15)) return;
+    // A layout's own visualizer (pp-layout-viz.js) is on screen though this canvas is not: full rate for it too.
+    const layoutWants = (window.__ppVizLayoutWant || 0) > performance.now() - 700;
+    if (ts - vizLast < ((hapticOnly && !layoutWants) || window.ppSaver ? 30 : 15)) return;
     const dt = vizLast ? Math.min(0.1, (ts - vizLast) / 1000) : 0.016;
     vizLast = ts;
 
@@ -21867,7 +21887,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (vizWave > 0){ vizWave += dt / 0.45; if (vizWave >= 1) vizWave = 0; }
     for (let i = vizWaves.length - 1; i >= 0; i--){ vizWaves[i] += dt / 0.7; if (vizWaves[i] >= 1) vizWaves.splice(i, 1); }
     const pulse = Math.min(1, vizPulse * vizSensitivity);
-    vizSetDiscScale(vizStyle === 'off' ? 1 : 1 + pulse * 0.05);   // the disc thumps with the kick
+    vizSetDiscScale(vizStyle === 'off' || !vizThump ? 1 : 1 + pulse * 0.05);   // the disc thumps with the kick (unless turned off)
 
     let maxLv = 0;
     for (let k = 0; k < VIZ_BANDS; k++) if (vizLevel[k] > maxLv) maxLv = vizLevel[k];
@@ -21883,7 +21903,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
     // --- draw ---
     // The canvas is 20% larger than the ring box (see #viz), so the disc radius (0.36 of the box) is 0.30 here.
-    const baseR = S * 0.307 * (1 + pulse * 0.05) + S * 0.006;
+    const baseR = S * 0.307 * (1 + (vizThump ? pulse * 0.05 : 0)) + S * 0.006;
     const maxLen = S * 0.5 - baseR - S * 0.02;
     const [cr, cg, cb] = vizAccent(ts);
     const barW = Math.max(2, (Math.PI * 2 * baseR / (VIZ_BANDS * 2)) * 0.42);
@@ -22004,7 +22024,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       // The outline of the picture: its own shape (see vizFitArt), with rounded corners. The bars stand evenly all the way
       // round it, fanning out at the corners, and slowly travel round it (a kick gives them a push). Bass sits where the
       // two mirrored halves meet. No bar runs past the canvas, so nothing goes off the screen.
-      const ax = B * vizArtW / 2 * (1 + pulse * 0.05), ay = B * vizArtH / 2 * (1 + pulse * 0.05);
+      const th = vizThump ? 1 + pulse * 0.05 : 1, ax = B * vizArtW / 2 * th, ay = B * vizArtH / 2 * th;
       // the bars follow a rounder path than the cover's own corners, so they fan out evenly round each corner
       const rcov = Math.min(ax, ay) * 0.12, rc = Math.min(ax, ay) * 0.34, sx = ax - rc, sy = ay - rc, q = Math.PI * rc / 2;
       const segs = [2 * sx, q, 2 * sy, q, 2 * sx, q, 2 * sy, q], P = 4 * (sx + sy) + 4 * q;
@@ -22673,7 +22693,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (live) v3.spin += dt * 0.32; v3.sway += dt;
     const bassLv = st && st.has.bass ? st.bass : (vizLevel[0] + vizLevel[1] + vizLevel[2] + vizLevel[3]) / 4;
-    v3.lift += (pulse * 0.07 + bassLv * 0.03 - v3.lift) * Math.min(1, dt / 0.05);
+    v3.lift += ((vizThump ? pulse * 0.07 + bassLv * 0.03 : 0) - v3.lift) * Math.min(1, dt / 0.05);
     const T = v3.tilt, d2r = Math.PI / 180;
     const el = 0.54 + 0.04 * Math.sin(v3.sway * 0.17) + T.b * d2r * 0.3, az = 0.1 * Math.sin(v3.sway * 0.21) + T.g * d2r * 0.35;
     const Rc = 6.2, eye = [Rc * Math.cos(el) * Math.sin(az), Rc * Math.sin(el), Rc * Math.cos(el) * Math.cos(az)];
@@ -22683,7 +22703,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     // record
     gl.useProgram(P.disc.p); gl.bindBuffer(gl.ARRAY_BUFFER, v3.buf.quad); v3Attr(gl, P.disc, 'aP', 2, 8, 0);
     gl.uniformMatrix4fv(P.disc.u.uM, false, M);
-    gl.uniform1f(P.disc.u.uLift, v3.lift); gl.uniform1f(P.disc.u.uScale, 1 + pulse * 0.025);
+    gl.uniform1f(P.disc.u.uLift, v3.lift); gl.uniform1f(P.disc.u.uScale, 1 + (vizThump ? pulse * 0.025 : 0));
     gl.uniform1f(P.disc.u.uSpin, v3.spin); gl.uniform1f(P.disc.u.uBass, Math.min(1, bassLv * 1.2 + pulse * 0.5));
     gl.uniform1f(P.disc.u.uView, Math.PI / 2 + az * 2 + 0.6);
     const rim = (st && st.has.bass ? pal.bass : pal.acc).map(v => v / 255); gl.uniform3fv(P.disc.u.uRim, rim);
@@ -52509,7 +52529,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   body.style.removeProperty('--art-beat');
   function wants(){
     var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');
-    return shown() && !document.hidden && (g === 'beat' || m === 'breathe') && typeof window.__ppBassLevel === 'function';
+    // breathing is a thump: Visualizer > Cover thumps with the beat turned off (body.viz-no-thump) stills it
+    return shown() && !document.hidden && (g === 'beat' || (m === 'breathe' && !body.classList.contains('viz-no-thump'))) && typeof window.__ppBassLevel === 'function';
   }
   function tick(){
     raf = 0;
@@ -52892,6 +52913,319 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   window.addEventListener('ppstudio', function(){ sig = ''; tick(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
   setInterval(function(){ if (body.hasAttribute('data-pl-player')) tick(); }, 1000);
+})();
+</script>
+<!-- the visualizer in the music player layouts other than Disc -->
+<style id="pp-layout-viz-css">
+  /* ===================== The visualizer in the music player layouts other than Disc (pp-layout-viz.js) =====================
+     #pl-viz sits in the cover box, spread over the room round the cover (the script sets its place and size), behind the
+     cover so the bars stand out from its edges; over it only when a row has to go over the cover's foot. */
+  #pl-viz{ display:none; }
+  body.player-layout[data-pl-player]:not(.pl-video) #viz-wrap > #pl-viz.on{
+    display:block; position:absolute; z-index:-1; pointer-events:none; max-width:none; max-height:none; margin:0; }
+  body.player-layout[data-pl-player]:not(.pl-video) #viz-wrap > #pl-viz.on.pv-over{ z-index:2; }
+  /* Visualizer settings in these layouts: only the styles they can draw, and no Disc-only choices */
+  #viz-layout-note{ display:none; }
+  body.player-layout[data-lsa-mode]:not([data-lsa-mode="classic"]) #viz-layout-note{ display:block; }
+  body.player-layout[data-lsa-mode]:not([data-lsa-mode="classic"]) #viz-style-seg button:is([data-v="wave"], [data-v="scope"], [data-v="disc3d"]),
+  body.player-layout[data-lsa-mode]:not([data-lsa-mode="classic"]) :is(#viz-pres-label, #viz-pres-seg, #viz-pres-note, #viz-tilt-row){ display:none !important; }
+  /* Cover thumps with the beat, off: Artwork's Breathes with the bass stays still too */
+  body.viz-no-thump #viz-wrap{ --art-motion-on:0 !important; }
+</style>
+<script id="pp-layout-viz">
+// ===================== The visualizer in the music player layouts other than Disc (look: pp-layout-viz.css) =====================
+// Disc draws its ring on #viz (17-sidebar-resize-visualizer.js). The other layouts used to hide it, because their cover box
+// is not Disc's ring box. Here each gets its own canvas, #pl-viz, in the room its cover leaves, fed by the same sound
+// analysis (window.__ppVizLevels):
+//   Turntable          bars round the record, outside the platter (the tonearm swings over them)
+//   Artwork            bars standing out round the cover's edges, wherever the page leaves room; round with Frame > Circle.
+//                      Where the cover fills the room (Card fills the room, Fill the screen) they become a row over its foot.
+//   Big cover          a row of bars in the gap under the cover (over the cover's foot when there is no gap)
+//   Up next            a row over the foot of the cover card (it fills the room)
+// Only Bars, Blocks and Pulse (and Off) are drawn here: Wave, Scope and 3D disc need Disc's round cover, so the picker
+// hides them in these layouts and a saved one draws as Bars.
+// Nothing here writes styles on the page per frame: the canvas is placed only when the room changes (checked twice a
+// second), and every frame only draws on it.
+(function(){
+  'use strict';
+  var body = document.body, $ = function(id){ return document.getElementById(id); };
+  var HIDE = { wave:1, scope:1, disc3d:1 }, N = 32;
+  function mode(){ return body.getAttribute('data-lsa-mode') || ''; }
+  function layoutOn(){ var m = mode(); return !!m && m !== 'classic' && body.classList.contains('player-layout'); }
+  // a layout of its own is on screen: Disc's canvas stays off and this one draws
+  function owns(){ return layoutOn() && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video') && !window.ppLite; }
+  function style(s){ return layoutOn() && HIDE[s] ? 'bars' : s; }
+
+  var cv = null, ctx = null, P = null, key = '', dpr = 1;
+  function wrap(){
+    var vw = $('viz-wrap'); if (!vw) return null;
+    if (!cv){ cv = document.createElement('canvas'); cv.id = 'pl-viz'; cv.setAttribute('aria-hidden', 'true'); ctx = cv.getContext('2d'); }
+    if (cv.parentNode !== vw) vw.insertBefore(cv, vw.firstChild);
+    return vw;
+  }
+  function box(el){
+    if (!el) return null;
+    var r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden' ? r : null;
+  }
+  function hide(){ if (cv && cv.classList.contains('on')){ cv.classList.remove('on'); key = ''; } P = null; }
+
+  // ---- where it goes: the room round the cover, between the top bar, the controls and the screen's edges ----
+  function place(){
+    if (!owns()){ hide(); return; }
+    var vw = wrap(); if (!vw) return;
+    var W = vw.offsetWidth, H = vw.offsetHeight;
+    if (!W || !H || getComputedStyle(vw).display === 'none'){ hide(); return; }
+    // the box unscaled (a beat may be scaling it): the scale is about its middle, so the middle holds
+    var wr = vw.getBoundingClientRect(), mx = wr.left + wr.width / 2, my = wr.top + wr.height / 2;
+    var c = { l:mx - W / 2, t:my - H / 2, r:mx + W / 2, b:my + H / 2 };
+    var f = { l:0, t:0, r:window.innerWidth, b:window.innerHeight };
+    var tb = box($('menu-btn')) || box($('immersive-btn')); f.t = tb ? tb.bottom + 4 : 50;
+    // anything on the player page beside the cover bounds the room on that side
+    ['pl-next', 'extra-transport', 'controls-col', 'now-playing', 'pl-lq'].forEach(function(id){
+      var r = box($(id)); if (!r) return;
+      if (r.bottom <= c.t + 2) f.t = Math.max(f.t, r.bottom + 6);
+      else if (r.top >= c.b - 2) f.b = Math.min(f.b, r.top - 6);
+      else if (r.right <= c.l + 2) f.l = Math.max(f.l, r.right + 6);
+      else if (r.left >= c.r - 2) f.r = Math.min(f.r, r.left - 6);
+    });
+    f.l = Math.min(f.l, c.l); f.t = Math.min(f.t, c.t); f.r = Math.max(f.r, c.r); f.b = Math.max(f.b, c.b);
+    var m = mode(), rad = getComputedStyle(vw).borderTopLeftRadius || '0', kind, R = 0, row = null;
+    var round = m === 'deck' || (/%$/.test(rad) && parseFloat(rad) >= 49) || parseFloat(rad) >= Math.min(W, H) / 2 - 1;
+    if (m === 'deck'){ kind = 'ring'; R = W * 0.535 + 3; }              // outside the platter's rim (it sits 3.5% past the record)
+    else if (round){ kind = 'ring'; R = Math.min(W, H) / 2 + 5; }
+    else if (m === 'big' || m === 'next') kind = 'row';
+    else {
+      kind = 'rect';
+      // no room on any side (the cover fills its room): a row over its foot instead
+      if (Math.max(c.t - f.t, f.b - c.b, c.l - f.l, f.r - c.r) < 22) kind = 'row';
+    }
+    if (kind === 'row'){
+      var gap = f.b - c.b;
+      if (gap >= 40){ var h = Math.min(gap - 14, 96); row = { base:c.b + 8 + h, h:h, over:false }; }
+      else row = { base:c.b - Math.max(8, Math.min(H * 0.03, 16)), h:Math.min(H * 0.22, 92), over:true };
+    }
+    // the canvas is the room, placed in the cover box's own coordinates
+    var k = [kind, Math.round(f.l - c.l), Math.round(f.t - c.t), Math.round(f.r - f.l), Math.round(f.b - f.t), W, H, row && row.over].join(',');
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (k !== key){
+      key = k;
+      var s = cv.style;
+      s.left = Math.round(f.l - c.l) + 'px'; s.top = Math.round(f.t - c.t) + 'px';
+      s.width = Math.round(f.r - f.l) + 'px'; s.height = Math.round(f.b - f.t) + 'px';
+      cv.width = Math.round((f.r - f.l) * dpr); cv.height = Math.round((f.b - f.t) * dpr);
+      cv.classList.toggle('pv-over', !!(row && row.over));
+    }
+    cv.classList.add('on');
+    var ox = Math.round(f.l - c.l), oy = Math.round(f.t - c.t);
+    P = { kind:kind, w:Math.round(f.r - f.l), h:Math.round(f.b - f.t),
+      x:-ox, y:-oy, cw:W, ch:H, cx:-ox + W / 2, cy:-oy + H / 2, R:R,
+      r:Math.min(parseFloat(rad) || 0, Math.min(W, H) / 2), row:row ? { base:row.base - c.t - oy, h:row.h, over:row.over } : null };
+  }
+
+  // ---- the colour: the player's accent there (Artwork can take it from the cover) ----
+  var rgb = [110, 231, 208], rgbAt = 0;
+  function accent(now){
+    if (now - rgbAt < 1000) return rgb;
+    rgbAt = now;
+    var vw = $('viz-wrap'); if (!vw) return rgb;
+    var v = getComputedStyle(vw).getPropertyValue('--accent').trim(), m;
+    if ((m = /^#([0-9a-f]{6})$/i.exec(v))){ var n = parseInt(m[1], 16); rgb = [n >> 16, (n >> 8) & 255, n & 255]; }
+    else if ((m = /^#([0-9a-f]{3})$/i.exec(v))) rgb = m[1].split('').map(function(h){ return parseInt(h + h, 16); });
+    else if ((m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/i.exec(v))) rgb = [+m[1], +m[2], +m[3]];
+    return rgb;
+  }
+  function col(lv, a){
+    var wh = lv * lv * 0.55;
+    return 'rgba(' + Math.round(rgb[0] + (255 - rgb[0]) * wh) + ',' + Math.round(rgb[1] + (255 - rgb[1]) * wh) + ',' + Math.round(rgb[2] + (255 - rgb[2]) * wh) + ',' + a.toFixed(3) + ')';
+  }
+  function acc(a){ return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + a.toFixed(3) + ')'; }
+
+  // ---- the shape the bars stand on: a point along it (u from 0 to 1, the top middle first) and the way out ----
+  // rect: the cover's outline, on a rounder path so the bars fan evenly round the corners; ring: a circle; row: a line
+  function shape(){
+    var g = 5;
+    if (P.kind === 'ring'){
+      var R = P.R;
+      return { at:function(u){ var a = -Math.PI / 2 + u * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); return [P.cx + x * R, P.cy + y * R, x, y]; },
+        path:function(d){ ctx.beginPath(); ctx.arc(P.cx, P.cy, R + d, 0, Math.PI * 2); }, len:Math.PI * 2 * R, L0:Math.min(R * 0.34, 78) };
+    }
+    var ax = P.cw / 2 + g, ay = P.ch / 2 + g, rc = Math.min(Math.max(P.r + g, Math.min(ax, ay) * 0.22), Math.min(ax, ay));
+    var sx = ax - rc, sy = ay - rc, q = Math.PI * rc / 2, segs = [2 * sx, q, 2 * sy, q, 2 * sx, q, 2 * sy, q], L = 4 * (sx + sy) + 4 * q;
+    return {
+      at:function(u){
+        var s = ((u * L + sx) % L + L) % L;               // from the top middle, clockwise
+        for (var i = 0; i < 8; i++){
+          if (s <= segs[i] || i === 7){
+            var f = segs[i] ? s / segs[i] : 0;
+            if (i === 0) return [P.cx - sx + s, P.cy - ay, 0, -1];
+            if (i === 2) return [P.cx + ax, P.cy - sy + s, 1, 0];
+            if (i === 4) return [P.cx + sx - s, P.cy + ay, 0, 1];
+            if (i === 6) return [P.cx - ax, P.cy + sy - s, -1, 0];
+            var cc = [[sx, -sy, -Math.PI / 2], [sx, sy, 0], [-sx, sy, Math.PI / 2], [-sx, -sy, Math.PI]][(i - 1) / 2];
+            var t = cc[2] + f * Math.PI / 2, nx = Math.cos(t), ny = Math.sin(t);
+            return [P.cx + cc[0] + nx * rc, P.cy + cc[1] + ny * rc, nx, ny];
+          }
+          s -= segs[i];
+        }
+      },
+      path:function(d){ var x = P.cx - P.cw / 2 - d, y = P.cy - P.ch / 2 - d, w = P.cw + 2 * d, h = P.ch + 2 * d, r = Math.max(0, Math.min(P.r + d, w / 2, h / 2));
+        ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); },
+      len:L, L0:Math.min(Math.min(P.cw, P.ch) * 0.17, 84)
+    };
+  }
+  // how far a bar can reach from (x, y) going (nx, ny) before it leaves the room
+  function room(x, y, nx, ny){
+    var m = 3, a = 1e9, b = 1e9;
+    if (nx > 0.001) a = (P.w - m - x) / nx; else if (nx < -0.001) a = (x - m) / -nx;
+    if (ny > 0.001) b = (P.h - m - y) / ny; else if (ny < -0.001) b = (y - m) / -ny;
+    return Math.max(0, Math.min(a, b));
+  }
+
+  // ---- the levels, smoothed here too so they settle when the song stops ----
+  var lv = new Float32Array(N), pulse = 0, beatAt = 0, waves = [], spinPh = 0, spinV = 0, lastT = 0, raf = 0;
+  function playing(){ var b = $('play-btn'); return !!(b && b.classList.contains('is-playing')); }
+  function wanted(){
+    if (!P || document.hidden || !window.__ppVizLevels) return false;
+    var L = window.__ppVizLevels(); return !!L && L.style !== 'off';
+  }
+  function frame(ts){
+    raf = 0;
+    if (!wanted()){ if (ctx && cv) ctx.clearRect(0, 0, cv.width, cv.height); return; }
+    var now = performance.now();
+    window.__ppVizWant = window.__ppVizLayoutWant = now;          // keeps the player's analysis running, at full rate
+    var L = window.__ppVizLevels(), on = playing(), dt = lastT ? Math.min(0.1, (ts - lastT) / 1000) : 0.016; lastT = ts;
+    var kFall = 1 - Math.exp(-dt / 0.19), mxL = 0;
+    for (var k = 0; k < N; k++){
+      var t = on && L.bands ? L.bands[k] || 0 : 0;
+      lv[k] = t >= lv[k] ? t : lv[k] + (t - lv[k]) * kFall;
+      if (lv[k] > mxL) mxL = lv[k];
+    }
+    pulse = on ? L.pulse || 0 : pulse * Math.exp(-dt / 0.14);
+    if (L.beatAt && L.beatAt !== beatAt){ beatAt = L.beatAt; if (on){ waves.push(0.0001); if (waves.length > 4) waves.shift(); spinV += 0.25; } }
+    for (var i = waves.length - 1; i >= 0; i--){ waves[i] += dt / 0.7; if (waves[i] >= 1) waves.splice(i, 1); }
+    spinV *= Math.exp(-dt * 1.5);
+    spinPh = L.spin ? (spinPh + dt * (0.012 + spinV)) % 1 : 0;
+    accent(now);
+    draw(style(L.style));
+    if (on || mxL > 0.004 || waves.length || pulse > 0.01) raf = requestAnimationFrame(frame);
+    else lastT = 0;
+  }
+  function kick(){ if (!raf && wanted()) raf = requestAnimationFrame(frame); }
+
+  function draw(st){
+    var w = cv.width, h = cv.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (P.kind === 'row') return drawRow(st);
+    var S = shape(), L0 = S.L0, blocks = st === 'blocks';
+    var bass = 0, rest = 0;
+    for (var k = 0; k < N; k++){ if (k < 9) bass += lv[k] / 9; else rest += lv[k] / (N - 9); }
+    if (st === 'pulse'){
+      // a band of light round the cover as thick as the bass is loud, rings thrown off by each kick, and a thin
+      // line further out that follows everything above the bass
+      waves.forEach(function(wv){ ctx.strokeStyle = acc(0.5 * (1 - wv) * (1 - wv)); ctx.lineWidth = 6 * (1 - wv) + 1; S.path(4 + L0 * 1.3 * wv); ctx.stroke(); });
+      var th = 2 + Math.pow(bass, 1.6) * L0 * 0.4;
+      ctx.strokeStyle = acc(0.1 + bass * 0.18); ctx.lineWidth = th * 2; S.path(4 + th); ctx.stroke();
+      ctx.strokeStyle = col(bass, 0.45 + bass * 0.55); ctx.lineWidth = th; S.path(4 + th / 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,' + (0.12 + rest * 0.6).toFixed(3) + ')'; ctx.lineWidth = 1.2;
+      S.path(4 + th + 7 + rest * L0 * 0.35); ctx.stroke();
+      return;
+    }
+    var n = N * 2, gap = S.len / n, bw = Math.max(2, Math.min(gap * 0.46, 7)), seg = L0 / 10;
+    if (waves.length){                                            // the outline thrown off by the last kick
+      var wv = waves[waves.length - 1];
+      ctx.strokeStyle = acc(0.34 * (1 - wv)); ctx.lineWidth = 4 * (1 - wv) + 1; S.path(4 + L0 * (0.15 + 0.85 * wv)); ctx.stroke();
+    }
+    ctx.lineCap = blocks ? 'butt' : 'round';
+    for (var pass = 0; pass < 2; pass++){                         // 0: soft glow behind the loud ones, 1: the bars
+      ctx.setLineDash(pass && blocks ? [seg * 0.68, seg * 0.32] : []);
+      for (var i = 0; i < n; i++){
+        var kk = i < N ? i : n - 1 - i, v = lv[kk];                 // mirrored: bass meets bass at the top, treble at the foot
+        if (!pass && v < 0.3) continue;
+        var p = S.at(((i + 0.5) / n + spinPh) % 1);
+        var len = blocks ? Math.max(1, Math.round(v * 10)) * seg - seg * 0.32 : 2 + v * L0;
+        len = Math.min(len, room(p[0], p[1], p[2], p[3]) - bw);
+        if (len <= 0.5) continue;
+        ctx.strokeStyle = pass ? col(v, 0.35 + v * 0.65) : acc((v - 0.3) * 0.22);
+        ctx.lineWidth = pass ? (kk < 9 ? bw * (1.3 - 0.3 * kk / 9) : bw) : bw * 2.4;
+        ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0] + p[2] * len, p[1] + p[3] * len); ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]); ctx.lineCap = 'butt';
+    ctx.strokeStyle = acc(0.1 + pulse * 0.5); ctx.lineWidth = 1 + pulse * 2; S.path(3); ctx.stroke();
+  }
+  // a mirrored row (bass in the middle, treble out at the ends), with a faint reflection when it has room under it
+  function drawRow(st){
+    var R = P.row, base = R.base, maxUp = R.h, span = P.cw * 0.9, x0 = P.cx, n = N * 2, sp = span / n, bw = Math.max(2, Math.min(sp * 0.5, 7));
+    var blocks = st === 'blocks', seg = maxUp / 10;
+    if (R.over){                                                  // over the cover: a soft shade under the bars so they read
+      var gr = ctx.createLinearGradient(0, base - maxUp - 10, 0, base + 8);
+      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.42)');
+      ctx.fillStyle = gr; ctx.fillRect(P.x, base - maxUp - 10, P.cw, maxUp + 18);
+    }
+    if (st === 'pulse'){
+      var bass = 0, rest = 0;
+      for (var k = 0; k < N; k++){ if (k < 9) bass += lv[k] / 9; else rest += lv[k] / (N - 9); }
+      waves.forEach(function(wv){
+        ctx.strokeStyle = acc(0.45 * (1 - wv) * (1 - wv)); ctx.lineWidth = 3 * (1 - wv) + 1;
+        var y = base - maxUp * wv; ctx.beginPath(); ctx.moveTo(x0 - span / 2, y); ctx.lineTo(x0 + span / 2, y); ctx.stroke();
+      });
+      var th = 2 + Math.pow(bass, 1.6) * maxUp * 0.5, g = ctx.createLinearGradient(0, base - th * 1.8, 0, base);
+      g.addColorStop(0, acc(0)); g.addColorStop(1, col(bass, 0.4 + bass * 0.5));
+      ctx.fillStyle = g; ctx.fillRect(x0 - span / 2, base - th * 1.8, span, th * 1.8);
+      ctx.strokeStyle = 'rgba(255,255,255,' + (0.12 + rest * 0.6).toFixed(3) + ')'; ctx.lineWidth = 1.2;
+      var y2 = base - th * 1.8 - 6 - rest * maxUp * 0.3; ctx.beginPath(); ctx.moveTo(x0 - span / 2, y2); ctx.lineTo(x0 + span / 2, y2); ctx.stroke();
+      return;
+    }
+    ctx.strokeStyle = acc(0.12 + pulse * 0.5); ctx.lineWidth = 1 + pulse * 1.5;
+    ctx.beginPath(); ctx.moveTo(x0 - span / 2, base + 0.5); ctx.lineTo(x0 + span / 2, base + 0.5); ctx.stroke();
+    if (waves.length){                                            // a line rising off the kick
+      var wv = waves[waves.length - 1], yy = base - maxUp * (0.1 + 0.9 * wv);
+      ctx.strokeStyle = acc(0.3 * (1 - wv)); ctx.lineWidth = 3 * (1 - wv) + 1;
+      ctx.beginPath(); ctx.moveTo(x0 - span / 2, yy); ctx.lineTo(x0 + span / 2, yy); ctx.stroke();
+    }
+    var refl = !R.over && P.h - base > 10;
+    for (var pass = refl ? 0 : 1; pass < 2; pass++){              // 0: the reflection, 1: the bars
+      ctx.setLineDash(pass && blocks ? [seg * 0.68, seg * 0.32] : []);
+      for (var k2 = 0; k2 < N; k2++){
+        var v = lv[k2], len = blocks ? Math.max(1, Math.round(v * 10)) * seg - seg * 0.32 : 2 + v * maxUp;
+        ctx.strokeStyle = pass ? col(v, 0.4 + v * 0.6) : col(v, 0.06 + v * 0.12);
+        ctx.lineWidth = k2 < 9 ? bw * (1.3 - 0.3 * k2 / 9) : bw;
+        ctx.beginPath();
+        for (var side = -1; side <= 1; side += 2){
+          var u = side * (k2 + 0.5) * sp + spinPh * span, x = x0 + (((u + span / 2) % span) + span) % span - span / 2;
+          if (pass){ ctx.moveTo(x, base - 1); ctx.lineTo(x, base - 1 - len); }
+          else { ctx.moveTo(x, base + 3); ctx.lineTo(x, base + 3 + Math.min(len * 0.3, P.h - base - 4)); }
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+  }
+
+  // the picker: light the style that is really drawn (Wave, Scope and 3D disc are hidden here by the CSS)
+  var lastOwn = null, lastMode = null;
+  function repaint(){
+    var m = mode() + '|' + layoutOn();
+    if (m !== lastMode){ lastMode = m; if (window.__ppVizPaint) try { window.__ppVizPaint(); } catch(e){} }
+  }
+  function tick(){
+    place(); repaint();
+    var o = owns(); if (o !== lastOwn){ lastOwn = o; if (!o && ctx && cv) ctx.clearRect(0, 0, cv.width, cv.height); }
+    kick();
+  }
+  window.PPLayoutViz = { owns:owns, style:style, refresh:function(){ key = ''; tick(); } };
+  if (window.MutationObserver) new MutationObserver(function(){ setTimeout(tick, 60); })
+    .observe(body, { attributes:true, attributeFilter:['data-lsa-mode', 'data-pl-player', 'class', 'data-lsa-art-frame', 'data-lsa-art-room'] });
+  window.addEventListener('resize', function(){ setTimeout(tick, 120); });
+  window.addEventListener('ppstudio', function(){ setTimeout(tick, 120); });
+  document.addEventListener('visibilitychange', kick);
+  ['play', 'playing'].forEach(function(ev){ document.addEventListener(ev, kick, true); });
+  { var pb = $('play-btn'); if (pb && window.MutationObserver) new MutationObserver(kick).observe(pb, { attributes:true, attributeFilter:['class'] }); }
+  { var seg = $('viz-style-seg'); if (seg) seg.addEventListener('click', function(){ setTimeout(function(){ kick(); if (window.__ppVizPaint) window.__ppVizPaint(); }, 0); }); }
+  setInterval(function(){ if (body.hasAttribute('data-pl-player') || P) tick(); }, 500);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
 })();
 </script>
 <script id="pp-layout-settings">
