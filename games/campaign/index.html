@@ -6,7 +6,7 @@
 <title>Campaign Table</title>
 <meta name="claude:search" content="A tabletop roleplaying companion app laid out like a game table: green felt, card-stock panels and round tokens. A master switch flips between a DM side and a player side; every section can live on either side, and you can add your own pages and custom trackers. Tracks combat, party, punishment points, tarot cards, prize wheels, monsters, items, character sheets, dice and rules lookups. Docs, slides and fillable PDFs share one Documents section, and a player kit covers turns, health, rests, coin and a party journal.">
 <link href="fonts/fonts.css" rel="stylesheet">
-<script src="lib/cloud.js"></script><script src="lib/tokens.js"></script><script src="lib/props.js"></script><script src="lib/world.js"></script>
+<script src="lib/cloud.js"></script><script src="lib/google.js"></script><script src="lib/tokens.js"></script><script src="lib/props.js"></script><script src="lib/world.js"></script>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#5b3a21">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
@@ -23,7 +23,7 @@
 :root{color-scheme:light dark;--felt:light-dark(#245640,#0e261c);--card:light-dark(#fbf6ea,#241f19);--card2:light-dark(#f1e7d1,#2f281f);--ink:light-dark(#2a2016,#f3ead7);--mute:light-dark(#6d5d49,#b8a88c);--line:light-dark(#e2d4b6,#43392b);--wood:light-dark(#5b3a21,#33200f);--woodink:#f7ebd3;--act:light-dark(#5a2db5,#b49cff);--actink:light-dark(#fff,#1b1430);--red:light-dark(#b3302a,#ff7d6c);--ok:light-dark(#2d7a4c,#73d59c);--tok:light-dark(#e9dcc0,#3a3125)}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}*{box-sizing:border-box;min-width:0}html,body{margin:0;height:100%}body{background-color:var(--felt);background-image:radial-gradient(rgba(255,255,255,.045) 1px,transparent 1.2px),radial-gradient(rgba(0,0,0,.08) 1px,transparent 1.2px);background-size:5px 5px,7px 7px;color:var(--ink);font:16px/1.45 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}h1,h2,h3{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;line-height:1.1;margin:0}.num{font-family:Alegreya,Georgia,serif;font-weight:800}button,input,select,textarea{font:inherit;color:inherit}input,select,textarea{font-size:16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:44px;width:100%}textarea{min-height:80px;resize:vertical}:focus-visible{outline:3px solid var(--act);outline-offset:1px}button{cursor:pointer;border:1px solid var(--line);background:var(--card2);border-radius:10px;padding:8px 14px;min-height:44px;font-weight:600}button.pri{background:var(--act);color:var(--actink);border-color:var(--act)}button.bad{color:var(--red)}button.ghost{background:transparent;border-color:transparent}button.sm{min-height:36px;padding:4px 10px;font-size:15px}.note{color:var(--mute);font-size:15px;margin:6px 0}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.grow{flex:1 1 140px}.empty{color:var(--mute);font-style:italic}@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <style>/* player kit and player side */
-body[data-mode=pl] #lockBtn,body[data-mode=pl] [data-a=expDoc],body[data-mode=pl] [data-a=expChar],body[data-mode=pl] [data-a=refill],body[data-mode=pl] [data-a=expDocs]{display:none!important}
+body[data-mode=pl] #lockBtn,body[data-mode=pl] [data-a=expDoc],body[data-mode=pl] [data-a=slGsMenu],body[data-mode=pl] [data-a=expChar],body[data-mode=pl] [data-a=refill],body[data-mode=pl] [data-a=expDocs]{display:none!important}
 .kecos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .keco{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:64px;padding:6px 4px;border-radius:12px;background:var(--act);color:var(--actink);border:2px solid var(--act);font-weight:700;font-size:14px;line-height:1.15;text-align:center}
 .keco small{font-weight:500;opacity:.85;font-size:12px}
@@ -565,7 +565,7 @@ async function bootStore0(){let db=null,user=null;const t=new Promise(r=>setTime
 // The first time this device signs in, its own campaigns are added to the account. Changes made on another device show up here live.
 const campEmpty=c=>!(c.players||[]).length&&!(c.monsters||[]).length&&!(c.npcs||[]).length&&!(c.decks||[]).length&&!(c.pages||[]).length&&!(c.docs||[]).some(d=>(d.text||'').trim())&&!(c.maps||[]).some(m=>(m.tokens||[]).length||(m.marks||[]).length||(m.paint||[]).length)&&!c.secret;
 let CLOUD_OK=false,CW={id:null,un:null,mun:null};
-async function useCloud(u){COL=CTCloud.db.collection('users/'+u.uid+'/store');const m=await COL.doc('meta').get();store='db';
+async function useCloud(u){COL=CTCloud.db.collection('users/'+u.uid+'/store');const m=await COL.doc('meta').get();store='db';gsRelayLoad();
  const M=m.exists?clone(m.data()):{list:[],active:null};M.list=M.list||[];let added=0;
  try{const lm=JSON.parse(localStorage.getItem('ct_meta')||'null');if(lm&&lm.list)for(const x of lm.list){if(M.list.some(y=>y.id===x.id))continue;const c=JSON.parse(localStorage.getItem('ct_c_'+x.id)||'null');if(!c||campEmpty(c))continue;await COL.doc('c_'+x.id).set({json:JSON.stringify(c)});M.list.push(x);added++;if(!M.active)M.active=lm.active||x.id}
   if(lm&&lm.list){lm.list.forEach(x=>{try{localStorage.removeItem('ct_c_'+x.id)}catch(e){}});localStorage.removeItem('ct_meta')}}catch(e){}
@@ -1129,7 +1129,7 @@ function tabMenu(x){const t=curTab(x);if(!t)return;const i=x.tabs.indexOf(t);
 function makeDoc(title,r,extra){const x=Object.assign({id:nid('d'),title,html:r.html,text:(r.text||'').slice(0,300),shared:false,updated:Date.now()},extra||{});
  if(r.tabs&&r.tabs.length>1){x.tabs=r.tabs.map((t,i)=>({id:nid('t'),title:t.title||tabTitle(t.html,i),html:t.html}));x.ti=x.tabs[0].id;x.html=x.tabs[0].html}return x}
 function docEditor(x,edit){const tb=[['bold','B','Bold'],['italic','I','Italic'],['underline','U','Underline']];
- return `<div class="dbar"><button type="button" class="sm" data-a="closeDoc" aria-label="Back to docs">←</button>${UI.mode==='dm'?`<button type="button" class="sm ${UI.docPlay?'pri':''}" data-a="docPlay" aria-pressed="${!!UI.docPlay}" title="Play: tap dice, checks and names. Edit: change the text.">${UI.docPlay?'✎<span class="mtxt"> Edit</span>':'▶<span class="mtxt"> Play</span>'}</button>`:''}<input class="grow dtitle" ${edit?'':'readonly'} data-k="doc:${x.id}:title" value="${esc(x.title)}" aria-label="Document title"><button type="button" class="sm" data-a="expDoc" data-v="${x.id}" aria-label="Save or export this document">⤓</button>${edit?'':`<button type="button" class="sm" data-a="smartTog" aria-pressed="${!UI.smartOff}" title="Tap-to-roll dice, checks and names">${UI.smartOff?'Links off':'Links on'}</button>`}
+ return `<div class="dbar"><button type="button" class="sm" data-a="closeDoc" aria-label="Back to docs">←</button>${UI.mode==='dm'?`<button type="button" class="sm ${UI.docPlay?'pri':''}" data-a="docPlay" aria-pressed="${!!UI.docPlay}" title="Play: tap dice, checks and names. Edit: change the text.">${UI.docPlay?'✎<span class="mtxt"> Edit</span>':'▶<span class="mtxt"> Play</span>'}</button>`:''}<input class="grow dtitle" ${edit?'':'readonly'} data-k="doc:${x.id}:title" value="${esc(x.title)}" aria-label="Document title"><button type="button" class="sm" data-a="slGsMenu" data-v="doc:${x.id}" aria-label="Google Docs sync" title="Keep in step with Google Docs">G${gsMark(x)}</button><button type="button" class="sm" data-a="expDoc" data-v="${x.id}" aria-label="Save or export this document">⤓</button>${edit?'':`<button type="button" class="sm" data-a="smartTog" aria-pressed="${!UI.smartOff}" title="Tap-to-roll dice, checks and names">${UI.smartOff?'Links off':'Links on'}</button>`}
   ${edit?`<label class="row tag" style="gap:4px;color:var(--woodink)"><input type="checkbox" style="width:22px;min-height:22px" data-k="doc:${x.id}:shared" ${x.shared?'checked':''}>Players</label><button type="button" class="sm ghost" style="color:var(--woodink)" data-a="delDoc" data-v="${x.id}" aria-label="Delete document">🗑</button>`:''}<button type="button" class="sm dbmore" data-dbm="doc" aria-label="More">⋯</button></div>
  ${edit?`<div class="gtb" role="toolbar" aria-label="Formatting"><button type="button" class="aab" aria-label="All formatting" aria-expanded="false" title="All formatting">Aa</button><button type="button" data-x="undo" aria-label="Undo" title="Undo (${MODK}+Z)">↶</button><button type="button" data-x="redo" aria-label="Redo" title="Redo (${MODK}+X)">↷</button><button type="button" data-x="paint" aria-label="Paint format" title="Paint format: copy this look, then select text (${MODK}+Alt+C, ${MODK}+Alt+V)">🖌</button><span class="sep"></span><select id="gStyle" aria-label="Text style" title="Text style (${MODK}+Alt+0 to 3)"><option value="p">Normal text</option><option value="h1">Title</option><option value="h2">Heading 1</option><option value="h3">Heading 2</option><option value="h4">Heading 3</option></select>${fontSel('gFont')}<span class="sep"></span>${sizeSel('gSize')}<span class="sep"></span>
   <button type="button" data-x="bold" aria-label="Bold" title="Bold (${MODK}+Shift+B)" style="font-weight:800">B</button><button type="button" data-x="italic" aria-label="Italic" title="Italic (${MODK}+Shift+I)" style="font-style:italic">I</button><button type="button" data-x="underline" aria-label="Underline" title="Underline (${MODK}+Shift+U)" style="text-decoration:underline">U</button><button type="button" data-x="strikeThrough" aria-label="Strikethrough" title="Strikethrough (${MODK}+Shift+S)" style="text-decoration:line-through">S</button><button type="button" data-x="color" aria-label="Text colour" title="Text colour"><span style="font-weight:800;border-bottom:3px solid ${PLUM};line-height:1">A</span></button><button type="button" data-x="hili" aria-label="Highlight colour" title="Highlight colour"><span style="background:#fff475;padding:0 3px;border-radius:2px;color:#222">ab</span></button><button type="button" data-x="link" aria-label="Insert link" title="Insert link (${MODK}+K)">🔗</button><span class="sep"></span>
@@ -2151,7 +2151,7 @@ function slToolbar(d,s){return `<div class="gtb" role="toolbar" aria-label="Slid
 function deckView(d,edit){const all=d.slides;if(!all.length){all.push(slMake('title'));d.si=all[0].id}
  const S=edit?all:all.filter(x=>!x.skip);let s=S.find(x=>x.id===d.si)||S[0];if(!s)return `<div class="dbar"><button type="button" class="sm" data-a="slClose" aria-label="Back to slides">←</button></div><div class="ic"><p class="empty">Nothing to show yet.</p></div>`;
  const i=S.indexOf(s);
- return `<div class="dbar"><button type="button" class="sm" data-a="slClose" aria-label="Back to presentations">←</button><button type="button" class="sm pri" data-a="slPresent" title="Present full screen. Arrow keys or tap to move.">${SL_ICON.play}<span class="mtxt"> Present</span></button><input class="grow dtitle" ${edit?'':'readonly'} data-k="deck:${d.id}:title" value="${esc(d.title)}" aria-label="Presentation title">${edit?`<button type="button" class="sm" data-a="slExp" data-v="${d.id}" aria-label="Save or export this presentation">⤓</button><label class="row tag" style="gap:4px;color:var(--woodink)"><input type="checkbox" style="width:22px;min-height:22px" data-k="deck:${d.id}:shared" ${d.shared?'checked':''}>Players</label><button type="button" class="sm ghost" style="color:var(--woodink)" data-a="slDel" data-v="${d.id}" aria-label="Delete presentation">🗑</button>`:''}<button type="button" class="sm dbmore" data-dbm="slides" aria-label="More">⋯</button></div>
+ return `<div class="dbar"><button type="button" class="sm" data-a="slClose" aria-label="Back to presentations">←</button><button type="button" class="sm pri" data-a="slPresent" title="Present full screen. Arrow keys or tap to move.">${SL_ICON.play}<span class="mtxt"> Present</span></button><input class="grow dtitle" ${edit?'':'readonly'} data-k="deck:${d.id}:title" value="${esc(d.title)}" aria-label="Presentation title">${edit?`<button type="button" class="sm" data-a="slGsMenu" data-v="deck:${d.id}" aria-label="Google Slides sync" title="Keep in step with Google Slides">G${gsMark(d)}</button><button type="button" class="sm" data-a="slExp" data-v="${d.id}" aria-label="Save or export this presentation">⤓</button><label class="row tag" style="gap:4px;color:var(--woodink)"><input type="checkbox" style="width:22px;min-height:22px" data-k="deck:${d.id}:shared" ${d.shared?'checked':''}>Players</label><button type="button" class="sm ghost" style="color:var(--woodink)" data-a="slDel" data-v="${d.id}" aria-label="Delete presentation">🗑</button>`:''}<button type="button" class="sm dbmore" data-dbm="slides" aria-label="More">⋯</button></div>
  ${edit?slToolbar(d,s):''}
  <div class="slwrap"><div class="slstrip" role="list" aria-label="Slides">${S.map((x,j)=>`<button type="button" role="listitem" class="slth${x.skip?' skip':''}" data-a="slGo" data-v="${x.id}" aria-current="${x===s}" aria-label="Slide ${j+1}"><span class="n">${j+1}</span>${slideHtml(d,x,'thumb')}</button>`).join('')}${edit?'<button type="button" class="slth addsl" data-a="slAddPick" aria-label="New slide">+</button>':''}</div>
  <div class="slmain"><div class="slstage"><div id="slcv" data-deck="${d.id}" data-slide="${s.id}">${slideHtml(d,s,edit?'edit':'view')}</div></div>
@@ -2319,7 +2319,7 @@ async function pptxToDeck(buf,title){await loadLib('jszip');const z=await window
  const bgOf=doc=>{const bg=doc&&Q(doc.documentElement,'cSld','bg');if(!bg)return null;const pr=K1(bg,'bgPr');if(pr){const f=fillOf(pr);if(f&&f!=='none')return f}const r=K1(bg,'bgRef');return r?color(r):null};
  const lvlP=(lst,L)=>lst?K1(lst,'lvl'+L+'pPr'):null;
  const out=slNewDeck(title,{ar:cx/cy});let pics=0;
- const zimg={},zImg=p=>zimg[p]||(zimg[p]=(async()=>{const f=z.file(p),t={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',bmp:'image/bmp',svg:'image/svg+xml'}[(p.split('.').pop()||'').toLowerCase()];if(!f||!t)return '';try{return (await imgPut(new Blob([await f.async('arraybuffer')],{type:t}))).id}catch(e){return ''}})());
+ const zimg={},zImg=p=>zimg[p]||(zimg[p]=(async()=>{const f=z.file(p),t={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',bmp:'image/bmp',svg:'image/svg+xml'}[(p.split('.').pop()||'').toLowerCase()];if(!f||!t)return '';try{const ab=await f.async('arraybuffer'),h=window.crypto&&crypto.subtle?await gsSha(ab):'',id=h?'ih'+h:'';if(id&&(IMG.mem[id]||await idbDo('readonly',st=>st.get(id)).catch(()=>null)))return id;return (await imgPut(new Blob([ab],{type:t}),id||undefined)).id}catch(e){return ''}})());
  const blipOf=(el,R)=>{const rid=el&&(el.getAttributeNS(RNS,'embed')||el.getAttribute('r:embed'));return rid&&R[rid]?R[rid].p:''};
  for(const rid of ids){const sp0=pR[rid];if(!sp0||!sp0.p)continue;const S=await partOf(sp0.p);if(!S.doc)continue;
   const lr=byType(S.R,'slideLayout'),L=lr?await partOf(lr.p):{doc:null,R:{}},mr=byType(L.R,'slideMaster'),M=mr?await partOf(mr.p):{doc:null,R:{}};
@@ -2427,7 +2427,7 @@ async function slDoExport(kind,v,id){slFlush();const xs=kind==='deck'?C.decks.fi
  if(v==='pdf'){closeSheet();printDeck(xs[0])}}
 
 /* actions; returns true when the view should redraw */
-async function slAct(a,v,b){const d=slDeck(),s=slCur(d);
+async function slAct(a,v,b){if(/^slGs/.test(a)){await gsAct(a,v);return}const d=slDeck(),s=slCur(d);
  switch(a){
  case'slNew':{const x=slNewDeck();x.slides.push(slMake('title'));x.si=x.slides[0].id;C.decks.unshift(x);UI.deck=x.id;save();window.scrollTo(0,0);return true}
  case'slOpen':UI.deck=v;UI.slBox=null;window.scrollTo(0,0);return true;
@@ -2522,6 +2522,218 @@ document.addEventListener('paste',e=>{const cv=$('#slcv [contenteditable]');if(!
 document.addEventListener('dragover',e=>{if(e.target.closest?.('#slcv')&&$('#slcv [contenteditable]'))e.preventDefault()});
 document.addEventListener('drop',e=>{if(!e.target.closest?.('#slcv')||!$('#slcv [contenteditable]'))return;const fs=[...(e.dataTransfer?.files||[])].filter(f=>/^image\//.test(f.type));if(!fs.length)return;e.preventDefault();slAddImages(fs)});
 document.addEventListener('keydown',e=>{const a=document.activeElement;if(!(e.key==='Delete'||e.key==='Backspace')||!a||!a.matches?.('#slcv .gimg'))return;e.preventDefault();const d=slDeck(),s=slCur(d);if(!s)return;s.boxes=s.boxes.filter(x=>x.id!==a.dataset.bx);d.updated=Date.now();save();render()});
+
+/* ---------- Google sync: a doc kept in step with Google Docs and a deck with Google Slides, both ways ---------- */
+// The app talks to Google itself (lib/google.js), with a Google sign-in that only reaches the files this app made or that you picked.
+// A linked doc or deck carries g:{id,url,name,ver (Google's version number at the last sync),at (when),auto,msg,err,held,pushAt,h}.
+// Up: a few seconds after you stop typing, the doc goes up as Word (a deck as PowerPoint) and Google turns it into its own format,
+//   so tables, boxes, colours, pictures and speaker notes go across. If Google ever refuses that, it falls back to the Docs and Slides APIs.
+// Down: every 30 seconds while the app is open, one question to Drive says what changed, and Google edits come back the same way.
+// Safety: a sync never overwrites a copy that changed on the other side since the last sync. When both changed, it waits for you to pick.
+const GS={busy:new Set(),lastIn:0,lastPoll:0,lastFull:0,ct:null,loop:0};
+const GMIME={doc:{g:'application/vnd.google-apps.document',f:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',path:'document',app:'Google Docs',what:'Google Doc'},
+ deck:{g:'application/vnd.google-apps.presentation',f:'application/vnd.openxmlformats-officedocument.presentationml.presentation',path:'presentation',app:'Google Slides',what:'Google Slides presentation'}};
+const GDRV='https://www.googleapis.com/drive/v3',GUPL='https://www.googleapis.com/upload/drive/v3/files';
+document.addEventListener('input',()=>{GS.lastIn=Date.now()},true);document.addEventListener('keydown',()=>{GS.lastIn=Date.now()},true);
+const gsOn=()=>!!(window.CTGoogle&&CTGoogle.configured()&&CTGoogle.supported());
+const gsLinked=()=>C?[...(C.docs||[]).map(x=>['doc',x]),...(C.decks||[]).map(x=>['deck',x])].filter(([,x])=>x.g&&x.g.id):[];
+const gsLocalNew=x=>(x.updated||0)>(x.g.at||0)||(x.g.name!=null&&(x.title||'Untitled')!==x.g.name);
+const gsUrl=(k,id)=>`https://docs.google.com/${GMIME[k].path}/d/${id}/edit`;
+const gsItem=v=>{const[k,id]=String(v||'').split(':');return{k,x:!C?null:k==='doc'?C.docs.find(y=>y.id===id):C.decks.find(y=>y.id===id)}};
+const gsNW=s=>String(s||'').replace(/\s+/g,'').length;
+const gsHtmlLen=h=>{const t=document.createElement('div');t.innerHTML=h||'';return gsNW(t.textContent)};
+const gsDocLen=x=>docParts(x).reduce((n,p)=>n+gsNW(p.heading)+gsHtmlLen(p.html),0);
+const gsDeckLen=d=>d.slides.reduce((n,s)=>n+gsNW(s.notes)+s.boxes.reduce((m,b)=>m+(b.r==='img'?0:gsHtmlLen(b.html)),0),0);
+async function gsSha(buf){try{const h=await crypto.subtle.digest('SHA-256',buf);return [...new Uint8Array(h)].slice(0,12).map(b=>b.toString(16).padStart(2,'0')).join('')}catch(e){return ''}}
+const gsFile=id=>CTGoogle.api('GET',GDRV+'/files/'+encodeURIComponent(id),{query:{fields:'id,name,version,modifiedTime,trashed,mimeType,lastModifyingUser(me)',supportsAllDrives:true}});
+async function gsBlob(k,x){if(k==='doc'){try{docFlush()}catch(e){}return makeDocx(docParts(x))}try{slFlush()}catch(e){}return makePptx([x])}
+// One upload: the name, plus the file as Word or PowerPoint. Google converts it into the Doc or Slides file (a new one when there is no id yet).
+async function gsUpload(k,x,id){const blob=await gsBlob(k,x),meta={name:x.title||'Untitled'};if(!id)meta.mimeType=GMIME[k].g;
+ const bd='ct'+Math.random().toString(36).slice(2)+Date.now().toString(36),body=new Blob([`--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${bd}\r\nContent-Type: ${GMIME[k].f}\r\n\r\n`,blob,`\r\n--${bd}--`]);
+ return CTGoogle.api(id?'PATCH':'POST',GUPL+(id?'/'+encodeURIComponent(id):''),{body,type:'multipart/related; boundary='+bd,query:{uploadType:'multipart',fields:'id,name,version,modifiedTime',supportsAllDrives:true}})}
+async function gsExport(k,id){const r=await CTGoogle.api('GET',GDRV+'/files/'+encodeURIComponent(id)+'/export',{raw:true,query:{mimeType:GMIME[k].f}});return r.arrayBuffer()}
+// A fingerprint of what a Word or PowerPoint file holds (words, pictures, notes), leaving out dates Google stamps on every download.
+async function gsPrint(buf){try{await loadLib('jszip');const z=await window.JSZip.loadAsync(buf),ns=Object.keys(z.files).filter(n=>/^(word\/document\.xml|word\/media\/|ppt\/slides\/slide\d+\.xml|ppt\/notesSlides\/|ppt\/media\/|ppt\/presentation\.xml)/.test(n)).sort(),parts=[];
+ for(const n of ns)parts.push(n,await z.file(n).async('uint8array'));return gsSha(await new Blob(parts).arrayBuffer())}catch(e){return ''}}
+// Tab names go up as Title lines (h1 here); when a doc with tabs comes back as one body, it splits there again.
+function gsSplitTabs(html){const d=document.createElement('div');d.innerHTML=html||'';const T=[];let cur=null;
+ [...d.childNodes].forEach(n=>{if(n.nodeType===1&&n.tagName==='H1'){cur={title:n.textContent.trim()||'Tab',html:''};T.push(cur);return}if(!cur){cur={title:'',html:''};T.push(cur)}cur.html+=n.nodeType===1?n.outerHTML:n.nodeType===3?esc(n.nodeValue):''});
+ return T.filter((t,i)=>t.title||t.html.replace(/<[^>]+>|&nbsp;|\s/g,''))}
+async function gsApply(k,x,buf,name){
+ if(k==='doc'){const r=await readFile(new File([buf],'google.docx'));let tabs=r.tabs&&r.tabs.length>1?r.tabs:null;
+  if(!tabs&&x.tabs&&x.tabs.length){const T=gsSplitTabs(r.html);if(T.length>1||(T.length===1&&T[0].title))tabs=T}
+  if(tabs){const old=x.tabs||[];x.tabs=tabs.map((t,i)=>({id:(old[i]&&old[i].id)||'t'+Math.random().toString(36).slice(2,7),title:String(t.title||(old[i]&&old[i].title)||'Tab '+(i+1)).slice(0,200),html:t.html}));if(!x.tabs.some(t=>t.id===x.ti))x.ti=x.tabs[0].id;x.html=x.tabs[0].html}
+  else{delete x.tabs;delete x.ti;x.html=r.html}
+  x.text=String(r.text||'').slice(0,300)}
+ else{const{deck}=await pptxToDeck(buf,x.title||'Slides'),i=Math.max(0,x.slides.findIndex(s=>s.id===x.si));if(!deck.slides.length)deck.slides.push(slMake('title'));x.slides=deck.slides;if(deck.ar)x.ar=deck.ar;x.si=x.slides[Math.min(i,x.slides.length-1)].id;x.text=slText(x).slice(0,300)}
+ if(name)x.title=String(name).slice(0,200)}
+// The old way up, used only if Google refuses the Word or PowerPoint upload: the Docs and Slides APIs, text and formatting only.
+const gsRgb=c=>{const h=/^[0-9a-f]{6}$/i.test(String(c||''))?String(c):hex6(c);return h?{red:parseInt(h.slice(0,2),16)/255,green:parseInt(h.slice(2,4),16)/255,blue:parseInt(h.slice(4,6),16)/255}:null};
+function gsLayout(paras,start){let text='',pos=start;const P=[];paras.forEach((p,i)=>{const lv=p.po.bu?Math.max(0,(p.po.lv||1)-1):0,tabs='\t'.repeat(lv),s=pos;text+=tabs;pos+=tabs.length;const runs=[];
+ p.runs.forEach(r=>{const t=r.text.replace(/[\n\r\v]/g,' ');if(!t)return;runs.push({s:pos,e:pos+t.length,f:r.f});text+=t;pos+=t.length});P.push({s,e:pos,po:p.po,runs});if(i<paras.length-1){text+='\n';pos+=1}});return{text,P}}
+const gsBulletGroups=P=>{const G=[];P.forEach((p,i)=>{const t=p.po.bu;if(!t)return;const g=G[G.length-1];if(g&&g.t===t&&g.last===i-1){g.e=p.e;g.last=i}else G.push({t,s:p.s,e:p.e,last:i})});return G.reverse()};
+function gsDocReqs(x,doc){const paras=[];docParts(x).forEach(pt=>{if(pt.heading)paras.push({po:{h:'H1'},runs:[{text:pt.heading,f:{}}]});paras.push(...slParas(pt.html,11))});
+ const body=(doc&&doc.body)||{},ct=body.content||[],end=ct.length?ct[ct.length-1].endIndex:2,R=[];
+ if(end-1>1)R.push({deleteContentRange:{range:{startIndex:1,endIndex:end-1}}});
+ const{text,P}=gsLayout(paras,1);if(!text)return R;R.push({insertText:{location:{index:1},text}});const all={startIndex:1,endIndex:1+text.length};
+ R.push({deleteParagraphBullets:{range:all}},{updateParagraphStyle:{range:all,paragraphStyle:{namedStyleType:'NORMAL_TEXT',alignment:'START'},fields:'namedStyleType,alignment'}},{updateTextStyle:{range:all,textStyle:{},fields:'bold,italic,underline,strikethrough,fontSize,foregroundColor'}});
+ const NS={H1:'TITLE',H2:'HEADING_1',H3:'HEADING_2',H4:'HEADING_3'},AL={center:'CENTER',right:'END',justify:'JUSTIFIED'};
+ P.forEach(p=>{const st={},f=[];if(p.po.h&&NS[p.po.h]){st.namedStyleType=NS[p.po.h];f.push('namedStyleType')}if(AL[p.po.al]){st.alignment=AL[p.po.al];f.push('alignment')}if(f.length&&p.e>p.s)R.push({updateParagraphStyle:{range:{startIndex:p.s,endIndex:p.e+1},paragraphStyle:st,fields:f.join(',')}});
+  p.runs.forEach(r=>{const ts={},fl=[];if(r.f.bold&&!p.po.h){ts.bold=true;fl.push('bold')}if(r.f.italic){ts.italic=true;fl.push('italic')}if(r.f.underline){ts.underline=true;fl.push('underline')}if(r.f.strike){ts.strikethrough=true;fl.push('strikethrough')}
+   if(r.f.size&&!p.po.h){ts.fontSize={magnitude:r.f.size,unit:'PT'};fl.push('fontSize')}const c=r.f.color&&gsRgb(r.f.color);if(c){ts.foregroundColor={color:{rgbColor:c}};fl.push('foregroundColor')}if(fl.length)R.push({updateTextStyle:{range:{startIndex:r.s,endIndex:r.e},textStyle:ts,fields:fl.join(',')}})})});
+ gsBulletGroups(P).forEach(g=>R.push({createParagraphBullets:{range:{startIndex:g.s,endIndex:g.e},bulletPreset:g.t==='n'?'NUMBERED_DECIMAL_ALPHA_ROMAN':'BULLET_DISC_CIRCLE_SQUARE'}}));return R}
+function gsDeckReqs(d,pres){const W=(pres&&pres.pageSize&&pres.pageSize.width&&pres.pageSize.width.magnitude)||9144000,H=(pres&&pres.pageSize&&pres.pageSize.height&&pres.pageSize.height.magnitude)||5143500,stamp=Date.now().toString(36),R=[],old=((pres&&pres.slides)||[]).map(s=>s.objectId),sids=[];
+ const AL={center:'CENTER',right:'END',justify:'JUSTIFIED'};
+ d.slides.forEach((s,i)=>{const sid=`ct${stamp}s${i}`;sids.push(sid);R.push({createSlide:{objectId:sid,insertionIndex:i,slideLayoutReference:{predefinedLayout:'BLANK'}}});
+  const bg=gsRgb(s.bg||'#ffffff');if(bg)R.push({updatePageProperties:{objectId:sid,pageProperties:{pageBackgroundFill:{solidFill:{color:{rgbColor:bg}}}},fields:'pageBackgroundFill.solidFill.color'}});
+  s.boxes.forEach((b,j)=>{if(b.r==='img')return;const oid=`${sid}b${j}`,fill=b.fill&&gsRgb(b.fill),line=b.line&&gsRgb(b.line);
+   R.push({createShape:{objectId:oid,shapeType:b.shape==='ell'?'ELLIPSE':b.shape==='rnd'?'ROUND_RECTANGLE':fill||line?'RECTANGLE':'TEXT_BOX',elementProperties:{pageObjectId:sid,size:{width:{magnitude:Math.max(1,Math.round(b.w/100*W)),unit:'EMU'},height:{magnitude:Math.max(1,Math.round(b.h/100*H)),unit:'EMU'}},transform:{scaleX:1,scaleY:1,shearX:0,shearY:0,translateX:Math.round(b.x/100*W),translateY:Math.round(b.y/100*H),unit:'EMU'}}}});
+   const sp={contentAlignment:{t:'TOP',m:'MIDDLE',b:'BOTTOM'}[b.va||'t']},sf=['contentAlignment'];sp.shapeBackgroundFill=fill?{solidFill:{color:{rgbColor:fill}}}:{propertyState:'NOT_RENDERED'};sf.push('shapeBackgroundFill');sp.outline=line?{outlineFill:{solidFill:{color:{rgbColor:line}}},weight:{magnitude:2,unit:'PT'}}:{propertyState:'NOT_RENDERED'};sf.push('outline');
+   R.push({updateShapeProperties:{objectId:oid,shapeProperties:sp,fields:sf.join(',')}});
+   const{text,P}=gsLayout(slParas(b.html,b.fs||18),0);if(!text.trim())return;R.push({insertText:{objectId:oid,insertionIndex:0,text}});
+   const fg=gsRgb(b.color||s.fg||'#000000');R.push({updateTextStyle:{objectId:oid,textRange:{type:'ALL'},style:{fontFamily:'Arial',fontSize:{magnitude:b.fs||18,unit:'PT'},bold:!!b.bold,foregroundColor:{opaqueColor:{rgbColor:fg}}},fields:'fontFamily,fontSize,bold,foregroundColor'}});
+   P.forEach(p=>{if(AL[p.po.al]&&p.e>p.s)R.push({updateParagraphStyle:{objectId:oid,textRange:{type:'FIXED_RANGE',startIndex:p.s,endIndex:p.e},style:{alignment:AL[p.po.al]},fields:'alignment'}});
+    p.runs.forEach(r=>{const st={},fl=[];if(r.f.bold){st.bold=true;fl.push('bold')}if(r.f.italic){st.italic=true;fl.push('italic')}if(r.f.underline){st.underline=true;fl.push('underline')}if(r.f.strike){st.strikethrough=true;fl.push('strikethrough')}
+     if(r.f.size){st.fontSize={magnitude:r.f.size,unit:'PT'};fl.push('fontSize')}const c=r.f.color&&gsRgb(r.f.color);if(c){st.foregroundColor={opaqueColor:{rgbColor:c}};fl.push('foregroundColor')}if(fl.length)R.push({updateTextStyle:{objectId:oid,textRange:{type:'FIXED_RANGE',startIndex:r.s,endIndex:r.e},style:st,fields:fl.join(',')}})})});
+   gsBulletGroups(P).forEach(g=>R.push({createParagraphBullets:{objectId:oid,textRange:{type:'FIXED_RANGE',startIndex:g.s,endIndex:g.e},bulletPreset:g.t==='n'?'NUMBERED_DIGIT_ALPHA_ROMAN':'BULLET_DISC_CIRCLE_SQUARE'}}))})});
+ old.forEach(id=>R.push({deleteObject:{objectId:id}}));return{R,sids}}
+const gsChunks=(R,n)=>{const o=[];for(let i=0;i<R.length;i+=n)o.push(R.slice(i,i+n));return o};
+async function gsApiPush(k,x,id){
+ if(k==='doc'){const u='https://docs.googleapis.com/v1/documents/'+encodeURIComponent(id),doc=await CTGoogle.api('GET',u);for(const ch of gsChunks(gsDocReqs(x,doc),400))await CTGoogle.api('POST',u+':batchUpdate',{json:{requests:ch}})}
+ else{const u='https://slides.googleapis.com/v1/presentations/'+encodeURIComponent(id),pres=await CTGoogle.api('GET',u,{query:{fields:'pageSize,slides(objectId)'}}),{R,sids}=gsDeckReqs(x,pres);
+  for(const ch of gsChunks(R,350))await CTGoogle.api('POST',u+':batchUpdate',{json:{requests:ch}});
+  const wn=x.slides.map((s,i)=>[s,sids[i]]).filter(([s])=>s.notes&&s.notes.trim());
+  if(wn.length){const np=await CTGoogle.api('GET',u,{query:{fields:'slides(objectId,slideProperties(notesPage(notesProperties(speakerNotesObjectId))))'}}),ids={};((np&&np.slides)||[]).forEach(s=>{const n=s.slideProperties&&s.slideProperties.notesPage&&s.slideProperties.notesPage.notesProperties;if(n)ids[s.objectId]=n.speakerNotesObjectId});
+   const NR=wn.filter(([,sid])=>ids[sid]).map(([s,sid])=>({insertText:{objectId:ids[sid],insertionIndex:0,text:s.notes.trim()}}));for(const ch of gsChunks(NR,300))await CTGoogle.api('POST',u+':batchUpdate',{json:{requests:ch}})}}
+ if((x.title||'Untitled')!==(x.g&&x.g.name))await CTGoogle.api('PATCH',GDRV+'/files/'+encodeURIComponent(id),{json:{name:x.title||'Untitled'},query:{supportsAllDrives:true}});
+ return gsFile(id)}
+function gsErr(e,k){const c=e&&e.code,app=GMIME[k]?GMIME[k].app:'Google';
+ if(c==='setup')return 'Google sync is not set up in this copy of the app yet.';
+ if(c==='unsupported')return 'Google does not allow its sign-in inside this app. Open Campaign Table in a browser such as Chrome to sync.';
+ if(c==='auth')return 'Paused until your next tap: Google sign-ins last an hour.';
+ if(c==='off')return 'Google says one of its APIs is not turned on for Campaign Table yet: '+String(e.message||'').slice(0,160);
+ if(c==='gone')return `The app can't open the ${GMIME[k]?GMIME[k].what:'Google file'} any more. It may be deleted, or not shared with this Google account. Choose it again or stop syncing.`;
+ if(c==='busy')return 'Could not reach Google just now. It tries again shortly.';
+ if(c==='relay')return String(e.message||'Your Google link did not answer.');
+ if(c==='nopick')return 'Paste the link of the file instead.';
+ return 'Google refused the change: '+String(e&&e.message||'').slice(0,200)}
+// One item: work out which side changed and sync that way. how: 'push' keeps this copy, 'pull' takes Google's, 'first' is a new link.
+async function gsSync(k,x,how){const g=x&&x.g;if(!g||GS.busy.has(x.id))return;GS.busy.add(x.id);gsRefresh();let pulled=false;
+ try{const f=await gsFile(g.id);if(f.trashed){g.err=1;g.msg=`The ${GMIME[k].what} is in the Google Drive trash. Restore it there, or stop syncing.`;return}
+  // Google can bump its version number again just after taking an upload. A change by this account within seconds of a push is that, not an edit.
+  if(f.version!==g.ver&&g.pushAt&&f.lastModifyingUser&&f.lastModifyingUser.me&&Date.parse(f.modifiedTime)-g.pushAt<15000){g.ver=f.version}
+  const remote=f.version!==g.ver,local=gsLocalNew(x);
+  if(how==='first'){const mine=k==='doc'?gsDocLen(x):gsDeckLen(x);let theirs=0;try{const t=await CTGoogle.api('GET',GDRV+'/files/'+encodeURIComponent(g.id)+'/export',{raw:true,query:{mimeType:'text/plain'}});theirs=gsNW(await t.text())}catch(e){theirs=1}
+   how=!theirs?'push':!mine?'pull':'';if(!how){g.held=1;g.err=0;g.msg=`Both copies have text. Choose which one to keep: this one, or the ${GMIME[k].what}.`;return}}
+  if(!how){if(remote&&local){g.held=1;g.err=0;g.msg=`Both changed since the last sync: this copy and the ${GMIME[k].what}. Choose which one to keep.`;return}how=remote?'pull':local?'push':''}
+  if(how==='pull'){if(Date.now()-GS.lastIn<4000&&((k==='doc'&&UI.doc===x.id)||(k==='deck'&&UI.deck===x.id)))return;// you're typing in it: next round
+   g.msg='Bringing in the Google changes…';gsRefresh();const buf=await gsExport(k,g.id),h=await gsPrint(buf);
+   if(!h||h!==g.h){await gsApply(k,x,buf,f.name);pulled=true}else if(f.name&&f.name!==x.title){x.title=f.name;pulled=true}
+   g.h=h;g.ver=f.version;g.name=x.title||'Untitled';x.updated=g.at=Date.now()}
+  else if(how==='push'){const t0=Date.now();g.msg='Syncing…';gsRefresh();let r;
+   try{r=await gsUpload(k,x,g.id)}catch(e){if(e&&e.code==='http'&&e.status>=400&&e.status<500)r=await gsApiPush(k,x,g.id);else throw e}
+   g.ver=r.version;g.pushAt=Date.now();g.at=t0;g.name=x.title||'Untitled';g.h=''}
+  else return;
+  g.held=0;g.err=0;g.msg='';if(!g.url)g.url=gsUrl(k,g.id)}
+ catch(e){g.err=e&&e.code!=='auth'&&e.code!=='busy'?1:0;g.msg=gsErr(e,k);if(e&&e.code==='gone')g.auto=false}
+ finally{GS.busy.delete(x.id);save();gsRefresh();if(pulled){const open=(k==='doc'&&UI.doc===x.id)||(k==='deck'&&UI.deck===x.id)||UI.sec[UI.mode]==='docs';if(open)render()}}}
+// What changed in Drive since the last look: one question to Drive for every linked file at once. null means "look at each one".
+async function gsChanged(){try{if(!GS.ct){const r=await CTGoogle.api('GET',GDRV+'/changes/startPageToken',{query:{supportsAllDrives:true}});GS.ct=r.startPageToken;return null}
+ const ids=new Set();let t=GS.ct;for(let i=0;i<20&&t;i++){const r=await CTGoogle.api('GET',GDRV+'/changes',{query:{pageToken:t,pageSize:1000,fields:'nextPageToken,newStartPageToken,changes(fileId)',includeItemsFromAllDrives:true,supportsAllDrives:true}});
+  (r.changes||[]).forEach(c=>ids.add(c.fileId));if(r.newStartPageToken){GS.ct=r.newStartPageToken;break}t=r.nextPageToken;GS.ct=t}return ids}catch(e){GS.ct=null;return null}}
+// Press Play keeps a hidden copy of Campaign Table running to sync while its game screen is closed: this flag tells it there is something to sync.
+// Press Play's Privacy switch "Campaign Table online" (CTCloud.off) stops Google sync too.
+async function gsLoop(){const L=gsLinked().filter(([,x])=>x.g.auto!==false);try{const f=L.length&&(!window.CTGoogle||CTGoogle.relayOn()||CTGoogle.wasConnected())?'1':'';if((localStorage.getItem('ct_gsync')||'')!==f){if(f)localStorage.setItem('ct_gsync',f);else localStorage.removeItem('ct_gsync')}}catch(e){}
+ if(!window.CTGoogle)return;CTGoogle.renewOnTap(L.length>0);if(!L.length||!gsOn()||!navigator.onLine||!CTGoogle.token()||(window.CTCloud&&CTCloud.off()))return;
+ // up: anything changed here, once you've stopped typing for a moment
+ for(const[k,x]of L)if(!x.g.held&&!GS.busy.has(x.id)&&gsLocalNew(x)&&Date.now()-(x.updated||0)>3000&&Date.now()-GS.lastIn>1500)await gsSync(k,x);
+ // down: every 30 seconds while the app is on screen, and a full look every 5 minutes in case Drive's change list missed one
+ if(document.hidden||Date.now()-GS.lastPoll<30000)return;GS.lastPoll=Date.now();
+ let ids=await gsChanged();if(Date.now()-GS.lastFull>300000){GS.lastFull=Date.now();ids=null}
+ for(const[k,x]of L)if(!x.g.held&&!GS.busy.has(x.id)&&(!ids||ids.has(x.g.id)))await gsSync(k,x)}
+setInterval(()=>{if(GS.loop)return;GS.loop=1;gsLoop().catch(()=>{}).finally(()=>{GS.loop=0})},2500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)GS.lastPoll=0});
+window.CTGoogle&&CTGoogle.onChange(()=>{GS.lastPoll=0;gsRefresh()});
+// Your Google link (google-relay.gs, an Apps Script web app in your own Google account): set up once, kept with your
+// Campaign Table account in Firestore (users/<you>/store/google, readable only by you), so every device you sign in on uses it.
+const gsAcct=()=>store==='db'&&COL;
+async function gsRelayLoad(){if(!window.CTGoogle||!gsAcct())return;try{const s=await COL.doc('google').get();const r=CTGoogle.relay();if(s.exists){const d=s.data()||{};if(d.key&&(!r||r.key!==d.key||r.url!==d.url))CTGoogle.setRelay(d)}else if(r&&r.url&&r.key)await COL.doc('google').set({url:r.url,key:r.key,email:r.email||''})}catch(e){}}
+async function gsRelaySave(o){CTGoogle.setRelay(o);if(gsAcct()){try{if(o)await COL.doc('google').set({url:o.url||'',key:o.key,email:o.email||''});else await COL.doc('google').delete()}catch(e){toast('Saved on this device. It could not be saved to your account just now.')}}}
+const gsNewKey=()=>{const r=new Uint8Array(24);crypto.getRandomValues(r);return btoa(String.fromCharCode(...r)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const GS_RELAY_URL=/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]{20,}\/exec$/;
+async function gsTok(k){if(CTGoogle.token())return true;try{await CTGoogle.connect();return true}catch(e){toast(e&&e.code==='auth'?String(e.message||'Google sign-in did not finish.'):gsErr(e,k));gsRefresh();return false}}
+function gsLinkSheet(v){const r=CTGoogle.relay()||{},acct=gsAcct();
+ sheet(`<h2 id="bsT">Link your Google once</h2><div id="gsLinkSheet" data-v="${esc(v)}"><p>A small script in your own Google account lets Campaign Table reach your Google Docs and Slides from <b>every device signed in to your Campaign Table account</b>, school Chromebook and Press Play included, with no Google sign-in on them. It's free.</p>
+ ${acct?'':'<p class="note" style="color:var(--bad,#b3302a)">Sign in to your Campaign Table account first (Settings, Your account) so your other devices get the link too.</p>'}
+ <p class="note">Do this on a phone or computer where you're signed in to your <b>personal</b> Google. Chrome on a phone works; turn on "Desktop site" in its menu if the editor looks cramped.</p>
+ <ol class="note" style="padding-left:20px;line-height:1.5"><li>Tap <b>Copy the script</b> below.</li>
+ <li>Open <b>script.google.com</b> and tap <b>New project</b>.</li>
+ <li>Select everything in the editor, paste, and tap <b>Save</b>.</li>
+ <li>On the left, next to <b>Services</b>, tap <b>+</b>, pick <b>Drive API</b> and tap <b>Add</b>.</li>
+ <li>Tap <b>Deploy</b>, <b>New deployment</b>, the gear, <b>Web app</b>. Set <b>Execute as: Me</b> and <b>Who has access: Anyone</b>, then <b>Deploy</b>.</li>
+ <li>Tap <b>Authorize access</b> and pick your personal Google. Google warns it hasn't checked this app, because the script is your own: tap <b>Advanced</b>, <b>Go to Untitled project</b>, then <b>Allow</b>.</li>
+ <li>Copy the <b>Web app URL</b>, paste it below and tap <b>Save link</b>.</li></ol>
+ <button type="button" class="pri" style="width:100%" data-a="slGsCopy" data-v="${esc(v)}">Copy the script</button><div id="gsCode"></div>
+ <label class="f" style="margin-top:10px">Web app URL<input id="gsRelayUrl" placeholder="https://script.google.com/macros/s/…/exec" inputmode="url" value="${esc(r.url||'')}"></label>
+ <button type="button" style="width:100%" data-a="slGsSaveLink" data-v="${esc(v)}">Save link</button>
+ <p class="note">The script only answers Campaign Table's key and only calls Google Drive, Docs and Slides. To turn it off later: Deploy, Manage deployments, Archive.</p></div>
+ <button type="button" class="ghost" style="width:100%;margin-top:6px" data-a="slGsMenu" data-v="${esc(v)}">Back</button>`)}
+function gsSheet(v){const{k,x}=gsItem(v);if(!x)return;const g=x.g,M=GMIME[k],busy=GS.busy.has(x.id),G=window.CTGoogle,rel=!!(G&&G.relayOn()),on=G&&G.configured()&&G.supported(),tok=on&&G.token();if(on&&!rel)G.load().catch(()=>{});
+ const setupBtn=(cls,txt)=>`<button type="button" class="${cls}" style="width:100%;margin-bottom:8px" data-a="slGsLinkSetup" data-v="${esc(v)}">${txt}</button>`;
+ const acct=!G?'<p class="note">Google sync did not load. Check the connection and reopen the app.</p>'
+  :rel?`<p class="note">Google${G.email()?': '+esc(G.email()):''}, through your Google link on every device signed in to your account. <button type="button" class="sm ghost" data-a="slGsLinkSetup" data-v="${esc(v)}">Change</button> <button type="button" class="sm ghost" data-a="slGsLinkOff" data-v="${esc(v)}">Remove link</button></p>`
+  :!on?`${setupBtn('pri','Link your Google once, for every device')}<p class="note">This device can't open Google's sign-in (a school or work device, or an app that blocks it), so use a Google link set up from your phone.</p>`
+  :tok||G.wasConnected()?`<p class="note">Google${G.email()?': '+esc(G.email()):''}${tok?'':' · paused until your next tap'} <button type="button" class="sm ghost" data-a="slGsSwap" data-v="${esc(v)}">Use another account</button> <button type="button" class="sm ghost" data-a="slGsOut" data-v="${esc(v)}">Disconnect</button></p>${setupBtn('ghost','Link Google for all your devices instead')}`
+  :`${setupBtn('pri','Link your Google once, for every device')}<button type="button" style="width:100%;margin-bottom:8px" data-a="slGsConnect" data-v="${esc(v)}">Connect Google on this device only</button><p class="note">The Google link works on every device signed in to your Campaign Table account, including ones that can't open Google's sign-in, and never asks again. Connecting on this device only asks Google which account to use, and renews with a tap each hour.</p>`;
+ sheet(`<h2 id="bsT">${M.app} sync</h2><div id="gsSheet" data-v="${esc(v)}">${acct}${g?`<p><a href="${esc(g.url||gsUrl(k,g.id))}" target="_blank" rel="noopener">Open the ${M.what} ↗</a></p>
+ <p class="note" aria-live="polite">${busy?esc(g.msg||'Syncing…'):g.at?'Last synced '+new Date(g.at).toLocaleString():'Not synced yet.'}${g.msg&&!busy?'<br>'+esc(g.msg):''}</p>
+ ${g.held?`<div class="row" style="margin-bottom:8px"><button type="button" class="grow" data-a="slGsKeep" data-v="${esc(v)}" ${busy||!on?'disabled':''}>Keep this copy</button><button type="button" class="grow" data-a="slGsTake" data-v="${esc(v)}" ${busy||!on?'disabled':''}>Use the Google copy</button></div>`:''}
+ <div class="row"><button type="button" class="pri grow" data-a="slGsNow" data-v="${esc(v)}" ${busy||!on||g.held?'disabled':''}>Sync now</button><button type="button" class="grow" data-a="slGsAuto" data-v="${esc(v)}" aria-pressed="${g.auto!==false}">Auto sync ${g.auto!==false?'on':'off'}</button></div>
+ <button type="button" class="ghost" style="width:100%;margin-top:8px" data-a="slGsUnlink" data-v="${esc(v)}">Stop syncing (the Google copy stays)</button>`
+ :on?`<p>Keep “${esc(x.title||'Untitled')}” in step with ${M.app}: changes here go to Google, and changes made in Google come back here.</p><button type="button" class="pri" style="width:100%" data-a="slGsCreate" data-v="${esc(v)}">Make a new ${M.what}</button>
+ ${rel?'':`<button type="button" style="width:100%;margin-top:8px" data-a="slGsPick" data-v="${esc(v)}">Choose one from Google Drive</button>`}
+ <label class="f" style="margin-top:10px">${rel?'Or use one you already have: paste its link':'Or paste its link'}<input id="gsUrl" placeholder="docs.google.com/…" inputmode="url"></label>${rel?`<button type="button" style="width:100%" data-a="slGsPaste" data-v="${esc(v)}">Link it</button>`:''}`:''}
+ <p class="note">A sync never overwrites a copy that changed on the other side since the last sync. If both changed, it waits for you to choose, and Google keeps its version history (File, Version history).${k==='deck'?' Text, boxes, pictures, backgrounds and speaker notes go both ways.':' Headings, bold, sizes, colours, lists, tables, boxes and tabs go both ways.'}</p></div><button type="button" class="ghost" style="width:100%;margin-top:6px" data-a="close">Done</button>`)}
+function gsRefresh(){const s=$('#gsSheet');if(s){const a=document.activeElement;if(a&&(a.id==='gsUrl')&&a.value)return;gsSheet(s.dataset.v)}
+ document.querySelectorAll('[data-a=slGsMenu]').forEach(b=>{const{x}=gsItem(b.dataset.v);if(x)b.textContent='G'+gsMark(x)})}
+const gsMark=x=>x.g?(x.g.held||x.g.err?' ⚠':' ✓'):'';
+async function gsLink(k,x,id,url){x.g={id,url:url&&/^https:\/\/docs\.google\.com\//.test(url)?url:gsUrl(k,id),at:0,ver:null,auto:true};save();gsSheet(k+':'+x.id);await gsSync(k,x,'first')}
+async function gsAct(a,v){const{k,x}=gsItem(v);if(!x)return;
+ if(a==='slGsMenu'){gsSheet(v);gsRelayLoad().then(()=>{if($('#gsSheet'))gsSheet(v)});return}
+ if(a==='slGsLinkSetup'){gsLinkSheet(v);return}
+ if(a==='slGsCopy'){let r=CTGoogle.relay();if(!r||!r.key){r={url:'',key:gsNewKey(),email:''};await gsRelaySave(r)}
+  let code='';try{const res=await fetch('google-relay.gs',{cache:'no-cache'});code=await res.text()}catch(e){}
+  if(!/__CAMPAIGN_TABLE_KEY__/.test(code)){toast('The script could not be loaded. Check the connection and try again.');return}
+  code=code.replace('__CAMPAIGN_TABLE_KEY__',r.key);let ok=false;try{await navigator.clipboard.writeText(code);ok=true}catch(e){}
+  const box=$('#gsCode');if(box)box.innerHTML=ok?'<p class="note">Copied. Now paste it into a new project at script.google.com.</p>':`<p class="note">Copying is blocked here. Select all of this and copy it:</p><textarea readonly rows="6" style="width:100%;font:12px monospace">${esc(code)}</textarea>`;
+  if(ok)toast('Script copied');return}
+ if(a==='slGsSaveLink'){const u=($('#gsRelayUrl')?.value||'').trim().replace(/\?.*$/,''),r=CTGoogle.relay();
+  if(!GS_RELAY_URL.test(u)){toast('Paste the Web app URL: it starts with https://script.google.com/ and ends with /exec.');return}
+  if(!r||!r.key){toast('Tap Copy the script first, then deploy that script.');return}
+  const b=$('#gsLinkSheet button[data-a=slGsSaveLink]');if(b){b.disabled=true;b.textContent='Checking the link…'}
+  const prev=r.url;CTGoogle.setRelay({url:u,key:r.key});
+  try{const email=await CTGoogle.relayWho();await gsRelaySave({url:u,key:r.key,email});GS.ct=null;GS.lastPoll=0;gsSheet(v);toast('Google linked'+(email?': '+email:'')+'. Every device signed in to your account uses it now.')}
+  catch(e){CTGoogle.setRelay({url:prev,key:r.key});if(b){b.disabled=false;b.textContent='Save link'}toast(e&&e.message?String(e.message):'That link did not answer. Check the deployment and try again.')}return}
+ if(a==='slGsLinkOff'){if(await ask('Remove your Google link?','Syncing stops on all your devices until you link Google again. Your docs, decks and the Google copies stay as they are. The script stays in your Google account until you archive it there.')){await gsRelaySave(null);toast('Google link removed.')}gsSheet(v);return}
+ if(a==='slGsConnect'){if(await gsTok(k))gsSheet(v);return}
+ if(a==='slGsSwap'){try{await CTGoogle.connect(true);GS.ct=null;gsSheet(v)}catch(e){toast(e&&e.code==='auth'?String(e.message||'Google sign-in did not finish.'):gsErr(e,k));gsSheet(v)}return}
+ if(a==='slGsOut'){CTGoogle.disconnect();gsSheet(v);toast('Disconnected from Google. Linked items stay linked.');return}
+ if(a==='slGsAuto'){if(x.g){x.g.auto=x.g.auto===false;if(x.g.auto){x.g.err=0;GS.lastPoll=0}save();gsSheet(v)}return}
+ if(a==='slGsUnlink'){delete x.g;save();gsSheet(v);gsRefresh();toast('Stopped syncing. The Google copy is still in your Drive.');return}
+ if(!(await gsTok(k)))return;
+ if(a==='slGsNow'){if(x.g){x.g.auto=x.g.auto===false?false:true;x.g.err=0;await gsSync(k,x)}return}
+ if(a==='slGsKeep'){if(x.g&&await ask('Keep this copy?',`The ${GMIME[k].what} will be replaced with what is here. Google keeps its version history, so you can get its old text back from File, Version history.`)){const f=await gsFile(x.g.id).catch(()=>null);if(f)x.g.ver=f.version;x.g.held=0;await gsSync(k,x,'push')}else gsSheet(v);return}
+ if(a==='slGsTake'){if(x.g&&await ask('Use the Google copy?','What is here will be replaced with the Google copy. A copy of this version is kept beside it, named “(my version)”.')){
+   const c=clone(x);delete c.g;c.id=nid(k==='doc'?'d':'k');c.title=(x.title||'Untitled')+' (my version)';(k==='doc'?C.docs:C.decks).splice((k==='doc'?C.docs:C.decks).indexOf(x)+1,0,c);x.g.held=0;x.g.h='';await gsSync(k,x,'pull')}else gsSheet(v);return}
+ if(a==='slGsCreate'){const b=$('#gsSheet button[data-a=slGsCreate]');if(b){b.disabled=true;b.textContent='Making it…'}
+  try{const t0=Date.now(),r=await gsUpload(k,x,null);if(!r||!r.id)throw{code:'http',message:'No file came back.'};x.g={id:r.id,url:gsUrl(k,r.id),ver:r.version,at:t0,pushAt:Date.now(),name:x.title||'Untitled',auto:true};save();gsSheet(v);gsRefresh();toast(`Made the ${GMIME[k].what}.`)}
+  catch(e){gsSheet(v);toast(gsErr(e,k))}return}
+ if(a==='slGsPick'||a==='slGsPaste'){const u=($('#gsUrl')?.value||'').trim(),m=u.match(/\/(document|presentation)\/d\/([\w-]{20,})/)||u.match(/^([\w-]{25,})$/),id=m&&(m[2]||m[1]);
+  if(u&&(!id||(m[2]&&m[1]!==GMIME[k].path))){toast(`Paste the link of a ${GMIME[k].what}.`);return}
+  // Through your Google link the script can open any of your files, so a pasted link is enough.
+  if(CTGoogle.relayOn()){if(!id){toast(`Paste the link of a ${GMIME[k].what}.`);return}await gsLink(k,x,id,'');return}
+  // Signed in on this device, Google only lets the app open a file you chose in its picker, so a pasted link opens the picker on that file.
+  try{const f=await CTGoogle.pick({kind:k,fileId:id||''});if(!f)return;await gsLink(k,x,f.id,f.url)}catch(e){toast(gsErr(e,k));gsSheet(v)}return}}
 
 /* ---------- files: PDFs, pictures and anything else, kept outside the campaign ---------- */
 // A file goes to your account's file store when the app runs in Claude (up to 32 MB each; every device you sign in on gets it),

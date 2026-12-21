@@ -678,6 +678,12 @@ Games
     Licence: SDK: Apache 2.0 (games/campaign/lib/LICENSE-firebase.txt). The service: Firebase terms, free Spark plan.
     https://firebase.google.com
 
+* Campaign Table: Google Docs, Slides and Drive sync
+    By: Google (Google Identity Services, the Drive, Docs and Slides APIs, the Google Picker and Apps Script)
+    Why: Keeps a Campaign Table doc or presentation in step with Google Docs or Google Slides, both ways, when you link it. Only used in Campaign Table, and only after you connect Google or set up your own Google link.
+    Licence: Google APIs Terms of Service and Google's own terms. No Google code is bundled; it loads from Google when you connect.
+    https://developers.google.com/workspace
+
 * Campaign Table: rules reference
     By: Wizards of the Coast (System Reference Document 5.1)
     Why: The free 5e rules, monsters and magic items Campaign Table looks up.
