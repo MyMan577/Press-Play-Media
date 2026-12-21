@@ -190,6 +190,8 @@
     ready: ready,
     user: function(){ return U; },
     off: function(){ return !allowed(); },
+    // the Firebase web settings, which are public; lib/google.js reuses the key and project number for Google's file picker
+    config: { apiKey: CONFIG.apiKey, projectId: CONFIG.projectId, messagingSenderId: CONFIG.messagingSenderId },
     db: db,
     signIn: signIn, signUp: signUp, signOut: signOut, reset: reset,
     onUser: function(fn){ subs.push(fn); }
