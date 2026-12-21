@@ -41762,9 +41762,17 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     // scrolling a strip (Turntable, Up next) doesn't count either: before, a scroll between two checks read as every pill
     // having moved, each was thrown back and slid in again, and the strip jumped about while it was being scrolled.
     // A wrapper drawn as display:contents (Video fit & zoom) has no box of its own, so its buttons are measured instead.
+    // Positions are layout offsets where the pills sit in the bar's own box (Turntable's strip and the bottom rows are
+    // positioned), not where they are drawn this frame: drawn positions also carry any transform that is moving the bar
+    // or the player at that moment (the player easing in when a video pauses, a tilt), which read as the pills having
+    // moved and threw them out of the row to slide back.
     function snap(){
-      var m = new Map(), b = bar.getBoundingClientRect(), sx = bar.scrollLeft, sy = bar.scrollTop;
-      function add(c){ var r = c.getBoundingClientRect(); m.set(c, [r.left - b.left + sx, r.top - b.top + sy]); }
+      var m = new Map(), b = bar.getBoundingClientRect(), sx = bar.scrollLeft, sy = bar.scrollTop, bp = bar.offsetParent;
+      function add(c){
+        if (c.offsetParent === bar) return m.set(c, [c.offsetLeft, c.offsetTop]);
+        if (c.offsetParent && c.offsetParent === bp) return m.set(c, [c.offsetLeft - bar.offsetLeft + sx, c.offsetTop - bar.offsetTop + sy]);
+        var r = c.getBoundingClientRect(); m.set(c, [r.left - b.left + sx, r.top - b.top + sy]);
+      }
       for (var i = 0; i < bar.children.length; i++){
         var c = bar.children[i];
         if (c.offsetWidth) add(c);
