@@ -925,6 +925,9 @@
   .ph-hero-wrap{ margin:16px var(--ph-r, 24px) 0 var(--ph-l, 24px); }
   .ph-hero{ display:block; width:100%; }
   .ph-hero .ph-thumb{ width:100%; }
+  .ph-hero-aud .ph-thumb img{ object-fit:contain; }   /* a square cover shows whole in the wide box */
+  /* the Playground chips start at the same margin as the rest of Home, and still scroll past the right edge */
+  #pl-home .pgr-strip{ padding-left:var(--ph-l, 24px); padding-right:var(--ph-r, 24px); scroll-padding-inline:var(--ph-l, 24px); }
   .ph-hero-label{ margin-top:10px; font-size:10.5px; font-weight:800; letter-spacing:1.2px; color:var(--text-dim); }
   .ph-hero .ph-title{ font-size:15px; margin-top:3px; }
   .ph-lrow{ display:flex; align-items:center; gap:12px; width:100%; padding:8px var(--ph-r, 24px) 8px var(--ph-l, 24px); }
@@ -4050,7 +4053,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     } };
   T.tagline = { name:'Edition tagline', icon:'text', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.tagline || ''; } };
   T.tabs = { name:'All / Videos / Audio tabs', icon:'tabs', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.tabs || ''; } };
-  T.hero = { name:'Featured video', icon:'star', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.hero || ''; } };
+  T.hero = { name:'Continue', icon:'star', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.hero || ''; } };
   T.chips = { name:'Shuffle & Resume chips', icon:'shuffle', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.chips || ''; } };
   T.playground = { name:'Playground strip', icon:'sparkle', kind:'block', builtin:true, zones:['home'], render:function(o, c){ return c.playground || ''; } };
   var ROW_FIELDS = [['title','Heading','text',''],['style','Look','seg',ROW_STYLES],['max','Show at most','range',[0, 40, 1, 'all']]];
@@ -8774,7 +8777,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       ['playlist', 'Your songs & videos', '#sidebar-pane-playlist > #playlist', E, '#sidebar-pane-playlist > #found-row']],
     'set-top': [
       ['set-level', 'Level', '#sidebar-pane-settings > #ppxp-badge-slot'], ['sg-play', 'Playback', SGS('play')], ['sg-lib', 'Library & playlists', SGS('lib')],
-      ['sg-look', 'Appearance & layout', SGS('look'), E], ['sg-data', 'Backup & storage', SGS('data')], ['sg-dl', 'Downloads', SGS('dl')],
+      ['sg-look', 'Appearance', SGS('look'), E], ['sg-layout', 'Layout', SGS('layout')], ['sg-data', 'Backup & storage', SGS('data')], ['sg-dl', 'Downloads', SGS('dl')],
       ['sg-fun', 'Rewards & games', SGS('fun')], ['sg-credits', 'Credits', SGS('credits'), E], ['set-smart', 'Smart playlists', '#sidebar-pane-settings > #ppv-smartset']],
     'pend-top': [
       ['pd-head', 'Header', PG + ' > .ppp-h'], ['pd-sw', 'Alarms / Pomodoro switch', PG + ' > .ppd-sw', E],
@@ -8959,7 +8962,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var zone = partZone(); if (!zone) return '';
     var have = (L.zones[zone] || []).filter(function(x){ return x.type === 'part'; }).map(function(x){ return x.o.key; });
     var back = SCREEN_PARTS[zone].filter(function(d){ return have.indexOf(d[0]) < 0; }), ess = SCREEN_PARTS[zone].filter(function(d){ return d[3]; });
-    if (zone === 'set-top') ess = ess.concat([['', 'Customize (in Appearance & layout)']]);
+    if (zone === 'set-top') ess = ess.concat([['', 'Customize (in Appearance)']]);
     return (back.length ? '<div class="pw-sh-h">Put back parts of ' + esc(sessionName(editing)) + '</div><div class="pw-add-grid">' + back.map(function(d){
       var at = partWhere(zone, d[0]);
       return '<button type="button" class="pw-add-tile" data-part-back="' + esc(d[0]) + '">' + svg('plus') + '<span><b>' + esc(d[1]) + '</b><small>' + (at ? 'Now on ' + esc(zoneLabel(at)) : 'Removed from this screen') + '</small></span></button>'; }).join('') + '</div>' : '') +
@@ -9678,7 +9681,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
 
   var ZNAMES = { home:'Home', player:'Above the controls', 'player-top':'Top of the player', video:'Over the video', playlists:'Top of Playlists', library:'Top of the Library',
     'lib-mid':'In the list', 'pls-mid':'Among your playlists', settings:'Settings', 'set-top':'Top of Settings', 'set-play':'After Playback', 'set-lib':'After Library & playlists',
-    'set-look':'After Appearance & layout', 'set-data':'After Backup & storage', 'set-fun':'After Rewards & games', ring:'the ringing screen', 'pend-top':'Pendulum' };
+    'set-look':'After Appearance', 'set-data':'After Backup & storage', 'set-fun':'After Rewards & games', ring:'the ringing screen', 'pend-top':'Pendulum' };
   function zoneName(z){ return ZNAMES[z] || ((pageById(z.slice(5)) || {}).name || 'Page'); }
   function sessionName(ed){ return ed === 'player' ? 'the player' : ed === 'video' ? 'the video overlay' : ed === 'library' ? 'the Library' : ed === 'playlists' ? 'Playlists' : ed === 'settings' ? 'Settings' : ed === 'pendulum' ? 'Pendulum' : zoneName(ed); }
   function currentZoneOnScreen(){ var K = kit(); return rsOn() ? 'ring' : openPageId === POMO_ID ? 'pendulum' : openPageId ? 'page:' + openPageId : body.hasAttribute('data-pl-player') ? (body.classList.contains('pl-video') ? 'video' : 'player') : K && K.view() === 'playlists' ? 'playlists' : K && K.view() === 'library' ? 'library' : K && K.view() === 'settings' ? 'settings' : 'home'; }
@@ -10309,7 +10312,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   };
   applyHide();
   // The Customize button lives in the player's \u2630 menu, which Home and Settings don't show. This card in
-  // Settings > Appearance & layout is the way in from anywhere.
+  // Settings > Appearance is the way in from anywhere.
   function settingsEntry(){
     var pane = document.getElementById('sidebar-pane-settings');
     if (!pane || document.getElementById('pw-customize-section')) return;

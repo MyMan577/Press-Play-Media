@@ -93,6 +93,11 @@
     // Male/female (Sucial, CC BY-NC-SA 4.0): splits a vocal (best a Vocals stem) into the male and the female voices. stems replaces
     // the usual Vocals/Instrumental pair: Java finds each stem by its lower-case name in sources.
     rofo_mf:   { label: 'Male / female voices · BS-RoFormer (~270 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 441, sources: ['male', 'female'], stems: ['Male', 'Female'], file: RF + 'bsrofo_male_female.onnx' },
+    // BandIt v2 (Watcharasupat, Wu and Orife, Netflix; code Apache-2.0, weights CC BY-SA 4.0, zenodo.org/records/12701995, the multilingual
+    // checkpoint): splits a film's or video's sound into speech, music and effects (Java finds each stem by its lower-case name in sources,
+    // in the model's order). A 48 kHz mono model: sr has Java resample the song to 48 kHz and each stem back, and left and right go through
+    // it as a pair. Its GRUs have no NPU version (cpu: the NPU is not tried). Exported by tools/npu/bandit_export.py (8 s pieces), on rofo-cpu-1.
+    bandit:    { label: 'Speech, music, effects · BandIt v2 for films and videos (~75 MB, slow, app only)', kind: 'rofo', nativeOnly: true, hop: 512, sr: 48000, cpu: true, sources: ['speech', 'music', 'effects'], stems: ['Speech', 'Music', 'Effects'], file: RF + 'bandit_v2_dme.onnx' },
     // UVR VR models, run by StemNative.vr (UVR's band pipeline in Java); the network on the NPU with npu-prebuilt-6's files, else CPU. invert: the file written from the model is the
     // removed part (echo, reverb; engine: Vocals) and the other stem the input minus it (engine: Instrumental), so the top end above the models' 17.5 kHz stays in the cleaned stem.
     vr_deecho: { label: 'Remove echo · UVR De-Echo Normal (~127 MB, app only)', out: { Instrumental: 'No echo', Vocals: 'Echo' }, kind: 'vr', nativeOnly: true, sources: [], file: VRF + 'UVR-De-Echo-Normal.onnx', vr: VRB(''), invert: true },
@@ -160,31 +165,7 @@
 
   // ---------- native ONNX bridge (Android app only; the web version is unchanged) ----------
   const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-  // ---------- web version: Android models that also run in the browser ----------
-  // GitHub release downloads send no CORS headers, so the browser takes the UVR files from LeeAeron's Hugging Face copy of the
-  // same release (MIT; byte-for-byte the same sizes as UVR's own files). The RoFormers, MDX23C, BS Conformer and Mega stay app only:
-  // their files exist only in this app's own GitHub releases. SCNet stays app only on purpose.
-  const WEB_UVR = 'https://huggingface.co/LeeAeron/uvr_mdx-net/resolve/main/';
-  const webFile = f => !NATIVE && typeof f === 'string' && f.startsWith(UVR) ? WEB_UVR + f.slice(UVR.length) : f;
-  const WEB_KINDS = { mdx: 1, demucs: 1, drumsep: 1, vr: 1 };
-  const webRuns = m => m.kind === 'multi' ? m.passes.every(webRuns) : !!WEB_KINDS[m.kind] && !String(m.file || '').startsWith(RF);
-  if (!NATIVE) for (const m of Object.values(MODELS)) if (m.nativeOnly && webRuns(m)) {
-    delete m.nativeOnly; m.web = true;
-    m.label = m.label.replace(/, (slow, )?app only\)/, (x, slow) => slow ? ', slow)' : ')');
-  }
   const NP = NATIVE ? window.Capacitor.Plugins.OnnxSeparator : null;
-  // Models run in a background worker (onnxruntime-web's proxy mode), so the page keeps responding while one works.
-  // Before, every model ran on the page's own thread and the app froze for as long as it took. If the worker ever fails
-  // to start in this browser, ppvOrtNoProxy is set and the next load runs models on the page again.
-  const ORT_PROXY = (() => {
-    if (NATIVE || typeof Worker === 'undefined') return false;
-    try { return localStorage.getItem('ppvOrtNoProxy') !== '1'; } catch (e) { return true; }
-  })();
-  const proxyFailed = e => {
-    if (!ORT_PROXY) return;
-    const m = String((e && e.message) || e || '');
-    if (/initWasm|proxy worker|worker not ready/i.test(m)) { try { localStorage.setItem('ppvOrtNoProxy', '1'); } catch (x) {} }
-  };
   let curStatus = null;
   if (NATIVE) {
     // The separator only needs ort.Tensor from ORT; the real inference happens natively.
@@ -237,8 +218,13 @@
   const wantNnapi = key => { if (cpuOnly.has(key) || /^demucs/.test(key) || /^(tgh_|tg_hinst$|tg_hvoice$|tg_hgenre$|tg_effnet$|tg_effstyle$|tg_mn10$|tg_beat$|tg_adtof$|tg_swift$|tg_bpitch$|ww_)/.test(key)) return false;   // tagger models stay on CPU: NNAPI fp16 blurs the embedding and the in-graph log-mel, so every score came out weak
      try { return localStorage.getItem('ppvNnapi') !== '0'; } catch (e) { return true; } };
   const b64Memo = new WeakMap();
+  // Where the tagging models ran ("NPU", "CPU"), for the tagging status line: "Listening on the NPU + CPU…".
+  const tagHw = new Set();
+  const tagOn = () => !tagHw.size ? '' : ' on the ' + (tagHw.size > 1 ? 'NPU + CPU' : [...tagHw][0]);
+  const tagSay = f => t => f(String(t).replace(/^(Listening|Analysing sound|Analyzing sound)(?! on the )/, m => m + tagOn()));
   async function nativeSession(key) {
-    let info = await NP.load({ id: key, nnapi: wantNnapi(key), tune: false });   // no NNAPI-vs-CPU timing pass: the NaN check below already falls back to CPU if NNAPI misbehaves
+    let info = await NP.load({ id: key, nnapi: wantNnapi(key), tune: false });
+    tagHw.add(/npu|nnapi|gpu/i.test(String(info.accel)) ? 'NPU' : 'CPU');   // no NNAPI-vs-CPU timing pass: the NaN check below already falls back to CPU if NNAPI misbehaves
     window.__ppLastSep = ' (on ' + info.accel + ')';
     const once = async feed => {
       const t = Object.values(feed)[0];
@@ -281,7 +267,6 @@
   const getPart = async k => { const v = (await idbGet(k)) || (k.startsWith('sp_') ? await idbGet(legacyKey(k)) : null); return v instanceof Blob ? v.arrayBuffer() : v; };
 
   async function fetchPart(key, file, onProgress, low) {
-    file = webFile(file);
     const abs = /^https?:/.test(file), alt = !abs && /^(vocals|drums|bass|other)(\.fp16)?\.onnx$/.test(file) ? SP4 + file : null;
     let r = await fetch(abs ? file : HF_BASE + file, { mode: 'cors' }).catch(e => { if (!alt) throw e; return { ok: false }; });
     if (!r.ok && alt) r = await fetch(alt, { mode: 'cors' });
@@ -1136,295 +1121,9 @@
     }
   }
 
-  // ---------- web version: the Android app's Java engines (StemNative), ported to JS ----------
-  // Same maths as StemNative.drumsep / .vr and OnnxSeparatorPlugin's "multi" runner, so the browser gives the same stems.
-  const fftCache = {};
-  const fftOf = n => fftCache[n] || (fftCache[n] = makeFFT(n));
-  const hannP = n => { const w = new Float64Array(n); for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n); return w; };
-
-  // DrumSep (HDemucs fine-tune): a drum track into kick, snare, cymbals, toms. The ONNX file leaves Demucs' STFT outside:
-  // in mix [1, 2, 441000] and mag [1, 4, 2048, 431]; out freq [1, 4, 4, 2048, 431] and time [1, 4, 2, 441000].
-  // rows[o] = the stems (0 kick, 1 snare, 2 cymbals, 3 toms) summed into output o. sink(chunks, start) as in separateDemucs.
-  async function separateDrumsep(drums, session, rows, onProgress, sink, pause = 0) {
-    const W = 441000, n = 4096, H = 1024, F = 2048, T = 431, overlap = W >> 2, stride = W - overlap, pad = H / 2 * 3;
-    const len = drums[0].length, nChunks = Math.max(1, Math.ceil(Math.max(0, len - overlap) / stride));
-    const sc = 1 / Math.sqrt(n), fftN = fftOf(n), win = hannP(n);
-    const envl = new Float64Array(W);
-    for (let t = 0; t < T + 4; t++) for (let i = 0; i < n; i++) { const j = (t - 2) * H - pad + i; if (j >= 0 && j < W) envl[j] += win[i] * win[i]; }
-    const re = new Float64Array(n), im = new Float64Array(n), ola = new Float64Array(W);
-    const x = new Float32Array(2 * W), mag = new Float32Array(4 * F * T), used = [false, false, false, false];
-    rows.forEach(r => r.forEach(k => { used[k] = true; }));
-    const stem = used.map(u => u ? [new Float32Array(W), new Float32Array(W)] : null);
-    const acc = rows.map(() => [new Float32Array(W), new Float32Array(W)]), weight = new Float32Array(W), w = new Float32Array(W);
-    const names = session.inputNames, inMix = names.includes('mix') ? 'mix' : names[0], inMag = names.find(q => q !== inMix);
-    for (let ci = 0; ci < nChunks; ci++) {
-      const start = ci * stride, end = Math.min(start + W, len), cl = end - start, last = ci === nChunks - 1;
-      x.fill(0); x.set(drums[0].subarray(start, end), 0); x.set(drums[1].subarray(start, end), W);
-      for (let c = 0; c < 2; c++) for (let t = 0; t < T; t++) {
-        const q0 = t * H - pad;
-        for (let i = 0; i < n; i++) { let q = q0 + i; if (q < 0) q = -q; else if (q >= W) q = 2 * (W - 1) - q; re[i] = x[c * W + q] * win[i]; im[i] = 0; }
-        fftN(re, im);
-        const br = (c * 2) * F * T + t, bi = (c * 2 + 1) * F * T + t;
-        for (let f = 0; f < F; f++) { mag[br + f * T] = re[f] * sc; mag[bi + f * T] = im[f] * sc; }
-        if ((t & 63) === 63) await tick();
-      }
-      const res = await session.run({ [inMix]: new ort.Tensor('float32', x.slice(), [1, 2, W]), [inMag]: new ort.Tensor('float32', mag.slice(), [1, 4, F, T]) });
-      let FO = null, TO = null;
-      for (const v of Object.values(res)) { if (v.data.length === 4 * 2 * W) TO = v.data; else FO = v.data; }
-      for (let k = 0; k < 4; k++) if (used[k]) for (let c = 0; c < 2; c++) {
-        ola.fill(0);
-        const br = (k * 4 + c * 2) * F * T, bi = br + F * T;
-        for (let t = 0; t < T; t++) {
-          re.fill(0); im.fill(0);
-          for (let f = 0; f < F; f++) { re[f] = FO[br + f * T + t]; im[f] = -FO[bi + f * T + t]; }   // conjugate: a forward FFT then gives the inverse
-          for (let f = 1; f < F; f++) { re[n - f] = re[f]; im[n - f] = -im[f]; }                // bin F (Nyquist) stays 0
-          im[0] = 0;
-          fftN(re, im);
-          const j0 = t * H - pad;
-          for (let i = 0; i < n; i++) { const j = j0 + i; if (j >= 0 && j < W) ola[j] += re[i] / n / sc * win[i]; }
-          if ((t & 63) === 63) await tick();
-        }
-        const out = stem[k][c], tb = (k * 2 + c) * W;
-        for (let j = 0; j < W; j++) out[j] = (envl[j] > 1e-11 ? ola[j] / envl[j] : 0) + TO[tb + j];
-      }
-      for (const r of Object.values(res)) r.dispose && r.dispose();
-      for (let j = 0; j < cl; j++) {
-        let g = 1;
-        if (ci > 0 && j < overlap) g = j / (overlap - 1);
-        if (end < len && j >= W - overlap) g = Math.min(g, (W - 1 - j) / (overlap - 1));
-        w[j] = g; weight[j] += g;
-      }
-      rows.forEach((r, o) => { for (let c = 0; c < 2; c++) { const a = acc[o][c]; for (const k of r) { const s = stem[k][c]; for (let j = 0; j < cl; j++) a[j] += s[j] * w[j]; } } });
-      const nn = last ? cl : stride;
-      sink(acc.map(ch => ch.map(a => { const o = new Float32Array(nn); for (let j = 0; j < nn; j++) o[j] = a[j] / Math.max(weight[j], 1e-8); return o; })), start);
-      if (!last) { for (const ch of acc) for (const a of ch) { a.copyWithin(0, stride); a.fill(0, W - stride); } weight.copyWithin(0, stride); weight.fill(0, W - stride); }
-      onProgress && onProgress((ci + 1) / nChunks);
-      await tick(); if (pause) await new Promise(r => setTimeout(r, pause));
-    }
-  }
-
-  // Multi-model sets: several models one after another, each giving its own stems (OnnxSeparatorPlugin "multi").
-  // Only the passes that give a wanted stem run. A vocal pass before Demucs always runs, and Demucs then gets the song without
-  // those vocals. A Demucs pass's Instrumental is its input minus its vocals. DrumSep splits the Drums of the Demucs pass before it.
-  async function separateMulti(m, pcm, W, mkEnc, opts, status, onProgress) {
-    const want = new Set(W), lv = opts.lv, pause = lv ? lv.pause[1] : 0, ye = lv ? lv.ye : 0;
-    const drumsNeeded = m.passes.some(p => p.kind === 'drumsep' && p.stems.some(s => want.has(s)));
-    const demucsNeeded = m.passes.some(p => p.kind === 'demucs' && p.stems.some(s => want.has(s) || (drumsNeeded && s === 'Drums')));
-    const todo = m.passes.filter(p => p.kind === 'drumsep' ? p.stems.some(s => want.has(s))
-      : p.kind === 'demucs' ? p.stems.some(s => want.has(s) || (drumsNeeded && s === 'Drums'))
-      : want.has(p.stem) || (p.stem === 'Vocals' && (want.has('Instrumental') || demucsNeeded)));
-    const enc = {}; W.forEach(nm => { enc[nm] = mkEnc(nm); });
-    let demucsIn = pcm, drumsIn = null;
-    for (let pi = 0; pi < todo.length; pi++) {
-      const p = todo[pi], lo = pi / todo.length, span = 1 / todo.length, pr = f => onProgress && onProgress(Math.min(0.999, lo + f * span));
-      status('Loading model ' + (pi + 1) + ' of ' + todo.length + '…');
-      const sess = await makeSession(p.key, opts.gpu, lv);            // one model in memory at a time
-      try {
-        status('Separating (model ' + (pi + 1) + ' of ' + todo.length + ')…');
-        if (p.kind === 'drumsep') {
-          if (!drumsIn) throw new Error('The drum split needs the drums from Demucs first.');
-          const srcs = ['kick', 'snare', 'cymbals', 'toms'], mine = p.stems.filter(s => want.has(s));
-          await separateDrumsep(drumsIn, sess, mine.map(s => [srcs.indexOf(s.toLowerCase())]), pr, chunks => chunks.forEach((c, k) => enc[mine[k]].push(c[0], c[1])), pause);
-          drumsIn = null;
-        } else if (p.kind === 'demucs') {
-          const mine = p.stems.filter(s => want.has(s) || (drumsNeeded && s === 'Drums')), vi = p.sources.indexOf('vocals'), src = demucsIn;
-          const outs = mine.map(s => ({ name: s, rows: [s === 'Instrumental' ? vi : p.sources.indexOf(s.toLowerCase())] }));
-          if (mine.includes('Drums') && drumsNeeded) drumsIn = [new Float32Array(src[0].length), new Float32Array(src[0].length)];
-          await separateDemucs(src, sess, outs, pr, (chunks, at) => chunks.forEach((c, k) => {
-            const nm = outs[k].name; let o = c;
-            if (nm === 'Instrumental') o = c.map((v, ch) => { const r = new Float32Array(v.length), s = src[ch]; for (let j = 0; j < v.length; j++) r[j] = s[at + j] - v[j]; return r; });
-            if (nm === 'Drums' && drumsIn) { drumsIn[0].set(c[0], at); drumsIn[1].set(c[1], at); }
-            if (want.has(nm)) enc[nm].push(o[0], o[1]);
-          }), pause);
-        } else {
-          const st = p.stem, rest = st === 'Vocals' && demucsNeeded && demucsIn === pcm ? [new Float32Array(pcm[0].length), new Float32Array(pcm[0].length)] : null;
-          await separateMdx(pcm, sess, p, pr, (v, a, at) => {
-            if (want.has(st)) enc[st].push(v[0], v[1]);
-            if (st === 'Vocals' && want.has('Instrumental')) enc.Instrumental.push(a[0], a[1]);
-            if (rest) { rest[0].set(a[0], at); rest[1].set(a[1], at); }
-          }, pause, ye);
-          if (rest) demucsIn = rest;
-        }
-      } finally { sess.release && sess.release(); }
-    }
-    onProgress && onProgress(1);
-    const out = {}; W.forEach(nm => { const r = enc[nm].finish(); if (r) out[nm] = r; }); return out;
-  }
-
-  // UVR VR (v5.1 multi-band: De-Echo, DeEcho-DeReverb, BVE). The ONNX file is UVR's predict_mask: magnitudes [1, 2, bins + 1,
-  // window] scaled by the song's peak -> mask [1, 2, bins + 1, window - 2 * offset]. Around it, UVR's band pipeline: the song
-  // resampled to each band's rate, an STFT per band, the bands' crops stacked; after the mask each band is cut back out, filtered,
-  // inverted, resampled up and added. Arrays here are flat: [f * T + t].
-  const vrCfg = v => ({ bins: v.bins, preStart: v.pre_filter_start, preStop: v.pre_filter_stop, offset: v.offset, window: v.window,
-    b: v.bands.map(o => ({ sr: o.sr, hl: o.hl, nfft: o.n_fft, cropStart: o.crop_start, cropStop: o.crop_stop, hpfStart: o.hpf_start, hpfStop: o.hpf_stop, lpfStart: o.lpf_start, lpfStop: o.lpf_stop, stereoN: o.convert_channels === 'stereo_n' })) });
-  const besselI0 = x => { let s = 1, t = 1; for (let k = 1; k < 60; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < 1e-16 * s) break; } return s; };
-  const firCache = {};
-  function vrFir(q) {                                                   // Kaiser-windowed sinc (beta 8), 24 * q taps each side, gain 1
-    if (firCache[q]) return firCache[q];
-    const half = 24 * q, m = 2 * half + 1, h = new Float64Array(m); let sum = 0;
-    for (let i = 0; i < m; i++) {
-      const xx = (i - half) / q, sinc = xx === 0 ? 1 : Math.sin(Math.PI * xx) / (Math.PI * xx), r = 2 * i / (m - 1) - 1;
-      h[i] = sinc * besselI0(8 * Math.sqrt(Math.max(0, 1 - r * r))) / besselI0(8); sum += h[i];
-    }
-    for (let i = 0; i < m; i++) h[i] /= sum;
-    return (firCache[q] = h);
-  }
-  function vrDown(x, q) {
-    if (q === 1) return x;
-    const h = vrFir(q), H = (h.length - 1) / 2, n = x.length, no = Math.ceil(n / q), y = new Float32Array(no);
-    for (let o = 0; o < no; o++) { const i = o * q; let a = 0; for (let k = 0; k < h.length; k++) { const j = i + H - k; if (j >= 0 && j < n) a += h[k] * x[j]; } y[o] = a; }
-    return y;
-  }
-  function vrUp(x, q) {
-    if (q === 1) return x;
-    const h = vrFir(q), H = (h.length - 1) / 2, n = x.length * q, y = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      let a = 0;
-      for (let k = (i + H) % q; k < h.length; k += q) { const j = i + H - k; if (j >= 0 && j < n) a += h[k] * x[j / q]; }
-      y[i] = a * q;
-    }
-    return y;
-  }
-  function vrStft(x, n, hl) {                                           // librosa.stft(center=True, reflect), periodic Hann
-    const len = x.length, T = 1 + Math.floor(len / hl), F = n / 2 + 1, fftN = fftOf(n), w = hannP(n);
-    const re = new Float64Array(n), im = new Float64Array(n), R = new Float32Array(F * T), I = new Float32Array(F * T);
-    for (let t = 0; t < T; t++) {
-      for (let i = 0; i < n; i++) { let q = t * hl + i - n / 2; if (q < 0) q = -q; if (q >= len) q = 2 * (len - 1) - q; if (q < 0) q = 0; re[i] = x[q] * w[i]; im[i] = 0; }
-      fftN(re, im);
-      for (let f = 0; f < F; f++) { R[f * T + t] = re[f]; I[f * T + t] = im[f]; }
-    }
-    return { R, I, T };
-  }
-  function vrIstft(R, I, n, hl, T) {                                    // librosa.istft(center=True), length (T - 1) * hl
-    const F = n / 2 + 1, L = (T - 1) * hl, fftN = fftOf(n), w = hannP(n);
-    const re = new Float64Array(n), im = new Float64Array(n), y = new Float64Array(L), e = new Float64Array(L);
-    for (let t = 0; t < T; t++) {
-      for (let f = 0; f < F; f++) { re[f] = R[f * T + t]; im[f] = -I[f * T + t]; }
-      im[0] = 0; im[F - 1] = 0;
-      for (let f = 1; f < F - 1; f++) { re[n - f] = re[f]; im[n - f] = -im[f]; }
-      fftN(re, im);
-      for (let i = 0; i < n; i++) { const j = t * hl + i - n / 2; if (j >= 0 && j < L) { y[j] += re[i] / n * w[i]; e[j] += w[i] * w[i]; } }
-    }
-    const out = new Float32Array(L); for (let j = 0; j < L; j++) out[j] = y[j] / Math.max(e[j], 1e-11); return out;
-  }
-  const vrLp = (nb, a, b) => { const m = new Float64Array(nb); for (let i = 0; i < nb; i++) m[i] = i < a - 1 ? 1 : i <= b - 1 ? (b - a === 0 ? 1 : 1 - (i - (a - 1)) / (b - a)) : 0; return m; };
-  const vrHp = (nb, a, b) => { const m = new Float64Array(nb); for (let i = 0; i < nb; i++) m[i] = i <= b ? 0 : i <= a + 1 ? (a - b === 0 ? 1 : (i - (b + 1)) / (a - b)) : 1; return m; };
-  async function vrAnalyse(seg, c) {                                    // -> { R: [ch][NB * l], I, l }
-    const nb = c.b.length, NB = c.bins + 1, waves = new Array(nb), sp = new Array(nb);
-    waves[nb - 1] = seg; let l = Infinity;
-    for (let d = nb - 1; d >= 0; d--) {
-      if (d < nb - 1) { const q = c.b[d + 1].sr / c.b[d].sr; waves[d] = [vrDown(waves[d + 1][0], q), vrDown(waves[d + 1][1], q)]; }
-      let w = waves[d];
-      if (c.b[d].stereoN) { const n = w[0].length, a = new Float32Array(n), b = new Float32Array(n); for (let i = 0; i < n; i++) { a[i] = (w[0][i] + w[1][i] * 0.25) / 0.9375; b[i] = (w[1][i] + w[0][i] * 0.25) / 0.9375; } w = [a, b]; }
-      sp[d] = [vrStft(w[0], c.b[d].nfft, c.b[d].hl), vrStft(w[1], c.b[d].nfft, c.b[d].hl)];
-      l = Math.min(l, sp[d][0].T);
-      await tick();
-    }
-    const pre = vrLp(NB, c.preStart, c.preStop), R = [new Float32Array(NB * l), new Float32Array(NB * l)], I = [new Float32Array(NB * l), new Float32Array(NB * l)];
-    let off = 0;
-    for (let d = 0; d < nb; d++) {
-      const h = c.b[d].cropStop - c.b[d].cropStart;
-      for (let ch = 0; ch < 2; ch++) {
-        const s = sp[d][ch], T = s.T;
-        for (let k = 0; k < h; k++) { const g = pre[off + k], src = (c.b[d].cropStart + k) * T, dst = (off + k) * l; for (let t = 0; t < l; t++) { R[ch][dst + t] = s.R[src + t] * g; I[ch][dst + t] = s.I[src + t] * g; } }
-      }
-      off += h;
-    }
-    return { R, I, l };
-  }
-  async function vrSynth(R, I, l, c) {                                  // back to audio at 44.1 kHz: [L, R] of (l - 1) * the top band's hop
-    const nb = c.b.length; let wave = null, off = 0;
-    for (let d = 0; d < nb; d++) {
-      const b = c.b[d], F = b.nfft / 2 + 1, h = b.cropStop - b.cropStart, g = new Float64Array(F).fill(1);
-      if (d === nb - 1) { const hp = vrHp(F, b.hpfStart, b.hpfStop - 1); for (let f = 0; f < F; f++) g[f] *= hp[f]; }
-      else if (d === 0) { const lp = vrLp(F, b.lpfStart, b.lpfStop); for (let f = 0; f < F; f++) g[f] *= lp[f]; }
-      else { const hp = vrHp(F, b.hpfStart, b.hpfStop - 1), lp = vrLp(F, b.lpfStart, b.lpfStop); for (let f = 0; f < F; f++) g[f] *= hp[f] * lp[f]; }
-      const w = [];
-      for (let ch = 0; ch < 2; ch++) {
-        const sr = new Float32Array(F * l), si = new Float32Array(F * l);
-        for (let k = 0; k < h; k++) { const f = b.cropStart + k, gg = g[f]; if (gg === 0) continue; const src = (off + k) * l; for (let t = 0; t < l; t++) { sr[f * l + t] = R[ch][src + t] * gg; si[f * l + t] = I[ch][src + t] * gg; } }
-        w.push(vrIstft(sr, si, b.nfft, b.hl, l));
-      }
-      if (b.stereoN) { const n = w[0].length; for (let i = 0; i < n; i++) { const a = w[0][i], bb = w[1][i]; w[0][i] = a - bb * 0.25; w[1][i] = bb - a * 0.25; } }
-      off += h;
-      if (d === nb - 1) { for (let ch = 0; ch < 2; ch++) { const n = Math.min(w[ch].length, wave[ch].length); for (let i = 0; i < n; i++) wave[ch][i] += w[ch][i]; } }
-      else {
-        if (d > 0) for (let ch = 0; ch < 2; ch++) { const n = Math.min(w[ch].length, wave[ch].length); for (let i = 0; i < n; i++) w[ch][i] += wave[ch][i]; }
-        const q = c.b[d + 1].sr / b.sr; wave = [vrUp(w[0], q), vrUp(w[1], q)];
-      }
-      await tick();
-    }
-    return wave;
-  }
-  // invert = false: the synthesized stem (sStem) is the masked song; invert = true: it is (1 - mask). oStem = the song minus it.
-  // 30 s pieces with 2 s cross-fades; the magnitudes are scaled by the whole song's peak, as UVR does.
-  async function separateVr(m, pcm, session, enc, sStem, oStem, onProgress, pause = 0) {
-    const c = vrCfg(m.vr), invert = !!m.invert, SEG = 30 * 44100, overlap = 2 * 44100, stride = SEG - overlap, len = pcm[0].length, NB = c.bins + 1;
-    const Wn = c.window, off = c.offset, roi = Wn - 2 * off, nChunks = Math.max(1, Math.ceil(Math.max(0, len - overlap) / stride));
-    const seg = start => { const end = Math.min(start + SEG, len); return [pcm[0].slice(start, end), pcm[1].slice(start, end)]; };
-    let peak = 0;                                                       // first pass: the song's peak magnitude
-    for (let ci = 0; ci < nChunks; ci++) {
-      const sp = await vrAnalyse(seg(ci * stride), c);
-      for (let ch = 0; ch < 2; ch++) { const R = sp.R[ch], I = sp.I[ch]; for (let i = 0; i < R.length; i++) { const v = Math.hypot(R[i], I[i]); if (v > peak) peak = v; } }
-      onProgress && onProgress(0.1 * (ci + 1) / nChunks);
-    }
-    const sc = peak > 0 ? 1 / peak : 1;
-    const accS = [new Float32Array(SEG), new Float32Array(SEG)], accO = [new Float32Array(SEG), new Float32Array(SEG)];
-    const weight = new Float32Array(SEG), wt = new Float32Array(SEG), X = new Float32Array(2 * NB * Wn), inName = session.inputNames[0];
-    for (let ci = 0; ci < nChunks; ci++) {
-      const start = ci * stride, end = Math.min(start + SEG, len), cl = end - start, last = ci === nChunks - 1, sg = seg(start);
-      const { R, I, l } = await vrAnalyse(sg, c);
-      const pr = roi - l % roi + off, nWin = (off + l + pr - 2 * off) / roi | 0;
-      const mask = [new Float32Array(NB * l), new Float32Array(NB * l)];
-      for (let wi = 0; wi < nWin; wi++) {
-        X.fill(0);
-        for (let ch = 0; ch < 2; ch++) for (let f = 0; f < NB; f++) for (let k = 0; k < Wn; k++) {
-          const t = wi * roi + k - off;
-          if (t >= 0 && t < l) { const q = f * l + t; X[(ch * NB + f) * Wn + k] = Math.hypot(R[ch][q], I[ch][q]) * sc; }
-        }
-        const res = await session.run({ [inName]: new ort.Tensor('float32', X.slice(), [1, 2, NB, Wn]) }), M = res[session.outputNames[0]].data;
-        for (let ch = 0; ch < 2; ch++) for (let f = 0; f < NB; f++) for (let k = 0; k < roi; k++) { const t = wi * roi + k; if (t < l) mask[ch][f * l + t] = M[(ch * NB + f) * roi + k]; }
-        for (const r of Object.values(res)) r.dispose && r.dispose();
-        onProgress && onProgress(0.1 + 0.9 * (ci + (wi + 1) / (nWin + 1)) / nChunks);
-        await tick();
-      }
-      for (let ch = 0; ch < 2; ch++) for (let i = 0; i < NB * l; i++) { const g = invert ? 1 - mask[ch][i] : mask[ch][i]; R[ch][i] *= g; I[ch][i] *= g; }
-      const y = await vrSynth(R, I, l, c);
-      for (let j = 0; j < cl; j++) {
-        let g = 1;
-        if (ci > 0 && j < overlap) g = j / (overlap - 1);
-        if (end < len && j >= SEG - overlap) g = Math.min(g, (SEG - 1 - j) / (overlap - 1));
-        wt[j] = g; weight[j] += g;
-      }
-      for (let ch = 0; ch < 2; ch++) for (let j = 0; j < cl; j++) { const v = j < y[ch].length ? y[ch][j] : 0; accS[ch][j] += v * wt[j]; accO[ch][j] += (sg[ch][j] - v) * wt[j]; }
-      const nn = last ? cl : stride, take = a => a.map(x => { const o = new Float32Array(nn); for (let j = 0; j < nn; j++) o[j] = x[j] / Math.max(weight[j], 1e-8); return o; });
-      if (enc[sStem]) { const o = take(accS); enc[sStem].push(o[0], o[1]); }
-      if (enc[oStem]) { const o = take(accO); enc[oStem].push(o[0], o[1]); }
-      if (!last) { for (const a of [accS, accO]) for (const x of a) { x.copyWithin(0, stride); x.fill(0, SEG - stride); } weight.copyWithin(0, stride); weight.fill(0, SEG - stride); }
-      await tick(); if (pause) await new Promise(r => setTimeout(r, pause));
-    }
-  }
-
   // ---------- runtime ----------
-  // In worker mode the worker takes over every buffer it is handed (the arrays here would come back empty), and our loops
-  // reuse their arrays, so run() hands it copies of the inputs. A copy costs far less than the model run itself.
-  function ortSetup() {
-    if (!window.ort || ort.__ppSetup) return;
-    ort.__ppSetup = true;
-    if (!ORT_PROXY) return;
-    ort.env.wasm.proxy = true;
-    const P = ort.InferenceSession.prototype, run0 = P.run;
-    P.run = function (feeds, a, b) {
-      const f = {};
-      for (const k in feeds) {
-        const t = feeds[k];
-        f[k] = t instanceof ort.Tensor && t.location === 'cpu' && t.type !== 'string' ? new ort.Tensor(t.type, t.data.slice(), t.dims) : t;
-      }
-      return run0.call(this, f, a, b);
-    };
-  }
-  const loadOrt = () => window.ort ? Promise.resolve(ortSetup()) : new Promise((res, rej) => {
-    const s = document.createElement('script'); s.src = ORT + 'ort.all.min.js'; s.onload = () => { ortSetup(); res(); }; s.onerror = () => rej(new Error('Could not load onnxruntime-web'));
+  const loadOrt = () => window.ort ? Promise.resolve() : new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = ORT + 'ort.all.min.js'; s.onload = res; s.onerror = () => rej(new Error('Could not load onnxruntime-web'));
     document.head.appendChild(s);
   });
   async function makeSession(key, gpu, lv) {
@@ -1436,15 +1135,15 @@
     if (engineDead) throw new Error('The audio engine crashed earlier and cannot recover until the app is reloaded. Reload the app, then try again.');
     const buf = await getPart(key);
     if (!buf) throw new Error('Model file "' + key + '" is missing. Press Split again to download it.');
-    let u8 = new Uint8Array(buf);
+    const u8 = new Uint8Array(buf);
     if (u8.length < 1024 || u8[0] === 0x3C) {                          // a 404/HTML page or truncated file got saved: drop it so the next run re-downloads
       await idbDel(key).catch(() => {});
       throw new Error('The downloaded model "' + key + '" was not a valid ONNX file (' + u8.length + ' bytes). I deleted it: press Split again to re-download.');
     }
-    ort.env.wasm.wasmPaths = ORT;
+    ort.env.wasm.wasmPaths = ORT; tagHw.add('CPU');   // in the page: WebAssembly on the CPU
     const threads = lv && lv.custom ? (self.crossOriginIsolated && lv.threads ? Math.min(lv.threads, navigator.hardwareConcurrency || lv.threads) : 1) : !lv && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;   // custom: the person's pick
     const big = u8.length > 100e6;                                       // Demucs (316 MB): keep every extra copy of the weights out of memory
-    const base = { graphOptimizationLevel: lv || big || /^(mdx_|mx_)/.test(key) ? 'basic' : 'all' };
+    const base = { graphOptimizationLevel: lv || big || /^mdx_/.test(key) ? 'basic' : 'all' };
     if (big) { base.enableCpuMemArena = false; base.enableMemPattern = false; base.executionMode = 'sequential'; }   // MDX: 'all' makes the load slow and memory hungry
     if (lv && lv.lean) { base.enableCpuMemArena = false; base.enableMemPattern = false; base.executionMode = 'sequential'; }
     // try in order: WebGPU (if asked) -> wasm with threads -> wasm single thread, basic optimization (smallest memory)
@@ -1457,12 +1156,12 @@
     for (const t of tries) {
       try {
         ort.env.wasm.numThreads = t.th;
-        if (!u8.byteLength) u8 = new Uint8Array(await getPart(key));   // worker mode moved the last try's copy into the worker
+        ort.env.wasm.proxy = false;   // worker mode hands our input buffers to the worker (detaching them), and our loops reuse those buffers
         await new Promise(r => setTimeout(r, 30));          // let the status text paint first
         return await ort.InferenceSession.create(u8, Object.assign({}, base, { executionProviders: t.eps, graphOptimizationLevel: t.opt }));
       } catch (e) {
-        last = e; if (!first) first = e; console.warn('session create failed', key, t, e); proxyFailed(e);
-        if (/abort|not initialized|initializeWebAssembly|initWasm/i.test(errText(e))) { engineDead = true; break; }   // retrying after an abort only produces "WebAssembly is not initialized yet" and hides the real cause
+        last = e; if (!first) first = e; console.warn('session create failed', key, t, e);
+        if (/abort|not initialized|initializeWebAssembly/i.test(errText(e))) { engineDead = true; break; }   // retrying after an abort only produces "WebAssembly is not initialized yet" and hides the real cause
         await new Promise(r => setTimeout(r, 50));
       }
     }
@@ -1518,18 +1217,12 @@
   const hwName = a => { a = String(a || ''); return /^nnapi$/i.test(a) ? 'NPU (NNAPI)' : /npu|nnapi|gpu/i.test(a) && /cpu/i.test(a) ? 'NPU + CPU' : /npu|nnapi|gpu/i.test(a) ? 'NPU' : 'CPU'; };
   const sepLabel = () => sepHw && sepHw.hw ? 'Separating on the ' + sepHw.hw + (sepHw.burst && /NPU/.test(sepHw.hw) ? ' (top speed)' : '') + '\u2026' : 'Separating\u2026';
   const sepSeen = acc => { if (!acc) return; sepHw = sepHw || { hw: null, why: null, switched: false }; sepHw.hw = hwName(acc); if (/NPU/.test(sepHw.hw)) { sepHw.why = null; sepHw.switched = false; } };
-  // Toast from Java the moment a model's first piece has run (where it really ran, how long it took) or a run failed, so the
-  // hardware and any NPU trouble are known at the start of a split, not at the end.
+  // Java reports the moment a model's first piece has run (where it really ran) or a run failed, so the status line says
+  // "Separating on the NPU/CPU" (with its "Why?") from the start of a split. No toast: the status line is the one place for it.
   const ranToast = e => {
-    if (!e) return;
-    const hw = /npu|nnapi|gpu/i.test(String(e.accel)) ? 'the NPU' : 'the CPU', t = e.firstSec != null ? ' (first piece ' + (+e.firstSec).toFixed(1) + ' s)' : '';
-    if (!e.failed) {
-      sepSeen(e.accel);
-      if (hw === 'the CPU') { if (e.why) sepHw.why = e.why; if (e.switched) sepHw.switched = true; }
-    }
-    if (!window.ppToast) return;
-    window.ppToast(e.failed ? 'Stems: ' + e.model + ' failed on ' + hw + ': ' + e.why
-      : 'Stems: ' + e.model + ' running on ' + hw + t + (e.why && hw === 'the CPU' ? '. Not on the NPU: ' + e.why : ''));
+    if (!e || e.failed) return;
+    sepSeen(e.accel);
+    if (!/npu|nnapi|gpu/i.test(String(e.accel))) { if (e.why) sepHw.why = e.why; if (e.switched) sepHw.switched = true; }
   };
   /** The explanation behind "Why?", in full sentences, or '' when there is nothing to explain. */
   const sepWhy = () => {
@@ -1603,8 +1296,8 @@
         }
       } else if (m.kind === 'demucs') out = await NP.separate(Object.assign({ kind: 'demucs', model: id, sources: m.sources }, base));
       else if (m.kind === 'scnet') out = await NP.separate(Object.assign({ kind: 'scnet', model: id }, base));
-      else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, m.hop ? { hop: m.hop, sources: m.sources, swap: !!m.swap } : {}, base));
-      else if (m.kind === 'mega') out = await NP.separate(Object.assign({ kind: 'mega', model: id, sources: W.map(n => n === 'Instrumental' ? 'mega_vocal' : 'mega_' + MEGA_INST.find(k => megaName(k) === n)) }, base));   // one head per wanted track
+      else if (m.kind === 'rofo') out = await NP.separate(Object.assign({ kind: 'rofo', model: id }, m.hop ? { hop: m.hop, sources: m.sources, swap: !!m.swap } : {}, m.sr ? { sr: m.sr } : {}, m.cpu ? { cpu: true } : {}, base));
+      else if (m.kind === 'mega') out = await NP.separate(Object.assign({ kind: 'mega', model: id, sources: W.map(n => { const k = (n === 'Instrumental' || n === 'Vocals') ? 'vocal' : MEGA_INST.find(k => megaName(k) === n); if (!k) throw new Error('Mega has no track called ' + n); return 'mega_' + k; }) }, base));   // one head per wanted track
       else if (m.kind === 'vr') out = await NP.separate(Object.assign({ kind: 'vr', model: id, vr: m.vr, invert: !!m.invert, sstem: m.sstem || (m.invert ? 'Vocals' : 'Instrumental'), ostem: m.ostem || (m.invert ? 'Instrumental' : 'Vocals') }, base));
       else if (m.kind === 'multi') out = await NP.separate(Object.assign({ kind: 'multi', passes: m.passes.map(p => p.kind === 'drumsep'
           ? { kind: 'drumsep', model: p.key, stems: p.stems }
@@ -1660,6 +1353,11 @@
   const outName = (id, n) => { const o = MODELS[id] && MODELS[id].out; return (o && o[n]) || n; };
   const engName = (id, n) => { const o = MODELS[id] && MODELS[id].out; if (o) for (const k in o) if (o[k] === n) return k; return n; };
   async function run(id, pcm, wanted, opts, status, onProgress) {
+    if (MODELS[id] && MODELS[id].kind === 'mega') {                    // Mega's All vocals head is the engine's Vocals, so clean-up (mute gaps, vocal check) works on it
+      const r = await runEngine(id, pcm, [...new Set(wanted.map(n => n === 'All vocals' ? 'Vocals' : n))], opts, status, onProgress);
+      const o = {}; for (const k in r) o[k === 'Vocals' ? 'All vocals' : k] = r[k];
+      return o;
+    }
     if (!(MODELS[id] && MODELS[id].out)) return runEngine(id, pcm, wanted, opts, status, onProgress);
     const res = await runEngine(id, pcm, [...new Set(wanted.map(n => engName(id, n)))], Object.assign({}, opts, { judge: null, gate: 0, mask: null, nmask: null }), status, onProgress);
     const out = {}; for (const k in res) out[outName(id, k)] = res[k];
@@ -1704,17 +1402,6 @@
         await separate4(pcm, sess, outs, onProgress, chunks => { maskChunks(mask, nm, chunks); chunks.forEach((c, k) => enc[k].push(c[0], c[1])); }, lv ? lv.pause[0] : 0, lv ? lv.ye : 0);
         return Object.fromEntries(outs.map((o, k) => [o.name, enc[k].finish()]).filter(q => q[1]));   // already {blob, ext}
       } finally { sess.forEach(x => x.release && x.release()); }
-    }
-    if (m.kind === 'multi' && m.web) return separateMulti(m, pcm, W, mkEnc, opts, status, onProgress);
-    if (m.kind === 'vr' && m.web) {
-      status('Loading model…');
-      const sess = await makeSession(id, opts.gpu, opts.lv);
-      try {
-        const enc = {}; W.forEach(n => { enc[n] = mkEnc(n); });
-        status('Separating…');
-        await separateVr(m, pcm, sess, enc, m.sstem || (m.invert ? 'Vocals' : 'Instrumental'), m.ostem || (m.invert ? 'Instrumental' : 'Vocals'), onProgress, opts.lv ? opts.lv.pause[1] : 0);
-        const out = {}; W.forEach(n => { const r = enc[n].finish(); if (r) out[n] = r; }); return out;
-      } finally { sess.release && sess.release(); }
     }
     if (m.kind === 'multi' || m.kind === 'scnet' || m.kind === 'rofo' || m.kind === 'vr' || m.kind === 'mega') throw new Error('This model set runs in the Android app only.');
     if (m.kind === 'mdx') {
@@ -3005,20 +2692,30 @@
     small: ['Xenova/whisper-small', 'Any language: Small (~250 MB)'],
     distil_med_en: ['distil-whisper/distil-medium.en', 'English Distil-Medium (~400 MB, very accurate, big phones)', { en: 1, big: 400, noGpu: 1 }],
     medium_en: ['Xenova/whisper-medium.en', 'English Medium (~750 MB, most accurate, flagship phones, slow)', { en: 1, big: 750, noGpu: 1 }],
-    turbo: ['onnx-community/whisper-large-v3-turbo', 'Any language: Large-v3 Turbo (~1 GB, experimental, flagship phones)', { big: 1000, mel: 128, noGpu: 1 }]
+    turbo: ['onnx-community/whisper-large-v3-turbo', 'Any language: Large-v3 Turbo (~1 GB, experimental, flagship phones)', { big: 1000, mel: 128, noGpu: 1, noTr: 1 }]
   };
+  // What each transcriber is good at, for the model list (window.ppPickList) in Lyrics and captions. g: 0 English, 1 any language.
+  const WH_INFO = {
+    base_en:       { g: 0, n: 'English Base', sz: '~75 MB', rec: 'English', pro: 'quick and accurate for English; can use the GPU', con: 'English only: for Translate to English, Base is used', use: 'The everyday pick for English lyrics and subtitles.' },
+    parakeet:      { g: 0, n: 'Parakeet TDT', sz: '~650 MB', pro: 'the most accurate English here, with the most precise word timing for sing-along', con: 'English only; big download; Android app only; on the CPU unless \u201cParakeet on the NPU\u201d is on (Snapdragon 8 Gen 3)', use: 'The best English lyrics and sing-along timing, when the download is no problem.' },
+    tiny_en:       { g: 0, n: 'English Tiny', sz: '~40 MB', pro: 'the smallest and fastest', con: 'misses more words than Base', use: 'Older phones, or a quick first draft.' },
+    distil_en:     { g: 0, n: 'English Distil-Small', sz: '~170 MB', pro: 'close to Small’s accuracy at about twice its speed', con: 'bigger than Base', use: 'More accuracy than Base without Small’s wait.' },
+    small_en:      { g: 0, n: 'English Small', sz: '~250 MB', pro: 'more accurate than Base', con: 'slower than Base and Distil-Small', use: 'Hard-to-hear vocals when you can wait.' },
+    distil_med_en: { g: 0, n: 'English Distil-Medium', sz: '~400 MB', pro: 'very accurate, quicker than Medium', con: 'needs plenty of free memory; no GPU option', use: 'Phones with lots of memory.' },
+    medium_en:     { g: 0, n: 'English Medium', sz: '~750 MB', pro: 'the most accurate English Whisper', con: 'slow; needs lots of free memory; no GPU option', use: 'Flagship phones, when accuracy matters most.' },
+    tiny:          { g: 1, n: 'Tiny', sz: '~40 MB', pro: 'any language; the smallest and fastest', con: 'the least accurate here', use: 'A quick draft in another language.' },
+    base:          { g: 1, n: 'Base', sz: '~75 MB', rec: 'other languages', pro: 'any language, and it can translate to English', con: 'less accurate on English than English Base', use: 'Songs and videos in other languages on most phones. Translate to English uses it when an English-only model is picked.' },
+    small:         { g: 1, n: 'Small', sz: '~250 MB', pro: 'any language, more accurate than Base', con: 'slower than Base', use: 'Other languages when you can wait.' },
+    turbo:         { g: 1, n: 'Large-v3 Turbo', sz: '~1 GB', pro: 'the most accurate Whisper for other languages', con: 'cannot translate (Small does that instead); experimental; needs lots of free memory; slow on most phones', use: 'Other languages on flagship phones.' },
+    qwen:          { g: 1, n: 'Qwen3-ASR 0.6B', sz: '~2.5 GB', pro: 'many languages; a newer kind of speech model than Whisper', con: 'cannot translate (Small does that instead); experimental; needs lots of free memory; the biggest download; Android app only', use: 'Worth a try on a phone with plenty of memory. If it fails, Base is used instead.' }
+  };
+  const WH_GROUPS = ['English only', 'Any language'];
   const whEn = k => !!(WH[k] && WH[k][2] && WH[k][2].en);
+  const whCanTranslate = k => !!WH[k] && !whEn(k) && !(WH[k][2] && (WH[k][2].qw || WH[k][2].noTr));   // Turbo and Qwen3-ASR cannot translate
   const whPk = k => !!(WH[k] && WH[k][2] && WH[k][2].pk);
   const whOk = k => !!WH[k] && ((!whPk(k) && !WH[k][2]?.qw) || NATIVE);   // Parakeet only exists in the app
   const LANGS = [['', 'Auto-detect'], ['english', 'English'], ['spanish', 'Spanish'], ['french', 'French'], ['german', 'German'], ['italian', 'Italian'], ['portuguese', 'Portuguese'], ['dutch', 'Dutch'], ['russian', 'Russian'], ['polish', 'Polish'], ['turkish', 'Turkish'], ['arabic', 'Arabic'], ['hindi', 'Hindi'], ['japanese', 'Japanese'], ['korean', 'Korean'], ['chinese', 'Chinese'], ['indonesian', 'Indonesian'], ['swedish', 'Swedish'], ['ukrainian', 'Ukrainian']];
   let tfMod = null, asr = null, asrId = '';
-  // transformers.js (Whisper, Bloopy's chat and voice) has its own copy of onnxruntime-web: same background-worker mode.
-  // The library copies its inputs for the worker itself.
-  const tfImport = async () => {
-    const m = await import(TF_URL);
-    try { if (ORT_PROXY && m.env.backends.onnx.wasm) m.env.backends.onnx.wasm.proxy = true; } catch (e) { if (typeof ppCaught === "function") ppCaught(e); }
-    return m;
-  };
   // Optional: run Whisper on the phone's GPU (WebGPU). Off unless ticked in the Whisper panel; any failure drops back to the CPU for the rest of the session.
   let wGpuFailed = false;
   const wGpu = () => { try { return !wGpuFailed && !!navigator.gpu && localStorage.getItem('ppvWGpu') === '1'; } catch (e) { return false; } };
@@ -3026,7 +2723,7 @@
     const ent0 = Object.values(WH).find(v => v[0] === id), dev = wGpu() && !(ent0 && ent0[2] && ent0[2].noGpu) ? 'webgpu' : 'wasm', key = id + '|' + dev;   // the biggest models are too large for the GPU path
     if (asr && asrId === key) return asr;
     if (asr) { try { await asr.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } asr = null; asrId = ''; }
-    if (!tfMod) { status('Loading Whisper…'); tfMod = await tfImport(); }
+    if (!tfMod) { status('Loading Whisper…'); tfMod = await import(TF_URL); }
     const cb = p => { if (p && p.status === 'progress' && p.file) status('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); else if (p && p.status === 'ready') status('Whisper ready.'); };
     if (dev === 'webgpu') {
       try {
@@ -3103,7 +2800,7 @@
   let whTok = null, whTokId = '';
   async function whTokenizer(repo, status) {
     if (whTok && whTokId === repo) return whTok;
-    if (!tfMod) { status('Loading text tools…'); tfMod = await tfImport(); }
+    if (!tfMod) { status('Loading text tools…'); tfMod = await import(TF_URL); }
     whTok = await tfMod.AutoTokenizer.from_pretrained(repo); whTokId = repo; return whTok;
   }
   let whBankCache = null, whFft = null, whWin = null;
@@ -3169,15 +2866,16 @@
     const code = o.lang ? WH_CODE[o.lang] : '';
     let langId = c.lang && code ? (c.lang['<|' + code + '|>'] || 0) : 0;   // 0 = let the model detect it on the first window, then keep it
     const langIds = c.lang ? Object.values(c.lang) : [], taskId = c.task ? (o.task === 'translate' ? c.task.translate : c.task.transcribe) : 0;
-    const total = regs.reduce((n, r) => n + r[1] - r[0], 0) || 1, raw = []; let done = 0, gpuNote = '';
+    const total = regs.reduce((n, r) => n + r[1] - r[0], 0) || 1, raw = []; let done = 0, gpuNote = '', whHw = '';   // whHw: ' on the NPU + CPU' / ' on the CPU' once the first window says
     for (const [ra, rb] of regs) {
       let seek = ra;
       while (seek < rb - 0.3) {
         const t0 = performance.now(), wl = Math.min(30, rb - seek);
-        status('Transcribing… ' + Math.round((done + seek - ra) / total * 100) + '%'); await tick();
+        status('Transcribing' + whHw + '\u2026 ' + Math.round((done + seek - ra) / total * 100) + '%'); await tick();
         const mel = whMel(x, Math.floor(seek * 16000), Math.floor((seek + wl) * 16000), nMel);
         const r = await NP.whisperRun({ enc: k + '_enc', dec: k + '_dec', mel: await toB64(mel), dims: [1, nMel, 3000], sot: c.sot, eot: c.eot, noTs: c.noTs, tsBegin: c.tsBegin, useLang: !!c.lang, lang: langId, langIds: langId ? [] : langIds, task: taskId, suppress: c.suppress, beginSuppress: c.beginSuppress, timestamps: true, maxTokens: 224, encFloat: hasF ? k + '_encf' : undefined });
         if (r.lang) langId = r.lang;
+        whHw = r.accel === 'GPU' ? ' on the NPU + CPU' : ' on the CPU';   // the encoder ran through NNAPI/QNN; the decoder always runs on the CPU
         if (hasF && !gpuNote) {                                          // first window tells us where the encoder really ran
           gpuNote = r.accel === 'GPU' ? 'Subtitles: encoder is running on the phone GPU/NPU.' : 'The phone GPU was not faster than the CPU here, so the CPU is used. The GPU option was turned off.';
           if (r.accel !== 'GPU') { try { localStorage.setItem('ppvWGpu', '0'); const cb = document.getElementById('ppv-wgpu'); if (cb) cb.checked = false; await NP.remove({ id: k + '_encf' }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
@@ -3245,7 +2943,7 @@
     };
     for (const [ra, rb] of regs) for (let q = ra; q < rb - 0.2;) {
       const end = rb - q <= 10 ? rb : quietest(q + 5, q + 10);
-      status('Transcribing with Qwen… ' + Math.round(done / total * 100) + '%'); await tick();
+      status('Transcribing with Qwen on the CPU\u2026 ' + Math.round(done / total * 100) + '%'); await tick();
       const s = Math.floor(q * 16000), e = Math.min(x.length, Math.floor(end * 16000));
       const r = await NP.qwenRun({ mel: await toB64(whMel(x, s, e, 128)), len: Math.max(8, Math.floor((e - s) / 160)) });
       if (r.text) cues.push({ start: q, end, text: r.text });
@@ -3261,13 +2959,23 @@
     const OWN = 30, OV = 3, FR = 0.08, pieces = [], words = [];
     for (const [ra, rb] of regs) for (let q = ra; q < rb - 0.01; q += OWN) pieces.push({ own0: q, own1: Math.min(rb, q + OWN), ra, rb });
     const total = pieces.reduce((n, p) => n + p.own1 - p.own0, 0) || 1; let doneS = 0;
+    // "Parakeet on the NPU" (Whisper panel, app only): the ready-made NPU encoder on Snapdragon 8 Gen 3, downloaded the first time
+    // it is used; other phones, and a failed load, stay on the CPU. Its download and loading notes arrive as progress events.
+    let npu = false; try { npu = localStorage.getItem('ppvPkNpu') === '1'; } catch (e) {}
+    let hw = '', noted = false, pkT = 0, pkA = 0;
+    const nh = npu && NP.addListener ? await NP.addListener('progress', e => { if (e && e.note) status(e.note); }).catch(() => null) : null;
+    try {
     for (const p of pieces) {
       const t0 = performance.now();
-      status('Transcribing… ' + Math.round(doneS / total * 100) + '%'); await tick();
+      status('Transcribing' + (hw ? ' on the ' + hw : '') + '\u2026 ' + Math.round(doneS / total * 100) + '%'); await tick();
       const s0 = Math.max(p.ra, p.own0 - OV), s1 = Math.min(p.rb, p.own1 + OV), last = p.own1 >= p.rb - 1e-6;
       const pcm = x.subarray(Math.floor(s0 * 16000), Math.min(x.length, Math.ceil(s1 * 16000)));
       if (pcm.length >= 3200) {
-        const r = await NP.parakeetRun({ pre: 'pk_pre', enc: 'pk_enc', dec: 'pk_dec', pcm: await toB64(pcm), n: pcm.length, vocab: vo.V, blank: vo.blank });
+        const tr0 = performance.now();
+        const r = await NP.parakeetRun({ pre: 'pk_pre', enc: 'pk_enc', dec: 'pk_dec', pcm: await toB64(pcm), n: pcm.length, vocab: vo.V, blank: vo.blank, npu });
+        if (r.accel) hw = r.accel === 'NPU' ? 'NPU' : 'CPU';
+        if (hw && pieces.length > 1 && p !== pieces[0]) { pkT += performance.now() - tr0; pkA += pcm.length / 16000; }   // the first piece also loads the model
+        if (npu && r.npuNote && !noted) { noted = true; console.warn('Parakeet NPU:', r.npuNote); status('Parakeet runs on the CPU: ' + r.npuNote + '.'); await tick(); }
         const tk = r.tokens || [], fr = r.frames || [], du = r.durs || []; let w = null;
         const push = () => { if (w && w.text) { const st = s0 + w.f0 * FR; if (!(st < p.own0 - 1e-3 || (!last && st >= p.own1))) words.push({ s: st, e: s0 + w.f1 * FR, text: w.text }); } w = null; };
         for (let i = 0; i < tk.length; i++) {
@@ -3281,6 +2989,9 @@
       doneS += p.own1 - p.own0;
       await ease(performance.now() - t0, 0, 'whn', s1 - s0);
     }
+    } finally { if (nh) try { nh.remove(); } catch (e) {} }
+    // How fast it ran (model loading left out), kept for the result line and for comparing the NPU with the CPU
+    if (pkA > 0) { window.__ppPkSpeed = { hw, x: pkA / (pkT / 1000) }; console.log('Parakeet on the ' + hw + ': ' + (pkA / (pkT / 1000)).toFixed(1) + 'x real time'); }
     words.sort((a, b) => a.s - b.s);
     for (let i = 0; i + 1 < words.length; i++) if (words[i].e > words[i + 1].s) words[i].e = Math.max(words[i].s + 0.04, words[i + 1].s);
     return words;
@@ -3617,10 +3328,42 @@
     if (NATIVE) NP.keepAlive({ on: true }).catch(() => {});
     try {
       if (o.lv && o.lv.wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+      // Translate to English in two steps (o.tr = a translator other than Whisper's own): the picked model writes down what is sung or
+      // said, in its own language, then the translator turns each line into English. Every line keeps its start and end time.
+      // Any listener can be used that way, Large-v3 Turbo and Qwen3-ASR included; only the English-only ones cannot hear other languages.
+      const tr = o.task === 'translate' && o.tr && o.tr !== 'whisper' ? o.tr : '';
+      if (tr) {
+        let oo = Object.assign({}, o, { task: 'transcribe' });
+        if (oo.lang === 'english') oo.lang = '';
+        if (WH_INFO[oo.size] && WH_INFO[oo.size].g === 0) { status('This model only hears English: listening with ' + WH_INFO.small.n + ' instead\u2026'); oo.size = 'small'; }
+        const src = await transcribeRun(t, oo, status);
+        return await trCues(src, tr, status);
+      }
       const cues = await transcribeRun(t, o, status);
       try { rpAltsSave(t.dbId, cues); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }                  // alternative wordings live beside the subtitles, for the editor's Repeats tab
       return cues.map(c => c.w ? { start: c.start, end: c.end, text: c.text, w: c.w } : { start: c.start, end: c.end, text: c.text });
     } finally { if (NATIVE) NP.keepAlive({ on: false }).catch(() => {}); wl && wl.release().catch(() => {}); heavyJob = false; }
+  }
+  // Second step of Translate to English: the written-down lines go through the picked translator, one for one, same timing.
+  // A repeated line (a chorus) is translated once. Word timings belong to the original words, so they are dropped.
+  // If Hy-MT cannot run, ML Kit takes over; if neither can, the error says why.
+  async function trCues(cues, tr, status) {
+    window.__ppvRep = null;   // the repeated-line notes were about the original words
+    const texts = cues.map(c => String(c.text || '').replace(/\s+/g, ' ').trim()), uniq = Array.from(new Set(texts.filter(Boolean)));
+    if (!uniq.length) return cues.map(c => ({ start: c.start, end: c.end, text: c.text }));
+    const NT = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PPTranslate;
+    const viaMlKit = async () => {
+      if (!NT) throw new Error('No translator is available here.');
+      status('Translating with Google ML Kit (the first time for a language it downloads a small pack)\u2026');
+      return lyTrNative(NT, uniq, '', 'en', (d, n) => status('Translating\u2026 ' + d + ' of ' + n + ' lines'), () => true);
+    };
+    let out;
+    if (HYMT[tr]) {
+      try { out = await hyTranslate(uniq, { model: tr, to: 'en', lyrics: true, status, free: window.__ppvChatFree }); }
+      catch (e) { console.warn('Hy-MT failed', e); if (!NT) throw e; status(HYMT[tr].n + ' could not run (' + errText(e).slice(0, 80) + '). Using Google ML Kit\u2026'); out = await viaMlKit(); }
+    } else out = await viaMlKit();
+    const map = new Map(); uniq.forEach((u, i) => map.set(u, out && out[i] ? out[i] : u));
+    return cues.map((c, i) => ({ start: c.start, end: c.end, text: map.get(texts[i]) || c.text }));
   }
   // The song as 16 kHz mono for speech models. With o.clean the music is removed first (or previously split vocals are reused).
   async function whAudio(t, o, status) {
@@ -3863,7 +3606,14 @@
   }
   async function transcribeRun(t, o, status) {
     let pipe = null;
-    if (o.task === 'translate' && whEn(o.size)) { o = Object.assign({}, o, { size: 'base' }); status('Translating needs the multilingual Base model…'); }
+    // Translate to English: only the multilingual Whisper models can do it. The English ones (and Parakeet) only write English,
+    // Large-v3 Turbo was trained without translation and Qwen3-ASR has no translate mode, so all of them kept the song's own language.
+    // And "English" as the song's language told Whisper the audio already was English, so it wrote the words down as they were: when
+    // translating, the language is the source language, and English there means "work it out".
+    if (o.task === 'translate') {
+      if (!whCanTranslate(o.size)) { const to = whEn(o.size) ? 'base' : 'small'; status('Translating needs a multilingual Whisper: using ' + WH_INFO[to].n + '\u2026'); o = Object.assign({}, o, { size: to }); }
+      if (o.lang === 'english') o = Object.assign({}, o, { lang: '' });
+    }
     const x = o.x || await whAudio(t, o, status);   // o.x: vocals already pulled out (the vocal vote reuses one Spleeter pass)
     const dur = x.length / 16000, acc = Math.max(0, Math.min(2, Math.round(+o.acc || 0)));
     // Only the parts with speech or singing go to Whisper. Each part is cut into 90 s pieces that overlap by 4 s, and a line belongs to the
@@ -3902,7 +3652,7 @@
       const total = pieces.reduce((n, p) => n + p.own1 - p.own0, 0) || 1; let doneS = 0;
       for (const p of pieces) {
         const t0 = performance.now();
-        st('Transcribing… ' + Math.round(doneS / total * 100) + '%'); await tick();
+        st('Transcribing on the ' + (/\|webgpu$/.test(asrId) ? 'GPU' : 'CPU') + '\u2026 ' + Math.round(doneS / total * 100) + '%'); await tick();
         const s0 = Math.max(p.ra, p.own0 - OV), s1 = Math.min(p.rb, p.own1 + OV), last = p.own1 >= p.rb - 1e-6;
         const kw = { return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 };
         if (acc > 0 && k === 0) kw.num_beams = 4;                       // beam search: weighs several wordings before choosing one (slower)
@@ -4076,6 +3826,71 @@
     }
     return out;
   }
+  // Hy-MT translators (Tencent, Apache 2.0), as LiteRT-LM files: Android app only. They run in their own engine (trLoad/trRun), on the phone
+  // GPU when it can, so Bloopy's chat model is never swapped out under them. One text per conversation, as the models expect.
+  const HYMT = {
+    hymt3: { n: 'Hy-MT3', lid: 'lm_hymt3', mb: 1830, v3: true, url: 'https://huggingface.co/litert-community/Hy-MT3-1.8B/resolve/main/Hy-MT3-1.8B_int8.litertlm' },
+    hymt2: { n: 'Hy-MT2', lid: 'lm_hymt2', mb: 1830, url: 'https://huggingface.co/litert-community/Hy-MT2-1.8B/resolve/main/Hy-MT2-1.8B_int8.litertlm' }
+  };
+  // What each translator is good at, for the translator list (window.ppPickList). g: 0 = on-device AI, 1 = quick.
+  const TR_INFO = {
+    hymt3:  { g: 0, n: 'Hy-MT3', sz: '~1.8 GB', rec: 'best', pro: 'the most accurate here; 102 languages; keeps the feel of a lyric line', con: 'a big one-time download; a few lines a second, so a whole film takes a while', use: 'Songs, lyrics and short videos, when the translation should read well.' },
+    hymt2:  { g: 0, n: 'Hy-MT2', sz: '~1.8 GB', pro: 'almost as good as Hy-MT3, same speed', con: '33 languages; its maker says it mistranslates more often than Hy-MT3', use: 'If Hy-MT3 does not start on this phone.' },
+    mlkit:  { g: 1, n: 'Google ML Kit', sz: '~30 MB a language', pro: 'very quick; small language packs', con: 'plainer, more word-for-word translations, rougher on lyrics', use: 'A whole film’s subtitles, or when storage is tight.' },
+    whisper:{ g: 1, n: 'Whisper (the old way)', sz: 'no extra download', pro: 'listens and translates in one step', con: 'only Tiny, Base or Small can do it, so it hears and translates the least well', use: 'Only if the others are not downloaded and there is no internet.' }
+  };
+  const TR_GROUPS = ['On-device AI translators', 'Quick'];
+  const hyReady = async k => { try { return !!(NATIVE && HYMT[k] && (await NP.exists({ id: HYMT[k].lid })).ready); } catch (e) { return false; } };
+  // Translates lines one-for-one (same count, same order; a line that could not be translated stays as it was).
+  // Lines go in batches with their line breaks kept, so the model sees the lines around each one; a batch that comes back with
+  // another number of lines is redone one line at a time. o: { model, to (language code), lyrics, status, alive }.
+  async function hyTranslate(lines, o) {
+    if (!NATIVE) throw new Error('The Hy-MT translators run in the Android app only.');
+    const m = HYMT[o.model] || HYMT.hymt3, say = o.status || (() => {}), alive = o.alive || (() => true), to = lyName(o.to || 'en');
+    if (!(await hyReady(o.model in HYMT ? o.model : 'hymt3'))) { say('Downloading ' + m.n + ' (about ' + (m.mb / 1000).toFixed(1) + ' GB, once)\u2026'); await nativeFetch(m.lid, m.url, say); }
+    if (o.free) { try { await o.free(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }   // Bloopy's chat model gives its memory to the translator
+    say('Starting ' + m.n + '\u2026');
+    const lr = await NP.trLoad({ id: m.lid, gpu: true });
+    const hw = /gpu/i.test(String(lr && lr.backend)) ? 'GPU' : 'CPU';
+    const out = lines.slice(), todo = [];
+    lines.forEach((l, i) => { if (String(l || '').trim()) todo.push(i); });
+    const zhTo = { English: '英语' }[to];
+    const prompt = (txt, many) => {
+      const zh = zhTo && /[\u4e00-\u9fff]/.test(txt) && !/[\u3040-\u30ff\uac00-\ud7af]/.test(txt);   // Chinese source: the publisher's Chinese prompt
+      if (many) return zh ? '请将以下文本准确翻译为' + zhTo + '。\n你必须在译文中保留等量的换行，每行对应原文的一行，不要合并或拆分行。\n\n' + txt
+        : 'Please accurately translate the following text into ' + to + '.\nYou must keep exactly the same number of lines: each line of the translation matches one line of the text. Do not merge or split lines.' + (o.lyrics && m.v3 ? ' These are song lyrics: keep the meaning and the feeling of each line.' : '') + '\n\n' + txt;
+      if (m.v3) return zh ? '将以下文本翻译为' + zhTo + '，注意只需要输出翻译后的结果，不要额外解释：\n\n' + txt : 'Translate the following text into ' + to + '. Note that you should only output the translated result without any additional explanation:\n\n' + txt;
+      return zh ? '将以下文本翻译为' + zhTo + '，注意只需要输出翻译后的结果，不要额外解释：\n\n' + txt : 'Translate the following segment into ' + to + ', without additional explanation.\n\n' + txt;
+    };
+    const clean = s => String(s || '').replace(/<\/?(think|target|source)>/g, '').trim();
+    const one = async txt => clean((await NP.trRun({ prompt: prompt(txt, false), maxNew: Math.min(1024, 48 + txt.length * 3) })).text).replace(/\s*\n\s*/g, ' ');
+    let done = 0;
+    const show = () => say('Translating on the ' + hw + '\u2026 ' + done + ' of ' + todo.length + ' lines');
+    try {
+      for (let a = 0; a < todo.length;) {
+        if (!alive()) return null;
+        const batch = []; let chars = 0;
+        while (a < todo.length && batch.length < 8 && (!batch.length || chars + lines[todo[a]].length < 480)) { batch.push(todo[a]); chars += lines[todo[a]].length + 1; a++; }
+        show();
+        const src = batch.map(i => String(lines[i]).replace(/\s*\n\s*/g, ' ').trim());
+        let got = null;
+        if (batch.length > 1) {
+          try {
+            const r = clean((await NP.trRun({ prompt: prompt(src.join('\n'), true), maxNew: Math.min(1536, 64 + chars * 3) })).text).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            if (r.length === batch.length) got = r;
+          } catch (e) { console.warn('Hy-MT batch failed, going line by line', e); }
+        }
+        if (!got) { got = []; for (const s of src) { if (!alive()) return null; try { got.push(await one(s)); } catch (e) { console.warn('Hy-MT line failed', e); got.push(''); } } }
+        batch.forEach((i, k) => { if (got[k]) out[i] = got[k]; });
+        done += batch.length;
+      }
+      show();
+      return out;
+    } finally { if (!o.keep) NP.trUnload().catch(() => {}); }   // give the memory back (1.8 GB)
+  }
+  // For the video player's subtitle translator (a separate script): window.ppHyTranslate(lines, { model, to, status }).
+  window.ppHyTranslate = (lines, o) => hyTranslate(lines, Object.assign({}, o, { free: window.__ppvChatFree }));
+  window.ppHyReady = hyReady;
   // Background fetch: while online, quietly saves lyrics for songs that have none, so they are there offline. Only a near-exact title (and artist or length) match is accepted.
   const lyParseLrc = txt => { const out = [], re = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g; String(txt).split(/\r?\n/).forEach(raw => { const st = []; let m, last = 0; re.lastIndex = 0; while ((m = re.exec(raw))) { st.push(+m[1] * 60 + +m[2] + (m[3] ? +m[3].padEnd(3, '0').slice(0, 3) / 1000 : 0)); last = re.lastIndex; } const tx = raw.slice(last).trim(); if (st.length && tx) st.forEach(s => out.push({ start: s, text: tx })); }); out.sort((a, b) => a.start - b.start); return out.map((c, i) => ({ start: c.start, end: out[i + 1] ? out[i + 1].start : c.start + 4, text: c.text })); };
   // lyTried: dbId -> the title that was looked up this session (a miss is retried once the title changes, or after the app reloads).
@@ -4789,9 +4604,12 @@
       '<select id="ppv-wsize">' + Object.entries(WH).filter(e => whOk(e[0])).map(([k, v]) => '<option value="' + k + '">' + v[1] + '</option>').join('') + '</select>' +
       '<select id="ppv-wlang">' + LANGS.map(l => '<option value="' + l[0] + '">' + l[1] + '</option>').join('') + '</select>' +
       '<select id="ppv-wtask"><option value="transcribe">Write what is said</option><option value="translate">Translate to English</option></select>' +
+      '<div id="ppv-wtr-row" style="display:none"><div class="ppv-note">Translator: the model above writes down what is sung or said, then this turns each line into English. The timing stays the same.</div>' +
+      '<select id="ppv-wtr">' + Object.entries(TR_INFO).filter(e => NATIVE || e[0] === 'whisper').map(([k, v]) => '<option value="' + k + '">' + v.n + ' (' + v.sz + ')</option>').join('') + '</select></div>' +
       '<select id="ppv-wacc"><option value="0">Accuracy: Standard (1 pass, fastest)</option><option value="1">Accuracy: Careful (2 passes + beam search, ~2x slower)</option><option value="2">Accuracy: Max (3 passes, ~3x slower)</option></select>' +
       '<div class="ppv-note">Careful and Max pass over the song more than once and compare repeated lines such as choruses. Other wordings are kept for choosing in the editor.</div>' +
       '<label class="ppv-c"><input type="checkbox" id="ppv-wclean"> Remove the music first (uses Spleeter, or previously split vocals; on by default for songs)</label>' +
+      '<label class="ppv-c" id="ppv-pknpu-l" style="display:none"><input type="checkbox" id="ppv-pknpu"> Parakeet on the NPU (Snapdragon 8 Gen 3 only; a ready-made NPU file of about 1.2 GB downloads the first time; other phones keep the CPU)</label>' +
       '<label class="ppv-c" id="ppv-wgpu-l"><input type="checkbox" id="ppv-wgpu"> Use the GPU (experimental, much faster on supported devices)</label>' +
       '<div class="ppv-note">Songs get synced lyrics (Lyrics tab), videos get subtitles. Both can be exported as .srt or .lrc from the editor below. The music-removal step always uses Spleeter. If the song was already split, its saved vocals are reused and nothing is split again.</div>' +
       '<button id="ppv-wgo">Transcribe current track</button><button id="ppv-wtime" class="ppv-sec">Time the words for sing-along</button>' +
@@ -4921,7 +4739,7 @@
       try {
         const t = t0 || cur(); if (!t) throw new Error('Play or select a track first.');
         h.prog(0);
-        const r = await tagTrack(t.url, stat, h.LV(), { deep: deep.checked, progress: f => { last = Date.now(); h.prog(f); } });
+        const r = await tagTrack(t.url, tagSay(stat), h.LV(), { deep: deep.checked, progress: f => { last = Date.now(); h.prog(f); } });
         const ok = await persistTags(t.dbId, r, aeq.checked);
         h.tagOut.textContent = fmtTags(r) + (ok ? '' : '\n! Could not save the tags (storage is full).'); h.status('Tagged and saved.'); refreshCount();
       } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
@@ -4961,7 +4779,7 @@
           if (!$('#ppv-redo').checked && loadTags()[t.dbId]) { skip++; continue; }
           const tt0 = performance.now(); h.status('Tagging ' + (i + 1) + ' of ' + list.length + ': ' + t.title);
           try {
-            const r = await tagTrack(t.url, s => h.status('(' + (i + 1) + '/' + list.length + ') ' + s), lv, { deep: deep.checked, cache, progress: f => h.prog((i + f) / list.length) });
+            const r = await tagTrack(t.url, tagSay(s => h.status('(' + (i + 1) + '/' + list.length + ') ' + s)), lv, { deep: deep.checked, cache, progress: f => h.prog((i + f) / list.length) });
             if (!r.emb && !r.genre) throw new Error(r.errors.join('; ') || 'nothing detected');
             await persistTags(t.dbId, r, aeq.checked); done++;
           } catch (e) { console.warn('tag failed', t.title, e); fail++; }
@@ -5260,9 +5078,22 @@
     const wsize = $('#ppv-wsize'), wlang = $('#ppv-wlang'), wtask = $('#ppv-wtask'), wclean = $('#ppv-wclean'), wout = $('#ppv-wout'), wsrt = $('#ppv-wsrt');
     if (ls('ppvWDef') !== '2') { ls('ppvWDef', '2'); ls('ppvWSize', 'base_en'); ls('ppvWLang', 'english'); }   // one-time move to the English models
     wsize.value = whOk(ls('ppvWSize')) ? ls('ppvWSize') : 'base_en'; wlang.value = ls('ppvWLang') === null ? 'english' : ls('ppvWLang'); wtask.value = ls('ppvWTask') || 'transcribe'; wclean.checked = ls('ppvWClean') === '1';
+    if (window.ppPickList) window.ppPickList(wsize, { info: WH_INFO, groups: WH_GROUPS, max: '40vh' });
+    // "Write what is said / Translate to English" and the language go above the model list, where they are seen first (below a long list they looked gone)
+    if (wsize.parentNode) { wsize.parentNode.insertBefore(wtask, wsize); wsize.parentNode.insertBefore(wlang, wsize); }
     const syncEn = () => { wlang.disabled = whEn(wsize.value) && wtask.value !== 'translate'; };   // English models need no language; translating does
     wsize.onchange = () => { ls('ppvWSize', wsize.value); syncEn(); }; wlang.onchange = () => ls('ppvWLang', wlang.value); wtask.onchange = () => { ls('ppvWTask', wtask.value); syncEn(); }; wclean.onchange = () => ls('ppvWClean', wclean.checked ? '1' : '0');
+    { const pn = $('#ppv-pknpu'), pl = $('#ppv-pknpu-l'); if (NATIVE && pn && pl) { pl.style.display = ''; pn.checked = ls('ppvPkNpu') === '1'; pn.onchange = () => ls('ppvPkNpu', pn.checked ? '1' : '0'); } }
     { const wg = $('#ppv-wgpu'); wg.checked = ls('ppvWGpu') === '1'; wg.onchange = () => ls('ppvWGpu', wg.checked ? '1' : '0'); if (NATIVE) { const l = $('#ppv-wgpu-l'); l.lastChild.textContent = ' Use the phone GPU/NPU (experimental). Downloads a bigger model file once; if it is not faster it switches itself off'; } else if (!navigator.gpu) $('#ppv-wgpu-l').style.display = 'none'; }
+    // Translator for Translate to English (shown only then). Hy-MT3 by default in the app; the browser only has Whisper's own.
+    const wtr = $('#ppv-wtr'), wtrRow = $('#ppv-wtr-row');
+    wtr.value = TR_INFO[ls('ppvWTr')] && [...wtr.options].some(o => o.value === ls('ppvWTr')) ? ls('ppvWTr') : (NATIVE ? 'hymt3' : 'whisper');
+    const trHave = new Set();
+    const trPick = window.ppPickList ? window.ppPickList(wtr, { info: TR_INFO, groups: TR_GROUPS, max: '40vh', mark: k => trHave.has(k) ? '\u2713 downloaded' : '' }) : null;
+    (async () => { for (const k in HYMT) if (await hyReady(k)) trHave.add(k); if (trHave.size && trPick && trPick.refresh) trPick.refresh(); })();
+    wtr.onchange = () => ls('ppvWTr', wtr.value);
+    const syncTr = () => { wtrRow.style.display = wtask.value === 'translate' ? '' : 'none'; };
+    wtask.addEventListener('change', syncTr); syncTr();
     syncEn();
     { const wa = $('#ppv-wacc'); wa.value = ls('ppvWAcc') || '0'; wa.onchange = () => ls('ppvWAcc', wa.value); }
     let lastSrt = null;
@@ -5276,13 +5107,15 @@
         if (t.kind !== 'video' && lyr && lyr.has(t.dbId) && !confirm('This track already has lyrics. Replace them?')) { busy(false); return; }
         document.querySelectorAll('.ppv-bar-wh i').forEach(e => e.style.width = '0');
         const wst = t => { h.status(t); const m = /(\d+)%/.exec(t); if (m) document.querySelectorAll('.ppv-bar-wh i').forEach(e => e.style.width = m[1] + '%'); };
-        const cues = await transcribe(t, { size: wsize.value, lang: wlang.disabled ? '' : wlang.value, task: wtask.value, clean: wclean.checked, acc: +$('#ppv-wacc').value, model: h.sel.value, strength: +h.sl.value, lv: h.LV() }, wst);
+        if (wtask.value === 'translate' && HYMT[wtr.value] && !(await hyReady(wtr.value)) && !confirm(HYMT[wtr.value].n + ' is a one-time download of about ' + (HYMT[wtr.value].mb / 1000).toFixed(1) + ' GB. Continue?')) { busy(false); return; }
+        const cues = await transcribe(t, { size: wsize.value, lang: wlang.disabled ? '' : wlang.value, task: wtask.value, tr: wtr.value, clean: wclean.checked, acc: +$('#ppv-wacc').value, model: h.sel.value, strength: +h.sl.value, lv: h.LV() }, wst);
         if (!cues.length) throw new Error('No speech found.');
         if (t.kind === 'video' || !lyr) a.setSubtitles(t.dbId, cues, 'Whisper.srt'); else lyr.set(t.dbId, toLrc(cues)); if (t.kind !== 'video' && lyr) { try { a.setSubtitles(t.dbId, cues, 'Whisper.srt'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
         lastSrt = { name: t.title, text: toSrt(cues) }; wsrt.style.display = '';
         wout.textContent = cues.length + ' lines added as ' + (t.kind === 'video' ? 'subtitles' : 'synced lyrics and subtitles (tap CC on the disc to show them)') + '.\n' + cues.slice(0, 4).map(c => mmss(c.start) + '  ' + c.text).join('\n');
         { const rp = window.__ppvRep; if (rp && (rp.fixed || rp.unsure)) wout.textContent += '\n' + (rp.fixed ? rp.fixed + ' repeated line' + (rp.fixed === 1 ? '' : 's') + ' made consistent. ' : '') + (rp.unsure ? rp.unsure + ' repeated line' + (rp.unsure === 1 ? ' is' : 's are') + ' still unsure: open the editor, Repeats tab, to choose the right wording.' : ''); }
         if (window.__ppvSaved) wout.textContent += '\nVocals saved to Split tracks, so this song never needs splitting again for lyrics.';
+        { const sp = window.__ppPkSpeed; window.__ppPkSpeed = null; if (sp && whPk(wsize.value)) wout.textContent += '\nParakeet ran on the ' + sp.hw + ' at ' + sp.x.toFixed(1) + 'x real time (model loading not counted).'; }
         h.status('Done.');
       } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
       busy(false);
@@ -5792,18 +5625,20 @@
         const src = rows.filter(r => r.text.trim()); if (!src.length) { toast('Nothing to translate. Add or find lyrics first.'); return; }
         const NT = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PPTranslate;
         const w = mkEl('div'); w.style.cssText = 'display:flex;flex-direction:column;gap:8px';
-        w.innerHTML = '<div style=\"font-size:12px;opacity:.75\">Replaces the text of each line with its translation. Timing stays the same. Undo or Revert to saved brings the original back until you save. Nothing leaves the device.</div><select id=\"e-trl\">' + LY_LANGS.filter(l => l[0]).map(l => '<option value=\"' + l[0] + '\">' + l[1] + '</option>').join('') + '</select><select id=\"e-tre\">' + (NT ? '<option value=\"nat\">Device translator (Google ML Kit): fast, offline after a one-time language download</option>' : '') + '<option value=\"ai\">On-device AI (Bloopy brain): rougher</option></select><div id=\"e-trs\" class=\"rnote\"></div>';
-        const tl = w.querySelector('#e-trl'), te = w.querySelector('#e-tre'), ts = w.querySelector('#e-trs'); tl.value = ls('ppvTrLang') || 'en'; te.value = ls('ppvTrEng') === 'ai' || !NT ? 'ai' : 'nat';
+        w.innerHTML = '<div style=\"font-size:12px;opacity:.75\">Replaces the text of each line with its translation. Timing stays the same. Undo or Revert to saved brings the original back until you save. Nothing leaves the device.</div><select id=\"e-trl\">' + LY_LANGS.filter(l => l[0]).map(l => '<option value=\"' + l[0] + '\">' + l[1] + '</option>').join('') + '</select><select id=\"e-tre\">' + (NATIVE ? '<option value=\"hymt3\">Hy-MT3: the best translations, keeps the feel of each line (one-time 1.8 GB download)</option><option value=\"hymt2\">Hy-MT2: nearly as good, 33 languages (one-time 1.8 GB download)</option>' : '') + (NT ? '<option value=\"nat\">Device translator (Google ML Kit): fast, offline after a one-time language download</option>' : '') + '<option value=\"ai\">On-device AI (Bloopy brain): rougher</option></select><div id=\"e-trs\" class=\"rnote\"></div>';
+        const tl = w.querySelector('#e-trl'), te = w.querySelector('#e-tre'), ts = w.querySelector('#e-trs'); tl.value = ls('ppvTrLang') || 'en'; te.value = [...te.options].some(o => o.value === ls('ppvTrEng')) ? ls('ppvTrEng') : (NATIVE ? 'hymt3' : NT ? 'nat' : 'ai');
         let running = false; const alive = () => $e('#e-mod').classList.contains('on');
         const run = async () => {
           if (running) return; const to = tl.value, eng = te.value; ls('ppvTrLang', to); ls('ppvTrEng', eng);
           const lines = src.map(r => r.text.replace(/\s+/g, ' ').trim()), from = guessLang(lines.join('\n'));
           if (from === to) { ts.textContent = 'These lyrics already look like ' + lyName(to) + '. Pick another language.'; return; }
           const ch = h.mas.chat; if (eng === 'ai' && !ch.ready() && !confirm('The on-device translator uses the AI brain: a one-time download of about ' + ch.mb() + ' MB. Continue?')) return;
-          running = true; ts.textContent = eng === 'nat' ? 'Preparing the translator. The first time for a language it downloads a small pack, so it needs internet once…' : 'Starting…';
+          if (HYMT[eng] && !(await hyReady(eng)) && !confirm(HYMT[eng].n + ' is a one-time download of about ' + (HYMT[eng].mb / 1000).toFixed(1) + ' GB. Continue?')) return;
+          running = true; ts.textContent = HYMT[eng] ? 'Starting ' + HYMT[eng].n + '\u2026' : eng === 'nat' ? 'Preparing the translator. The first time for a language it downloads a small pack, so it needs internet once…' : 'Starting…';
           try {
             const prog = (d, n) => { ts.textContent = 'Translating… ' + d + ' of ' + n + ' lines'; };
-            const out = eng === 'ai' ? await lyTrAi(lines, to, ch.ask, x => { ts.textContent = x; }, prog, alive) : await lyTrNative(NT, lines, from, to, prog, alive);
+            const out = HYMT[eng] ? await hyTranslate(lines, { model: eng, to, lyrics: true, status: x => { ts.textContent = x; }, alive, free: window.__ppvChatFree })
+              : eng === 'ai' ? await lyTrAi(lines, to, ch.ask, x => { ts.textContent = x; }, prog, alive) : await lyTrNative(NT, lines, from, to, prog, alive);
             if (!out) { running = false; return; }
             const n = out.filter((x, i) => x !== lines[i]).length;
             if (!n) { ts.textContent = 'Nothing came back. Try the other translator.'; running = false; return; }
@@ -6604,19 +6439,6 @@
       ministral3: { id: 'litert-community/Ministral-3-3B-Instruct-2512', label: 'Ministral 3 3B (LiteRT-LM, GPU, app only, ~2.3 GB, strong phone)', mb: 2340, lm: true, lid: 'lm_ministral3', url: 'https://huggingface.co/litert-community/Ministral-3-3B-Instruct-2512/resolve/4a82790a583e38c8101b7632aafa0ab84a7dea7d/Ministral-3-3B-Instruct-2512_q4_block32_ekv4096.litertlm' },
       smol135: { id: 'HuggingFaceTB/SmolLM2-135M-Instruct', label: 'SmolLM2 135M (tiny, ~150 MB, the old one)', mb: 150, file: 'onnx/model_quantized.onnx', eos: ['<|im_end|>'], lid: 'llm_smollm2' }
     };
-    // Web version: the app-only LiteRT-LM models that have a browser-ready ONNX build run as that build here (transformers.js), so
-    // picking one in the browser gives that model and not Qwen2.5 0.5B. dt = the file for the CPU and for WebGPU (4-bit is fine
-    // at 1B and up); ext = files whose weights sit in a separate .onnx_data file the repo's config does not list.
-    // Left out on purpose: the 4B models, Phi-4-mini and Ministral (too big for a browser tab's memory), Gemma 4 and Qwen3.5
-    // (no ONNX build this app's transformers.js version can run), and the two 4-bit community builds (same models as Qwen2.5 0.5B / 1.5B).
-    const WEB_CHAT = {
-      lfm25_12: { id: 'LiquidAI/LFM2.5-1.2B-Instruct-ONNX', label: 'LFM2.5 1.2B (~850 MB, fast and smart for its size)', mb: 850, dt: { cpu: 'q4', gpu: 'q4f16' } },
-      gemma3_1b: { id: 'onnx-community/gemma-3-1b-it-ONNX', label: 'Gemma 3 1B (~860 MB, fast)', mb: 860, dt: { cpu: 'q4', gpu: 'q4f16' }, ext: { 'model_q4.onnx': 1, 'model_q4f16.onnx': 1 } },
-      qwen3_06: { id: 'onnx-community/Qwen3-0.6B-ONNX', label: 'Qwen3 0.6B (~620 MB, tiny and quick)', mb: 620, think: true, dt: { cpu: 'q8', gpu: 'q4f16' } },
-      qwen3_17: { id: 'onnx-community/Qwen3-1.7B-ONNX', label: 'Qwen3 1.7B (~1.7 GB, fast and good, needs a strong phone)', mb: 1740, think: true, dt: { cpu: 'q8', gpu: 'q4f16' } },
-      qwen15lm: { id: 'onnx-community/Qwen2.5-1.5B-Instruct', label: 'Qwen2.5 1.5B (~1.6 GB, needs a strong phone)', mb: 1580, dt: { cpu: 'q8', gpu: 'q4f16' } }
-    };
-    if (!NATIVE) for (const k of Object.keys(WEB_CHAT)) if (CHAT_MODELS[k]) CHAT_MODELS[k] = Object.assign({ lid: CHAT_MODELS[k].lid }, WEB_CHAT[k]);
     window.__ppvChatModels = CHAT_MODELS;   // read by Settings, Downloads
     // Users who already downloaded the old SmolLM2 keep it; everyone else gets Qwen2.5 0.5B.
     const chatKey = () => {
@@ -6719,7 +6541,7 @@
     const vCat = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
     const vDot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
     const vHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h >>> 0; };
-    const tfLoad = async () => { if (!tfMod) tfMod = await tfImport(); try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } return tfMod; };
+    const tfLoad = async () => { if (!tfMod) tfMod = await import(TF_URL); try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } return tfMod; };
     const dlSay = (say, what) => p => { if (say && p && p.status === 'progress' && p.file) say('Downloading ' + what + ' ' + Math.round(p.progress || 0) + '%'); };
     // Ask once before a big download (same pattern as the chat brain). Returns true when it asked, so the caller stops and waits for the answer.
     const dlAsk = (flag, msg, go) => { if (lsGet(flag) === '1') return false; add('bot', msg); actions([['Download', (b, d) => { d.remove(); lsSet(flag, '1'); go(); }], ['Not now', (b, d) => d.remove()]]); return true; };
@@ -6867,7 +6689,7 @@
       return kP;
     }
     async function freeVoice() { clearTimeout(kT); const p = kP; kP = null; kLoaded = false; if (p) { try { const t = await p; await t.model.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } }
-    const SKIPSPEAK = /^(?:\u2026|\.\.\.|\(Reading that as|Downloading|Loading|Listening|Transcribing)/;
+    const SKIPSPEAK = /^(?:\u2026|\.\.\.|\(Reading that as|Downloading|Loading|Listening|Transcribing|Thinking on the|Starting the model)/;
     // Calm, not bubbly: exclamation marks become full stops, and only the first few sentences are read out.
     function speechSentences(s, full) {
       const t = String(s).replace(/https?:\/\/\S+/g, ' ').replace(/[\u2713\u2022\u25b6\u2192\u2190]/g, ' ').replace(/\p{Extended_Pictographic}/gu, ' ').replace(/[\u201c\u201d"]/g, '')
@@ -7348,7 +7170,7 @@
       const pcb = p => { if (p && p.status === 'progress' && p.file) say('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); };
       const tok = await tfMod.AutoTokenizer.from_pretrained(CHAT_MODEL, { progress_callback: pcb });
       if (!(await NP.exists({ id: llmId() })).ready) await nativeFetch(llmId(), llmUrl(), say);
-      await NP.llmLoad({ id: llmId() });
+      await NP.llmLoad({ id: llmId() }); say('Thinking on the CPU\u2026');
       const eos = [];                                                  // end-of-turn ids for the chosen model
       for (const t of CHAT_MODELS[chatKey()].eos) { try { const e = tok.encode(t, { add_special_tokens: false }); if (e && e.length === 1) eos.push(Number(e[0])); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); } }
       if (!eos.length) eos.push(0, 2);
@@ -7377,7 +7199,8 @@
       const m = CHAT_MODELS[chatKey()];
       if (!(await NP.exists({ id: m.lid })).ready) await nativeFetch(m.lid, m.url, say);
       say('Starting the model\u2026');
-      await NP.lmLoad({ id: m.lid, gpu: lsGet('ppvLmGpu') !== '0' });   // phone GPU by default: several times faster; the app falls back to the CPU if it can't
+      const lr = await NP.lmLoad({ id: m.lid, gpu: lsGet('ppvLmGpu') !== '0' });
+      say('Thinking on the ' + (lr && /gpu/i.test(String(lr.backend)) ? 'GPU' : 'CPU') + '\u2026');   // phone GPU by default: several times faster; the app falls back to the CPU if it can't
       const g = async (msgs, opts) => {
         opts = opts || {};
         const sys = (m.think ? '/no_think\n' : '') + (msgs.length && msgs[0].role === 'system' ? String(msgs[0].content) : '');
@@ -7410,7 +7233,7 @@
         if (NATIVE && !llmNativeFailed) {                                // native models don't need the web AI library at all
           if (CHAT_MODELS[chatKey()].lm) { try { gen = await nativeLm(say); lsSet('ppvChatDl', '1'); return gen; } catch (e) { console.warn('Native chat model failed, using the web version', e); llmNativeFailed = true; say('Native brain unavailable, using the web version\u2026'); } }
         }
-        if (!tfMod) tfMod = await tfImport();
+        if (!tfMod) tfMod = await import(TF_URL);
         if (NATIVE && !llmNativeFailed && !CHAT_MODELS[chatKey()].lm) {
           try { gen = await nativeBrain(say); lsSet('ppvChatDl', '1'); return gen; }
           catch (e) { console.warn('Native chat model failed, using the web version', e); llmNativeFailed = true; say('Native brain unavailable, using the web version…'); }
@@ -7418,27 +7241,9 @@
         const gpuOn = lsGet('ppvChatGpu') === '1' && navigator.gpu;
         try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // fewer threads = less RAM
         const pcb = p => { if (p && p.status === 'progress' && p.file) say('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); };
-        const wm = CHAT_MODELS[chatKey()] || {}, dt = wm.dt || { cpu: 'q8', gpu: 'fp16' }, ext = wm.ext ? { use_external_data_format: wm.ext } : {};
-        try { gen = await tfMod.pipeline('text-generation', CHAT_MODEL, Object.assign({ dtype: gpuOn ? dt.gpu : dt.cpu, device: gpuOn ? 'webgpu' : 'wasm', progress_callback: pcb }, ext)); }   // q4 is too lossy for a 135M model: it prints garbage
-        catch (e) { if (!gpuOn) throw e; gen = await tfMod.pipeline('text-generation', CHAT_MODEL, Object.assign({ dtype: dt.cpu, device: 'wasm', progress_callback: pcb }, ext)); }
-        { const pipe = gen, think = !!wm.think;
-          // Qwen3 thinks out loud first unless told /no_think; its <think> block never reaches the chat (streamed or returned).
-          const unthink = t => t.replace(/<think>[\s\S]*?<\/think>\s*/g, '').replace(/<think>[\s\S]*$/, '');
-          gen = new Proxy(pipe, { apply: (f, th, a) => {
-            const o = Object.assign({}, a[1] || {}); delete o.ppStop; delete o.ppMaxWords; delete o.ppQuiet;   // the app's own options are for the native engines only
-            let msgs = a[0];
-            if (!think || !Array.isArray(msgs)) return f.call(th, msgs, o);
-            msgs = msgs.slice();
-            if (msgs[0] && msgs[0].role === 'system') msgs[0] = Object.assign({}, msgs[0], { content: '/no_think\n' + msgs[0].content }); else msgs.unshift({ role: 'system', content: '/no_think' });
-            if (o.streamer && typeof o.streamer.callback_function === 'function') {
-              const cb = o.streamer.callback_function; let raw = '', shown = '';
-              o.streamer.callback_function = x => { raw += x; let vis = unthink(raw); const pt = vis.match(/<(t(h(i(n(k)?)?)?)?)?$/); if (pt) vis = vis.slice(0, pt.index); vis = vis.replace(/^\s+/, ''); const piece = vis.slice(shown.length); shown = vis; if (piece) cb(piece); };
-            }
-            return Promise.resolve(f.call(th, msgs, o)).then(out => {
-              try { const gt = out[0].generated_text; if (Array.isArray(gt)) { const l = gt[gt.length - 1]; if (l && typeof l.content === 'string') l.content = unthink(l.content).trim(); } else if (typeof gt === 'string') out[0].generated_text = unthink(gt); } catch (e) { if (typeof ppCaught === "function") ppCaught(e); }
-              return out;
-            });
-          } }); }
+        try { gen = await tfMod.pipeline('text-generation', CHAT_MODEL, { dtype: gpuOn ? 'fp16' : 'q8', device: gpuOn ? 'webgpu' : 'wasm', progress_callback: pcb }); }   // q4 is too lossy for a 135M model: it prints garbage
+        catch (e) { if (!gpuOn) throw e; gen = await tfMod.pipeline('text-generation', CHAT_MODEL, { dtype: 'q8', device: 'wasm', progress_callback: pcb }); }
+        { const pipe = gen; gen = new Proxy(pipe, { apply: (f, th, a) => { const o = Object.assign({}, a[1] || {}); delete o.ppStop; delete o.ppMaxWords; delete o.ppQuiet; return f.call(th, a[0], o); } }); }   // the app's own options are for the native engines only
         lsSet('ppvChatDl', '1');
         try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // ask the browser not to evict the downloaded model files
         return gen;
@@ -7447,6 +7252,7 @@
     }
     // Take the language model out of RAM (it stays on disk and reloads later without asking).
     async function unloadModel() { clearTimeout(idleT); if (gen) { const g = gen; gen = null; try { await g.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } }
+    window.__ppvChatFree = () => (chatBusy ? Promise.resolve() : unloadModel());   // the translators free the chat model's memory first (never mid-reply)
     // How long the model may sit idle in RAM. Reloading a big model takes many seconds, so phones with plenty of RAM keep it
     // around for 15 minutes; heavy jobs (split, lyrics, tagging) still free it first.
     const bigRam = () => { try { return (navigator.deviceMemory || 0) >= 8; } catch (e) { return false; } };
@@ -11465,6 +11271,7 @@
       '</details>' +
       '<div id="ppv-mega" style="display:none"></div>' +
       '<div id="ppv-stems"></div>' +
+      '<div id="ppv-custbox" style="display:none"></div>' +
       '<div id="ppv-voc"><details class="ppv-sec-d"><summary>Vocal clean-up</summary><div style="margin-top:6px">Mute vocal gaps</div><select id="ppv-gate"><option value="0">Off</option><option value="1">Gentle</option><option value="2">Normal</option><option value="3">Strong</option></select><details class="ppv-more"><summary>More</summary><div class="ppv-note">Silences leftover noise between sung lines, soft piano or drums in a solo too. That sound goes to the instrumental.</div></details>' +
       '<label class="ppv-c" style="margin-top:8px"><input type="checkbox" id="ppv-agree"> Keep only real vocals (AI check)</label><details class="ppv-more"><summary>More</summary><div class="ppv-note">After the split, AIs listen to the Vocals stem 2 seconds at a time and judge voice or instrument, helped by how loud each stem is and the synced lyrics. Parts with no voice move to Instrumental / Other, and you are told what moved. Parts they are unsure of are listed for you to keep or cut.</div></details></details></div>' +
       '<div id="ppv-spl" style="margin-top:8px"><details class="ppv-sec-d"><summary>Model tuning</summary>Strength: <span id="ppv-sv">1</span><input id="ppv-sl" type="range" min="1" max="4" step="0.5" value="1" style="width:100%"><div style="opacity:.6;font-size:11px">Higher = less bleed, more watery</div><div style="margin-top:8px">Quality</div><select id="ppv-q"><option value="0">Standard</option><option value="1">Better (~1.3x time)</option><option value="2">Best (2 passes, ~2.7x time)</option></select></details></div>' +
@@ -11522,11 +11329,34 @@
       const cmod = p.querySelector('#ppv-chat-model');
       cmod.innerHTML = Object.keys(mas.chat.models).filter(k => NATIVE || !mas.chat.models[k].lm).map(k => '<option value="' + k + '">' + mas.chat.models[k].label + '</option>').join('');
       cmod.value = mas.chat.key();
+      // The model list (window.ppPickList, as for the stem models), with what each brain is good at. g: download size group.
+      const CHAT_INFO = {
+        qwen05:    { g: 0, n: 'Qwen2.5 0.5B', sz: '~520 MB', rec: 'default', pro: 'small and dependable; the one that also runs in the browser', con: 'gets facts and longer instructions wrong more often than bigger models', use: 'A safe start on any phone.' },
+        smol135:   { g: 0, n: 'SmolLM2 135M', sz: '~150 MB', pro: 'tiny and quick', con: 'often loses the thread; the weakest here', use: 'Only if storage is very tight.' },
+        qwen05i4:  { g: 0, n: 'Qwen2.5 0.5B 4-bit', sz: '~265 MB', pro: 'half the download of Qwen2.5 0.5B', con: 'short memory, so long chats lose early messages; community build', use: 'When storage is tight.' },
+        qwen3_06:  { g: 0, n: 'Qwen3 0.6B 4-bit', sz: '~345 MB', pro: 'tiny and quick', con: 'makes more mistakes than the 1B and bigger models', use: 'Older phones that need quick replies.' },
+        qwen35_08: { g: 0, n: 'Qwen3.5 0.8B', sz: '~490 MB', pro: 'the newest small Qwen; quick', con: 'still a small model: facts can be off', use: 'Quick chats on most phones.' },
+        gemma3_1b: { g: 0, n: 'Gemma 3 1B', sz: '~560 MB', pro: 'quick and small', con: 'less capable than the 1.5B to 4B models', use: 'Quick chats on most phones.' },
+        lfm25_12:  { g: 0, n: 'LFM2.5 1.2B', sz: '~740 MB', rec: 'quick and smart', pro: 'quick on a phone and smart for its size; its makers rate it above Qwen3 1.7B and Gemma 3 1B at following instructions', con: 'still a small model: facts can be off', use: 'A strong everyday pick for most phones.' },
+        qwen15i4:  { g: 0, n: 'Qwen2.5 1.5B 4-bit', sz: '~790 MB', pro: 'Qwen2.5 1.5B at half the download', con: 'community build; a little less precise than the full 1.5B file', use: 'Better answers than the 0.5B models without a big download.' },
+        qwen3_17:  { g: 0, n: 'Qwen3 1.7B 4-bit', sz: '~980 MB', pro: 'quick and good', con: 'slower than the sub-1B models', use: 'A good balance on mid-range phones.' },
+        llama1b:   { g: 1, n: 'Llama 3.2 1B', sz: '~1.3 GB', pro: 'more capable than Qwen2.5 0.5B; also runs in the browser', con: 'a big download for its size; slow on weak phones', use: 'Better answers in the browser.' },
+        qwen15lm:  { g: 1, n: 'Qwen2.5 1.5B', sz: '~1.6 GB', pro: 'a solid all-rounder (the full 8-bit file)', con: 'twice the download of its 4-bit version', use: 'When the 4-bit version gets answers wrong.' },
+        ministral3:{ g: 2, n: 'Ministral 3 3B', sz: '~2.3 GB', pro: 'strong answers; built to run on the phone GPU', con: 'needs a strong phone with plenty of free memory', use: 'Recent high-end phones.' },
+        gemma4:    { g: 2, n: 'Gemma 4 E2B', sz: '~2.4 GB', pro: 'strong answers for its speed', con: 'needs a strong phone with plenty of free memory', use: 'Recent high-end phones.' },
+        qwen3_4b:  { g: 2, n: 'Qwen3 4B Instruct', sz: '~2.7 GB', pro: 'one of the smartest here', con: 'slow; needs a strong phone', use: 'When answer quality matters more than speed.' },
+        qwen35_4b: { g: 2, n: 'Qwen3.5 4B', sz: '~2.8 GB', pro: 'the newest Qwen; one of the smartest here', con: 'slow; needs a strong phone', use: 'When answer quality matters more than speed.' },
+        gemma4e4b: { g: 2, n: 'Gemma 4 E4B', sz: '~3.7 GB', pro: 'the strongest Gemma here', con: 'slow; needs a flagship phone', use: 'Flagship phones.' },
+        phi4mini:  { g: 2, n: 'Phi-4-mini 3.8B', sz: '~3.7 GB', pro: 'the best here at reasoning and following instructions', con: 'slow; needs a flagship phone', use: 'Flagship phones, for the hardest questions.' }
+      };
+      const chatHave = new Set();
+      if (window.ppPickList) window.ppPickList(cmod, { info: CHAT_INFO, groups: ['Under 1 GB', '1 to 2 GB', '2 GB and up (strong phones)'], max: '40vh', mark: k => chatHave.has(k) ? '\u2713 downloaded' : '' });
       // A tick marks the models already on this phone: switching to one of those is instant, the others download when first needed.
       cmod.insertAdjacentHTML('afterend', '<div class="ppv-note" id="ppv-chat-model-note" style="display:none">\u2713 = already downloaded, ready to use.</div>');
       const markOn = async () => {
         let any = false;
-        for (const o of Array.from(cmod.options)) { const on = await mas.chat.onDevice(o.value); any = any || on; o.textContent = (on ? '\u2713 ' : '') + mas.chat.models[o.value].label; }
+        for (const o of Array.from(cmod.options)) { const on = await mas.chat.onDevice(o.value); any = any || on; o.textContent = (on ? '\u2713 ' : '') + mas.chat.models[o.value].label; if (on) chatHave.add(o.value); else chatHave.delete(o.value); }
+        if (cmod.__ppPick) cmod.__ppPick.refresh();
         const n = p.querySelector('#ppv-chat-model-note'); if (n) n.style.display = any ? 'block' : 'none';
       };
       markOn(); mas.chat.syncDl();
@@ -11690,6 +11520,65 @@
       $('#ppv-c-thn').textContent = (navigator.hardwareConcurrency || '?') + ' cores. Auto uses up to 4 fast ones.';
       Object.values(cEl).forEach(e => { e.onchange = cSave; }); cEl.rest.oninput = cSave; syncCust(); showLv(); }
     const picked = () => [...p.querySelectorAll('#ppv-stems input:checked')].map(i => i.value);
+    // ---- Custom stems: tracks the person builds by picking which separated stems go into them (several per split). Each is mixed
+    // from those stems and saved as an extra track, besides the stems ticked above. Saved per model (the stems differ between models).
+    const custLoad = id => { try { const a = JSON.parse(ls('ppvCustomStems_' + id) || '[]'); return Array.isArray(a) ? a.filter(c => c && c.name && Array.isArray(c.parts)) : []; } catch (e) { return []; } };
+    const custSave = (id, a) => ls('ppvCustomStems_' + id, JSON.stringify(a));
+    const custActive = id => { const names = stemNames(id); return custLoad(id).filter(c => c.on !== false).map(c => ({ name: c.name, parts: c.parts.filter(n => names.includes(n)) })).filter(c => c.parts.length); };
+    const cs = { name: '', parts: [] };
+    const custBtn = document.createElement('label'); custBtn.className = 'ppv-c'; custBtn.style.cursor = 'pointer';   // a pill like the stem ticks, always the last one in their row
+    let custOpen = false;
+    function custMenu() {
+      const box = $('#ppv-custbox'), btn = custBtn, id = sel.value, list = custLoad(id), names = stemNames(id);
+      btn.textContent = '+Custom' + (list.some(c => c.on !== false) ? ' (' + list.filter(c => c.on !== false).length + ')' : '');
+      box.style.display = custOpen ? 'block' : 'none'; if (!custOpen) return;
+      cs.parts = cs.parts.filter(n => names.includes(n));
+      box.textContent = '';
+      const mk = (tag, txt, css) => { const e = document.createElement(tag); if (txt) e.textContent = txt; if (css) e.style.cssText = css; return e; };
+      box.appendChild(mk('div', 'Pick what goes into a track and it is mixed from those stems, saved as an extra track besides the ones you tick. Make as many as you like.', 'font-size:12px;opacity:.7;margin:8px 0'));
+      list.forEach((c, i) => {
+        const row = mk('div', '', 'display:flex;align-items:center;gap:8px;margin:6px 0'), lab = mk('label', '', 'flex:1'), cb = mk('input');
+        lab.className = 'ppv-c'; cb.type = 'checkbox'; cb.checked = c.on !== false;
+        cb.onchange = () => { const a = custLoad(id); if (a[i]) { a[i].on = cb.checked; custSave(id, a); } custMenu(); };
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + c.name + ': ' + c.parts.join(' + ')));
+        const del = mk('button', 'Delete', 'width:auto;margin:0;padding:4px 12px'); del.className = 'ppv-sec';
+        del.onclick = () => { const a = custLoad(id); a.splice(i, 1); custSave(id, a); custMenu(); };
+        row.appendChild(lab); row.appendChild(del); box.appendChild(row);
+      });
+      box.appendChild(mk('div', 'New custom stem', 'margin-top:10px;font-weight:600'));
+      const nm = mk('input', '', 'width:100%;box-sizing:border-box;margin-top:6px'); nm.type = 'text'; nm.placeholder = 'Name (optional)'; nm.value = cs.name; nm.oninput = () => { cs.name = nm.value; };
+      box.appendChild(nm);
+      box.appendChild(mk('div', 'Put these in the track:', 'margin-top:8px'));
+      if (!names.length) box.appendChild(mk('div', 'This model gives no stems to pick from.', 'font-size:12px;opacity:.7'));
+      names.forEach(n => {
+        const lab = mk('label', '', 'display:block'), cb = mk('input'); lab.className = 'ppv-c'; cb.type = 'checkbox'; cb.checked = cs.parts.includes(n);
+        cb.onchange = () => { cs.parts = cb.checked ? cs.parts.concat(n) : cs.parts.filter(x => x !== n); };
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + n)); box.appendChild(lab);
+      });
+      const add = mk('button', 'Add custom stem', 'margin-top:8px'); add.className = 'ppv-sec';
+      add.onclick = () => {
+        if (!cs.parts.length) { status('Tick at least one stem to put in the custom stem.'); return; }
+        const a = custLoad(id), taken = n => names.includes(n) || a.some(c => c.name === n);
+        let name = (cs.name || '').replace(/[\\/:*?"<>|]+/g, '_').trim() || ('Custom ' + (a.length + 1));
+        if (taken(name)) { let k = 2; while (taken(name + ' ' + k)) k++; name += ' ' + k; }
+        a.push({ name, parts: cs.parts.slice(), on: true }); custSave(id, a); cs.name = ''; cs.parts = []; custMenu();
+      };
+      box.appendChild(add);
+    }
+    custBtn.onclick = () => { custOpen = !custOpen; custMenu(); };
+    // Mixes one custom stem from the stems the split produced (res), padding the shorter ones with silence. Returns an encoded stem.
+    async function custMix(c, res) {
+      let L = null, R = null;
+      for (const nm of c.parts) {
+        const e = res[nm]; if (!e) continue;
+        const u = URL.createObjectURL(e.blob || encode(e).blob); let d;
+        try { d = await decode(u); } finally { URL.revokeObjectURL(u); }
+        if (!L || d[0].length > L.length) { const L2 = new Float32Array(d[0].length), R2 = new Float32Array(d[0].length); if (L) { L2.set(L); R2.set(R); } L = L2; R = R2; }
+        for (let i = 0; i < d[0].length; i++) { L[i] += d[0][i]; R[i] += d[1][i]; }
+      }
+      if (!L) throw new Error('none of its stems came out');
+      return encode([L, R]);
+    }
     async function refresh() {
       const lo = !!LV();
       if (window.__ppvSyncModelList) window.__ppvSyncModelList();   // the list follows the (hidden) select
@@ -11697,11 +11586,12 @@
       const id = sel.value, names = stemNames(id);
       let saved = (ls('ppvStems_' + id) || 'Vocals,Instrumental').split(',').map(n => outName(id, n));
       if (!saved.some(n => names.includes(n))) saved = names.slice();
-      $('#ppv-voc').style.display = names.includes('Vocals') ? '' : 'none';   // mute vocal gaps and the vocal check only work on a Vocals stem
+      $('#ppv-voc').style.display = (names.includes('Vocals') || (MODELS[id].kind === 'mega' && names.includes('All vocals'))) ? '' : 'none';   // mute vocal gaps and the vocal check only work on a Vocals stem
       $('#ppv-stems').innerHTML = names.map(n => '<label class="ppv-c"><input type="checkbox" value="' + n + '"' + (saved.includes(n) ? ' checked' : '') + '> ' + n + '</label>').join('');
       $('#ppv-stems').querySelectorAll('input').forEach(i => i.onchange = () => ls('ppvStems_' + id, picked().join(',')));
+      $('#ppv-stems').appendChild(custBtn);   // after the stem ticks, so it is always the last pill
       $('#ppv-spl').style.display = MODELS[id].kind === 'spleeter' ? 'block' : 'none';
-      megaMenu();
+      megaMenu(); custMenu();
       const have = await haveModel(id); $('#ppv-del').style.display = have ? 'block' : 'none';
       if (!go.disabled && Date.now() > holdUntil) status(have ? 'Ready' : 'Model not downloaded yet (one time).');
     }
@@ -11750,88 +11640,57 @@
     $('#ppv-x').onclick = () => { p.style.display = 'none'; };
     sel.onchange = () => { ls('ppvModel', sel.value); refresh(); };
 
-    // ---- Model list: a compact list in place of the plain drop-down, with a one-line verdict for each model. The <select> stays (hidden)
-    // as the one source of truth, so everything that reads sel.value keeps working. Quality numbers are MUSDB18 SDR in dB from the
-    // models' own cards (higher is better); the rest is rough guidance, not a measurement made in this app.
+    // ---- Model list: a compact list in place of the plain drop-down, with a one-line verdict for each model (window.ppPickList, shared
+    // with the other AI pickers). The <select> stays (hidden) as the one source of truth, so everything that reads sel.value keeps working.
+    // Written for any phone: "NPU" means a ready-made NPU version exists for Snapdragon 8 Gen 3 (SM8650, Accel.java's PREBUILT list);
+    // other phones run those models on the CPU. Quality claims come from the models' own cards (MUSDB18 SDR); speeds are rough guidance.
+    const NPU = 'slow on the CPU; quick on Snapdragon 8 Gen 3 phones, which run it on the NPU';
     const MODEL_INFO = {
-      spleeter2:  { g: 0, n: 'Spleeter 2 stems', sz: '80 MB', pro: 'fastest, tiny, also runs in the browser', con: 'bleed, muddy vocals', use: 'Only if speed is all that matters. In the app, Inst HQ 5 is smaller and much cleaner.' },
-      mdx_insthq5:{ g: 0, n: 'Inst HQ 5', sz: '59 MB', rec: 'instrumentals', pro: 'newest of its family, small, clean instrumental and vocals', con: '2 stems only', use: 'Use over Inst HQ 3 and 4 (older). First choice for karaoke tracks and acapellas.' },
-      mdx_insthq4:{ g: 0, n: 'Inst HQ 4', sz: '59 MB', pro: 'clean instrumental', con: 'superseded by HQ 5', use: 'Skip it: HQ 5 is the same size and newer.' },
-      mdx_insthq: { g: 0, n: 'Inst HQ 3', sz: '64 MB', pro: 'clean instrumental', con: 'oldest of the HQ line, bigger', use: 'Skip it: HQ 5 is smaller and newer.' },
-      mdx_kiminst:{ g: 0, n: 'Kim Inst', sz: '67 MB', pro: 'clean instrumental, different character', con: 'bigger than HQ 5', use: 'Try it if HQ 5 leaves artifacts on a song. Otherwise HQ 5.' },
-      rofo_kim:   { g: 0, n: 'Mel-Band RoFormer Kim', sz: '470 MB', pro: 'the cleanest vocals and instrumental here (a newer kind of model than MDX-Net)', con: 'big download; fast on the Snapdragon 8 Gen 3 NPU, slow on other phones (CPU)', use: 'When quality matters more than time. Otherwise Kim Vocal 2 or Inst HQ 5.' },
-      mdx23c:     { g: 0, n: 'MDX23C InstVoc HQ', sz: '225 MB', pro: 'nearly as clean as the RoFormers, about 3x faster than them; the best vocals-and-instrumental model in UVR before RoFormers', con: 'a minute or two per song on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'The middle ground: cleaner than Kim Vocal 2, quicker than Mel-Band RoFormer Kim.' },
-      rofo_viperx:{ g: 0, n: 'BS-RoFormer ViperX 1297', sz: '350 MB', pro: 'very clean vocals; a different kind of model than Kim, trained on other songs, so it makes different mistakes: try it when Kim leaves music in the vocals or cuts part of the voice', con: 'slow on phones without its NPU version (Snapdragon 8 Gen 3 has one; first NPU use downloads about 450 MB)', use: 'Second opinion to Mel-Band RoFormer Kim; smaller download.' },
-      mdx_kim2:   { g: 0, n: 'Kim Vocal 2', sz: '64 MB', rec: 'vocals', pro: 'clearest vocals', con: 'slower than Lite, instrumental less clean', use: 'Best for an acapella. For the instrumental use Inst HQ 5.' },
-      mdx_voc:    { g: 0, n: 'Voc FT', sz: '67 MB', pro: 'clean vocals, also in the browser', con: 'older than Kim Vocal 2', use: 'Use over Lite for quality; Kim Vocal 2 is clearer.' },
-      mdx_lite:   { g: 0, n: 'MDX Lite', sz: '30 MB', pro: 'tiny, balanced', con: 'softer, older', use: 'Smallest decent model. Inst HQ 5 is cleaner for about twice the size.' },
-      mdx_kara:   { g: 0, n: 'Karaoke 1 (lead only)', sz: '30 MB', pro: 'removes the lead, keeps backing vocals', con: 'only for karaoke', use: 'Older: Karaoke 2 is cleaner. Smaller download.' },
-      rofo_kara:  { g: 0, n: 'Karaoke RoFormer (lead only)', sz: '116 MB', pro: 'the cleanest karaoke split here: removes the lead, keeps backing vocals', con: 'slow on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'Best karaoke when you can wait; Karaoke 2 is the quick one.' },
-      mdx_kara2:  { g: 0, n: 'Karaoke 2 (lead only)', sz: '53 MB', pro: 'newer, cleaner than Karaoke 1, removes the lead and keeps backing vocals', con: 'only for karaoke', use: 'Use over Karaoke 1. The Vocals stem is the lead singer on their own.' },
-      rofo_derev: { g: 4, n: 'Dereverb RoFormer', sz: '470 MB', pro: 'removes reverb better than Reverb HQ, also reverb that is the same in both speakers', con: 'made for vocals (also partly splits vocals from music); big; slow on phones without its NPU version', use: 'Best on a Vocals stem. Gives No reverb (the voice without reverb) and Reverb (the reverb removed).' },
-      mdx_reverb: { g: 4, n: 'Reverb HQ', sz: '67 MB', pro: 'takes the reverb out of a song or a vocal stem', con: 'misses reverb that is the same in both speakers (mono)', use: 'Gives No reverb (the song without reverb) and Reverb (the reverb that was removed).' },
-      rofo_crowd: { g: 4, n: 'Crowd RoFormer', sz: '470 MB', pro: 'removes applause and cheering better than Crowd HQ 1', con: 'big; slow on phones without its NPU version', use: 'Live recordings when you can wait. Gives No crowd (the recording) and Crowd (the crowd that was removed).' },
-      rofo_denoise:{ g: 4, n: 'Denoise RoFormer', sz: '470 MB', pro: 'removes hiss, hum and background noise', con: 'made for vocals; big; slow on phones without its NPU version', use: 'Best on a Vocals stem or a voice recording. Gives No noise (the cleaned sound) and Noise (the noise removed).' },
-      rofo_mf:    { g: 5, n: 'Male / female voices', sz: '270 MB', pro: 'splits a duet or choir into the male and the female voices', con: 'only for vocals (run it on a Vocals stem); cannot split voices that take turns, only ones singing together; trained on Chinese pop; slow on phones without its NPU version', use: 'Split a song first (Kim Vocal 2 or a RoFormer), then run this on its Vocals.' },
-      vr_deecho:  { g: 4, n: 'De-Echo Normal', sz: '127 MB', pro: 'takes out echo (repeats of the voice), keeps the voice natural', con: 'made for vocals; nothing above 17.5 kHz is processed', use: 'On a Vocals stem with echo. Gives No echo (the voice without echo) and Echo (the echo removed).' },
+      spleeter2:  { g: 0, n: 'Spleeter 2 stems', sz: '80 MB', pro: 'the fastest here; runs on any phone and in the browser', con: 'the vocals bleed into the music and sound muddy', use: 'Only when speed is all that matters. In the app, Inst HQ 5 is smaller and far cleaner.' },
+      mdx_insthq5:{ g: 0, n: 'Inst HQ 5', sz: '59 MB', rec: 'instrumentals', pro: 'small, quick on most phones, clean instrumental and vocals; the newest Inst HQ', con: 'two stems only', use: 'The first pick for karaoke tracks and acapellas.' },
+      mdx_insthq4:{ g: 0, n: 'Inst HQ 4', sz: '59 MB', pro: 'clean instrumental, small', con: 'an older version of Inst HQ 5 at the same size', use: 'Inst HQ 5 does the same job a little better.' },
+      mdx_insthq: { g: 0, n: 'Inst HQ 3', sz: '64 MB', pro: 'clean instrumental', con: 'the oldest and biggest Inst HQ', use: 'Inst HQ 5 is smaller and newer.' },
+      mdx_kiminst:{ g: 0, n: 'Kim Inst', sz: '67 MB', pro: 'clean instrumental with a different character from Inst HQ 5', con: 'a little bigger than Inst HQ 5', use: 'A second try when Inst HQ 5 leaves artifacts on a song.' },
+      rofo_kim:   { g: 0, n: 'Mel-Band RoFormer Kim', sz: '470 MB', pro: 'the cleanest vocals and instrumental here (a RoFormer, a newer kind of model than MDX-Net)', con: 'big download; ' + NPU, use: 'When quality matters more than time. Kim Vocal 2 and Inst HQ 5 are much quicker.' },
+      mdx23c:     { g: 0, n: 'MDX23C InstVoc HQ', sz: '225 MB', pro: 'nearly as clean as the RoFormers and about 3x quicker than them on the CPU', con: 'still a minute or more per song on the CPU; Snapdragon 8 Gen 3 phones run it on the NPU', use: 'The middle ground: cleaner than Kim Vocal 2, quicker than Mel-Band RoFormer Kim.' },
+      rofo_viperx:{ g: 0, n: 'BS-RoFormer ViperX 1297', sz: '350 MB', pro: 'very clean vocals; trained differently from Kim, so it makes different mistakes', con: NPU + ' (its NPU version is another ~450 MB)', use: 'A second opinion when Mel-Band RoFormer Kim leaves music in the vocals or cuts part of the voice.' },
+      mdx_kim2:   { g: 0, n: 'Kim Vocal 2', sz: '64 MB', rec: 'vocals', pro: 'the clearest vocals of the small models, quick on most phones', con: 'its instrumental is less clean than Inst HQ 5', use: 'A quick acapella. For the instrumental, use Inst HQ 5.' },
+      mdx_voc:    { g: 0, n: 'Voc FT', sz: '67 MB', pro: 'clean vocals; also runs in the browser', con: 'older and a little less clear than Kim Vocal 2', use: 'The cleanest vocals in the browser. In the app, Kim Vocal 2 is clearer.' },
+      mdx_lite:   { g: 0, n: 'MDX Lite', sz: '30 MB', pro: 'the smallest decent model, quick', con: 'softer and older than the others', use: 'When storage is tight. Inst HQ 5 is cleaner for twice the size.' },
+      mdx_kara:   { g: 0, n: 'Karaoke 1 (lead only)', sz: '30 MB', pro: 'removes the lead singer and keeps the backing vocals; small', con: 'older and less clean than Karaoke 2', use: 'Karaoke 2 is cleaner for a slightly bigger download.' },
+      rofo_kara:  { g: 0, n: 'Karaoke RoFormer (lead only)', sz: '116 MB', pro: 'the cleanest karaoke split here: removes the lead singer, keeps the backing vocals', con: NPU, use: 'The best karaoke track when you can wait. Karaoke 2 is the quick one.' },
+      mdx_kara2:  { g: 0, n: 'Karaoke 2 (lead only)', sz: '53 MB', pro: 'removes the lead singer and keeps the backing vocals; quick, cleaner than Karaoke 1', con: 'made for karaoke only', use: 'Quick karaoke tracks. Its Vocals stem is the lead singer alone.' },
+      rofo_derev: { g: 4, n: 'Dereverb RoFormer', sz: '470 MB', pro: 'removes reverb better than Reverb HQ, including reverb that is the same in both speakers', con: 'made for vocals; big; ' + NPU, use: 'Best on a Vocals stem. Gives No reverb (the voice without it) and Reverb (what was removed).' },
+      mdx_reverb: { g: 4, n: 'Reverb HQ', sz: '67 MB', pro: 'takes reverb out of a whole song or a vocal stem; small and quick', con: 'misses reverb that is the same in both speakers (mono)', use: 'Gives No reverb (the song without it) and Reverb (what was removed).' },
+      rofo_crowd: { g: 4, n: 'Crowd RoFormer', sz: '470 MB', pro: 'removes applause and cheering better than Crowd HQ 1', con: 'big; ' + NPU, use: 'Live recordings when you can wait. Gives No crowd (the recording) and Crowd (what was removed).' },
+      rofo_denoise:{ g: 4, n: 'Denoise RoFormer', sz: '470 MB', pro: 'removes hiss, hum and background noise', con: 'made for vocals; big; ' + NPU, use: 'Best on a Vocals stem or a voice recording. Gives No noise (the cleaned sound) and Noise (what was removed).' },
+      rofo_mf:    { g: 5, n: 'Male / female voices', sz: '270 MB', pro: 'splits a duet or choir into the male and the female voices', con: 'vocals only; splits voices singing together, not ones taking turns; trained on Chinese pop; ' + NPU, use: 'Split a song first (Kim Vocal 2 or a RoFormer), then run this on its Vocals.' },
+      bandit:     { g: 6, n: 'BandIt v2 (films and videos)', sz: '75 MB', pro: 'splits a film\u2019s or video\u2019s sound into speech, music and effects; made by Netflix researchers and trained on films in many languages', con: 'made for films and TV, not songs (for a song\u2019s vocals use a vocal model); CPU only, no NPU version, so slow; its weights are CC BY-SA 4.0', use: 'Turn down a film\u2019s music or effects to hear the dialogue, take the music out of a clip, or keep only the music.' },
+      vr_deecho:  { g: 4, n: 'De-Echo Normal', sz: '127 MB', pro: 'takes out echo (repeats of the voice) and keeps the voice natural', con: 'made for vocals; nothing above 17.5 kHz is cleaned', use: 'On a Vocals stem with echo. Gives No echo (the voice without it) and Echo (what was removed).' },
       vr_deecho_a:{ g: 4, n: 'De-Echo Aggressive', sz: '127 MB', pro: 'removes more echo than Normal', con: 'can thin the voice a little', use: 'When Normal leaves echo in.' },
-      vr_dereverb:{ g: 4, n: 'DeEcho-DeReverb', sz: '223 MB', pro: 'removes echo and reverb together', con: 'made for vocals; slower than De-Echo', use: 'On a Vocals stem with a big room sound. Gives No echo or reverb, and Echo and reverb (what was removed). The RoFormer dereverb is cleaner on reverb alone.' },
-      vr_bve:     { g: 5, n: 'Lead / backing vocals (BVE)', sz: '223 MB', pro: 'splits the lead singer from the backing vocals and harmonies', con: 'for vocals only: run it on a Vocals stem', use: 'Split a song first, then run this on its Vocals: Lead is the main singer, Backing the harmonies.' },
-      mdx_crowd:  { g: 4, n: 'Crowd HQ 1', sz: '59 MB', pro: 'removes audience noise from live recordings', con: 'live recordings only', use: 'Live recordings. Gives No crowd (the recording) and Crowd (the crowd that was removed).' },
-      scnet:      { g: 1, n: 'SCNet', sz: '13 MB', pro: 'tiny download', con: 'weaker than Demucs, not much faster', use: 'Only if storage is very tight.' },
-      demucs4s:   { g: 1, n: 'Demucs 4 stems, small', sz: '166 MB', rec: '4 stems', pro: 'best 4 stems here, best bass, runs on the Snapdragon NPU, same quality as the big file', con: 'bigger download', use: 'Use over the 316 MB file: identical output, half the download.' },
-      demucs4:    { g: 1, n: 'Demucs 4 stems', sz: '316 MB', pro: 'proven, best bass', con: 'biggest download', use: 'Skip it: the small Demucs gives the same result.' },
-      rofo_conf:  { g: 1, n: 'BS Conformer', sz: '160 MB + 250 MB NPU', pro: 'same family as Mega and SW, about as clean as Demucs FT at a quarter of the download, runs on the Snapdragon NPU', con: 'new, not yet tried on your phone; no piano or guitar stems', use: 'A clean 4-stem split when Demucs FT is too big or too slow.' },
-      dft4:       { g: 1, n: 'Demucs FT', sz: '660 MB', pro: 'the fine-tuned Demucs: cleaner vocals and a little cleaner drums, bass and other than Demucs', con: 'four times the work of Demucs (slow on phones without its NPU version), biggest download', use: 'When quality matters more than time. Instrumental is the song minus the FT vocals.' },
-      spleeter4:  { g: 1, n: 'Spleeter 4 stems', sz: '79 MB', pro: 'quick, runs in the browser', con: 'watery, lots of bleed', use: 'Older. In the app Demucs is much cleaner.' },
-      mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick, 4 separate small models', con: '2021 quality, more bleed', use: 'Older. Demucs is cleaner.' },
-      mdx4_a:     { g: 1, n: 'MDX-Net A, 4 stems', sz: '119 MB', pro: 'longer context than B, a bit smoother', con: '2021 quality, slower than B', use: 'Older. Use Demucs.' },
-      spleeter5:  { g: 2, n: 'Spleeter 5 stems', sz: '~100 MB', rec: 'quick piano', pro: 'separate piano, much quicker than Demucs', con: 'more bleed, no guitar, new and untested', use: 'Quick piano stem. App only.' },
-      mega:       { g: 2, n: 'Mega (53 instruments)', sz: '66 MB + 25 MB per instrument', pro: 'instruments no other model here separates: strings, brass, woodwinds, sax, synth, organ, harmonica and 40 more, each downloaded on its own', con: 'each instrument a bit weaker than a model made for it (its guitar scores 8.25 against SW\u2019s 9.01 on MVSep); the \u201cAll\u201d tracks overlap the others', use: 'For instruments the other models lump into Other.' },
-      rofo6:      { g: 2, n: 'BS-RoFormer SW', sz: '360 MB + 640 MB NPU', pro: 'cleanest 6 stems here, much better piano and guitar than Demucs, runs on the Snapdragon NPU', con: 'big download, new (first NPU run on your phone)', use: 'Try it first for piano, guitar or a clean full split.' },
-      drumkit:    { g: 2, n: 'Drum kit (DrumSep)', sz: '~330 MB', rec: 'drum parts', pro: 'splits the drums into kick, snare, cymbals and toms, plus the usual 4 stems', con: 'toms are the weakest part; the drum split adds time (less on phones with its NPU version)', use: 'For drummers and remixes. Shares its Demucs download with Demucs 4 stems, small.' },
-      demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', rec: 'piano and guitar', pro: 'piano and guitar, cleaner than Spleeter', con: 'those two stems are weaker, big download', use: 'Pick it only when you need piano or guitar.' },
+      vr_dereverb:{ g: 4, n: 'DeEcho-DeReverb', sz: '223 MB', pro: 'removes echo and reverb in one go', con: 'made for vocals; slower than De-Echo', use: 'On a Vocals stem with a big room sound. For reverb alone, Dereverb RoFormer is cleaner.' },
+      vr_bve:     { g: 5, n: 'Lead / backing vocals (BVE)', sz: '223 MB', pro: 'splits the lead singer from the backing vocals and harmonies', con: 'vocals only: run it on a Vocals stem', use: 'Split a song first, then run this on its Vocals: Lead is the main singer, Backing the harmonies.' },
+      mdx_crowd:  { g: 4, n: 'Crowd HQ 1', sz: '59 MB', pro: 'removes audience noise from live recordings; small and quick', con: 'for live recordings only; less clean than Crowd RoFormer', use: 'Gives No crowd (the recording) and Crowd (what was removed).' },
+      scnet:      { g: 1, n: 'SCNet', sz: '13 MB', pro: 'the smallest 4-stem download here', con: 'less clean than Demucs and usually no faster', use: 'Only if storage is very tight. Demucs 4 stems, small is the better 4-stem pick.' },
+      demucs4s:   { g: 1, n: 'Demucs 4 stems, small', sz: '166 MB', rec: '4 stems', pro: 'clean 4 stems with strong bass; the same result as the 316 MB file; also runs in the browser', con: 'slower on phones without its NPU version (Snapdragon 8 Gen 3 has one)', use: 'The usual 4-stem pick.' },
+      demucs4:    { g: 1, n: 'Demucs 4 stems', sz: '316 MB', pro: 'the original Demucs file', con: 'twice the download of the small file, for the same stems', use: 'Pick Demucs 4 stems, small instead.' },
+      rofo_conf:  { g: 1, n: 'BS Conformer', sz: '160 MB', pro: 'about as clean as Demucs FT at a quarter of its download; same family as SW and Mega', con: 'no piano or guitar; ' + NPU + ' (NPU version +250 MB)', use: 'A clean 4-stem split when Demucs FT is too big or too slow.' },
+      dft4:       { g: 1, n: 'Demucs FT', sz: '660 MB', pro: 'the fine-tuned Demucs: cleaner vocals and slightly cleaner drums, bass and other', con: 'four networks, so four times the work of Demucs; the biggest download', use: 'When quality matters more than time. Its Instrumental is the song minus its vocals.' },
+      spleeter4:  { g: 1, n: 'Spleeter 4 stems', sz: '79 MB', pro: 'quick; runs in the browser', con: 'watery sound, lots of bleed', use: 'Older. Demucs is much cleaner.' },
+      mdx4_b:     { g: 1, n: 'MDX-Net B, 4 stems', sz: '110 MB', pro: 'quick: four small models, one per stem', con: '2021 quality, more bleed than Demucs', use: 'Older. Demucs is cleaner.' },
+      mdx4_a:     { g: 1, n: 'MDX-Net A, 4 stems', sz: '119 MB', pro: 'hears longer stretches than B, so a bit smoother', con: '2021 quality, slower than B', use: 'Older. Demucs is cleaner.' },
+      spleeter5:  { g: 2, n: 'Spleeter 5 stems', sz: '~100 MB', rec: 'quick piano', pro: 'a piano stem, much quicker than Demucs 6 or SW', con: 'more bleed; no guitar stem', use: 'A quick piano stem. BS-RoFormer SW gives a much cleaner one.' },
+      mega:       { g: 2, n: 'Mega (53 instruments)', sz: '66 MB + 25 MB each', pro: 'instruments no other model here separates (strings, brass, woodwinds, sax, synth, organ, harmonica and 40 more), each downloaded on its own', con: 'each instrument a bit weaker than a model made for it (its guitar scores 8.25 against SW\u2019s 9.01 on MVSep); the \u201cAll\u201d tracks overlap the others; ' + NPU, use: 'For instruments the other models lump into Other.' },
+      rofo6:      { g: 2, n: 'BS-RoFormer SW', sz: '360 MB', pro: 'the cleanest 6 stems here, with far better piano and guitar than Demucs 6', con: 'big download; ' + NPU + ' (NPU version +640 MB)', use: 'The first pick for piano, guitar or a clean full split.' },
+      drumkit:    { g: 2, n: 'Drum kit (DrumSep)', sz: '~330 MB', rec: 'drum parts', pro: 'splits the drums into kick, snare, cymbals and toms, plus the usual 4 stems', con: 'toms are the weakest part; the drum split adds time, less on Snapdragon 8 Gen 3 phones (NPU)', use: 'For drummers and remixes. Shares its Demucs download with Demucs 4 stems, small.' },
+      demucs6:    { g: 2, n: 'Demucs 6 stems', sz: '316 MB', pro: 'piano and guitar stems, cleaner than Spleeter; also runs in the browser', con: 'its piano and guitar are weaker than its other stems; big download', use: 'In the app, BS-RoFormer SW is much cleaner. This one also works in the browser.' },
       hyb4_fast:  { g: 3, n: 'Voc FT + MDX-Net B', sz: '148 MB', pro: 'clean vocals plus quick stems', con: 'drums and bass are 2021 quality', use: 'For 4 stems, Demucs is cleaner.' },
-      hyb4:       { g: 3, n: 'Kim Vocal 2 + Demucs', sz: '380 MB', pro: 'best vocals and best bass together', con: 'slowest, biggest', use: 'When quality matters more than time.' },
-      hyb6:       { g: 3, n: 'Kim Vocal 2 + Demucs 6', sz: '380 MB', pro: 'best vocals plus piano and guitar', con: 'slowest, biggest', use: 'When you need piano or guitar and clean vocals.' }
+      hyb4:       { g: 3, n: 'Kim Vocal 2 + Demucs', sz: '380 MB', pro: 'clear vocals and strong bass together', con: 'two models one after the other: slow, big', use: 'When you want Kim Vocal 2\u2019s vocals with Demucs\u2019 other stems. BS Conformer is a one-model alternative.' },
+      hyb6:       { g: 3, n: 'Kim Vocal 2 + Demucs 6', sz: '380 MB', pro: 'clear vocals plus piano and guitar', con: 'two models one after the other: slow, big', use: 'When you need piano or guitar and clean vocals. BS-RoFormer SW does both in one model.' }
     };
-    const MODEL_GROUPS = ['Vocals and instrumental (2 stems)', '4 stems (drums, bass, other, vocals)', 'Piano and more stems', 'Best vocals + stems (two models, slow)', 'Clean up a recording (noise, reverb, echo, crowd)', 'Split a vocal (lead and backing, male and female)'];
-    (function modelList() {
-      if (!document.getElementById('ppv-ml-css')) {
-        const c = document.createElement('style'); c.id = 'ppv-ml-css';
-        c.textContent = '#ppv-ml{max-height:44vh;overflow:auto;margin:8px -2px 0;padding:0 2px;-webkit-overflow-scrolling:touch}' +
-          '#ppv-ml .ml-h{margin:10px 0 4px;font:700 10.5px Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim,#8b8c93)}#ppv-ml .ml-h:first-child{margin-top:0}' +
-          '#ppv-ml .ml-i{display:block;margin:0 0 5px;padding:8px 10px;border:1px solid var(--line,#2b2d35);border-radius:12px;background:transparent;color:var(--text,#e8e8ea);cursor:pointer;text-align:left;font:12px/1.35 Inter,system-ui,sans-serif}' +
-          '#ppv-ml .ml-i.on{border-color:var(--accent,#6ee7d0);background:color-mix(in srgb,var(--accent,#6ee7d0) 10%,transparent)}' +
-          '#ppv-ml .ml-t{display:flex;align-items:center;gap:6px}#ppv-ml .ml-t b{font-size:13px;font-weight:650;flex:1;min-width:0}' +
-          '#ppv-ml .ml-sz{font-size:11px;color:var(--text-dim,#8b8c93);font-variant-numeric:tabular-nums}' +
-          '#ppv-ml .ml-rec{font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--accent,#6ee7d0);color:#06231d}' +
-          '#ppv-ml .ml-p{margin-top:2px}#ppv-ml .ml-p span{color:var(--accent,#6ee7d0)}#ppv-ml .ml-p em{font-style:normal;color:#f08a8d}' +
-          '#ppv-ml .ml-u{margin-top:2px;color:var(--text-dim,#8b8c93);font-size:11.5px}';
-        document.head.appendChild(c);
-      }
-      const box = document.createElement('div'); box.id = 'ppv-ml'; box.setAttribute('role', 'radiogroup');
-      const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-      const ids = [...sel.options].map(o => o.value);
-      let html = '';
-      MODEL_GROUPS.forEach((gn, g) => {
-        const rows = ids.filter(id => (MODEL_INFO[id] ? MODEL_INFO[id].g : 0) === g);
-        if (!rows.length) return;
-        html += '<div class="ml-h">' + gn + '</div>' + rows.map(id => {
-          const m = MODEL_INFO[id] || { n: MODELS[id].label, sz: '', pro: '', con: '', use: '' };
-          return '<div class="ml-i" role="radio" tabindex="0" data-m="' + id + '"><div class="ml-t"><b>' + esc(m.n) + '</b>' + (m.rec ? '<span class="ml-rec">★ ' + esc(m.rec) + '</span>' : '') + '<span class="ml-sz">' + esc(m.sz) + '</span></div>' +
-            (m.pro || m.con ? '<div class="ml-p"><span>+ ' + esc(m.pro) + '</span> &nbsp;<em>− ' + esc(m.con) + '</em></div>' : '') + (m.use ? '<div class="ml-u">' + esc(m.use) + '</div>' : '') + '</div>';
-        }).join('');
-      });
-      box.innerHTML = html;
-      const pick = id => { if (sel.value === id) return; sel.value = id; sel.onchange && sel.onchange(); };
-      box.addEventListener('click', e => { const r = e.target.closest('.ml-i'); if (r) pick(r.dataset.m); });
-      box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('ml-i')) { e.preventDefault(); pick(e.target.dataset.m); } });
-      sel.style.display = 'none'; sel.insertAdjacentElement('afterend', box);
-      window.__ppvSyncModelList = () => { box.querySelectorAll('.ml-i').forEach(r => { const on = r.dataset.m === sel.value; r.classList.toggle('on', on); r.setAttribute('aria-checked', on ? 'true' : 'false'); }); };
-      window.__ppvSyncModelList();
-      const cur = box.querySelector('.ml-i.on'); if (cur) setTimeout(() => { try { cur.scrollIntoView({ block: 'nearest' }); } catch (e) {} }, 0);
-    })();
+    const MODEL_GROUPS = ['Vocals and instrumental (2 stems)', '4 stems (drums, bass, other, vocals)', 'Piano and more stems', 'Best vocals + stems (two models, slow)', 'Clean up a recording (noise, reverb, echo, crowd)', 'Split a vocal (lead and backing, male and female)', 'Films and videos (speech, music, effects)'];
+    if (window.ppPickList) window.ppPickList(sel, { info: MODEL_INFO, groups: MODEL_GROUPS, id: 'ppv-ml' });   // without it (an older page) the drop-down stays
+    window.__ppvSyncModelList = () => { if (sel.__ppPick) sel.__ppPick.sync(); };
     b.onclick = () => { p.style.display = p.style.display === 'block' ? 'none' : 'block'; if (p.style.display === 'block') { mas.opened(); document.getElementById('ppv-mfloat').style.display = 'none'; } refresh(); };
     $('#ppv-del').onclick = async () => { const mega = sel.value === 'mega'; await deleteModel(sel.value); if (mega) ls('ppvMegaInst', ''); status('Deleted.'); refresh(); };   // Mega: the shared part and every instrument
     let splitting = false;
@@ -11841,9 +11700,9 @@
       if (NATIVE) NP.keepAlive({ on: true }).catch(() => {});
       try {
         if (LV() && LV().wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
-        const id = sel.value, want = picked();
+        const id = sel.value, want = picked(), cust = custActive(id), engWant = [...new Set(want.concat(...cust.map(c => c.parts)))];
         if (!t) throw new Error('Play or select a track first.');
-        if (!want.length) throw new Error(id === 'mega' && !megaPicked().length ? 'Download at least one instrument in the Mega list first.' : 'Tick at least one stem.');
+        if (!engWant.length) throw new Error(id === 'mega' && !megaPicked().length ? 'Download at least one instrument in the Mega list first.' : 'Tick at least one stem.');
         await downloadModel(id, status, !!(LV() && LV().blob));
         let maskNote = '', judgedNative = false;
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
@@ -11905,9 +11764,9 @@
         };
         status('Decoding audio…');
         let pcm = NATIVE && ['spleeter', 'sp4', 'mdx', 'demucs', 'multi', 'scnet', 'rofo', 'vr', 'mega'].includes((MODELS[id] || {}).kind) ? null : await decode(t.url);
-        const chk = agree.checked && stemNames(id).includes('Vocals');    // no vocal check for models that give no Vocals (clean-up, lead/backing...)
-        const mask = null, nmask = null, wantJ = chk && !want.includes('Vocals') ? want.concat('Vocals') : want;
-        const res = await run(id, pcm, pcm ? wantJ : want, { judge: chk && !pcm ? ((u, r) => { judgedNative = true; return judge(u, r); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked, w8: NATIVE && nnc.checked && w8c.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
+        const chk = agree.checked && (stemNames(id).includes('Vocals') || (MODELS[id].kind === 'mega' && stemNames(id).includes('All vocals')));    // no vocal check for models that give no Vocals (clean-up, lead/backing...)
+        const mask = null, nmask = null, wantJ = chk && !engWant.includes('Vocals') ? engWant.concat('Vocals') : engWant;
+        const res = await run(id, pcm, pcm ? wantJ : engWant, { judge: chk && !pcm ? ((u, r) => { judgedNative = true; return judge(u, r); }) : null, strength: +sl.value, gpu: false, lv: LV(), quality: +qsel.value, gate: +gsel.value, mask, nmask, track: t, nnapi: NATIVE ? nnc.checked : false, tune: NATIVE && nnc.checked && tnc.checked, retry: NATIVE && nnc.checked && rtc.checked, w8: NATIVE && nnc.checked && w8c.checked }, status, f => { bar.style.width = (f * 100) + '%'; status('Separating… ' + Math.round(f * 100) + '%'); });
         pcm = null;
         if (chk && !judgedNative && res.Vocals) {               // in-page engines: judge the finished Vocals, then move the cut parts
           const toUrl = e => URL.createObjectURL(e.blob || encode(e).blob);
@@ -11922,6 +11781,13 @@
           res.Vocals = encode(V); for (const [n, c] of ex) res[n] = encode(c);
           if (!want.includes('Vocals')) delete res.Vocals;
         }
+        const custDone = [];
+        if (cust.length) {
+          status('Making custom stems…'); await tick();
+          for (const c of cust) { try { res[c.name] = await custMix(c, res); custDone.push(c.name); } catch (e) { console.warn('custom stem failed', e); maskNote += ' Custom stem ' + c.name + ' failed (' + errText(e) + ').'; } }
+          for (const n of engWant) if (!want.includes(n)) delete res[n];   // only needed for the custom stems
+        }
+        const outW = want.concat(custDone);
         const files = []; let vidFail = 0;
         // The Android engines' WAV is about 7x smaller as MP3. All stems start encoding at once, in background threads.
         const encd = {}, frac = {}; let lastPct = -1, muxing = false;
@@ -11929,8 +11795,8 @@
         status('Encoding…'); await tick();
         // Stems that came out silent (an instrument the song doesn't have) are not saved, unless every stem is silent.
         const enc0 = {}, silent = [];
-        for (const n of want) { if (res[n]) { enc0[n] = res[n].blob ? res[n] : encode(res[n]); delete res[n]; } }
-        let keepN = want.filter(n => enc0[n]);
+        for (const n of outW) { if (res[n]) { enc0[n] = res[n].blob ? res[n] : encode(res[n]); delete res[n]; } }
+        let keepN = outW.filter(n => enc0[n]);
         if (skipSil.checked && keepN.length > 1) {
           for (const n of keepN) { try { if (await stemSilent(enc0[n].blob)) silent.push(n); } catch (e) { console.warn('silence check failed', e); } }
           if (silent.length < keepN.length) { keepN = keepN.filter(n => !silent.includes(n)); silent.forEach(n => delete enc0[n]); }
@@ -12113,6 +11979,7 @@
         return { key: 'wh:' + s, name: 'Lyrics and subtitles: Whisper ' + short(WH[s] ? WH[s][1] : s), kind: 'AI' };
       if (/^pk_/.test(id)) return { key: 'pk', name: 'Lyrics and subtitles: Parakeet', kind: 'AI' };
       if (/^tg(h)?_/.test(id)) return { key: 'tag', name: 'Auto-tagging (genre, mood, instruments)', kind: 'AI' };
+      { const tm = Object.values(HYMT).find(m => m.lid === id); if (tm) return { key: 'hymt:' + id, name: 'Translator: ' + tm.n, kind: 'AI' }; }
       if (/^(llm|lm)_/.test(id)) { const m = Object.values(chat()).find(c => c.lid === id); return { key: 'chat:' + id, name: 'Bloopy chat: ' + (m ? short(m.label) : id), kind: 'AI' }; }
       if (/^ww_/.test(id)) return { key: 'ww', name: 'Bloopy wake word', kind: 'AI' };
       // one small record per song that auto-tagging made (its sound, for Similar songs and smart playlists): song data, not a download
