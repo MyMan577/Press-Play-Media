@@ -50802,7 +50802,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   body.player-layout.pl-video[data-pl-player] .ls-tb{ right:calc(var(--cv-r, 12px) + 44px); }
   body.player-layout[data-pl-player] .ls-tb .ls-spot{ width:40px; height:40px; background:transparent; border:none; border-radius:calc(10px*var(--ui-round,1)); }
   body.player-layout[data-pl-player] .ls-tb .ls-spot svg{ filter:drop-shadow(0 1px 3px rgba(0,0,0,.9)); }
-  body.player-layout[data-pl-player]:not(.pl-video) #now-playing{ right:calc(var(--cv-r, 12px) + 92px + var(--ls-tb-aud, 0) * 44px); }
+  body.player-layout[data-pl-player]:not(.pl-video) #now-playing{ right:calc(var(--cv-r, 12px) + 92px + (var(--ls-tb-aud, 0) + var(--pl-tb-own, 0)) * 44px); }
   body.player-layout.pl-video[data-pl-player] #now-playing{ right:calc(var(--cv-r, 12px) + 168px + var(--ls-tb-vid, 0) * 44px); }
   /* right edge on a video */
   body.player-layout.pl-video[data-pl-player] .ls-rail{
@@ -52333,7 +52333,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   /* ---- the quick pills (the tools row): each layout draws them its own way; Disc and Artwork keep plain icons ---- */
   /* Big cover: icon with its name under it */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport{ height:auto !important; gap:0 !important; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport .pill-btn{ height:48px !important; width:auto !important; max-width:none !important; min-width:46px; flex-direction:column; gap:3px !important; padding:0 2px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport .pill-btn{ flex:0 0 auto !important; height:48px !important; width:auto !important; max-width:none !important; min-width:46px; flex-direction:column; gap:3px !important; padding:0 2px; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport .pill-btn::after{ content:attr(data-lbl); font-size:10.5px; line-height:1; opacity:.75; white-space:nowrap; }
   /* Up next: real pills, icon and name, in a row that scrolls sideways */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport{ overflow-x:auto; scrollbar-width:none; gap:6px !important; justify-content:flex-start !important; padding:2px 0; mask-image:linear-gradient(90deg, #000 88%, transparent); }
@@ -52464,8 +52464,6 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   body.player-layout.player-layout[data-lsa-deck-arm="off"] .tt-arm{ display:none !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"].tt-on .tt-arm{ rotate:0deg; }
   .tt-arm svg{ width:100%; height:100%; overflow:visible; filter:drop-shadow(-1px 3px 2px rgba(0,0,0,.5)); }
-  /* the captions button moves to the free corner, away from the arm */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #viz-wrap #ppv-acc{ right:auto !important; left:0 !important; top:0 !important; }
   /* the title centred under the record */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #now-playing{ position:static; order:0; flex:0 0 100%; width:100%; height:auto; display:block; margin:0 0 10px; pointer-events:auto; text-align:center; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #now-playing :is(#np-title, #np-artist){ text-align:center; }
@@ -52499,7 +52497,6 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tname="name"]:not([data-lsa-mode="next"]) #extra-transport{ overflow-x:auto; scrollbar-width:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video) #extra-transport .pill-btn[data-lbl]::after{ position:static !important; inset:auto !important; width:auto !important; height:auto !important; background:none !important; border:0 !important; transform:none !important; box-shadow:none !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport #speed-btn::after{ content:none; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #viz-wrap #ppv-acc{ top:8px !important; right:8px !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn > span{ display:none !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport #speed-btn > span{ display:inline !important; }
   /* Big cover's background (app's own unless chosen): a deep shade of the cover's colour, or nearly black */
@@ -52511,15 +52508,28 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   /* Up next: round the cover is the app's background unless the blurred cover is chosen */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]:not([data-lsa-next-card="blur"]) #viz-wrap #art-ring::before{ display:none !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]:not([data-lsa-next-card="blur"]) #viz-wrap #art-ring{ background:transparent !important; }
-  /* a button in a wrapper (A-B with its menu) grows with its name, like the others */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-mode="next"], [data-lsa-tname="name"]) #extra-transport > div:not([style*="contents"]){ flex:0 0 auto !important; width:auto !important; max-width:none !important; }
+  /* a button in a wrapper (A-B with its menu) grows with its name, like the others. Big cover too: there the wrappers
+     (Effects, A-B, Timer...) kept the plain row's 38px slot and shrank to nothing, so their named buttons were drawn over
+     the next ones; now every tool is as wide as its icon and name, and the row goes on to a second line when they don't fit */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-mode="next"], [data-lsa-mode="big"], [data-lsa-tname="name"]) #extra-transport > div:not([style*="contents"]){ flex:0 0 auto !important; width:auto !important; max-width:none !important; }
   /* the needle follows the song: on the record whenever a song is loaded (playing or paused, like a real deck), creeping
-     inward with the song and staying on the last groove at its end (pp-layouts-more.js works out the angle) */
+     inward with the song and staying on the last groove at its end (pp-layouts-more.js works out the angle and sets it on .tt-arm) */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:not([data-lsa-deck-trace="fixed"]).tt-cued .tt-arm{ rotate:var(--tt-arm, 0deg); transition:rotate .55s linear; }
   /* a song with no cover (or Label: always plain): a plain paper label, like any ordinary record */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:is(.tt-noart, [data-lsa-deck-art="plain"]) #viz-wrap #art-ring{
     background:radial-gradient(circle closest-side, #a8322a 0 70%, #8e2a23 70.5% 72%, #a8322a 72.5% 93%, #7d241e 94% 100%) !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:is(.tt-noart, [data-lsa-deck-art="plain"]) #viz-wrap #art-ring > :is(#art-img, #art-fallback){ visibility:hidden !important; }
+  /* CC (captions and lyrics) and Back to video: in the top bar, left of fullscreen and of any buttons the studio put there,
+     in every music layout, clear of the cover (pp-layouts-more.js moves them here while the music player is open) */
+  #pl-tb-own{ display:none; }
+  body.player-layout[data-pl-player]:not(.pl-video) #pl-tb-own{ display:flex; align-items:center; gap:4px; position:fixed; z-index:80;
+    top:var(--cv-t, 6px); height:40px; right:calc(var(--cv-r, 12px) + 88px + var(--ls-tb-aud, 0) * 44px); }
+  #pl-tb-own > :is(#to-video-btn, #ppv-acc){ position:static !important; inset:auto !important; margin:0 !important; flex:0 0 auto; }
+  #pl-tb-own > #to-video-btn{ width:40px; height:40px; background:transparent; border-color:transparent; box-shadow:none; }
+  #pl-tb-own > #to-video-btn svg{ width:22px; height:22px; filter:drop-shadow(0 1px 3px rgba(0,0,0,.9)); }
+  #pl-tb-own > #ppv-acc{ margin:0 3px !important; box-shadow:0 1px 4px rgba(0,0,0,.5); }
+  body.immersive #pl-tb-own{ opacity:.35; }
+  body.immersive #pl-tb-own:hover{ opacity:1; }
 </style>
 <script id="pp-layouts-more">
 // Music player layouts Big cover, Up next and Turntable: the parts CSS cannot draw (list in pp-layouts.js, look in pp-layouts-more.css).
@@ -52611,7 +52621,11 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (body.getAttribute('data-lsa-mode') !== 'deck') return;
     var sk = $('seek'), mx = sk ? +sk.max || 0 : 0, p = mx > 0 ? Math.max(0, Math.min(1, (+sk.value - (+sk.min || 0)) / (mx - (+sk.min || 0)))) : -1;
     body.classList.toggle('tt-cued', p >= 0);
-    var R = deckR(); if (p >= 0) body.style.setProperty('--tt-arm', armFor(R[0] - (R[0] - R[1]) * p).toFixed(2) + 'deg');
+    var R = deckR();
+    // the angle goes on the arm alone, and only when it moves: a custom property set on <body> restyles and lays out the
+    // whole page, and each layout made the scrolled quick-buttons strip snap again, so it twitched twice a second
+    var arm = document.querySelector('.tt-arm');
+    if (p >= 0 && arm){ var deg = armFor(R[0] - (R[0] - R[1]) * p).toFixed(2) + 'deg'; if (arm.style.getPropertyValue('--tt-arm') !== deg) arm.style.setProperty('--tt-arm', deg); }
     var im = $('art-img'); body.classList.toggle('tt-noart', !(im && im.style.display !== 'none' && im.naturalWidth > 0 && im.getAttribute('src')));
   }
   // The grooves, one per turn of the record at 33 1/3 rpm (1.8 s a turn), cut evenly from the first groove (r 47.5) to the
@@ -52635,9 +52649,31 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     [r0, r1].forEach(function(r){ g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.stroke(); });
   }
   setInterval(function(){ trace(); if (body.getAttribute('data-lsa-mode') === 'deck') grooves(); }, 500);
+  // CC (captions and lyrics) and Back to video sit in the top bar, left of fullscreen and of any buttons the studio put
+  // there, in every music layout: on the cover's corners they covered the record, the picture and each other. They go
+  // back on the cover box when the player is closed, on a video, or on the classic page.
+  var own;
+  function topCount(){
+    var n = 0; [].forEach.call(own.children, function(b){ if (getComputedStyle(b).display !== 'none') n++; });
+    var np = $('now-playing'); if (np && np.style.getPropertyValue('--pl-tb-own') !== String(n)) np.style.setProperty('--pl-tb-own', n);
+  }
+  function topBtns(){
+    var vw = $('viz-wrap'), want = body.classList.contains('player-layout') && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video');
+    if (!own){ own = document.createElement('div'); own.id = 'pl-tb-own'; body.appendChild(own); }
+    ['to-video-btn', 'ppv-acc'].forEach(function(id){
+      var b = $(id), host = want ? own : vw; if (!b || !host) return;
+      if (b.parentNode !== host) host.appendChild(b);
+      if (!b.__ppTb && window.MutationObserver){ b.__ppTb = 1; new MutationObserver(topCount).observe(b, { attributes:true, attributeFilter:['style'] }); }
+    });
+    topCount();
+  }
+  if (window.MutationObserver){
+    new MutationObserver(topBtns).observe(body, { attributes:true, attributeFilter:['class', 'data-pl-player'] });
+    var vwo = $('viz-wrap'); if (vwo) new MutationObserver(function(){ if ($('ppv-acc') && $('ppv-acc').parentNode === vwo) topBtns(); }).observe(vwo, { childList:true });
+  }
   var qv = -1;
   function tick(){
-    names(); deck(); lq();
+    names(); deck(); lq(); topBtns();
     var v = window.__ppQueue && window.__ppQueue.version ? window.__ppQueue.version() : 0;
     if (v !== qv || body.getAttribute('data-lsa-mode') === 'next'){ qv = v; upNext(); }
   }
