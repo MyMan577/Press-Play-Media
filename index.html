@@ -52354,7 +52354,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tpos="above"] #vol-row{ width:100% !important; }
   /* ---- the quick pills (the tools row): each layout draws them its own way; Disc and Artwork keep plain icons ---- */
   /* Big cover: icon with its name under it */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport{ height:auto !important; gap:0 !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport{ height:auto !important; gap:0 !important; flex-wrap:wrap !important; row-gap:4px !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport .pill-btn{ flex:0 0 auto !important; height:48px !important; width:auto !important; max-width:none !important; min-width:46px; flex-direction:column; gap:3px !important; padding:0 2px; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport .pill-btn::after{ content:attr(data-lbl); font-size:10.5px; line-height:1; opacity:.75; white-space:nowrap; }
   /* Up next: real pills, icon and name, in a row that scrolls sideways */
@@ -52532,7 +52532,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]:not([data-lsa-next-card="blur"]) #viz-wrap #art-ring{ background:transparent !important; }
   /* a button in a wrapper (A-B with its menu) grows with its name, like the others. Big cover too: there the wrappers
      (Effects, A-B, Timer...) kept the plain row's 38px slot and shrank to nothing, so their named buttons were drawn over
-     the next ones; now every tool is as wide as its icon and name, and the row goes on to a second line when they don't fit */
+     the next ones; now every tool is as wide as its icon and name, and the row goes on to a second line when they don't fit
+     (the plain row is nowrap, so Big cover turns wrapping back on, above) */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-mode="next"], [data-lsa-mode="big"], [data-lsa-tname="name"]) #extra-transport > div:not([style*="contents"]){ flex:0 0 auto !important; width:auto !important; max-width:none !important; }
   /* the needle follows the song: on the record whenever a song is loaded (playing or paused, like a real deck), creeping
      inward with the song and staying on the last groove at its end (pp-layouts-more.js works out the angle and sets it on .tt-arm) */
