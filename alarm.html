@@ -4518,7 +4518,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
         pages.push('<div class="pw-stk-pg pw-t-' + k.type + sty.cls + '"' + sty.style + (editing ? '' : sty.data) + '>' + h + (d.fidget || (k.o && FX_WORD[k.o.fx] && (k.type === 'image' || k.type === 'drawing')) ? EDGES : '') + '</div>');
       });
       if (pages.length < 2 || editing) pages = pages.map(function(x){ return x.replace(EDGES, ''); });
-      if (!pages.length) return editing ? '<div class="pw-empty">An empty stack. Open its settings to put widgets in it.</div>' : '';
+      if (!pages.length) return editing ? '<div class="pw-empty' + (o.spot ? ' pw-spot' : '') + '">' + (o.spot ? 'A spot for your widgets: ' + esc(o.spot) + '. Open its settings to add some.' : 'An empty stack. Open its settings to put widgets in it.') + '</div>' : '';
       return '<div class="pw-stk" data-pw-live="stack" data-auto="' + (+o.auto || 0) + '"><div class="pw-stk-tr">' + pages.join('') + '</div>' +
         (o.dots === false || pages.length < 2 ? '' : '<div class="pw-stk-dots">' + pages.map(function(x, i){ return '<i data-stk-to="' + i + '"' + (i ? '' : ' class="on"') + '></i>'; }).join('') + '</div>') + '</div>';
     },
