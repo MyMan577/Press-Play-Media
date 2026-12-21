@@ -38760,7 +38760,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     if(id==='pp-extras-section')return 'dl';
     if(id==='peq-section'||id==='geq31-section')return 'play';
     if(id==='storage-section'||id==='progress-section')return 'data';
-    if(id==='player-layouts-section'||id==='thumbs-section'||id==='tab-headers-section'||/^Retro layout/.test(ft))return 'layout';
+    if(id==='player-layouts-section'||id==='home-layouts-section'||id==='thumbs-section'||id==='tab-headers-section'||/^Retro layout/.test(ft))return 'layout';
     if(id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
     return 'fun';
   }
@@ -43385,6 +43385,72 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   .pwg-facts b{ color:var(--text); font-weight:700; }
   .pwg-facts .pwg-hot{ cursor:pointer; color:var(--accent); border-color:rgba(var(--accent-rgb,110,231,208),.5); background:rgba(var(--accent-rgb,110,231,208),.1); }
   .pwg-facts .pwg-hot b{ color:var(--accent); }
+  /* ===================== Home layouts (pp-widgets-homelooks.js): body[data-lsh] =====================
+     Each restyles the same widgets: the shortcuts, the Folders list, the mini player and the tab bar. */
+  #hl-fab{ display:none; }
+  .pw-empty.pw-spot{ border:1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); color:var(--text-dim); }
+
+  /* ---------- shared: folders as a list of big rows ---------- */
+  body[data-lsh] .pwf-tiles.pwf-list{ gap:0; }
+  body[data-lsh] .pwf-tiles.pwf-list .pwf-tile{ grid-template-columns:64px 1fr; column-gap:16px; padding:9px 0; }
+  body[data-lsh] .pwf-tiles.pwf-list .pwf-art{ width:64px; }
+  body[data-lsh] .pwf-tiles.pwf-list .pwf-tn{ font-size:17px; font-weight:500; }
+  body[data-lsh] .pwf-tiles.pwf-list .pwf-ts{ font-size:14.5px; color:var(--text-dim); }
+
+  /* ---------- Chips & folders ---------- */
+  body[data-lsh="chips"] .pw-shortcuts{ display:flex !important; gap:10px; overflow-x:auto; scrollbar-width:none; flex-wrap:nowrap; }
+  body[data-lsh="chips"] .pw-shortcuts::-webkit-scrollbar{ display:none; }
+  body[data-lsh="chips"] .pw-shortcuts button{ flex:0 0 auto !important; flex-direction:row !important; align-items:center; gap:8px !important; height:46px; padding:0 16px !important;
+    border-radius:calc(12px*var(--ui-round,1)) !important; background:rgba(255,255,255,.07) !important; border:0 !important; width:auto !important; }
+  body[data-lsh="chips"] .pw-shortcuts button i{ width:auto !important; height:auto !important; background:none !important; box-shadow:none !important; }
+  body[data-lsh="chips"] .pw-shortcuts button i svg{ width:20px; height:20px; }
+  body[data-lsh="chips"] .pw-shortcuts button span{ font-size:15px !important; color:var(--text) !important; white-space:nowrap; margin:0 !important; }
+  body[data-lsh="chips"] .pwf-tiles.pwf-list .pwf-art{ --pwf-c:#7fc4e8 !important; }
+  body[data-lsh="chips"] #pl-mini{ background:color-mix(in srgb, var(--accent) 38%, #1c1530) !important; border-radius:0 !important; left:0 !important; right:0 !important; }
+  body[data-lsh="chips"] #pl-mini-title{ font-weight:800; }
+  body[data-lsh="chips"] #pl-tabbar button:not(.active), body[data-lsh="chips"] #pl-tabbar .pw-tab:not(.active){ opacity:.55; }
+
+  /* ---------- Shortcut circles ---------- */
+  body[data-lsh="circles"] .pw-shortcuts button i{ border-radius:50% !important; width:56px !important; height:56px !important; background:color-mix(in srgb, var(--accent) 22%, #1f2433) !important; }
+  body[data-lsh="circles"] .pw-shortcuts button span{ font-size:13px !important; white-space:nowrap; }
+  body[data-lsh="circles"] .pwf-tiles.pwf-list .pwf-art{ width:84px; border-radius:calc(10px*var(--ui-round,1)); overflow:visible; }
+  body[data-lsh="circles"] .pwf-tiles.pwf-list .pwf-tile{ grid-template-columns:84px 1fr; }
+  body[data-lsh="circles"] .pwf-tiles.pwf-list .pwf-cnt{ display:flex !important; position:absolute; top:-7px; right:-7px; min-width:22px; height:22px; padding:0 6px; border-radius:11px;
+    background:#e84a5f; color:#fff; font-size:12px; font-weight:700; align-items:center; justify-content:center; z-index:2; }
+  body[data-lsh="circles"] .pwf-tiles.pwf-list .pwf-cnt svg{ display:none; }
+  body[data-lsh="circles"] #pl-mini{ left:10px !important; right:10px !important; border-radius:999px !important; background:#3a3c43 !important; overflow:hidden; }
+  body[data-lsh="circles"] #pl-mini-art{ border-radius:50% !important; overflow:hidden; }
+  body[data-lsh="circles"] #pl-tabbar :is(button, .pw-tab).active{ color:var(--accent) !important; }
+
+  /* ---------- Compact list ---------- */
+  body[data-lsh="compact"]{ --hl-surf:#2b2b2d; }
+  body[data-lsh="compact"] #pl-home{ background:var(--hl-surf); }
+  body[data-lsh="compact"] .pw-shortcuts{ display:flex !important; gap:8px; overflow-x:auto; scrollbar-width:none; flex-wrap:nowrap; }
+  body[data-lsh="compact"] .pw-shortcuts button{ flex:0 0 auto !important; flex-direction:row !important; gap:8px !important; height:40px; padding:0 14px !important; width:auto !important;
+    border-radius:999px !important; background:rgba(255,255,255,.1) !important; }
+  body[data-lsh="compact"] .pw-shortcuts button i{ width:auto !important; height:auto !important; background:none !important; }
+  body[data-lsh="compact"] .pw-shortcuts button i svg{ width:18px; height:18px; }
+  body[data-lsh="compact"] .pw-shortcuts button span{ font-size:14.5px !important; color:var(--text) !important; white-space:nowrap; margin:0 !important; }
+  body[data-lsh="compact"] .pw-t-folders .ph-sec-head h2{ font-size:13px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--text-dim); }
+  body[data-lsh="compact"] .pwf-tiles.pwf-list .pwf-tile{ grid-template-columns:44px auto 1fr; grid-template-rows:auto; padding:8px 0; column-gap:14px; }
+  body[data-lsh="compact"] .pwf-tiles.pwf-list .pwf-art{ width:44px; grid-row:auto; --pwf-c:#77777d !important; }
+  body[data-lsh="compact"] .pwf-tiles.pwf-list .pwf-tn{ align-self:center; font-size:18px; }
+  body[data-lsh="compact"] .pwf-tiles.pwf-list .pwf-ts{ align-self:center; font-size:14px; }
+  body[data-lsh="compact"] .pwf-tiles.pwf-list .pwf-ts{ font-size:0; } /* only the number, beside the name */
+  body[data-lsh="compact"] .pwf-tiles.pwf-list .pwf-cnt{ display:inline !important; position:static; font-size:15px; color:var(--text-dim); grid-column:3; grid-row:1; }
+  body[data-lsh="compact"] .pwf-tiles.pwf-list .pwf-cnt svg{ display:none; }
+  body[data-lsh="compact"] #pl-mini{ background:#353537 !important; border-radius:0 !important; left:0 !important; right:0 !important; }
+  body[data-lsh="compact"] #pl-tabbar{ background:#353537 !important; }
+  body[data-lsh="compact"] #pl-tabbar :is(button, .pw-tab).active{ color:var(--accent) !important; }
+
+  /* ---------- Thumbnail grid ---------- */
+  body[data-lsh="grid"] #pl-tabbar :is(button, .pw-tab).active{ color:var(--accent) !important; }
+  body[data-lsh="grid"] #pl-mini{ border-radius:0 !important; left:0 !important; right:0 !important; border-top:3px solid var(--accent); }
+  body[data-lsh="grid"] #pl-mini-play{ border:2px solid currentColor !important; border-radius:50% !important; }
+  body.player-layout[data-lsh="grid"][data-pl-view="home"]:not([data-pl-player]) #hl-fab{
+    display:flex; position:fixed; z-index:40; right:18px; bottom:calc(var(--pw-tabbar-h, 64px) + var(--pl-mini-h, 66px) + 22px); width:62px; height:62px; border-radius:50%; border:0;
+    align-items:center; justify-content:center; background:var(--accent); color:#fff; box-shadow:0 8px 22px rgba(0,0,0,.45); cursor:pointer; }
+  #hl-fab svg{ width:28px; height:28px; fill:currentColor; }
 </style>
 <script id="pp-widgets">
 // ===================== Widgets & layout (Customize > Layout) =====================
@@ -44119,7 +44185,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
         pages.push('<div class="pw-stk-pg pw-t-' + k.type + sty.cls + '"' + sty.style + (editing ? '' : sty.data) + '>' + h + (d.fidget || (k.o && FX_WORD[k.o.fx] && (k.type === 'image' || k.type === 'drawing')) ? EDGES : '') + '</div>');
       });
       if (pages.length < 2 || editing) pages = pages.map(function(x){ return x.replace(EDGES, ''); });
-      if (!pages.length) return editing ? '<div class="pw-empty">An empty stack. Open its settings to put widgets in it.</div>' : '';
+      if (!pages.length) return editing ? '<div class="pw-empty' + (o.spot ? ' pw-spot' : '') + '">' + (o.spot ? 'A spot for your widgets: ' + esc(o.spot) + '. Open its settings to add some.' : 'An empty stack. Open its settings to put widgets in it.') + '</div>' : '';
       return '<div class="pw-stk" data-pw-live="stack" data-auto="' + (+o.auto || 0) + '"><div class="pw-stk-tr">' + pages.join('') + '</div>' +
         (o.dots === false || pages.length < 2 ? '' : '<div class="pw-stk-dots">' + pages.map(function(x, i){ return '<i data-stk-to="' + i + '"' + (i ? '' : ' class="on"') + '></i>'; }).join('') + '</div>') + '</div>';
     },
@@ -48179,6 +48245,96 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       return stWrap(o, o.title != null && o.title !== '' ? o.title : cat.label, cat.rows.map(function(r){ return stRowHTML(r.id, o); }).join(''));
     },
     live: stLive };
+  // ===================== Home layouts =====================
+  // A home layout is a starting set of ordinary widgets for Home (change them, or add any widget, as always), a look for
+  // the shortcuts, folders, mini player and tab bar (body[data-lsh], pp-widgets-homelooks.css), and the Video and Music
+  // tabs: two pages of their own (folders, then a grid or list) that the layouts put on the tab bar. On Standard they are
+  // a choice in Settings > Layout. Kept in the widget layout (L.homeLook), so Undo covers it.
+  var HL_VID = 'pp-vid', HL_MUS = 'pp-mus';
+  function hlW(type, o, w){ return { id:uid(), type:type, w:w || (T[type] && T[type].w), o:o || {} }; }
+  // a spot for the person's own widgets: an empty Stack (add to it from its settings); hidden while empty, outside Edit
+  function hlSpot(where){ return { id:uid(), type:'stack', w:'full', o:{ spot:where, dots:true }, kids:[] }; }
+  var HOME_LOOKS = [
+    { id:'std', name:'Standard', note:'Press Play’s own home',
+      sk:[[2,3,14,3,1,'t'],[2,9,32,10,3,'c'],[2,22,10,8,2],[13,22,10,8,2],[24,22,10,8,2],[2,34,32,6,2]] },
+    { id:'chips', name:'Chips & folders', note:'Shortcut chips, what’s new in a row, then your folders as a list',
+      sk:[[2,3,16,3,1,'t'],[2,9,10,4,2],[13,9,10,4,2],[24,9,10,4,2],[2,17,8,6,1],[11,17,8,6,1],[20,17,8,6,1],[2,28,7,5,1,'a'],[11,29,14,2,1,'t'],[2,36,7,5,1,'a'],[11,37,14,2,1,'t'],[0,52,36,5,0,'a']],
+      sc:{ a1:'resume', a2:'library', a3:'playlists', a4:'shuffleall', labels:true, look:'soft' },
+      home:function(){ return [hlW('title'), hlW('shortcuts', this.sc), hlSpot('under the shortcuts'), hlW('newsongs', { title:'New', style:'row', hide:false }),
+        hlW('folders', { title:'Your folders', kind:'all', look:'list', shape:'folder', tint:'accent', pics:false, count:true }), hlSpot('under the folders')]; } },
+    { id:'circles', name:'Shortcut circles', note:'Round shortcuts with names, folders with a count, a floating mini player',
+      sk:[[2,3,16,3,1,'t'],[2,9,6,6,3],[10,9,6,6,3],[18,9,6,6,3],[26,9,6,6,3],[2,20,9,6,1],[13,21,14,2,1,'t'],[2,29,9,6,1],[13,30,14,2,1,'t'],[2,52,32,5,3,'c']],
+      sc:{ a1:'shuffleaud', a2:'playlists', a3:'library', a4:'resume', a5:'sleep', labels:true, look:'soft', shape:'circle' },
+      home:function(){ return [hlW('title'), hlW('shortcuts', this.sc), hlSpot('under the shortcuts'), hlW('folders', { title:'', kind:'all', look:'list', shape:'square', tint:'auto', pics:true, count:true, newin:true }), hlSpot('under the folders')]; } },
+    { id:'compact', name:'Compact list', note:'Chips, a count of your folders, tight rows with the number beside the name',
+      sk:[[2,3,16,3,1,'t'],[2,9,10,4,2],[13,9,10,4,2],[24,9,10,4,2],[2,17,10,1.5,1],[2,21,5,4,1],[9,22,16,2,1,'t'],[2,28,5,4,1],[9,29,16,2,1,'t'],[2,35,5,4,1],[9,36,16,2,1,'t'],[0,50,36,6,0,'d']],
+      sc:{ a1:'shufflevid', a2:'shuffleaud', a3:'playlists', a4:'sleep', labels:true, look:'plain' },
+      home:function(){ return [hlW('title'), hlW('shortcuts', this.sc), hlSpot('under the chips'), hlW('folders', { title:'Folders', kind:'all', look:'list', shape:'folder', tint:'accent', pics:false, count:true, size:'s' }), hlSpot('under the folders')]; } },
+    { id:'grid', name:'Thumbnail grid', note:'Big thumbnails two across with their length, a round play button',
+      sk:[[2,3,16,3,1,'t'],[2,8,10,2,1,'a'],[14,8,10,2,1],[2,13,15,10,2],[19,13,15,10,2],[2,25,10,1.5,1,'t'],[19,25,10,1.5,1,'t'],[2,30,15,10,2],[19,30,15,10,2],[27,44,7,7,3.5,'a']],
+      home:function(){ return [hlW('title'), hlW('tabs'), hlSpot('above the grid'), hlW('videos', { style:'grid' }), hlW('audio', { style:'grid' }), hlSpot('at the bottom')]; } }
+  ];
+  function hlPage(id, name, items){
+    if (!L.pages.some(function(p){ return p.id === id; })) L.pages.push({ id:id, name:name });
+    if (!L.zones['page:' + id]) L.zones['page:' + id] = items();
+  }
+  function hlPages(look){
+    var grid = look === 'grid';
+    hlPage(HL_VID, 'Video', function(){ return [hlW('title', { text:'Video' }), hlSpot('under the title'),
+      hlW('folders', { title:'', kind:'video', look:grid ? 'row' : 'list', shape:'folder', tint:'accent', pics:true, count:true }), hlW('videos', { title:'All videos', style:'grid' })]; });
+    hlPage(HL_MUS, 'Music', function(){ return [hlW('title', { text:'Music' }), hlSpot('under the title'),
+      hlW('shortcuts', { a1:'shuffleaud', a2:'playlists', a3:'resume', labels:true, look:'soft' }),
+      hlW('folders', { title:'', kind:'audio', look:grid ? 'row' : 'list', shape:'folder', tint:'accent', pics:true, count:true }), hlW('audio', { title:'All songs', style:'list' })]; });
+  }
+  function hlHasTab(id){ return tabList().some(function(t){ return t.type === 'page' && t.page === id; }); }
+  function hlSetTab(id, on){
+    L.tabs = L.tabs || tabsDefault();
+    if (!on){ L.tabs = L.tabs.filter(function(t){ return !(t.type === 'page' && t.page === id); }); return; }
+    if (hlHasTab(id)) return;
+    hlPages(L.homeLook);
+    var at = L.tabs.findIndex(function(t){ return t.type === 'view' && t.view === 'home'; }) + 1;
+    if (id === HL_MUS && hlHasTab(HL_VID)) at = L.tabs.findIndex(function(t){ return t.type === 'page' && t.page === HL_VID; }) + 1;
+    L.tabs.splice(at, 0, { id:'tab-' + id, type:'page', page:id, icon:id === HL_VID ? 'video' : 'music', label:id === HL_VID ? 'Video' : 'Music' });
+  }
+  function hlApplyAttr(){ var id = L.homeLook || 'std'; if (id === 'std') document.body.removeAttribute('data-lsh'); else document.body.setAttribute('data-lsh', id); }
+  function hlUse(id){
+    var look = HOME_LOOKS.find(function(x){ return x.id === id; }); if (!look) return;
+    remember();
+    L.homeLook = id;
+    if (look.home) L.zones.home = look.home(); else delete L.zones.home;
+    hlSetTab(HL_VID, id !== 'std'); hlSetTab(HL_MUS, id !== 'std');
+    save(); hlApplyAttr(); applyTabs(); refreshAll(); hlRender();
+  }
+  window.PPHomeLooks = { list:HOME_LOOKS, cur:function(){ return L.homeLook || 'std'; }, use:hlUse };
+
+  // Settings > Layout: the home layouts, and the Video and Music tabs
+  var hlSec = null;
+  function hlRender(){
+    var pane = document.getElementById('sidebar-pane-settings'); if (!pane) return;
+    if (!hlSec){
+      hlSec = document.createElement('div'); hlSec.className = 'settings-section'; hlSec.id = 'home-layouts-section';
+      hlSec.addEventListener('click', function(e){
+        var b = e.target.closest('[data-hl]'); if (b){ if (b.dataset.hl !== (L.homeLook || 'std')) hlUse(b.dataset.hl); return; }
+        var t = e.target.closest('[data-hl-tab]'); if (t){ remember(); hlSetTab(t.dataset.hlTab, !hlHasTab(t.dataset.hlTab)); save(); applyTabs(); refreshAll(); hlRender(); }
+      });
+      var lo = document.getElementById('player-layouts-section');
+      if (lo && lo.parentNode) lo.parentNode.insertBefore(hlSec, lo.nextSibling); else pane.appendChild(hlSec);
+    }
+    var cur = L.homeLook || 'std', S = window.PPStudio;
+    var sk = function(a){ return S && S.sketch ? S.sketch(a) : ''; };
+    var tog = function(id, name){ var on = hlHasTab(id); return '<button type="button" class="settings-toggle-btn' + (on ? ' active' : '') + '" data-hl-tab="' + id + '" aria-pressed="' + on + '">' + name + ' tab: ' + (on ? 'On' : 'Off') + '</button>'; };
+    hlSec.innerHTML = '<div class="settings-section-label">Home layout</div>' +
+      '<div class="settings-row-sub" style="margin:-4px 0 10px">Home’s starting widgets and the look of the folders, shortcuts, mini player and tab bar. Change or add widgets afterwards as always; Undo brings back your old Home.</div>' +
+      '<div class="pls-tiles">' + HOME_LOOKS.map(function(l){
+        return '<button type="button" class="pls-tile' + (l.id === cur ? ' on' : '') + '" data-hl="' + l.id + '" aria-pressed="' + (l.id === cur) + '">' + sk(l.sk) + '<b>' + esc(l.name) + '</b><small>' + esc(l.note) + '</small></button>'; }).join('') + '</div>' +
+      '<div class="pls-foot" style="display:flex;gap:8px;flex-wrap:wrap">' + tog(HL_VID, 'Video') + tog(HL_MUS, 'Music') + '</div>';
+  }
+  // Thumbnail grid: a round play button over Home (Resume, or shuffle everything when nothing is loaded)
+  var hlFab = document.createElement('button'); hlFab.type = 'button'; hlFab.id = 'hl-fab'; hlFab.setAttribute('aria-label', 'Play');
+  hlFab.innerHTML = svg('play'); hlFab.addEventListener('click', function(){ runAction(api() && api().tracks().length && kit() && kit().hasTrack() ? 'resume' : 'shuffleall'); });
+  document.body.appendChild(hlFab);
+  setTimeout(function(){ hlApplyAttr(); hlRender(); }, 0);
+  window.addEventListener('ppstudio', function(){ if (hlSec) hlRender(); });
   var BUILTIN_ORDER = ['title','games','tagline','playground','tabs','hero','chips','videos','audio','history'];
   var NEW_ORDER = ['glance','newsongs','folders','folder','nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
                    'clock','world','greeting','countdown','calendar','dayprog','stopwatch','focus','battery','todo','tally','dice','breathe','text','rotate','drawing','image','slides','stats','storage',
