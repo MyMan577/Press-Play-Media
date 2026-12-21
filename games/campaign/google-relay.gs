@@ -45,7 +45,9 @@ function out(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
-// Names Google Drive so Google asks for Drive access when you deploy. You can also run it once from the editor.
+// Names Google Drive, with a call that writes, so Google asks for full Drive access (see, edit and create files)
+// when you deploy. Reading alone would only get read access, and syncing could not write. Nothing here runs on its own.
 function authorize() {
   DriveApp.getRootFolder();
+  if (KEY === '') DriveApp.createFile('Campaign Table', '');
 }

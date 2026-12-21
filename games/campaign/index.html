@@ -2612,6 +2612,7 @@ function gsErr(e,k){const c=e&&e.code,app=GMIME[k]?GMIME[k].app:'Google';
  if(c==='unsupported')return 'Google does not allow its sign-in inside this app. Open Campaign Table in a browser such as Chrome to sync.';
  if(c==='auth')return 'Paused until your next tap: Google sign-ins last an hour.';
  if(c==='off')return 'Google says one of its APIs is not turned on for Campaign Table yet: '+String(e.message||'').slice(0,160);
+ if(c==='gone'&&/insufficient authentication scopes|insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(String(e.message||''))&&window.CTGoogle&&CTGoogle.relayOn())return 'Your Google link has no permission to change your Drive yet. In the script, show appsscript.json (Project Settings), add the Drive permission to it, save, then Deploy, Manage deployments, edit, New version, Deploy, and allow access.';
  if(c==='gone'){const who=(window.CTGoogle&&CTGoogle.email())||'this Google account',why=String(e.message||'').replace(/\s+/g,' ').slice(0,140),what=GMIME[k]?GMIME[k].what:'Google file';
   return `Google says ${who} can't open this ${what}${why?' ("'+why+'")':''}. If it belongs to another Google account, such as a school one, share it with ${who} as an Editor and tap Sync now. Or tap Stop syncing and make a new one.`}
  if(c==='busy')return 'Could not reach Google just now. It tries again shortly.';
