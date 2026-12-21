@@ -38865,7 +38865,9 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     var hid=A0.hide||[], every=pane.querySelectorAll('.settings-section');
     // Credits can never be hidden (the licences require them to stay available), even if an older version saved it as hidden.
     for(var j=0;j<every.length;j++){ var on=hid.indexOf(key(every[j]))>=0&&every[j].id!=='credits-section'; if(every[j].classList.contains('ls-sec-hidden')!==on)every[j].classList.toggle('ls-sec-hidden',on); }
+    var cr=document.getElementById('credits-section');   // the group holding Credits never folds it away (pp-layout-studio.css)
     GROUPS.forEach(function(g){
+      var hc=!!cr&&cards[g[0]].contains(cr); if(wraps[g[0]].classList.contains('pp-sg-credits')!==hc)wraps[g[0]].classList.toggle('pp-sg-credits',hc);
       var has=!!cards[g[0]].querySelector('.settings-section, #ppv-smartset');
       wraps[g[0]].hidden=!has;
       var r=list.querySelector('[data-go="'+g[0]+'"]'); if(r&&r.hidden===has)r.hidden=!has;
@@ -50796,13 +50798,16 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   body[data-lss-desc="full"] #pp-sg-root .pp-more{ display:none; }
   body[data-lss-desc="off"] #pp-sg-root :is(.settings-row-sub.pp-clamp, .pp-more){ display:none; }
   /* folding groups */
-  body[data-lss-fold="on"] #pp-sg-root > .pp-sg > .pp-sg-title{ display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; }
-  body[data-lss-fold="on"] #pp-sg-root > .pp-sg > .pp-sg-title::after{
+  body[data-lss-fold="on"][data-lss-nav="list"] #pp-sg-root > .pp-sg > .pp-sg-title{ display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; }
+  body[data-lss-fold="on"][data-lss-nav="list"] #pp-sg-root > .pp-sg > .pp-sg-title::after{
     content:""; margin-left:auto; width:8px; height:8px; border-right:2px solid currentColor; border-bottom:2px solid currentColor;
     rotate:45deg; translate:0 -2px; opacity:.6; transition:rotate .2s; }
-  body[data-lss-fold="on"] #pp-sg-root > .pp-sg.ls-folded > .pp-sg-title::after{ rotate:-45deg; translate:0 0; }
-  body[data-lss-fold="on"] #pp-sg-root > .pp-sg.ls-folded > :not(.pp-sg-title):not(.ls-slot){ display:none !important; }
-  body[data-lss-fold="on"] #pp-sg-root > .pp-sg.ls-folded{ border-bottom:1px solid var(--line); padding-bottom:4px; }
+  body[data-lss-fold="on"][data-lss-nav="list"] #pp-sg-root > .pp-sg.ls-folded > .pp-sg-title::after{ rotate:-45deg; translate:0 0; }
+  body[data-lss-fold="on"][data-lss-nav="list"] #pp-sg-root > .pp-sg.ls-folded > :not(.pp-sg-title):not(.ls-slot){ display:none !important; }
+  /* Credits can never be hidden (the licences require them to stay available): a folded group keeps showing it. */
+  body[data-lss-fold="on"][data-lss-nav="list"] #pp-sg-root > .pp-sg.ls-folded.pp-sg-credits > .pp-sg-card:not(.ls-slot){ display:block !important; }
+  body[data-lss-fold="on"][data-lss-nav="list"] #pp-sg-root > .pp-sg.ls-folded.pp-sg-credits > .pp-sg-card > :not(#credits-section){ display:none !important; }
+  body[data-lss-fold="on"][data-lss-nav="list"] #pp-sg-root > .pp-sg.ls-folded{ border-bottom:1px solid var(--line); padding-bottom:4px; }
   /* jump bar */
   #ls-jump{
     position:sticky; top:0; z-index:5; display:flex; gap:6px; overflow-x:auto; scrollbar-width:none;
@@ -51450,7 +51455,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   function sgTitle(g){ var t = g.querySelector(':scope > .pp-sg-title'); return t ? t.textContent.trim() : ''; }
   function settingsDom(){
     var root = document.getElementById('pp-sg-root'); if (!root) return;
-    var s = byId.set, fold = val(s, 'fold') === 'on', jump = val(s, 'jump') === 'on';
+    // Folding only belongs to the long list: in the menu a group's heading is just its title, and tapping it must not hide the group.
+    var s = byId.set, fold = val(s, 'fold') === 'on' && val(s, 'nav') === 'list', jump = val(s, 'jump') === 'on';
     var groups = Array.prototype.slice.call(root.querySelectorAll(':scope > .pp-sg'));
     groups.forEach(function(g){ g.classList.toggle('ls-folded', fold && !!folded[sgTitle(g)]); });
     var bar = document.getElementById('ls-jump');
@@ -51469,7 +51475,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       return;
     }
     var t = e.target.closest && e.target.closest('#pp-sg-root > .pp-sg > .pp-sg-title');
-    if (t && val(byId.set, 'fold') === 'on'){
+    if (t && val(byId.set, 'fold') === 'on' && val(byId.set, 'nav') === 'list'){
       var grp = t.parentNode, name = sgTitle(grp), now = !grp.classList.contains('ls-folded');
       grp.classList.toggle('ls-folded', now);
       if (now) folded[name] = 1; else delete folded[name];
