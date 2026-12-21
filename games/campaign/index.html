@@ -2612,7 +2612,8 @@ function gsErr(e,k){const c=e&&e.code,app=GMIME[k]?GMIME[k].app:'Google';
  if(c==='unsupported')return 'Google does not allow its sign-in inside this app. Open Campaign Table in a browser such as Chrome to sync.';
  if(c==='auth')return 'Paused until your next tap: Google sign-ins last an hour.';
  if(c==='off')return 'Google says one of its APIs is not turned on for Campaign Table yet: '+String(e.message||'').slice(0,160);
- if(c==='gone')return `The app can't open the ${GMIME[k]?GMIME[k].what:'Google file'} any more. It may be deleted, or not shared with this Google account. Choose it again or stop syncing.`;
+ if(c==='gone'){const who=(window.CTGoogle&&CTGoogle.email())||'this Google account',why=String(e.message||'').replace(/\s+/g,' ').slice(0,140),what=GMIME[k]?GMIME[k].what:'Google file';
+  return `Google says ${who} can't open this ${what}${why?' ("'+why+'")':''}. If it belongs to another Google account, such as a school one, share it with ${who} as an Editor and tap Sync now. Or tap Stop syncing and make a new one.`}
  if(c==='busy')return 'Could not reach Google just now. It tries again shortly.';
  if(c==='relay')return String(e.message||'Your Google link did not answer.');
  if(c==='nopick')return 'Paste the link of the file instead.';
@@ -2634,8 +2635,8 @@ async function gsSync(k,x,how){const g=x&&x.g;if(!g||GS.busy.has(x.id))return;GS
    try{r=await gsUpload(k,x,g.id)}catch(e){if(e&&e.code==='http'&&e.status>=400&&e.status<500)r=await gsApiPush(k,x,g.id);else throw e}
    g.ver=r.version;g.pushAt=Date.now();g.at=t0;g.name=x.title||'Untitled';g.h=''}
   else return;
-  g.held=0;g.err=0;g.msg='';if(!g.url)g.url=gsUrl(k,g.id)}
- catch(e){g.err=e&&e.code!=='auth'&&e.code!=='busy'?1:0;g.msg=gsErr(e,k);if(e&&e.code==='gone')g.auto=false}
+  g.held=0;g.err=0;g.msg='';delete g.gone;if(!g.url)g.url=gsUrl(k,g.id)}
+ catch(e){g.err=e&&e.code!=='auth'&&e.code!=='busy'?1:0;g.msg=gsErr(e,k);if(e&&e.code==='gone')g.gone=1}
  finally{GS.busy.delete(x.id);save();gsRefresh();if(pulled){const open=(k==='doc'&&UI.doc===x.id)||(k==='deck'&&UI.deck===x.id)||UI.sec[UI.mode]==='docs';if(open)render()}}}
 // What changed in Drive since the last look: one question to Drive for every linked file at once. null means "look at each one".
 async function gsChanged(){try{if(!GS.ct){const r=await CTGoogle.api('GET',GDRV+'/changes/startPageToken',{query:{supportsAllDrives:true}});GS.ct=r.startPageToken;return null}
@@ -2732,7 +2733,7 @@ async function gsAct(a,v){const{k,x}=gsItem(v);if(!x)return;
  if(a==='slGsAuto'){if(x.g){x.g.auto=x.g.auto===false;if(x.g.auto){x.g.err=0;GS.lastPoll=0}save();gsSheet(v)}return}
  if(a==='slGsUnlink'){delete x.g;save();gsSheet(v);gsRefresh();toast('Stopped syncing. The Google copy is still in your Drive.');return}
  if(!(await gsTok(k)))return;
- if(a==='slGsNow'){if(x.g){x.g.auto=x.g.auto===false?false:true;x.g.err=0;await gsSync(k,x)}return}
+ if(a==='slGsNow'){if(x.g){x.g.err=0;await gsSync(k,x);if(!x.g.err&&!x.g.held&&x.g.auto===false){x.g.auto=true;save();gsSheet(v)}}return}
  if(a==='slGsKeep'){if(x.g&&await ask('Keep this copy?',`The ${GMIME[k].what} will be replaced with what is here. Google keeps its version history, so you can get its old text back from File, Version history.`)){const f=await gsFile(x.g.id).catch(()=>null);if(f)x.g.ver=f.version;x.g.held=0;await gsSync(k,x,'push')}else gsSheet(v);return}
  if(a==='slGsTake'){if(x.g&&await ask('Use the Google copy?','What is here will be replaced with the Google copy. A copy of this version is kept beside it, named “(my version)”.')){
    const c=clone(x);delete c.g;c.id=nid(k==='doc'?'d':'k');c.title=(x.title||'Untitled')+' (my version)';(k==='doc'?C.docs:C.decks).splice((k==='doc'?C.docs:C.decks).indexOf(x)+1,0,c);x.g.held=0;x.g.h='';await gsSync(k,x,'pull')}else gsSheet(v);return}
