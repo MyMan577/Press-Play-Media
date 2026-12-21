@@ -52318,22 +52318,30 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 
   // ---- the beat: glow and breathing ----
   var raf = 0, lv = 0, peak = 0.08;
+  // The level goes on the cover box alone (its breathing scale and its glow are the only things that read it), and only
+  // when it changes. Set on <body>, as before, it restyled and laid out the whole page on every frame, so the cover and
+  // the blurred background behind it stuttered instead of moving smoothly.
+  function beat(v){
+    var vw = document.getElementById('viz-wrap'); if (!vw) return;
+    if (vw.style.getPropertyValue('--art-beat') !== v) vw.style.setProperty('--art-beat', v);
+  }
+  body.style.removeProperty('--art-beat');
   function wants(){
     var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');
     return shown() && !document.hidden && (g === 'beat' || m === 'breathe') && typeof window.__ppBassLevel === 'function';
   }
   function tick(){
     raf = 0;
-    if (!wants()){ body.style.setProperty('--art-beat', '0'); return; }
+    if (!wants()){ beat('0'); return; }
     var v = window.__ppBassLevel();
     if (v < 0) v = 0;
     peak = Math.max(peak * 0.995, v, 0.04);          // follows the song's loudness, so quiet songs still move
     var t = Math.min(1, v / peak);
     lv = t > lv ? lv + (t - lv) * 0.55 : lv * 0.9;    // fast up, slow down
-    body.style.setProperty('--art-beat', lv.toFixed(3));
+    beat(lv.toFixed(3));
     raf = requestAnimationFrame(tick);
   }
-  function loop(){ if (!raf && wants()) raf = requestAnimationFrame(tick); else if (!wants()) body.style.setProperty('--art-beat', '0'); }
+  function loop(){ if (!raf && wants()) raf = requestAnimationFrame(tick); else if (!wants()) beat('0'); }
   document.addEventListener('visibilitychange', loop);
   ['play', 'playing'].forEach(function(ev){ document.addEventListener(ev, loop, true); });
   setInterval(loop, 1500);   // the player opening or a track starting by other ways
