@@ -3782,11 +3782,12 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
     cursor:pointer; white-space:nowrap; flex-shrink:0;
   }
   .qb-toggle input{ accent-color:var(--accent); cursor:pointer; }
-  /* Shown once 6 pills are already on the quick bar, on the remaining
-     unchecked options, so it's clear why they can't be added without
-     first removing one. */
+  /* Boxes that can't be ticked because the bar has no room left in this layout: dimmed, and a tap says why.
+     Ticked ones that have no room here keep their tick and say so. */
   .qb-toggle-disabled{ opacity:.4; cursor:not-allowed; }
   .qb-toggle-disabled input{ cursor:not-allowed; }
+  .qb-toggle-wait::after{ content:"· no room here"; opacity:.8; }
+  #qb-status{ color:var(--text); }
   .menu-item-slot{ min-width:0; }
 
   /* Buttons that get relocated into the menu render as full-width rows
@@ -5508,7 +5509,8 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
       <div id="menu-panel-body">
 
         <p class="menu-section-label">Quick bar</p>
-        <p class="menu-section-hint">Pick which of these show up as quick-access pills next to the transport controls. Everything is always available here too.</p>
+        <p class="menu-section-hint">Pick which of these show up as quick-access pills next to the transport controls. Everything is always available here too. How many fit depends on the player layout.</p>
+        <p class="menu-section-hint" id="qb-status" aria-live="polite"></p>
 
         <div class="menu-item">
           <div class="menu-item-head">
@@ -18824,14 +18826,11 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   const QUICKBAR_ORDER = ['info', 'eq', 'boost', 'fx', 'speed', 'marks', 'abloop', 'cast', 'cutter', 'download', 'stems', 'mashup', 'spatial', 'sleep', 'framestep', 'viewmode', 'vizsens', 'latency', 'memc', 'upscale', 'appearance'];
   const QUICKBAR_DEFAULT = ['speed', 'marks', 'abloop', 'cutter', 'sleep'];
   const QUICKBAR_KEY = 'playerQuickBar';
-  // Hard cap: the pill row lives in the same fixed-size column as the
-  // transport/seek controls, so an unbounded number of pills would overflow
-  // past that area. 6 is the most that reliably fits without wrapping onto
-  // a second row on the narrowest supported widths.
+  // How many buttons the bar holds is the room the current player layout has for them (qbMeasure, below). These two are
+  // for when there is no layout to measure: the old player (media layouts off) upright, where a third row would push the
+  // volume off the screen, and everything else until the player has been open once.
   const QUICKBAR_MAX_BASE = 6;
-  // Media layout mode (body.player-layout) has a full-width, wrapping pill row, so it can hold more.
   const QUICKBAR_MAX_LAYOUT = 12;
-  function quickBarMax(){ return document.body.classList.contains('player-layout') ? QUICKBAR_MAX_LAYOUT : QUICKBAR_MAX_BASE; }
 
   function getItemWrapper(name){
     return document.querySelector(`[data-item-wrapper="${name}"]`);
@@ -18851,7 +18850,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
           localStorage.setItem(QUICKBAR_KEY + 'MarksMigrated', '1');
           if (!list.includes('marks') && list.length < QUICKBAR_MAX_BASE) list.push('marks');
         }
-        return list.slice(0, QUICKBAR_MAX_LAYOUT);   // the layout-mode cap; the active cap is applied when rendering
+        return list;   // all of it: the ones a layout has no room for wait in the menu and come back where there is room
       }
     } catch(e){ /* storage unavailable */ }
     return QUICKBAR_DEFAULT.slice();
@@ -18867,13 +18866,115 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   const QUICKBAR_WEIGHT = { framestep: 2, viewmode: 3, cast: 2 };
   const qbWeight = name => QUICKBAR_WEIGHT[name] || 1;
   const qbUsed = list => list.reduce((n, x) => n + qbWeight(x), 0);
-  // Pills actually shown right now: the saved list, in order, as far as the current mode's limit allows
-  // (extras are kept in the saved list and reappear in media layout mode).
+
+  // ---- the room a layout has for the bar ----
+  // Each layout says in its CSS how its bar takes more buttons (--qb-kind on #extra-transport): "scroll" (Up next,
+  // Turntable, names only: a strip that scrolls sideways, so every button fits), "wrap" (Big cover: named buttons on as
+  // many lines as there is height for), or nothing (Disc, Artwork: plain icons, on one line, then on more lines).
+  // The full-screen video sideways has a rail down the left edge instead.
+  // The room is worked out once for a layout, way up, song or video, and screen size, then kept: it never depends on the
+  // buttons on the bar now, nor on the song, so buttons don't come and go while the page moves about.
+  const QB_SLOT = 38, QB_MIN = 32;      // a plain icon's width: normal, and the tightest before it needs another line
+  const QB_LAND = window.matchMedia('(max-height:480px) and (orientation:landscape)');
+  let qbGeo = null, qbGeoKey = '';
+  const qbGeos = new Map();
+  const qbPerLine = (room, gap) => Math.max(1, Math.floor((room + gap) / (QB_SLOT + gap)));
+  function qbLines(n, room, gap){       // plain icons on a line of their own: how many lines, and how many on each
+    if (n * QB_MIN + gap * (n - 1) <= room) return { lines: 1, per: n };
+    const lines = Math.ceil(n / qbPerLine(room, gap)); return { lines, per: Math.ceil(n / lines) };
+  }
+  function qbKeyNow(){
+    const b = document.body, c = b.classList;
+    if (!c.contains('player-layout') || !b.hasAttribute('data-pl-player')) return '';
+    let k = [innerWidth, innerHeight].concat(['pl-video', 'pl-vlay', 'immersive', 'pp-lite'].map(x => c.contains(x) ? 1 : 0)).join();
+    for (const a of b.attributes) if (/^data-l(sa|sv|tx)/.test(a.name)) k += ';' + a.name + '=' + a.value;
+    return k;
+  }
+  function qbMeasure(){
+    const row = quickBarEl, col = document.getElementById('controls-col'), b = document.body;
+    if (!row || !col || !row.getClientRects().length) return null;      // hidden (Tools: off), or the player isn't up yet
+    const cs = getComputedStyle(row), num = v => parseFloat(v) || 0, H = innerHeight, W = innerWidth, land = QB_LAND.matches;
+    const kind = cs.getPropertyValue('--qb-kind').trim();
+    if (kind === 'scroll') return { kind };
+    if (cs.flexDirection === 'column'){                                 // the rail: up to three columns, clear of a 16:9 picture
+      const g = num(cs.rowGap), per = Math.max(1, Math.floor((row.clientHeight + g) / (QB_SLOT + g)));
+      return { kind: 'count', n: per * Math.max(1, Math.min(3, Math.floor(W * .16 / (QB_SLOT + 4)))) };
+    }
+    const cc = getComputedStyle(col), room = col.clientWidth - num(cc.paddingLeft) - num(cc.paddingRight);
+    if (room < 120) return null;
+    // a line of buttons: its height with the gap under it
+    const lineH = kind === 'wrap' ? (b.getAttribute('data-lsa-tname') === 'icon' ? 42 : 52) : 42;
+    // everything else in the controls, one under the other (the volume too: it gets its own line once the tools need theirs)
+    let rest = num(cc.paddingTop) + num(cc.paddingBottom);
+    const rg = num(cc.rowGap);
+    for (const x of col.children){
+      if (x === row || !x.offsetHeight) continue;
+      const s = getComputedStyle(x); if (s.position === 'absolute' || s.position === 'fixed') continue;
+      rest += x.offsetHeight + num(s.marginTop) + num(s.marginBottom) + rg;
+    }
+    // a video with no artist leaves that line out: keep its room, so the next video doesn't change the bar
+    if (b.classList.contains('pl-vlay') && b.classList.contains('vl-noartist')) rest += 20;
+    let high;
+    if (land) high = col.clientHeight;
+    else {
+      // upright the cover gives up room for the controls, but keeps a good size
+      const top = 52 + num(getComputedStyle(b).getPropertyValue('--pw-top-h')) + 30, cover = Math.min(W * .5, H * .34);
+      high = H - top - cover - 40;
+    }
+    const lines = Math.max(1, Math.floor((high - rest + 6) / lineH));
+    if (kind === 'wrap') return { kind, room, lines, font: cs.fontFamily, name: b.getAttribute('data-lsa-tname') || '' };
+    // sideways a short bar shares its line with the volume (90px at least, and its margin)
+    const own = b.getAttribute(b.classList.contains('pl-video') ? 'data-lsv-tools' : 'data-lsa-tools') === 'center' || b.getAttribute('data-lsa-tpos') === 'above';
+    return { kind: 'icons', room: land ? room : room - 12, gap: land ? 0 : 2, lines, share: land && !own ? Math.floor((room - 100) / QB_MIN) : 0 };
+  }
+  // how wide a button with its name is (Big cover), in the player's font
+  let qbCtx = null; const qbTextW = {};
+  function qbNamedWidth(btn, g){
+    if (g.name === 'icon') return 46;
+    const t = btn.id === 'speed-btn' ? '1.25x' : btn.dataset.lbl || (btn.getAttribute('aria-label') || btn.title || '').split(/[\s(:,]/)[0], big = g.name === 'name';
+    const f = (big ? '600 13px ' : '500 10.5px ') + g.font, k = f + t;
+    if (!(k in qbTextW)){ qbCtx = qbCtx || document.createElement('canvas').getContext('2d'); qbCtx.font = f; qbTextW[k] = Math.ceil(qbCtx.measureText(t).width) + 1; }
+    return big ? qbTextW[k] + 16 : Math.max(46, qbTextW[k] + 4);
+  }
+  const qbBtns = name => { const w = getItemWrapper(name); return !w ? [] : w.matches('.pill-btn') ? [w] : [...w.querySelectorAll('.pill-btn')].filter(x => !x.closest('[id$="-dropdown"]')); };
+  function qbFits(list){
+    const g = qbGeo, b = document.body, n = qbUsed(list);
+    if (!b.classList.contains('player-layout')) return n <= (QB_LAND.matches ? QUICKBAR_MAX_LAYOUT : QUICKBAR_MAX_BASE);
+    if (!g) return n <= QUICKBAR_MAX_LAYOUT;
+    if (g.kind === 'scroll') return true;
+    if (g.kind === 'count') return n <= g.n;
+    if (g.kind === 'icons') return n <= g.share || qbLines(n, g.room, g.gap).lines <= g.lines;
+    let lines = 1, x = 0;
+    qbOrder().forEach(name => { if (list.includes(name)) qbBtns(name).forEach(btn => {
+      const w = qbNamedWidth(btn, g); if (x && x + w > g.room){ lines++; x = 0; } x += w;
+    }); });
+    return lines <= g.lines;
+  }
+  // Pills actually shown right now: the saved list, in the order they were picked, as far as this layout has room.
+  // The rest stay in the saved list, and in the menu, and come back where there is room.
   function shownQuickBarItems(){
-    const max = quickBarMax(), out = [];
-    let used = 0;
-    for (const x of quickBarItems){ if (used + qbWeight(x) > max) break; out.push(x); used += qbWeight(x); }
+    const out = [];
+    for (const x of quickBarItems) if (qbFits(out.concat(x))) out.push(x);
     return out;
+  }
+  // Places on the bar in this layout: the ones used, and the ones left for more buttons (named buttons differ in width,
+  // so in Big cover the number can shift by one with the buttons picked).
+  function quickBarMax(){
+    const list = shownQuickBarItems();
+    QUICKBAR_ORDER.forEach(x => { if (!list.includes(x) && qbFits(list.concat(x))) list.push(x); });
+    return qbUsed(list);
+  }
+  // the layout the room is for, in the app's words
+  function qbWhere(){
+    const b = document.body, land = QB_LAND.matches ? ' sideways' : ' upright';
+    if (!b.classList.contains('player-layout')) return 'this player' + land;
+    if (b.classList.contains('pl-video') && b.hasAttribute('data-pl-player')) return 'the full-screen video' + land;
+    const m = b.getAttribute('data-lsa-mode'), l = window.PPLayouts && window.PPLayouts.list.find(x => x.id === m);
+    return (l ? l.name : 'Disc') + land + (b.classList.contains('pl-vlay') ? ' with a video' : '');
+  }
+  function qbFullMsg(name){
+    const w = qbWeight(name), used = qbUsed(shownQuickBarItems()), max = quickBarMax();
+    return (used >= max ? 'The quick bar is full in ' + qbWhere() + ' (' + max + ' places).' : 'This one needs more room than the quick bar has left in ' + qbWhere() + (w > 1 ? ' (it takes ' + w + ' places).' : '.')) + ' Take a button off first.';
   }
   // Optional order the Layout studio sets for the pills on the bar; without it they keep the menu's order.
   const QUICKBAR_ORDER_KEY = 'playerQuickBarOrder';
@@ -18884,38 +18985,44 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     return o;
   }
   function renderQuickBar(){
-    const shown = shownQuickBarItems();
+    const shown = shownQuickBarItems(), want = [];
     qbOrder().forEach(name => {
       const wrapper = getItemWrapper(name);
       if (!wrapper) return;
-      if (shown.includes(name)){
-        quickBarEl.appendChild(wrapper);
-      } else {
+      if (shown.includes(name)) want.push(wrapper);
+      else {
         const slot = getMenuSlot(name);
-        if (slot) slot.appendChild(wrapper);
+        if (slot && wrapper.parentNode !== slot) slot.appendChild(wrapper);
       }
     });
-    const room = quickBarMax() - qbUsed(shown);
+    // the bar is touched only when its buttons change: a strip keeps its scroll, and nothing slides about
+    let at = quickBarEl.firstElementChild;
+    want.forEach(x => { if (x === at) at = at.nextElementSibling; else quickBarEl.insertBefore(x, at); });
     document.querySelectorAll('.qb-checkbox').forEach(cb => {
-      const checked = shown.includes(cb.dataset.qb);
-      cb.checked = checked;
-      // Only disable the boxes that would grow the quick bar past the cap (a two-button item needs two free places);
-      // checked ones stay clickable so the user can still uncheck to make room.
-      cb.disabled = !checked && qbWeight(cb.dataset.qb) > room;
-      cb.closest('.qb-toggle').classList.toggle('qb-toggle-disabled', cb.disabled);
+      const name = cb.dataset.qb, on = shown.includes(name), wait = !on && quickBarItems.includes(name), t = cb.closest('.qb-toggle');
+      cb.checked = on || wait;
+      // A box that can't be ticked is dimmed but still answers a tap, with the reason.
+      const full = !on && !wait && !qbFits(shown.concat(name));
+      if (full) cb.setAttribute('aria-disabled', 'true'); else cb.removeAttribute('aria-disabled');
+      t.classList.toggle('qb-toggle-disabled', full); t.classList.toggle('qb-toggle-wait', wait);
     });
+    const st = document.getElementById('qb-status');
+    if (st){
+      const used = qbUsed(shown), max = quickBarMax(), waits = quickBarItems.length - shown.length;
+      st.textContent = (max >= qbUsed(QUICKBAR_ORDER) ? 'There is room for every button in ' + qbWhere() + '.'
+        : used >= max ? 'Full in ' + qbWhere() + ': ' + used + ' of ' + max + ' places used. Take a button off to add another.'
+        : used + ' of ' + max + ' places used in ' + qbWhere() + '.') +
+        (waits ? ' ' + waits + ' of your buttons ' + (waits > 1 ? 'have' : 'has') + ' no room here. ' + (waits > 1 ? 'They stay' : 'It stays') + ' ticked and ' + (waits > 1 ? 'come' : 'comes') + ' back where there is room.' : '');
+    }
   }
 
   document.querySelectorAll('.qb-checkbox').forEach(cb => {
     cb.addEventListener('change', () => {
       const name = cb.dataset.qb;
       if (cb.checked){
-        quickBarItems = shownQuickBarItems();   // drop any hidden extras so the cap counts what's visible
-        if (qbUsed(quickBarItems) + qbWeight(name) > quickBarMax()){
-          // Shouldn't normally happen since the box is disabled at the cap,
-          // but guard anyway (e.g. programmatic toggles) by reverting it.
+        if (!qbFits(shownQuickBarItems().concat(name))){
           cb.checked = false;
-          if (typeof showToast === 'function') showToast('Quick bar can only hold ' + quickBarMax() + ' buttons at once' + (qbWeight(name) > 1 ? ' (this one takes ' + qbWeight(name) + ').' : '.'));
+          if (typeof showToast === 'function') showToast(qbFullMsg(name));
           return;
         }
         if (!quickBarItems.includes(name)) quickBarItems.push(name);
@@ -18935,15 +19042,18 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       return qbOrder().map(id => {
         const slot = getMenuSlot(id), item = slot && slot.closest('.menu-item'), t = item && item.querySelector('.menu-item-title');
         const ic = t && t.querySelector('svg');
-        return { id, label: t ? t.textContent.trim() : id, icon: ic ? ic.outerHTML : '', on: shown.includes(id), weight: qbWeight(id) };
+        return { id, label: t ? t.textContent.trim() : id, icon: ic ? ic.outerHTML : '', on: shown.includes(id), wait: !shown.includes(id) && quickBarItems.includes(id), weight: qbWeight(id) };
       });
     },
     max: () => quickBarMax(),
+    all: () => qbUsed(QUICKBAR_ORDER),
+    where: qbWhere,
+    lines: qbLines,
     used: () => qbUsed(shownQuickBarItems()),
     toggle(id){
       const cb = document.querySelector('.qb-checkbox[data-qb="' + id + '"]'); if (!cb) return false;
-      if (!cb.checked && cb.disabled){ if (typeof showToast === 'function') showToast('The quick bar is full (' + quickBarMax() + ' places). Take a button off first.'); return false; }
-      cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); return true;
+      const was = cb.checked;
+      cb.checked = !was; cb.dispatchEvent(new Event('change')); return cb.checked !== was;   // a full bar puts it back and says why
     },
     move(id, dir){
       const on = shownQuickBarItems(), o = qbOrder();
@@ -18955,10 +19065,28 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     },
     reset(){ try { localStorage.removeItem(QUICKBAR_ORDER_KEY); } catch(e){} renderQuickBar(); }
   };
-  // Re-render when media layout mode is switched on or off.
-  let qbLastMax = quickBarMax();
-  new MutationObserver(() => { const m = quickBarMax(); if (m !== qbLastMax){ qbLastMax = m; renderQuickBar(); } })
-    .observe(document.body, { attributes:true, attributeFilter:['class'] });
+  // Another layout, another way up, a song after a video: the room there, measured once (and once more when the page has
+  // settled), and the bar drawn again only then. While the player is closed the bar keeps what it had.
+  let qbSettle = 0, qbOld = '';
+  function qbRoomCheck(){
+    const k = qbKeyNow(), old = (document.body.classList.contains('player-layout') ? 1 : 0) + ',' + (QB_LAND.matches ? 1 : 0);
+    if (!k){ if (old !== qbOld){ qbOld = old; renderQuickBar(); } return; }
+    qbOld = old;
+    if (k === qbGeoKey) return;
+    qbGeoKey = k; clearTimeout(qbSettle);
+    const have = qbGeos.get(k), g = have || qbMeasure();
+    if (g) qbGeo = g;
+    renderQuickBar();
+    if (!have) qbSettle = setTimeout(() => {
+      if (qbKeyNow() !== k) return;
+      const m = qbMeasure(); if (!m) return;
+      if (qbGeos.size > 40) qbGeos.clear();
+      qbGeos.set(k, m);
+      if (JSON.stringify(m) !== JSON.stringify(qbGeo)){ qbGeo = m; renderQuickBar(); }
+    }, 500);
+  }
+  new MutationObserver(qbRoomCheck).observe(document.body, { attributes:true });
+  window.addEventListener('resize', qbRoomCheck);
   document.getElementById('frame-back-btn').addEventListener('click', () => stepFrame(-1));
   document.getElementById('frame-fwd-btn').addEventListener('click', () => stepFrame(1));
   holdToStep(document.getElementById('frame-back-btn'), -1);
@@ -36540,6 +36668,9 @@ async function ppMp4Chapters(blob){
     raf = 0;
     const btns = [...row.querySelectorAll('.pill-btn, .view-sel')].filter(b => b.getClientRects().length && getComputedStyle(b).display !== 'none');
     const rowCs = getComputedStyle(row), gap = parseFloat(rowCs.columnGap) || 0;
+    const kind = rowCs.getPropertyValue('--qb-kind').trim();   // set by the layouts that place their buttons themselves (13-settings-menu-quick-bar...: qbMeasure)
+    const plain = !kind && rowCs.position !== 'fixed' && rowCs.flexDirection !== 'column';
+    if (!btns.length || !plain) lines(0);
     if (!btns.length || rowCs.position === 'fixed' || rowCs.flexDirection === 'column'){ row.classList.remove('qb-full'); return; }   // landscape rail, or nothing to place
     // Each button's full size is its slot (--qb-slot, CSS), not its width right now: on a crowded row the slots shrink,
     // and counting the shrunk widths would make the row look like it fits again and flip back and forth.
@@ -36548,6 +36679,20 @@ async function ppMp4Chapters(blob){
     const colCs = getComputedStyle(col);
     const room = col.clientWidth - (parseFloat(colCs.paddingLeft) || 0) - (parseFloat(colCs.paddingRight) || 0);
     row.classList.toggle('qb-full', need + FOOTER_MIN > room);
+    if (!plain) return;
+    // More plain icons than one line holds go on to more lines, the same number on each. Sideways the row shares its line
+    // with the volume (90px at least, and its margin) while its icons keep a size a thumb can hit.
+    const Q = window.__ppQuickBar, n = btns.length, side = LAND.matches; if (!Q || !Q.lines) return;
+    if (side && n * 32 + 100 <= room){ lines(0); return; }
+    const l = Q.lines(n, side ? room : room - 12, side ? 0 : 2);
+    lines(side || l.lines > 1 ? l.per : 0, l.lines);
+  }
+  const LAND = window.matchMedia('(max-height:480px) and (orientation:landscape)');
+  let linesNow = '';
+  function lines(per, n){
+    const k = per ? per + '/' + n : ''; if (k === linesNow) return; linesNow = k;
+    row.classList.toggle('qb-lines', !!per); document.body.classList.toggle('qb-tall', !!per && n > 1);
+    if (per) row.style.setProperty('--qb-per', per); else row.style.removeProperty('--qb-per');
   }
   const soon = () => { if (!raf) raf = requestAnimationFrame(fit); };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(soon).observe(col);
@@ -41239,6 +41384,16 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
      is the menu's direct picker; here the Fit button cycles through the same choices. */
   body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport > :is([data-item-wrapper="framestep"], [data-item-wrapper="viewmode"]){ display:contents !important; }
   body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport #view-fit-select{ display:none; }
+  /* more plain icons than one line holds (Disc, Artwork, the full-screen video upright): as many lines as needed, the same
+     number on each, over the volume (pp-quickbar-fit in player-layout.js; how many lines there is room for: qbMeasure) */
+  body.player-layout.player-layout.player-layout[data-pl-player] #extra-transport.qb-lines{
+    flex:0 0 100% !important; flex-wrap:wrap; height:auto; justify-content:center !important; gap:4px 0; padding:1px 6px; box-sizing:border-box; }
+  body.player-layout.player-layout.player-layout[data-pl-player] #extra-transport.qb-lines > [data-item-wrapper="cast"]{ display:contents !important; }
+  body.player-layout.player-layout.player-layout[data-pl-player] #extra-transport.qb-lines > *,
+  body.player-layout.player-layout.player-layout[data-pl-player] #extra-transport.qb-lines > :is([data-item-wrapper="framestep"], [data-item-wrapper="viewmode"], [data-item-wrapper="cast"]) > .pill-btn{
+    flex:0 0 calc(100% / var(--qb-per)) !important; width:calc(100% / var(--qb-per)); max-width:none; min-width:0; }
+  body.player-layout.player-layout.player-layout[data-pl-player] #extra-transport.qb-lines > div > .pill-btn{ width:100%; max-width:none; }
+  body.player-layout.player-layout.player-layout[data-pl-player] #extra-transport.qb-lines ~ #controls-footer{ flex:1 1 100%; margin-left:6px; }
   /* speed shows its number instead of the clock, like "1x" */
   body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #speed-btn svg{ display:none; }
   body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #speed-btn > #speed-label{ display:block; font-size:15px; font-weight:700; }
@@ -41286,6 +41441,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       flex-direction:column; flex-wrap:wrap; align-content:flex-start; align-items:flex-start; justify-content:center; gap:2px 4px;
     }
     body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport > *{ flex:0 0 auto; }
+    body.player-layout.pl-video[data-pl-player] #extra-transport > [data-item-wrapper="cast"]{ display:contents !important; }   /* on the rail each of its two buttons is a place of its own */
     body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport .pill-btn{ width:38px; height:38px; }
     body.player-layout[data-pl-player]:is(.pl-video, :not(.pl-video)) #extra-transport .pill-btn svg{ width:22px; height:22px; }
     /* the rail's menus open to its right */
@@ -41409,9 +41565,13 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     }
 
     body.player-layout[data-pl-player]:not(.pl-video){ --cv-main-b:calc(var(--cv-b) + var(--cv-row) + 52px + 22px + 24px); }
+    /* the tools on more than one line: the disc keeps to the room above them */
+    body.player-layout.qb-tall[data-pl-player]:not(.pl-video):not([data-lsa]) #main{ padding-bottom:calc(var(--cv-ctl-h, 170px) + 18px); }
     body.player-layout[data-pl-player]:not(.pl-video) #viz-wrap{
       width:min(86vw, calc(100dvh - 260px)); height:min(86vw, calc(100dvh - 260px));
     }
+    body.player-layout.qb-tall[data-pl-player]:not(.pl-video):not([data-lsa]) #viz-wrap{
+      width:min(86vw, calc(100dvh - 88px - var(--cv-ctl-h, 170px))); height:min(86vw, calc(100dvh - 88px - var(--cv-ctl-h, 170px))); }
   }
 
   /* FPS readout: one short line by default ("60 fps · 120 Hz"); the full block is an option under the FPS counter setting. */
@@ -53160,13 +53320,13 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   function menuButtonsHTML(){
     var Q = window.__ppQuickBar; if (!Q) return '';
     var list = Q.list(), onL = list.filter(function(x){ return x.on; });
-    return '<div class="ls-part"><div class="ls-pname">Buttons in the ☰ menu</div><p class="ls-note">Every button of the player’s menu. Turn one on to put it on the player’s quick bar (' + Q.used() + ' of ' + Q.max() + ' places used); off, it stays in the ☰ menu.</p>' +
+    return '<div class="ls-part"><div class="ls-pname">Buttons in the ☰ menu</div><p class="ls-note">Every button of the player’s menu. Turn one on to put it on the player’s quick bar (' + (Q.max() >= Q.all() ? 'every one fits in ' + esc(Q.where()) : Q.used() + ' of ' + Q.max() + ' places used in ' + esc(Q.where())) + '); off, it stays in the ☰ menu.</p>' +
       '<div class="ls-order">' + list.map(function(it){
         var j = onL.indexOf(it);
-        return '<div class="ls-orow ls-qbrow' + (it.on ? '' : ' ls-off') + '"><i class="ls-qbic">' + it.icon + '</i><span>' + esc(it.label) + (it.weight > 1 ? ' <small>(' + it.weight + ' places)</small>' : '') + '</span>' +
+        return '<div class="ls-orow ls-qbrow' + (it.on || it.wait ? '' : ' ls-off') + '"><i class="ls-qbic">' + it.icon + '</i><span>' + esc(it.label) + (it.weight > 1 ? ' <small>(' + it.weight + ' places)</small>' : '') + (it.wait ? ' <small>(no room in this layout)</small>' : '') + '</span>' +
           (it.on ? '<button type="button" class="ls-ic" data-qb-mv="' + it.id + '|-1" aria-label="Move ' + esc(it.label) + ' left"' + (j ? '' : ' disabled') + '>' + svg('up') + '</button>' +
             '<button type="button" class="ls-ic" data-qb-mv="' + it.id + '|1" aria-label="Move ' + esc(it.label) + ' right"' + (j < onL.length - 1 ? '' : ' disabled') + '>' + svg('down') + '</button>' : '') +
-          '<button type="button" class="ls-ic' + (it.on ? ' on' : '') + '" data-qb-tg="' + it.id + '" aria-label="' + (it.on ? 'Take ' + esc(it.label) + ' off the quick bar' : 'Put ' + esc(it.label) + ' on the quick bar') + '">' + svg('eye') + '</button></div>';
+          '<button type="button" class="ls-ic' + (it.on || it.wait ? ' on' : '') + '" data-qb-tg="' + it.id + '" aria-label="' + (it.on || it.wait ? 'Take ' + esc(it.label) + ' off the quick bar' : 'Put ' + esc(it.label) + ' on the quick bar') + '">' + svg('eye') + '</button></div>';
       }).join('') + '</div><div class="ls-foot"><button type="button" data-qb-reset="1">Menu order</button></div></div>';
   }
   function arrRow(gid, key, what){
@@ -53816,6 +53976,10 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tpos="above"] #controls-footer{ order:5 !important; flex:1 1 100% !important; margin:2px 0 0 !important; }
   body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tpos="above"] #vol-row{ width:100% !important; }
   /* ---- the quick pills (the tools row): each layout draws them its own way; Disc and Artwork keep plain icons ---- */
+  /* how each takes more buttons, for the bar's limit (qbMeasure): on more lines, or in a strip that scrolls sideways */
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tname="name"] #extra-transport{ --qb-kind:scroll; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport{ --qb-kind:wrap; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-mode="next"], [data-lsa-mode="deck"]) #extra-transport{ --qb-kind:scroll; }
   /* Big cover: icon with its name under it */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport{ height:auto !important; gap:0 !important; flex-wrap:wrap !important; row-gap:4px !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport .pill-btn{ flex:0 0 auto !important; height:48px !important; width:auto !important; max-width:none !important; min-width:46px; flex-direction:column; gap:3px !important; padding:0 2px; }
