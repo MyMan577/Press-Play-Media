@@ -39072,9 +39072,21 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   } catch(e){ lt = null; }
   var marks = {};
   function mark(k){ marks[k] = Math.round(performance.now() - t0); }
+  // For the slow-start note: how long the page was hidden (the app in the background, the screen off) and how many
+  // frames the phone drew while the loading screen was up. A start where nothing was busy but no frames came means the
+  // phone stopped drawing the app, not that the app was slow.
+  var hiddenMs = 0, hiddenAt = document.hidden ? performance.now() : 0, frames = 0;
+  function onVis(){
+    if (document.hidden){ if (!hiddenAt) hiddenAt = performance.now(); }
+    else if (hiddenAt){ hiddenMs += performance.now() - hiddenAt; hiddenAt = 0; }
+  }
+  document.addEventListener('visibilitychange', onVis);
+  (function frame(){ if (finished) return; frames++; requestAnimationFrame(frame); })();
   function finish(why){
     if (finished) return; finished = true;
     mark('done'); marks.why = why || 'ready';
+    onVis(); if (hiddenAt){ hiddenMs += performance.now() - hiddenAt; hiddenAt = performance.now(); }
+    marks.hidden = Math.round(hiddenMs); marks.frames = frames;
     var wait = Math.max(0, MIN - (performance.now() - t0));
     setTimeout(function(){
       window.__ppLoading = false;
@@ -39102,7 +39114,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     return new Promise(function(done){
       var prev = performance.now();
       (function tick(){
-        if (finished) return done();
+        if (finished || document.hidden) return done();   // hidden: nobody is waiting to tap, and timers barely run
         var now = performance.now();
         if (!lt && now - prev > 16 + BUSY) lastBusy = now;           // no long-task reports here: a late timer means busy
         prev = now;
@@ -39127,8 +39139,18 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     try { if (window.__ppRenderHomeNow) window.__ppRenderHomeNow(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
     return coversShown();
   }).then(function(){ mark('covers'); return quiet(); })
-    .then(function(){ requestAnimationFrame(function(){ requestAnimationFrame(function(){ finish('ready'); }); }); },
+    .then(function(){ mark('calm'); afterFrames(function(){ finish('ready'); }); },
           function(){ finish('failed'); });
+  // Two frames, so Home is drawn under the loading screen before it fades. But not waiting on them for long: while the
+  // phone draws no frames (the app started in the background, the screen off, the screen busy) they never come, and
+  // that held the loading screen for 19 seconds with the app ready and idle (2.4.1138).
+  function afterFrames(fn){
+    var gone = false;
+    function go(via){ if (gone) return; gone = true; marks.via = via; fn(); }
+    if (document.hidden) return go('hidden');
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ go('frames'); }); });
+    setTimeout(function(){ go('timer'); }, 150);
+  }
   setTimeout(function(){ finish('timeout'); }, CAP);
 
   // For a bug report: when the start was slow, or the app was still busy after the loading screen, it is noted in
@@ -39138,11 +39160,12 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     after = { ms: 0, n: 0, max: 0 };
     setTimeout(function(){
       try { lt.disconnect(); } catch(e){}
-      var slow = marks.why !== 'ready' || after.ms > 1500 || marks.done > 12000;
+      var slow = marks.why !== 'ready' || after.ms > 1500 || marks.done > 5000;
       if (!slow) return;
       window.ppErrorLog.add('slow start', 'Loading screen ' + (marks.done / 1000).toFixed(1) + ' s (' + marks.why + '; page ' + marks.page +
         ' ms, library ' + marks.library + ' ms, covers ' + marks.covers + ' ms; busy ' + Math.round(busyMs) + ' ms in ' + busyN +
-        ' long tasks). In the 15 s after it: busy ' + Math.round(after.ms) + ' ms in ' + after.n + ' long tasks, the longest ' + Math.round(after.max) + ' ms.');
+        ' long tasks; calm ' + marks.calm + ' ms, closed by ' + (marks.via || '-') + ', ' + marks.frames + ' frames drawn, hidden ' + marks.hidden +
+        ' ms). In the 15 s after it: busy ' + Math.round(after.ms) + ' ms in ' + after.n + ' long tasks, the longest ' + Math.round(after.max) + ' ms.');
     }, 15000);
   }
 })();
