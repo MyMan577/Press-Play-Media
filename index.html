@@ -53697,7 +53697,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     list.innerHTML = '<div class="pn-h">Up next</div>' + (ids.length ? ids.map(function(i, k){
       var t = tr[i] || {}, art = arts[k];
       return '<button type="button" class="pn-row" data-i="' + i + '">' + (art ? '<img alt="" loading="lazy" src="' + esc(art) + '" onerror="this.replaceWith(document.createElement(\'i\'))">' : '<i></i>') +
-        '<span><b>' + esc(t.title || 'Untitled') + '</b><small>' + esc(t.artist || '') + '</small></span></button>';
+        '<span><b>' + esc(t.title || 'Untitled') + '</b><small>' + esc(t.artist && t.artist !== 'Video' && t.artist !== 'Unknown artist' ? t.artist : '') + '</small></span></button>';   // a video with no artist reads "Video": left out
     }).join('') : '<div class="pn-none">Nothing after this song</div>');
     body.style.setProperty('--pl-next-h', list.offsetHeight + 'px');
   }
@@ -53877,7 +53877,10 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (!W || !H || getComputedStyle(vw).display === 'none'){ hide(); return; }
     // the box unscaled (a beat may be scaling it): the scale is about its middle, so the middle holds
     var wr = vw.getBoundingClientRect(), mx = wr.left + wr.width / 2, my = wr.top + wr.height / 2;
-    var c = { l:mx - W / 2, t:my - H / 2, r:mx + W / 2, b:my + H / 2 };
+    var c = { l:mx - W / 2, t:my - H / 2, r:mx + W / 2, b:my + H / 2 }, wb = c;
+    // round a video the bars go round the picture itself, which can be smaller than the cover box (pp-video-layouts.js)
+    var pic = body.classList.contains('pl-vlay') && window.PPVideoFit && PPVideoFit.pic && PPVideoFit.pic();
+    if (pic && pic.w > 20 && pic.h > 20){ c = { l:pic.x, t:pic.y, r:pic.x + pic.w, b:pic.y + pic.h }; W = pic.w; H = pic.h; }
     var f = { l:0, t:0, r:window.innerWidth, b:window.innerHeight };
     var tb = box($('menu-btn')) || box($('immersive-btn')); f.t = tb ? tb.bottom + 4 : 50;
     // anything on the player page beside the cover bounds the room on that side
@@ -53888,12 +53891,23 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       else if (r.right <= c.l + 2) f.l = Math.max(f.l, r.right + 6);
       else if (r.left >= c.r - 2) f.r = Math.min(f.r, r.left - 6);
     });
+    // Turntable round a video: the bars round the record keep off the picture and the title beside the record
+    if (body.classList.contains('pl-vlay') && mode() === 'deck'){
+      var vp = window.PPVideoFit && PPVideoFit.picAny && PPVideoFit.picAny(), tt = box($('np-title'));
+      var obs = []; if (vp) obs.push({ left:vp.x, top:vp.y, right:vp.x + vp.w, bottom:vp.y + vp.h }); if (tt) obs.push(tt);
+      obs.forEach(function(r){
+        if (r.bottom <= c.t + 2) f.t = Math.max(f.t, r.bottom + 4);
+        else if (r.top >= c.b - 2) f.b = Math.min(f.b, r.top - 4);
+        else if (r.right <= c.l + 2) f.l = Math.max(f.l, r.right + 4);
+        else if (r.left >= c.r - 2) f.r = Math.min(f.r, r.left - 4);
+      });
+    }
     f.l = Math.min(f.l, c.l); f.t = Math.min(f.t, c.t); f.r = Math.max(f.r, c.r); f.b = Math.max(f.b, c.b);
     var m = mode(), rad = getComputedStyle(vw).borderTopLeftRadius || '0', kind, R = 0, row = null;
     var round = m === 'deck' || (/%$/.test(rad) && parseFloat(rad) >= 49) || parseFloat(rad) >= Math.min(W, H) / 2 - 1;
     if (m === 'deck'){ kind = 'ring'; R = W * 0.535 + 3; }              // outside the platter's rim (it sits 3.5% past the record)
     else if (round){ kind = 'ring'; R = Math.min(W, H) / 2 + 5; }
-    else if (m === 'big' || m === 'next') kind = 'row';
+    else if (m === 'big' || m === 'next' || pic) kind = 'row';     // round a video: a row in the band kept under it
     else {
       kind = 'rect';
       // no room on any side (the cover fills its room): a row over its foot instead
@@ -53908,12 +53922,12 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       else row = { base:c.b - Math.max(8, Math.min(H * 0.03, 16)), h:Math.min(H * 0.22, 92), over:true };
     }
     // the canvas is the room, placed in the cover box's own coordinates
-    var k = [kind, Math.round(f.l - c.l), Math.round(f.t - c.t), Math.round(f.r - f.l), Math.round(f.b - f.t), W, H, row && row.over].join(',');
+    var k = [kind, Math.round(f.l - wb.l), Math.round(f.t - wb.t), Math.round(f.r - f.l), Math.round(f.b - f.t), W, H, row && row.over].join(',');
     dpr = Math.min(2, window.devicePixelRatio || 1);
     if (k !== key){
       key = k;
       var s = cv.style;
-      s.left = Math.round(f.l - c.l) + 'px'; s.top = Math.round(f.t - c.t) + 'px';
+      s.left = Math.round(f.l - wb.l) + 'px'; s.top = Math.round(f.t - wb.t) + 'px';
       s.width = Math.round(f.r - f.l) + 'px'; s.height = Math.round(f.b - f.t) + 'px';
       cv.width = Math.round((f.r - f.l) * dpr); cv.height = Math.round((f.b - f.t) * dpr);
       cv.classList.toggle('pv-over', !!(row && row.over));
@@ -53953,7 +53967,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (P.kind === 'ring'){
       var R = P.R;
       return { at:function(u){ var a = -Math.PI / 2 + u * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); return [P.cx + x * R, P.cy + y * R, x, y]; },
-        path:function(d){ ctx.beginPath(); ctx.arc(P.cx, P.cy, R + d, 0, Math.PI * 2); }, len:Math.PI * 2 * R, L0:Math.min(R * 0.34, 78) };
+        path:function(d){ ctx.beginPath(); ctx.arc(P.cx, P.cy, R + d, 0, Math.PI * 2); }, len:Math.PI * 2 * R,
+        // round a video the record is small (the picture has the room): longer bars, so they still read; room() keeps them on screen
+        L0:body.classList.contains('pl-vlay') ? Math.min(Math.max(R * 0.55, 36), 78) : Math.min(R * 0.34, 78) };
     }
     var ax = P.cw / 2 + g, ay = P.ch / 2 + g, rc = Math.min(Math.max(P.r + g, Math.min(ax, ay) * 0.22), Math.min(ax, ay));
     var sx = ax - rc, sy = ay - rc, q = Math.PI * rc / 2, segs = [2 * sx, q, 2 * sy, q, 2 * sx, q, 2 * sy, q], L = 4 * (sx + sy) + 4 * q;
@@ -54182,6 +54198,20 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   }
   html.pp-native-video body.player-layout[data-pl-player].pl-vlay #vl-amb{ clip-path:var(--vl-ahole, none); }
 
+  /* sideways the video tools sit in the top bar, left of its own buttons (pp-video-layouts.js sets its right end) */
+  #vl-tb{ display:none; }
+  body.player-layout[data-pl-player].pl-vlay > #vl-tb:has(> #video-tools){
+    display:flex; position:fixed; z-index:76; top:var(--cv-t, 6px); height:40px; align-items:center; pointer-events:none; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools{
+    position:static !important; inset:auto !important; translate:none !important; transform:none !important; display:flex; flex-wrap:nowrap; align-items:center; gap:0;
+    margin:0; padding:0; opacity:1; pointer-events:auto; background:none; border:none; box-shadow:none; z-index:auto; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools > div:has(> #snap-btn){ display:flex; gap:0; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools .video-tool-btn{
+    width:38px; height:38px; background:transparent; border-color:transparent; border-radius:calc(10px*var(--ui-round,1)); color:var(--text); }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools .video-tool-btn svg{ width:21px; height:21px; filter:drop-shadow(0 1px 3px rgba(0,0,0,.8)); }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools .video-tool-btn.toggled{ color:var(--accent); }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools :is(#subtitle-dropdown, #filter-dropdown, #pip-dropdown){ top:calc(100% + 8px); bottom:auto; }
+
   /* the frame counter, off the picture (pp-video-layouts.js picks the spot) */
   body.player-layout[data-pl-player] > #fps-counter.vl-fps{ position:fixed !important; right:auto !important; bottom:auto !important; z-index:78; translate:none; }
   /* a video with no artist: the layouts leave out the "Video" line */
@@ -54395,6 +54425,13 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   }
 
   // ---------------- 2. a music layout with a video ----------------
+  // the bars' band under the picture, when Visualizer > Show round videos is on (pp-layout-viz.js draws them there)
+  var VIZ_BAND = 70;
+  function vizRound(){
+    if (window.ppLite) return false;
+    var L = window.__ppVizLevels && window.__ppVizLevels();
+    return !!(L && L.video && L.style !== 'off');
+  }
   function layoutRadius(){
     var f = body.getAttribute('data-lsa-art-frame'), m = body.getAttribute('data-lsa-mode');
     if (m === 'next' || f === 'edge') return 0;
@@ -54407,6 +54444,26 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var r = rect(ring); if (!r) return null;
     var room = body.getAttribute('data-lsa-art-room'), m = body.getAttribute('data-lsa-mode');
     var slot = { x:r.left, y:r.top, w:r.width, h:r.height };
+    // Visualizer > Show round videos: the bars stand in a row under the picture, so keep a band free for them there
+    // (the picture gives up a little height when the page leaves none)
+    // (the picture and its band move up into free room above first, and give up a little height only when there is none)
+    if (vizRound()){
+      var lim = innerHeight - 4, top = 0;
+      [$('pl-back'), $('menu-btn'), $('pl-tb-own'), $('vl-tb')].forEach(function(e){ var q = shown(e) && rect(e); if (q && q.top < innerHeight / 3) top = Math.max(top, q.bottom + 6); });
+      ['now-playing', 'controls-col', 'pl-next', 'extra-transport', 'pl-lq'].forEach(function(id){
+        var e = $(id), q = shown(e) && rect(e);
+        if (!q || q.left >= slot.x + slot.w - 2 || q.right <= slot.x + 2) return;
+        if (q.top >= slot.y + slot.h * .5) lim = Math.min(lim, q.top);
+        else if (q.bottom <= slot.y + slot.h * .5) top = Math.max(top, q.bottom + 6);
+      });
+      if (slot.y + slot.h > lim - VIZ_BAND){
+        var bx = nativeOn() ? { w:1, h:1 } : box(), fit = fitIn(slot.w, slot.h, frameAR() * bx.w / bx.h), room0 = lim - VIZ_BAND - top;
+        if (room0 >= fit.h){                                   // it fits: the picture and its band, in the middle of the free room
+          var y = top + (lim - top - fit.h - VIZ_BAND) / 2;
+          slot = { x:slot.x, y:Math.min(slot.y + (slot.h - fit.h) / 2, y), w:slot.w, h:fit.h };
+        } else if (room0 > fit.h * .55) slot = { x:slot.x, y:top, w:slot.w, h:room0 };
+      }
+    }
     // a card bigger than the picture (Square card, Fill the room, Up next): the picture sits whole in the middle of it,
     // on the blurred copy of itself the card draws
     var res = pictureAt(slot, (room === 'square' || room === 'fill') && m !== 'next' ? 0 : layoutRadius());
@@ -54550,11 +54607,21 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 
   // ---------------- the video tools: off the picture, into the controls ----------------
   var vt = $('video-tools'), vtHome = vt && vt.parentNode, vtNext = vt && vt.nextSibling;
+  // Upright they get a row under the title. Sideways the column has no height to spare (the quick pills fell off its
+  // foot and had to be scrolled to), while the top bar is long and nearly empty: they go there, left of fullscreen.
+  var vtBar = document.createElement('div'); vtBar.id = 'vl-tb'; body.appendChild(vtBar);
   function tools(){
     if (!vt) return;
     var want = body.hasAttribute('data-pl-player') && body.classList.contains('pl-vlay'), col = $('controls-col'), np = $('now-playing');
-    if (want && col && vt.parentNode !== col){ col.insertBefore(vt, np && np.parentNode === col ? np.nextSibling : col.firstChild); }
-    else if (!want && vt.parentNode !== vtHome){ vtHome.insertBefore(vt, vtNext && vtNext.parentNode === vtHome ? vtNext : null); }
+    if (want && LAND.matches){ if (vt.parentNode !== vtBar) vtBar.appendChild(vt); }
+    else if (want && col){ if (vt.parentNode !== col) col.insertBefore(vt, np && np.parentNode === col ? np.nextSibling : col.firstChild); }
+    else if (vt.parentNode !== vtHome){ vtHome.insertBefore(vt, vtNext && vtNext.parentNode === vtHome ? vtNext : null); }
+    // the bar's right end: left of the top bar's own buttons (fullscreen, menu, CC, Back to video)
+    if (vt.parentNode === vtBar){
+      var rx = innerWidth;
+      ['menu-btn', 'immersive-btn', 'pl-tb-own'].forEach(function(id){ var r = shown($(id)) && rect($(id)); if (r && r.top < 90 && r.width) rx = Math.min(rx, r.left); });
+      var rr = Math.round(innerWidth - rx + 6) + 'px'; if (vtBar.style.right !== rr) vtBar.style.right = rr;
+    }
   }
 
   // ---------------- the frame counter: a spot of its own, off the picture ----------------
@@ -54578,7 +54645,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var W = innerWidth, H = innerHeight, P = { left:pic.x, top:pic.y, right:pic.x + pic.w, bottom:pic.y + pic.h };
     // what it must keep clear of
     var obs = [P];
-    ['pl-back', 'menu-btn', 'immersive-btn', 'pl-tb-own', 'pl-next', 'now-playing', 'pl-pin-btn', 'video-tools'].forEach(function(id){ var r = shown($(id)) && rect($(id)); if (r) obs.push(r); });
+    ['pl-back', 'menu-btn', 'immersive-btn', 'pl-tb-own', 'pl-next', 'now-playing', 'pl-pin-btn', 'video-tools', 'vl-tb'].forEach(function(id){ var r = shown($(id)) && rect($(id)); if (r) obs.push(r); });
     var cc = $('controls-col');
     [].forEach.call(cc ? cc.children : [], function(el){ var r = shown(el) && rect(el); if (r) obs.push(r); });
     var strip = $('extra-transport'), sr = shown(strip) && rect(strip); if (sr) obs.push(sr);
@@ -54656,7 +54723,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     fpsPlace(vl ? lastPic : full ? fullPic() : null);
     artistLine();
   }
-  window.PPVideoFit = { aspect:aspect, box:box, place:schedule };
+  // pic(): where the picture is on screen in a music layout (viewport px), or null
+  window.PPVideoFit = { aspect:aspect, box:box, place:schedule, pic:function(){ return body.classList.contains('pl-vlay') && body.getAttribute('data-lsa-mode') !== 'deck' ? lastPic : null; },
+    picAny:function(){ return body.classList.contains('pl-vlay') ? lastPic : null; } };
   // Subtitles grow with the picture: sized for a picture about 250px tall (a 16:9 video across a phone held upright), and
   // up to half as big again on a bigger one (the same video filling the screen sideways).
   var subK = '';
@@ -54672,7 +54741,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   var tick = 0;
   setInterval(function(){
     if (!body.hasAttribute('data-pl-player') || !(body.classList.contains('pl-vlay') || body.classList.contains('pl-video'))){ if (last !== '{}') { body.classList.remove('vl-placed'); setVars({}); } if (fpsKey || (fps && fps.parentNode === body)) fpsPlace(null); return; }
-    place(); subSize(); ambient(false); if (++tick % 4 === 0) coverPic(false);
+    tools(); place(); subSize(); ambient(false); if (++tick % 4 === 0) coverPic(false);
   }, 250);
   window.addEventListener('resize', schedule);
   window.addEventListener('ppstudio', function(){ coverPic(true); schedule(); });
