@@ -50747,6 +50747,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 //   replaces  Disc options it takes over: they stay saved, but count only while another layout is on
 //   opts      its own options: { part, k, label, c:[[value, label], ...] }. The first choice is the default (never
 //             saved). Name keys after the layout ('<id>-...') so two layouts never share one.
+//   base      optional: build on another layout's look (its CSS waits for body[data-lsa-base="<base>"])
+//   fixed     with base: the base's options this layout always has, { key:value } (set as data-lsa-<key>)
 //   presets   ready-made looks: { id, name, v:{ option:value }, sk } (sk: a tiny drawing, see sketch() in the studio)
 // Its look goes in a CSS file of its own, every rule under body[data-lsa-mode="<id>"]; anything it needs at run time
 // (pp-layout-art.js for Artwork) in a script of its own. Adding a layout means adding an entry here and those files.
@@ -50766,21 +50768,73 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
         sk:[[0,0,36,60,0,'c'],[0,0,36,34,0,'t'],[3,37,26,4,1,'t'],[3,42,14,2,1,'a'],[3,46,30,1,1,'a'],[13,49,10,7,4,'a']] },
       { id:'framed', name:'Art, framed', v:{ 'art-frame':'mat', talign:'center', spread:'center', times:'below' },
         sk:[[5,5,26,26,1,'c'],[7,7,22,22,0,'t'],[8,36,20,3,1,'t'],[11,40,14,2,1],[3,45,30,1,1,'a'],[13,49,10,6,3,'t']] },
-      { id:'blur', name:'Art, blurred', v:{ 'art-bg':'blur', 'art-accent':'cover' },
+      { id:'blur', name:'Art, blurred', v:{ 'art-bg':'blur', 'art-accent':'cover', talign:'center', tsize:'l', tpos:'above', spread:'center' },
         sk:[[0,0,36,60,0,'d'],[3,5,30,27,2,'t'],[3,35,24,3,1,'t'],[3,39,14,2,1,'a'],[3,44,30,1,1,'a'],[12,48,12,6,3,'a']] },
+      { id:'circle', name:'Art, circle', v:{ 'art-bg':'blur', 'art-frame':'circle', 'art-size':'l', talign:'center', play:'ring' },
+        sk:[[0,0,36,60,0,'d'],[6,6,24,24,12,'t'],[5,36,26,3,1,'t'],[11,40,14,2,1],[3,45,30,1,1,'a'],[13,49,10,7,5,'t']] },
       { id:'live', name:'Art, alive', v:{ 'art-bg':'tint', 'art-glow':'beat', 'art-motion':'breathe', 'art-accent':'cover', play:'filled' },
         sk:[[0,0,36,60,0,'a'],[4,6,28,26,3,'t'],[3,36,24,3,1,'t'],[3,40,14,2,1],[3,45,30,1,1,'t'],[12,49,12,6,3,'t']] }
     ],
     opts:[
-      { part:'Layout', k:'art-bg', label:'Backdrop', c:[['app','The app’s background'],['blur','Blurred cover'],['tint','Cover colours']] },
+      { part:'Layout', k:'art-bg', label:'Backdrop', c:[['app','The app’s background'],['blur','Blurred cover'],['tint','Cover colours'],['solid','One colour from the cover']] },
       { part:'Layout', k:'art-accent', label:'Button and bar colour', c:[['app','The app’s accent'],['cover','From the cover']] },
       { part:'Layout', k:'art-side', label:'Sideways, the cover goes', c:[['left','On the left'],['right','On the right']] },
-      { part:'Cover', k:'art-frame', label:'Frame', c:[['round','Rounded'],['edge','Edge to edge'],['mat','Framed'],['sharp','Square corners']] },
-      { part:'Cover', k:'art-room', label:'Spare room', c:[['group','Cover and controls together'],['center','Cover centred, controls at the bottom'],['square','Square card'],['fill','Card fills the room'],['screen','Fill the screen']] },
+      { part:'Cover', k:'art-frame', label:'Frame', c:[['round','Rounded'],['edge','Edge to edge'],['mat','Framed'],['sharp','Square corners'],['circle','Circle (trims the corners)']] },
+      { part:'Cover', k:'art-room', label:'Spare room', c:[['group','Cover and controls together'],['center','Cover centred, controls at the bottom'],['top','Cover at the top'],['square','Square card'],['fill','Card fills the room'],['screen','Fill the screen']] },
       { part:'Cover', k:'art-size', label:'Size', c:[['max','As big as fits'],['l','Large'],['m','Medium']] },
       { part:'Cover', k:'art-glow', label:'Glow', c:[['soft','Soft, in the cover’s colour'],['beat','Pulses with the beat'],['off','None']] },
       { part:'Cover', k:'art-motion', label:'Movement', c:[['still','Still'],['breathe','Breathes with the bass']] },
       { part:'Controls panel', k:'art-dock', label:'Behind the controls', c:[['glass','Frosted panel'],['none','Nothing']] }
+    ]
+  });
+
+  // ---- Big cover: a big square-ish cover at the top on one colour taken from it, a light centred title ----
+  L.add({
+    id:'big', name:'Big cover', base:'art', ownTitle:true,
+    note:'A big cover at the top, on a colour taken from it',
+    fixed:{ 'art-room':'top', 'art-glow':'off' },
+    replaces:['title', 'cover', 'shape', 'panel'],
+    sk:[[0,0,36,60,0,'a'],[2,4,32,30,2,'t'],[8,37,20,3,1,'t'],[10,41,16,2,1],[3,46,30,1,1,'t'],[2,50,32,7,3,'c']],
+    presets:[
+      { id:'std', name:'Big cover', v:{ talign:'center', tbar:'bar', tpos:'above', times:'below' } }
+    ],
+    opts:[
+      { part:'Layout', k:'big-shade', label:'Background', c:[['app','App background'],['deep','Deep cover colour'],['dark','Nearly black']] }
+    ]
+  });
+
+  // ---- Up next: what plays next comes first, the cover on a blurred copy of itself, a seek bar edge to edge ----
+  L.add({
+    id:'next', name:'Up next', base:'art', ownTitle:true,
+    note:'The songs coming up on top, the cover below them',
+    fixed:{ 'art-room':'fill', 'art-glow':'off', 'art-frame':'sharp' },
+    replaces:['cover', 'shape', 'panel'],
+    sk:[[0,0,36,60,0,'c'],[2,3,6,4,1,'t'],[10,4,20,2,1,'t'],[2,10,6,4,1],[10,11,18,2,1],[0,17,36,26,0,'d'],[0,46,36,1,0,'a'],[11,50,14,6,3,'t']],
+    presets:[
+      { id:'std', name:'Up next', v:{ sedge:'edge', spread:'center', play:'ring' } }
+    ],
+    opts:[
+      { part:'Layout', k:'next-n', label:'Songs shown', c:[['2','Two'],['1','One'],['3','Three']] },
+      { part:'Cover', k:'next-card', label:'Round the cover', c:[['plain','App background'],['blur','The cover, blurred']] }
+    ]
+  });
+
+  // ---- Turntable: the cover is the label of a record that turns while it plays, with a tonearm ----
+  L.add({
+    id:'deck', name:'Turntable', ownTitle:true,
+    note:'The cover as a record’s label, spinning while it plays',
+    replaces:['title', 'cover', 'shape', 'panel'],
+    sk:[[0,0,36,60,0,'c'],[4,6,28,28,14,'d'],[12,14,12,12,6,'t'],[8,37,20,3,1,'t'],[3,44,30,1,1,'a'],[12,48,12,7,4,'t']],
+    presets:[
+      { id:'std', name:'Turntable', v:{ talign:'center', tpos:'above', play:'ring', lq:'row' } }
+    ],
+    opts:[
+      { part:'Layout', k:'deck-bg', label:'Background', c:[['app','App background'],['grey','Soft grey'],['dark','Dark'],['cover','Cover colour']] },
+      { part:'Cover', k:'deck-arm', label:'Tonearm', c:[['on','Shown'],['off','Hidden']] },
+      { part:'Cover', k:'deck-trace', label:'Needle', c:[['follow','Moves in as the song plays'],['fixed','Stays on the first groove']], when:{ 'deck-arm':'on' } },
+      { part:'Cover', k:'deck-spin', label:'Record', c:[['spin','Turns while playing'],['still','Still']] },
+      { part:'Cover', k:'deck-art', label:'Label', c:[['cover','The song’s cover'],['plain','Always a plain label']] },
+      { part:'Cover', k:'deck-label', label:'Label size', c:[['m','Real record size'],['l','Large'],['s','Small']] }
     ]
   });
 })();
@@ -50863,11 +50917,16 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
         { name:'Cover', opts:[
           { k:'cover', label:'Size', c:[['l','Large'],['s','Small'],['m','Medium'],['xl','Edge to edge'],['off','Hidden']] },
           { k:'shape', label:'Shape', c:[['disc','Disc'],['circle','Full circle'],['round','Rounded'],['square','Square'],['squircle','Squircle'],['leaf','Leaf'],['arch','Arch'],['hexagon','Hexagon']] }] },
-        { name:'Seek bar', opts:[SEEK, WAVE, TIMES] },
-        { name:'Main buttons', opts:[BTN, PLAY, SPREAD] },
+        { name:'Seek bar', opts:[SEEK, WAVE, TIMES,
+          { k:'sedge', label:'Width', c:[['inset','Inside the margins'],['edge','Edge to edge']] }] },
+        { name:'Main buttons', opts:[BTN, PLAY, SPREAD,
+          { k:'tbar', label:'Behind them', c:[['none','Nothing'],['bar','A bar, in sections']] }] },
         { name:'Tools & volume', opts:[
           { k:'tools', label:'Tools row', c:[['show','Beside the volume'],['center','Own row'],['off','Hidden']] },
-          { k:'vol', label:'Volume', c:[['inline','Beside the tools'],['row','Own row'],['off','Hidden']] }] },
+          { k:'tname', label:'Pill text', c:[['auto','As the layout draws them'],['icon','Icons only'],['name','Names only']] },
+          { k:'tpos', label:'Tools go', c:[['below','Under the play buttons'],['above','Above the seek bar']] },
+          { k:'vol', label:'Volume', c:[['inline','Beside the tools'],['row','Own row'],['off','Hidden']] },
+          { k:'lq', label:'Lyrics and queue', c:[['off','In the menu'],['row','Buttons along the bottom']] }] },
         { name:'Controls panel', opts:[
           { k:'panel', label:'Behind the controls', c:[['none','Nothing'],['fade','Dark fade'],['card','Card'],['glass','Frosted glass']] }] }
       ],
@@ -51041,6 +51100,11 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       });
       if (any) body.setAttribute('data-' + s.attr, ''); else body.removeAttribute('data-' + s.attr);
     });
+    // A layout built on another (Big cover and Up next on Artwork): the base's look, with some of its choices fixed.
+    // Attributes a layout fixes are set here, after the loop has cleared what does not count.
+    var lay = layOf(val(byId.aud, 'mode')), base = lay ? (lay.base || lay.id) : '';
+    if (base) body.setAttribute('data-lsa-base', base); else body.removeAttribute('data-lsa-base');
+    if (lay && lay.fixed) Object.keys(lay.fixed).forEach(function(k){ body.setAttribute('data-lsa-' + k, lay.fixed[k]); });
     settingsDom();
     try { window.dispatchEvent(new CustomEvent('ppstudio')); } catch(e){}   // Settings > Layout follows
     // the controls change height: let the player re-measure, and anything sized to the window re-fit
@@ -51087,7 +51151,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   // of the widget actions (skip 10 s, mute, sleep timer...). Saved as S.spots = { aud:{spot:value}, vid:{...} }.
   var SPOTS = {
     aud: [['tb1','Top bar, left of fullscreen'],['tb2','Top bar, further left'],['tl','Main row, far left (Shuffle)', 'shuffle-btn'],['tr','Main row, far right (Repeat)', 'repeat-btn'],
-          ['cl','Cover, bottom left'],['cr','Cover, bottom right']],
+          ['cl','Cover, bottom left'],['cr','Cover, bottom right'],['sl','Left of the seek bar'],['sr','Right of the seek bar'],
+          ['nl','Left of the title'],['nr','Right of the title']],
     vid: [['tb1','Top bar, left of the menu'],['tb2','Top bar, further left'],['tl','Main row, far left (Shuffle)', 'shuffle-btn'],['tr','Main row, far right (Repeat)', 'repeat-btn'],
           ['r1','Right edge, top'],['r2','Right edge, middle'],['r3','Right edge, bottom']]
   };
@@ -51159,6 +51224,12 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
           hide.push(k + '-' + sp[0]);
         } else if (sp[0].indexOf('tb') === 0){ b = spotBtn(k, sp[0], v, ''); tb.appendChild(b); n[k]++; }
         else if (sp[0].charAt(0) === 'r'){ b = spotBtn(k, sp[0], v, ''); rail.appendChild(b); }
+        else if (sp[0] === 'sl' || sp[0] === 'sr' || sp[0] === 'nl' || sp[0] === 'nr'){
+          // beside the seek bar (outside the times) or beside the title: inside those rows, so they move with them
+          var host = document.getElementById(sp[0].charAt(0) === 's' ? 'seek-row' : 'now-playing'); if (!host) return;
+          b = spotBtn(k, sp[0], v, ' ls-side ls-side-' + sp[0]);
+          if (sp[0] === 'sl' || sp[0] === 'nl') host.insertBefore(b, host.firstChild); else host.appendChild(b);
+        }
         else if (cov){ b = spotBtn(k, sp[0], v, ' ls-cov-' + sp[0]); cov.appendChild(b); }
         if (b && empty){ b.classList.add('ls-spot-empty'); b.innerHTML = svg('plus'); b.setAttribute('aria-label', 'Empty spot: ' + sp[1]); spotEls.push(b); }
         else if (b){ spotSync(b); spotEls.push(b); }
@@ -51789,11 +51860,11 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
      The whole cover, at its own shape and never cropped, as big as the screen allows, over a backdrop made from it
      (blurred, or its colours, or plain dark). A big title, the artist in the cover's colour, the controls on a frosted
      panel. Sideways: the cover fills the height on one side, the controls stand in a column on the other.
-     Every rule waits for body[data-lsa-mode="art"] (Layout studio / Settings > Layout). The doubled .player-layout
+     Every rule waits for body[data-lsa-base="art"] (Layout studio / Settings > Layout). The doubled .player-layout
      weighs these over the Disc layout's own rules and the studio's, which they replace. */
 
   #art-backdrop{ display:none; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]{
     --art-top:calc(var(--cv-t) + 48px + var(--pw-top-h, 0px));
     --art-gx:20px;                                        /* the cover's side margin */
     --art-k:1;                                            /* its size: a share of the room it has */
@@ -51810,23 +51881,23 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     --art-slack:max(0px, calc(var(--ah) - var(--art-h)));
   }
   /* Spare room > Square card / Fill the room: a bigger box, with the picture whole in the middle of it */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-room="square"]{ --art-car:var(--art-sq, 1); }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-room="fill"]{ --art-w:calc(var(--aw) * var(--art-k)); --art-h:calc(var(--ah) * var(--art-k)); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="square"]{ --art-car:var(--art-sq, 1); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="fill"]{ --art-w:calc(var(--aw) * var(--art-k)); --art-h:calc(var(--ah) * var(--art-k)); }
 
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-size="l"]{ --art-k:.88; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-size="m"]{ --art-k:.74; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-frame="edge"]{ --art-gx:0px; --art-r:0px; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-frame="sharp"]{ --art-r:2px; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-tsize="s"]{ --art-tsz:20px; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-tsize="l"]{ --art-tsz:30px; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-tsize="xl"]{ --art-tsz:36px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-size="l"]{ --art-k:.88; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-size="m"]{ --art-k:.74; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="edge"]{ --art-gx:0px; --art-r:0px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="sharp"]{ --art-r:2px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="s"]{ --art-tsz:20px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="l"]{ --art-tsz:30px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="xl"]{ --art-tsz:36px; }
   /* fullscreen: the controls go, the cover takes their room */
-  body.player-layout.player-layout.immersive[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]{ --art-ctl:calc(var(--cv-b) + 16px); }
+  body.player-layout.player-layout.immersive[data-pl-player]:not(.pl-video)[data-lsa-base="art"]{ --art-ctl:calc(var(--cv-b) + 16px); }
 
   /* ---------------- the backdrop ---------------- */
   /* The default backdrop is the app's own background (nothing is drawn: themes and custom backgrounds show as
      always). Blurred cover and Cover colours draw this layer behind the player. */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]:is([data-lsa-art-bg="blur"], [data-lsa-art-bg="tint"]) #art-backdrop{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:is([data-lsa-art-bg="blur"], [data-lsa-art-bg="tint"]) #art-backdrop{
     display:block; position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden;
     background:color-mix(in srgb, var(--art-c2, #16171c) 40%, #0a0b0e);
     transition:background-color .8s ease;
@@ -51847,19 +51918,19 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     background:linear-gradient(to bottom, rgba(0,0,0,.42), rgba(0,0,0,.08) 26%, rgba(0,0,0,.2) 55%, rgba(0,0,0,.72));
   }
   /* Spare room > Fill the screen: the same blurred copy as the cards, over the whole screen (whatever Backdrop says) */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-room="screen"] #art-backdrop{ display:block; position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; background:#000; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-room="screen"] #art-backdrop .ab-img{ display:block; inset:-30px; transform:none; filter:blur(28px) saturate(1.4) brightness(.62); }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-room="screen"] #art-backdrop .ab-tint{ display:none; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-room="screen"] #art-backdrop .ab-shade{ background:linear-gradient(to bottom, rgba(0,0,0,.3), transparent 18%, transparent 62%, rgba(0,0,0,.45)); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] #art-backdrop{ display:block; position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; background:#000; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] #art-backdrop .ab-img{ display:block; inset:-30px; transform:none; filter:blur(28px) saturate(1.4) brightness(.62); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] #art-backdrop .ab-tint{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] #art-backdrop .ab-shade{ background:linear-gradient(to bottom, rgba(0,0,0,.3), transparent 18%, transparent 62%, rgba(0,0,0,.45)); }
   body[data-lsa-art-bg="tint"] #art-backdrop .ab-img{ display:none; }
   body[data-lsa-art-bg="tint"] #art-backdrop .ab-tint{ opacity:1; }
 
   /* ---------------- the cover ---------------- */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #main{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #main{
     flex-direction:column; justify-content:center; align-items:center;
     padding:var(--art-top) var(--art-gx) var(--art-ctl) var(--art-gx);
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap{
     position:relative; z-index:1;
     width:var(--art-w) !important; height:var(--art-h) !important;
     min-width:0; min-height:0; max-width:none; max-height:none; margin:0; flex:0 0 auto;
@@ -51870,113 +51941,130 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   /* Spare room, upright. Together (the default): the cover sits on the controls and the two are centred as one, the
      room left over split above and below them, so no gap opens between the cover and the controls. */
   @media not all and (max-height:480px) and (orientation:landscape){
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]:not([data-lsa-art-room]) #main{ justify-content:flex-end; padding-bottom:calc(var(--art-ctl) + var(--art-slack) / 2); }
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]:not([data-lsa-art-room]) #controls-col{ bottom:calc(var(--cv-b) + var(--art-slack) / 2); }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:not([data-lsa-art-room]) #main{ justify-content:flex-end; padding-bottom:calc(var(--art-ctl) + var(--art-slack) / 2); }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:not([data-lsa-art-room]) #controls-col{ bottom:calc(var(--cv-b) + var(--art-slack) / 2); }
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-motion="breathe"] #viz-wrap{ --art-motion-on:1; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap :is(#viz, #viz-gl, #viz-front){ display:none !important; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap .gesture-layer{ border-radius:var(--art-r); }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap #art-ring{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-motion="breathe"] #viz-wrap{ --art-motion-on:1; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap :is(#viz, #viz-gl, #viz-front){ display:none !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap .gesture-layer{ border-radius:var(--art-r); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap #art-ring{
     inset:0 !important; border-radius:var(--art-r) !important; clip-path:none !important; opacity:1 !important;
     animation:none !important; transform:none !important; overflow:hidden; background:rgba(0,0,0,.25);
     box-shadow:0 26px 60px -22px rgba(0,0,0,.85);
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap #art-img{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap #art-img{
     width:100%; height:100%; object-fit:contain; border-radius:inherit; animation:none; transform:none; image-rendering:auto;
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap #art-fallback{ border-radius:inherit; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap #art-fallback{ border-radius:inherit; }
   /* a card: the room round the picture is filled with a blurred copy of the cover */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]:is([data-lsa-art-room="square"], [data-lsa-art-room="fill"]) #viz-wrap #art-ring::before{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:is([data-lsa-art-room="square"], [data-lsa-art-room="fill"]) #viz-wrap #art-ring::before{
     content:""; position:absolute; inset:-30px; z-index:0; pointer-events:none;
     background:var(--art-url, none) center / cover no-repeat; filter:blur(28px) saturate(1.4) brightness(.62);
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]:is([data-lsa-art-room="square"], [data-lsa-art-room="fill"]) #viz-wrap #art-img{ position:relative; z-index:1; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:is([data-lsa-art-room="square"], [data-lsa-art-room="fill"]) #viz-wrap #art-img{ position:relative; z-index:1; }
   /* the glow behind it: soft in the cover's colour, or pulsing with the beat */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap::before{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap::before{
     content:""; position:absolute; inset:6%; z-index:-1; pointer-events:none; border-radius:var(--art-r);
     box-shadow:0 0 90px 6px color-mix(in srgb, var(--art-c1, #2a2c34) 55%, transparent);
     transition:box-shadow .25s ease;
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-glow="beat"] #viz-wrap::before{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-glow="beat"] #viz-wrap::before{
     box-shadow:0 0 calc(70px + var(--art-beat, 0) * 90px) calc(var(--art-beat, 0) * 22px)
       color-mix(in srgb, var(--art-ink, #8ad) calc(28% + var(--art-beat, 0) * 52%), transparent);
     transition:none;
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-glow="off"] #viz-wrap::before{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-glow="off"] #viz-wrap::before{ display:none; }
   /* framed: a pale mat round the picture, like a print */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-frame="mat"]{ --art-r:2px; --art-mat:clamp(10px, 3.4vw, 18px); }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-frame="mat"] #viz-wrap{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="mat"]{ --art-r:2px; --art-mat:clamp(10px, 3.4vw, 18px); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="mat"] #viz-wrap{
     background:#efebe2; box-shadow:0 30px 70px -24px rgba(0,0,0,.9), inset 0 0 0 1px rgba(0,0,0,.06);
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-frame="mat"] #viz-wrap #art-ring{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="mat"] #viz-wrap #art-ring{
     inset:var(--art-mat) !important; border-radius:0 !important; background:#e4dfd4; box-shadow:inset 0 1px 3px rgba(0,0,0,.25);
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-frame="edge"] #viz-wrap #art-ring{ box-shadow:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="edge"] #viz-wrap #art-ring{ box-shadow:none; }
   /* lyrics sit on the cover's lower edge */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #lyrics-overlay{ bottom:10px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #lyrics-overlay{ bottom:10px; }
 
   /* ---------------- title, controls, panel ---------------- */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #now-playing{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #now-playing{
     position:static; order:0; flex:0 0 100%; width:100%; height:auto; display:block; margin:0 0 12px; padding:0 2px;
     pointer-events:auto; text-align:left; box-sizing:border-box;
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #now-playing #np-title{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #now-playing #np-title{
     font-size:var(--art-tsz); font-weight:800; line-height:1.15; letter-spacing:-.022em; text-align:left;
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #now-playing #np-artist{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #now-playing #np-artist{
     display:block; margin-top:4px; font-size:max(13px, calc(var(--art-tsz) * .58)); font-weight:600; line-height:1.3;
     color:var(--art-ink, var(--accent)); opacity:1; text-align:left;
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-talign="center"] #now-playing :is(#np-title, #np-artist){ text-align:center; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-talign="center"] #now-playing #np-title .marquee-track{ margin-inline:auto; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-talign="center"] #now-playing :is(#np-title, #np-artist){ text-align:center; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-talign="center"] #now-playing #np-title .marquee-track{ margin-inline:auto; }
 
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #controls-col{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #controls-col{
     left:10px; right:10px; bottom:var(--cv-b); padding:16px 14px 6px; border-radius:calc(26px*var(--ui-round,1));
   }
   /* drawn by ::after: a backdrop-filter on the column itself would become the box its fixed children are placed in */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #controls-col::after{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #controls-col::after{
     content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit;
     background:rgba(12,13,17,.34); border:1px solid rgba(255,255,255,.09);
     -webkit-backdrop-filter:blur(26px) saturate(1.5); backdrop-filter:blur(26px) saturate(1.5);
     box-shadow:0 18px 50px rgba(0,0,0,.35);
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-dock="none"] #controls-col::after{ display:none; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-dock="none"] #controls-col{ padding-top:6px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col::after{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col{ padding-top:6px; }
   /* the cover's colour for the play button, the bars and the switches on the player */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-accent="cover"] :is(#main, #controls-col){
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-accent="cover"] :is(#main, #controls-col){
     --accent:var(--art-ink); --accent-dim:color-mix(in srgb, var(--art-ink) 45%, transparent); --accent-soft:color-mix(in srgb, var(--art-ink) 16%, transparent);
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-accent="cover"] #transport{ --bg:var(--art-on-ink); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-accent="cover"] #transport{ --bg:var(--art-on-ink); }
 
   /* ---------------- sideways ---------------- */
   @media (max-height:480px) and (orientation:landscape){
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]{
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]{
       --art-col:min(44vw, 440px); --art-top:calc(var(--cv-t) + 46px); --art-tsz:22px;
       --aw:calc(100vw - var(--art-col) - var(--cv-r) - var(--cv-l) - 50px);
       --ah:calc(100dvh - var(--art-top) - var(--cv-b) - 14px);
     }
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-tsize="s"]{ --art-tsz:18px; }
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-tsize="l"]{ --art-tsz:26px; }
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-tsize="xl"]{ --art-tsz:30px; }
-    body.player-layout.player-layout.immersive[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]{ --art-col:0px; }
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #main{
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="s"]{ --art-tsz:18px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="l"]{ --art-tsz:26px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="xl"]{ --art-tsz:30px; }
+    body.player-layout.player-layout.immersive[data-pl-player]:not(.pl-video)[data-lsa-base="art"]{ --art-col:0px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #main{
       flex-direction:row;
       padding:var(--art-top) calc(var(--art-col) + var(--cv-r) + 24px) calc(var(--cv-b) + 8px) calc(var(--cv-l) + 26px);
     }
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #controls-col{
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #controls-col{
       left:auto; right:var(--cv-r); top:var(--art-top); bottom:var(--cv-b); width:var(--art-col);
       padding:14px 16px; box-sizing:border-box; align-content:center; border-radius:calc(22px*var(--ui-round,1));
     }
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-side="right"] #main{
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-side="right"] #main{
       padding-left:calc(var(--art-col) + var(--cv-l) + 24px); padding-right:calc(var(--cv-r) + 26px);
     }
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-side="right"] #controls-col{
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-side="right"] #controls-col{
       right:auto; left:var(--cv-l);
     }
   }
 
   /* the disc clicker's tab on the left edge sits under the player: keep it in sight over the backdrop */
-  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]:is([data-lsa-art-bg="blur"], [data-lsa-art-bg="tint"], [data-lsa-art-room="screen"]) #dc-widget{ z-index:71; }
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:is([data-lsa-art-bg="blur"], [data-lsa-art-bg="tint"], [data-lsa-art-room="screen"]) #dc-widget{ z-index:71; }
+
+  /* ---- Spare room > Cover at the top: the cover right under the top bar, the room left over above the controls ---- */
+  @media not all and (max-height:480px) and (orientation:landscape){
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="top"] #main{ justify-content:flex-start; }
+  }
+  /* ---- Backdrop > One colour from the cover: a deep shade of it, flat ---- */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-bg="solid"] #art-backdrop{
+    display:block; position:fixed; inset:0; z-index:0; pointer-events:none; background:color-mix(in srgb, var(--art-c1, #3a1b20) 34%, #08080a);
+  }
+  body[data-lsa-art-bg="solid"] #art-backdrop > i{ display:none; }
+  body[data-lsa-big-shade="dark"][data-lsa-art-bg="solid"] #art-backdrop{ background:color-mix(in srgb, var(--art-c1, #3a1b20) 14%, #060607) !important; }
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-art-bg="solid"] #dc-widget{ z-index:71; }
+  /* ---- Frame > Circle: a round box; the corners of a square cover are trimmed (the one frame that crops) ---- */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="circle"]{ --art-car:1; --art-r:50%; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="circle"] #viz-wrap #art-img{ object-fit:cover; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="circle"] #viz-wrap #art-ring{
+    box-shadow:0 0 0 6px rgba(255,255,255,.22), 0 26px 60px -22px rgba(0,0,0,.85); }
 </style>
 <script id="pp-layout-art">
 // ===================== Artwork layout: what it needs at run time (look: pp-layout-art.css) =====================
@@ -51993,8 +52081,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   bd.innerHTML = '<i class="ab-img"></i><i class="ab-tint"></i><i class="ab-shade"></i>';
   main.insertBefore(bd, main.firstChild);
   var abImg = bd.firstChild;
-  var on = function(){ return body.getAttribute('data-lsa-mode') === 'art'; };
-  var shown = function(){ return on() && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video'); };
+  var on = function(){ var m = body.getAttribute('data-lsa-mode'); return !!m && m !== 'classic'; };   // every layout but Disc uses the cover's colours
+  var shown = function(){ return body.getAttribute('data-lsa-base') === 'art' && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video'); };
 
   // ---- the picture: its shape and its colours ----
   var lastSrc = '';
@@ -52077,6 +52165,331 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 })();
 </script>
 <!-- Settings > Layout: the music player's layout, from the same choices as Layout studio -->
+<style id="pp-layouts-more-css">
+  /* ===================== Music player: options every layout has, and the layouts Big cover, Up next, Turntable =====================
+     (pp-layouts.js lists them; their run-time parts are in pp-layouts-more.js) */
+
+  /* ---------------- shared options (Layout studio > Music player) ---------------- */
+  /* tools above the seek bar: the row moves up, the volume keeps its own line under the buttons */
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tpos="above"] #extra-transport{ order:1 !important; flex:0 0 100% !important; justify-content:space-around !important; margin-bottom:4px; }
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tpos="above"] #controls-footer{ order:5 !important; flex:1 1 100% !important; margin:2px 0 0 !important; }
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tpos="above"] #vol-row{ width:100% !important; }
+  /* ---- the quick pills (the tools row): each layout draws them its own way; Disc and Artwork keep plain icons ---- */
+  /* Big cover: icon with its name under it */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport{ height:auto !important; gap:0 !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport .pill-btn{ height:48px !important; width:auto !important; max-width:none !important; min-width:46px; flex-direction:column; gap:3px !important; padding:0 2px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport .pill-btn::after{ content:attr(data-lbl); font-size:10.5px; line-height:1; opacity:.75; white-space:nowrap; }
+  /* Up next: real pills, icon and name, in a row that scrolls sideways */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport{ overflow-x:auto; scrollbar-width:none; gap:6px !important; justify-content:flex-start !important; padding:2px 0; mask-image:linear-gradient(90deg, #000 88%, transparent); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport::-webkit-scrollbar{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn{ flex:0 0 auto !important; width:auto !important; max-width:none !important; height:32px !important; padding:0 12px 0 10px; gap:6px !important;
+    border-radius:calc(999px*var(--ui-round,1)); background:rgba(255,255,255,.08) !important; border:1px solid rgba(255,255,255,.1) !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn svg{ width:17px; height:17px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn::after{ content:attr(data-lbl); font-size:12.5px; font-weight:600; white-space:nowrap; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn:is(.active,.toggled,[aria-pressed="true"]){ background:color-mix(in srgb, var(--accent) 26%, transparent) !important; border-color:color-mix(in srgb, var(--accent) 60%, transparent) !important; }
+  /* Turntable: a see-through strip across the top, like the row widgets: plain icons with their names, scrolled sideways */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport{ gap:4px !important; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; overscroll-behavior-x:contain; scroll-snap-type:x proximity; touch-action:pan-x;
+    background:none !important; border:0 !important; box-shadow:none !important;
+    -webkit-mask:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); mask:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport::-webkit-scrollbar{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport .pill-btn{ flex:0 0 auto !important; width:auto !important; min-width:58px; max-width:none !important; height:52px !important; padding:0 6px; flex-direction:column; gap:4px !important;
+    background:none !important; border:0 !important; box-shadow:none !important; scroll-snap-align:start; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport .pill-btn svg{ width:22px; height:22px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport .pill-btn::after{ content:attr(data-lbl); font-size:11px; line-height:1; opacity:.75; white-space:nowrap; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport #speed-btn::after{ content:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport #speed-btn > span{ display:inline !important; font-size:12px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport .pill-btn:is(.active,.toggled,[aria-pressed="true"]){ color:var(--accent) !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport > div:not([style*="contents"]){ flex:0 0 auto !important; width:auto !important; max-width:none !important; }
+  /* the main buttons in a bar, in three sections: shuffle | previous, play, next | repeat */
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tbar="bar"] #transport{
+    background:rgba(255,255,255,.08); border-radius:calc(22px*var(--ui-round,1)); padding:0 !important; overflow:hidden; gap:0 !important; justify-content:space-between !important; }
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tbar="bar"] #transport > .ctrl-btn{ height:100% !important; border-radius:0; }
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tbar="bar"] #transport > #shuffle-btn{ width:20% !important; flex:0 0 20% !important; border-right:2px solid rgba(0,0,0,.35) !important; }
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tbar="bar"] #transport > #repeat-btn{ width:20% !important; flex:0 0 20% !important; border-left:2px solid rgba(0,0,0,.35) !important; }
+  /* the seek bar edge to edge (upright): out to the screen's sides, times under it */
+  @media not all and (max-height:480px) and (orientation:landscape){
+    body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-sedge="edge"] #seek-row{ width:100vw !important; max-width:none !important; flex:0 0 100vw !important; margin-left:calc(50% - 50vw) !important; flex-wrap:wrap; row-gap:0; padding:0 var(--cv-r) 0 var(--cv-l); box-sizing:border-box; position:relative; }
+    body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-sedge="edge"] #seek-row > #seek-wrap{ order:-1; flex:0 0 100vw; margin:0 calc(-1 * var(--cv-r)) 0 calc(-1 * var(--cv-l)); }
+    body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-sedge="edge"] #seek-row > #dur-time{ margin-left:auto; }
+    body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-sedge="edge"] #seek{ border-radius:0 !important; }
+  }
+  /* button spots beside the seek bar and the title (music player only) */
+  .ls-side{ flex:0 0 auto; width:38px; height:38px; display:inline-flex; align-items:center; justify-content:center; padding:0; background:none; border:none; color:var(--text); border-radius:50%; cursor:pointer; }
+  .ls-side svg{ width:22px; height:22px; }
+  body.pl-video .ls-side[data-spot-k="aud"], body:not([data-pl-player]) .ls-side{ display:none !important; }
+  #now-playing > .ls-side{ position:absolute; top:50%; translate:0 -50%; }
+  #now-playing > .ls-side-nl{ left:-4px; } #now-playing > .ls-side-nr{ right:-4px; }
+  body[data-pl-player] #now-playing:has(> .ls-side){ position:relative; padding-inline:40px !important; }
+  /* lyrics and queue as two buttons along the bottom */
+  #pl-lq{ display:none; }
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-lq="row"] #pl-lq{ display:flex; order:9; flex:0 0 100%; justify-content:space-between; padding:6px 8px 2px; box-sizing:border-box; }
+  #pl-lq button{ display:flex; align-items:center; gap:10px; background:none; border:none; color:var(--text); font:700 15px inherit; font-family:inherit; letter-spacing:.06em; padding:8px 6px; cursor:pointer; }
+  #pl-lq svg{ width:24px; height:24px; }
+
+  /* ---------------- Big cover (on Artwork, cover at the top, one colour from the cover) ---------------- */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]{ --art-gx:18px; --art-r:calc(12px*var(--ui-round,1)); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #now-playing #np-title{ font-weight:400; letter-spacing:0; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #now-playing #np-artist{ color:var(--text); opacity:.8; font-weight:400; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #controls-col::after{ display:none; }
+
+  /* ---------------- Up next (on Artwork, the cover filling the room on a blurred copy of itself) ---------------- */
+  #pl-next{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]{ --art-gx:0px; --art-top:calc(var(--cv-t) + 48px + var(--pl-next-h, 0px)); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #pl-next{
+    display:block; position:fixed; z-index:5; left:0; right:0; top:calc(var(--cv-t) + 46px); padding:0 var(--cv-r) 6px var(--cv-l);
+    border-bottom:1px solid var(--line); background:color-mix(in srgb, var(--bg, #0c0d10) 70%, transparent); }
+  #pl-next .pn-h{ font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--text-dim); margin:2px 0 4px; }
+  #pl-next .pn-row{ display:flex; align-items:center; gap:12px; width:100%; padding:6px 0; background:none; border:none; color:var(--text); text-align:left; font:inherit; cursor:pointer; }
+  #pl-next .pn-row img, #pl-next .pn-row i{ width:44px; height:44px; flex:0 0 44px; border-radius:calc(6px*var(--ui-round,1)); object-fit:cover; background:var(--line); display:block; }
+  #pl-next .pn-row span{ min-width:0; flex:1; }
+  #pl-next .pn-row b{ display:block; font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #pl-next .pn-row small{ display:block; font-size:12.5px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #pl-next .pn-none{ font-size:13px; color:var(--text-dim); padding:8px 0; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #viz-wrap #art-ring{ box-shadow:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #controls-col{ left:0; right:0; bottom:0; border-radius:0; padding-bottom:var(--cv-b); }
+  @media (max-height:480px) and (orientation:landscape){
+    /* sideways: the list heads the right-hand column instead */
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]{ --art-top:calc(var(--cv-t) + 46px); }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #pl-next{ left:auto; right:var(--cv-r); width:var(--art-col); padding:0; border:none; background:none; z-index:76; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #controls-col{ left:auto; right:var(--cv-r); top:calc(var(--art-top) + var(--pl-next-h, 0px)); border-radius:calc(18px*var(--ui-round,1)); }
+  }
+
+  /* ---------------- Turntable ---------------- */
+  .tt-deck, .tt-pin, .tt-arm{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] :is(.tt-pin, .tt-arm){ display:block; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]{ --tt-label:.331; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"][data-lsa-deck-label="l"]{ --tt-label:.46; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"][data-lsa-deck-label="s"]{ --tt-label:.26; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:is([data-lsa-deck-bg="grey"], [data-lsa-deck-bg="dark"], [data-lsa-deck-bg="cover"]) #main::before{
+    content:""; position:fixed; inset:0; z-index:0; pointer-events:none;
+    background:radial-gradient(120% 80% at 50% 30%, #57585c, #2b2c30 70%, #1d1e21); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"][data-lsa-deck-bg="dark"] #main::before{ background:radial-gradient(110% 80% at 50% 30%, #1f1f24, #0b0b0e 75%); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"][data-lsa-deck-bg="cover"] #main::before{
+    background:radial-gradient(110% 80% at 50% 30%, color-mix(in srgb, var(--art-c1, #555) 45%, #222), color-mix(in srgb, var(--art-c2, #222) 40%, #0b0b0e) 75%); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #dc-widget{ z-index:71; }
+  /* the record: the cover box is the record, the cover its label; the visualizer is not drawn */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #viz-wrap{ position:relative; z-index:1; border-radius:50%; overflow:visible !important; background:none !important; box-shadow:none !important; }
+  @media not all and (max-height:480px) and (orientation:landscape){
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #main{ padding-bottom:calc(var(--cv-ctl-h, 220px) + var(--cv-b) + 10px); }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #viz-wrap{ width:min(78vw, calc(100dvh - var(--cv-t) - 70px - var(--cv-ctl-h, 220px) - var(--cv-b))) !important; height:auto !important; aspect-ratio:1; }
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #viz-wrap :is(#viz, #viz-gl, #viz-front){ display:none !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] .tt-deck{ display:block; position:absolute; inset:0; pointer-events:none; }
+  /* the platter under it: a thin metal rim, just showing round the record */
+  .tt-plat{ position:absolute; inset:-3.5%; border-radius:50%;
+    background:radial-gradient(circle, #1a1a1c 0 70%, #2a2a2e 70.5% 95.5%, #8d9096 96%, #c9ccd1 97.5%, #6d7075 99%, transparent 100%);
+    box-shadow:0 22px 50px -14px rgba(0,0,0,.85), 0 6px 14px rgba(0,0,0,.45); }
+  /* the record: fine grooves, a few gaps between songs, a smooth run-out round the label */
+  /* the record: smooth lead-in at the rim and run-out by the label; the grooves between are drawn per song (.tt-gv) */
+  .tt-rec{ position:absolute; inset:0; border-radius:50%; overflow:hidden;
+    background:
+      radial-gradient(circle closest-side, #0b0b0d 0 calc(var(--tt-label)*100% + 6.6%), transparent calc(var(--tt-label)*100% + 6.7%)),
+      radial-gradient(circle closest-side, transparent 0 96.7%, #0b0b0d 96.8% 99.2%, #060607 99.4%),
+      #121214; }
+  .tt-gv{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  /* light on the vinyl: it stays put while the record turns under it */
+  .tt-rec::after{ content:""; position:absolute; inset:0; border-radius:50%;
+    background:conic-gradient(from -20deg, transparent 0 4%, rgba(255,255,255,.10) 9%, transparent 15%, transparent 50%, rgba(255,255,255,.07) 58%, transparent 64%);
+    -webkit-mask:radial-gradient(circle closest-side, transparent 0 calc(var(--tt-label)*100% + 5%), #000 calc(var(--tt-label)*100% + 6%) 96%, transparent 97%);
+            mask:radial-gradient(circle closest-side, transparent 0 calc(var(--tt-label)*100% + 5%), #000 calc(var(--tt-label)*100% + 6%) 96%, transparent 97%); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #viz-wrap #art-ring{
+    inset:calc((1 - var(--tt-label)) * 50%) !important; border-radius:50% !important; clip-path:none !important; opacity:1 !important; z-index:1; transform:none;
+    box-shadow:0 0 0 1px rgba(0,0,0,.6) !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #viz-wrap #art-img{ object-fit:cover; border-radius:50%; }
+  /* the spindle through the label's middle */
+  .tt-pin{ position:absolute; left:50%; top:50%; width:3.2%; aspect-ratio:1; translate:-50% -50%; border-radius:50%; z-index:2;
+    background:radial-gradient(circle at 35% 30%, #f2f3f5, #9a9da3 55%, #55575c); box-shadow:0 0 0 2px rgba(0,0,0,.35); }
+  /* turning while playing; the light on the grooves stays still, like a real record */
+  @keyframes tt-spin{ to{ rotate:360deg; } }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:not([data-lsa-deck-spin="still"]) #viz-wrap #art-ring{ animation:tt-spin 1.8s linear infinite !important; animation-play-state:paused !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"].tt-on:not([data-lsa-deck-spin="still"]) #viz-wrap #art-ring{ animation-play-state:running !important; }
+  /* the tonearm: drawn over the whole box so its needle lands on the grooves; it rests off the record and swings on to play */
+  .tt-arm{ position:absolute; inset:0; z-index:3; transform-origin:99% 6%; rotate:-22deg; transition:rotate 1.1s cubic-bezier(.35,.75,.25,1); }
+  body.player-layout.player-layout[data-lsa-deck-arm="off"] .tt-arm{ display:none !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"].tt-on .tt-arm{ rotate:0deg; }
+  .tt-arm svg{ width:100%; height:100%; overflow:visible; filter:drop-shadow(-1px 3px 2px rgba(0,0,0,.5)); }
+  /* the captions button moves to the free corner, away from the arm */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #viz-wrap #ppv-acc{ right:auto !important; left:0 !important; top:0 !important; }
+  /* the title centred under the record */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #now-playing{ position:static; order:0; flex:0 0 100%; width:100%; height:auto; display:block; margin:0 0 10px; pointer-events:auto; text-align:center; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #now-playing :is(#np-title, #np-artist){ text-align:center; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #now-playing #np-title{ font-size:22px; font-weight:700; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #now-playing #np-title .marquee-track{ margin-inline:auto; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #now-playing #np-artist{ display:block; margin-top:3px; font-size:14px; opacity:.7; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #lyrics-overlay{ bottom:-30px; }
+
+  /* ---- where each layout puts the quick pills ---- */
+  /* Big cover: a named row above the seek bar */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #extra-transport{ order:1 !important; flex:0 0 100% !important; justify-content:space-around !important; margin-bottom:6px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"] #controls-footer{ order:5 !important; flex:1 1 100% !important; }
+  /* Up next: along the very bottom, under everything */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport{ order:20 !important; flex:0 0 100% !important; margin-top:6px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #controls-footer{ flex:1 1 100% !important; }
+  /* Turntable: a row of knobs across the top, under the top bar (upright); sideways they stay in the column */
+  @media not all and (max-height:480px) and (orientation:landscape){
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #extra-transport{
+      position:fixed !important; z-index:72; top:calc(var(--cv-t) + 50px); left:0; right:0; width:auto !important; justify-content:safe center !important; flex-wrap:nowrap !important; padding:0 calc(var(--cv-r) + 6px) 0 calc(var(--cv-l) + 6px); }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #main{ padding-top:calc(var(--cv-t) + 110px) !important; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"] #viz-wrap{
+      width:min(82vw, calc(100dvh - var(--cv-t) - 130px - var(--cv-ctl-h, 220px) - var(--cv-b))) !important; }
+  }
+  /* Pill text: icons only, or names only, in any layout */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tname="icon"] #extra-transport .pill-btn::after{ content:none !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tname="icon"]:is([data-lsa-mode="big"], [data-lsa-mode="next"]) #extra-transport .pill-btn{ height:38px !important; padding:0 10px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tname="name"] #extra-transport .pill-btn > svg{ display:none !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tname="name"] #extra-transport .pill-btn{ width:auto !important; max-width:none !important; min-width:0; flex:0 0 auto !important; padding:0 8px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tname="name"] #extra-transport .pill-btn::after{ content:attr(data-lbl); font-size:13px; font-weight:600; opacity:1; white-space:nowrap; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tname="name"][data-lsa-mode="deck"] #extra-transport .pill-btn{ border-radius:calc(999px*var(--ui-round,1)) !important; width:auto !important; flex:0 0 auto !important; padding:0 12px; font-size:12px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tname="name"]:not([data-lsa-mode="next"]) #extra-transport{ overflow-x:auto; scrollbar-width:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video) #extra-transport .pill-btn[data-lbl]::after{ position:static !important; inset:auto !important; width:auto !important; height:auto !important; background:none !important; border:0 !important; transform:none !important; box-shadow:none !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport #speed-btn::after{ content:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #viz-wrap #ppv-acc{ top:8px !important; right:8px !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn > span{ display:none !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport #speed-btn > span{ display:inline !important; }
+  /* Big cover's background (app's own unless chosen): a deep shade of the cover's colour, or nearly black */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #art-backdrop{
+    display:block; position:fixed; inset:0; z-index:0; pointer-events:none; background:color-mix(in srgb, var(--art-c1, #3a1b20) 30%, #08080a); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"][data-lsa-big-shade="dark"] #art-backdrop{ background:color-mix(in srgb, var(--art-c1, #3a1b20) 12%, #060607); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #art-backdrop > i{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #dc-widget{ z-index:71; }
+  /* Up next: round the cover is the app's background unless the blurred cover is chosen */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]:not([data-lsa-next-card="blur"]) #viz-wrap #art-ring::before{ display:none !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]:not([data-lsa-next-card="blur"]) #viz-wrap #art-ring{ background:transparent !important; }
+  /* a button in a wrapper (A-B with its menu) grows with its name, like the others */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-mode="next"], [data-lsa-tname="name"]) #extra-transport > div:not([style*="contents"]){ flex:0 0 auto !important; width:auto !important; max-width:none !important; }
+  /* the needle follows the song: on the record whenever a song is loaded (playing or paused, like a real deck), creeping
+     inward with the song and staying on the last groove at its end (pp-layouts-more.js works out the angle) */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:not([data-lsa-deck-trace="fixed"]).tt-cued .tt-arm{ rotate:var(--tt-arm, 0deg); transition:rotate .55s linear; }
+  /* a song with no cover (or Label: always plain): a plain paper label, like any ordinary record */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:is(.tt-noart, [data-lsa-deck-art="plain"]) #viz-wrap #art-ring{
+    background:radial-gradient(circle closest-side, #a8322a 0 70%, #8e2a23 70.5% 72%, #a8322a 72.5% 93%, #7d241e 94% 100%) !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="deck"]:is(.tt-noart, [data-lsa-deck-art="plain"]) #viz-wrap #art-ring > :is(#art-img, #art-fallback){ visibility:hidden !important; }
+</style>
+<script id="pp-layouts-more">
+// Music player layouts Big cover, Up next and Turntable: the parts CSS cannot draw (list in pp-layouts.js, look in pp-layouts-more.css).
+(function(){
+  var body = document.body, $ = function(id){ return document.getElementById(id); };
+  var NAMES = { 'speed-btn':'Speed', 'extras-btn':'Marks', 'ab-loop-btn':'A-B', 'cutter-btn':'Cut', 'sleep-btn':'Timer', 'eq-btn':'EQ', 'boost-btn':'Boost',
+    'fx-btn':'Effects', 'cast-btn':'Cast', 'song-info-btn':'Info', 'ppv-btn':'Stems', 'mashup-btn':'Mashup', 'spatial-btn':'Space', 'customize-btn':'Look', 'viz-sens-btn':'Sens.' };
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+  // short names for the pills (Big cover and Up next show them)
+  function names(){
+    var row = $('extra-transport'); if (!row) return;
+    [].forEach.call(row.querySelectorAll('.pill-btn'), function(b){
+      if (b.dataset.lbl) return;
+      var n = NAMES[b.id] || ((b.getAttribute('aria-label') || b.title || '').split(/[\s(:,]/)[0]);
+      if (n) b.dataset.lbl = n;
+    });
+  }
+  // Up next: the next songs above the cover
+  var list, sig = '';
+  function upNext(){
+    if (body.getAttribute('data-lsa-mode') !== 'next' || !body.hasAttribute('data-pl-player')){ if (list) list.hidden = true; return; }
+    if (!list){
+      list = document.createElement('div'); list.id = 'pl-next';
+      list.addEventListener('click', function(e){
+        var r = e.target.closest('[data-i]'); if (!r) return;
+        var W = (window.__ppApi && window.__ppApi.w) || (window.__ppQueue && window.__ppQueue.w), i = +r.getAttribute('data-i');
+        if (W && W.jump) W.jump(i);
+      });
+      ($('main') || body).appendChild(list);
+    }
+    list.hidden = false;
+    var A = window.__ppApi, W = (A && A.w) || (window.__ppQueue && window.__ppQueue.w), n = +(body.getAttribute('data-lsa-next-n') || 2);
+    var ids = W && W.upNext ? W.upNext(n) : [], tr = A && A.tracks ? A.tracks() : [];
+    var s = n + ':' + ids.join(',') + ':' + ids.map(function(i){ return tr[i] && tr[i].title; }).join('|');
+    if (s === sig) return; sig = s;
+    list.innerHTML = '<div class="pn-h">Up next</div>' + (ids.length ? ids.map(function(i){
+      var t = tr[i] || {}, art = t.nativeArt || t.art || '';
+      return '<button type="button" class="pn-row" data-i="' + i + '">' + (art ? '<img alt="" loading="lazy" src="' + esc(art) + '">' : '<i></i>') +
+        '<span><b>' + esc(t.title || 'Untitled') + '</b><small>' + esc(t.artist || '') + '</small></span></button>';
+    }).join('') : '<div class="pn-none">Nothing after this song</div>');
+    body.style.setProperty('--pl-next-h', list.offsetHeight + 'px');
+  }
+  // Turntable: the record and its tonearm inside the cover box
+  function deck(){
+    var vw = $('viz-wrap'); if (!vw || vw.querySelector('.tt-deck')) return;
+    var d = document.createElement('div'); d.className = 'tt-deck'; d.setAttribute('aria-hidden', 'true');
+    d.innerHTML = '<div class="tt-plat"></div><div class="tt-rec"><canvas class="tt-gv"></canvas></div>';
+    var pin = document.createElement('div'); pin.className = 'tt-pin'; pin.setAttribute('aria-hidden', 'true');
+    var arm = document.createElement('div'); arm.className = 'tt-arm'; arm.setAttribute('aria-hidden', 'true');
+    // one drawing on a 100x100 grid over the record. The pivot stands off the record at 99,6; the tube runs into the
+    // counterweight behind it and under a tapered headshell, whose needle rests on the outer grooves at 77,78.
+    arm.innerHTML = '<svg viewBox="0 0 100 100" fill="none"><defs>' +
+      '<linearGradient id="tt-m" x1="0" x2="1"><stop offset="0" stop-color="#9da0a6"/><stop offset=".5" stop-color="#eef0f2"/><stop offset="1" stop-color="#8a8d93"/></linearGradient></defs>' +
+      '<circle cx="99" cy="6" r="4.4" fill="#1d1e21" stroke="#55575c" stroke-width=".35"/>' +
+      '<line x1="100.2" y1="1.4" x2="82" y2="71.8" stroke="#3c3e42" stroke-width="1.35" stroke-linecap="butt"/>' +
+      '<line x1="100.2" y1="1.4" x2="82" y2="71.8" stroke="url(#tt-m)" stroke-width=".85" stroke-linecap="butt"/>' +
+      '<g transform="translate(100.25 1.16) rotate(14.5)"><rect x="-2.1" y="-2.6" width="4.2" height="5" rx=".9" fill="url(#tt-m)" stroke="#4d4f54" stroke-width=".3"/></g>' +
+      '<circle cx="99" cy="6" r="1.7" fill="url(#tt-m)" stroke="#3a3b3f" stroke-width=".3"/>' +
+      '<g transform="translate(82 71.8) rotate(39)">' +
+        '<path d="M-.75 -1.2 L.75 -1.2 L1.45 1.6 L1.25 8 L-1.25 8 L-1.45 1.6 Z" fill="#2a2b2f" stroke="#a7aaaf" stroke-width=".3" stroke-linejoin="round"/>' +
+        '<path d="M1.4 2.6 q1.9 -.1 2.4 -1.5" stroke="#c9ccd1" stroke-width=".5" stroke-linecap="round" fill="none"/>' +
+        '<rect x="-.95" y="5.8" width="1.9" height="2.3" rx=".3" fill="#111214"/></g></svg>';
+    vw.insertBefore(d, vw.firstChild); vw.appendChild(pin); vw.appendChild(arm);
+  }
+  // lyrics and queue as two buttons along the bottom (any layout, when chosen)
+  function lq(){
+    var col = $('controls-col'); if (!col || $('pl-lq')) return;
+    var r = document.createElement('div'); r.id = 'pl-lq';
+    r.innerHTML = '<button type="button" data-a="ly"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h13"/></svg>LYRICS</button>' +
+      '<button type="button" data-a="q">QUEUE<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h13M3 12h13M3 18h9"/><path d="M17 15v6l4-3z" fill="currentColor"/></svg></button>';
+    r.addEventListener('click', function(e){
+      var b = e.target.closest('[data-a]'); if (!b) return;
+      if (b.dataset.a === 'q'){ if (window.ppOpenQueue) window.ppOpenQueue(); return; }
+      var x = $('extras-btn'); if (x) x.click();
+      setTimeout(function(){ var t = document.querySelector('[data-pt="ly"]'); if (t) t.click(); }, 120);
+    });
+    col.appendChild(r);
+  }
+  // the record turns and the arm swings on while the song plays
+  function playState(){ var b = $('play-btn'); body.classList.toggle('tt-on', !!(b && b.classList.contains('is-playing'))); }
+  (function(){ var b = $('play-btn'); if (b && window.MutationObserver) new MutationObserver(playState).observe(b, { attributes:true, attributeFilter:['class'] }); playState(); })();
+  // The needle follows the song: grooves are evenly spaced, so its distance from the middle shrinks steadily from the
+  // first groove to the last, where it stays when the song ends (radii from deckR below). The arm turns about its pivot
+  // (99,6), 65.9 from the middle; the needle is 75.3 from the pivot and at 0deg sits 31.09deg off the pivot-to-middle line.
+  // A 12" LP, on a radius of 50: first groove 146 mm of 151 (48.35), last groove 10 mm outside the label (+3.3).
+  function deckR(){ var l = { l:.46, s:.26 }[body.getAttribute('data-lsa-deck-label')] || .331; return [48.35, l * 50 + 3.3]; }
+  function armFor(r){ var c = (4343 + 5670 - r * r) / 9924; return 31.09 - Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI; }
+  function trace(){
+    if (body.getAttribute('data-lsa-mode') !== 'deck') return;
+    var sk = $('seek'), mx = sk ? +sk.max || 0 : 0, p = mx > 0 ? Math.max(0, Math.min(1, (+sk.value - (+sk.min || 0)) / (mx - (+sk.min || 0)))) : -1;
+    body.classList.toggle('tt-cued', p >= 0);
+    var R = deckR(); if (p >= 0) body.style.setProperty('--tt-arm', armFor(R[0] - (R[0] - R[1]) * p).toFixed(2) + 'deg');
+    var im = $('art-img'); body.classList.toggle('tt-noart', !(im && im.style.display !== 'none' && im.naturalWidth > 0 && im.getAttribute('src')));
+  }
+  // The grooves, one per turn of the record at 33 1/3 rpm (1.8 s a turn), cut evenly from the first groove (r 47.5) to the
+  // last (r 26): a short song has few, wide grooves, a long one many fine ones. Drawn at the screen's own resolution; where
+  // they would be finer than its pixels, every n-th groove is drawn so they still read.
+  var gvKey = '';
+  function grooves(){
+    var cv = document.querySelector('.tt-gv'), sk = $('seek'); if (!cv || !sk) return;
+    var size = cv.clientWidth, dpr = window.devicePixelRatio || 1, dur = (+sk.max || 0) - (+sk.min || 0);
+    var R = deckR(), key = size + ':' + dpr + ':' + Math.round(dur) + ':' + R[1]; if (!size || key === gvKey) return; gvKey = key;
+    var px = Math.round(size * dpr); cv.width = cv.height = px;
+    var g = cv.getContext('2d'), c = px / 2, u = c / 50;
+    g.clearRect(0, 0, px, px);
+    if (!(dur > 0)) return;
+    var n = Math.max(1, Math.round(dur / 1.8)), r0 = R[0] * u, r1 = R[1] * u, sp = (r0 - r1) / n;
+    var step = Math.max(1, Math.ceil(1.6 / sp)), w = Math.max(0.6, Math.min(sp * step * 0.42, 3 * dpr));
+    g.lineWidth = w; g.strokeStyle = 'rgba(255,255,255,.06)';
+    for (var i = 0; i <= n; i += step){ g.beginPath(); g.arc(c, c, r0 - i * sp, 0, Math.PI * 2); g.stroke(); }
+    // the first and last grooves, where the needle drops in and where it ends
+    g.strokeStyle = 'rgba(255,255,255,.11)'; g.lineWidth = Math.max(1, w);
+    [r0, r1].forEach(function(r){ g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.stroke(); });
+  }
+  setInterval(function(){ trace(); if (body.getAttribute('data-lsa-mode') === 'deck') grooves(); }, 500);
+  var qv = -1;
+  function tick(){
+    names(); deck(); lq();
+    var v = window.__ppQueue && window.__ppQueue.version ? window.__ppQueue.version() : 0;
+    if (v !== qv || body.getAttribute('data-lsa-mode') === 'next'){ qv = v; upNext(); }
+  }
+  window.addEventListener('ppstudio', function(){ sig = ''; tick(); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
+  setInterval(function(){ if (body.hasAttribute('data-pl-player')) tick(); }, 1000);
+})();
+</script>
 <script id="pp-layout-settings">
 // ===================== Settings > Layout: the music player's layout =====================
 // A tile for each layout (Disc, then everything in window.PPLayouts), the chosen layout's ready-made looks, and its
