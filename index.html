@@ -8,7 +8,7 @@
 try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstalledAt', localStorage.length ? '0' : String(Date.now())); } catch (e) {}
 </script>
 <script id="pp-extras-boot">
-/* Add-ons: levels, games and the disc clicker are optional extras (Settings, Appearance & layout, Add-ons; pp-extras.js).
+/* Add-ons: levels, games and the disc clicker are optional extras (Settings, Appearance, Add-ons; pp-extras.js).
    Runs in <head>, right after pp-installed and before anything else saves, so it can tell a new install from a phone that
    already used Press Play:
      new install            all three start off (the app opens as just the player)
@@ -7122,6 +7122,13 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
               <div class="tool-dropdown-row">
                 <select id="sub-tr-lang"></select>
                 <button id="sub-tr-go">Translate</button>
+              </div>
+              <div class="tool-dropdown-row">
+                <select id="sub-tr-eng" title="Translator">
+                  <option value="mlkit">Quick: Google ML Kit</option>
+                  <option value="hymt3">Best: Hy-MT3 (1.8 GB, slower)</option>
+                  <option value="hymt2">Hy-MT2 (1.8 GB, slower)</option>
+                </select>
               </div>
               <p class="tool-dropdown-label">Show</p>
               <div class="tool-dropdown-row" id="sub-tr-mode-row">
@@ -15532,7 +15539,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     refreshVideoDelayState();
   }
   memcModeBtns.forEach(b => b.addEventListener('click', () => setMemcMode(b.dataset.memcMode)));
-  // The modes as a list with what each is good at (window.ppPickList, the same list as the app’s AI pickers). A hidden <select>
+  // The modes as a list with what each is good at (window.ppPickList, the same list as the AI pickers). A hidden <select>
   // stands in for the four buttons, which stay in the page (hidden) for anything that clicks them.
   (function(){
     const first = document.querySelector('[data-memc-mode]'), row = first && first.parentElement;
@@ -15629,6 +15636,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       .forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.checked = v; });
     const ub = document.getElementById('upscale-btn'); if (ub) ub.classList.toggle('toggled', memcEnhOn());
     const ai = document.getElementById('enh-ai-select'); if (ai && ai.value !== enhAI) ai.value = enhAI;
+    if (ai && ai.__ppPick) ai.__ppPick.sync();
     // the Apply button: says plainly whether the settings above are being applied
     const ap = document.getElementById('enh-apply'), dd = document.getElementById('upscale-dropdown');
     if (ap){
@@ -15766,6 +15774,23 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   }));
   (function(){
     const ai = document.getElementById('enh-ai-select'), st = document.getElementById('enh-ai-status');
+    // The upscaler list, with what each one is good at (window.ppPickList, the same list as the stem models). Cost = the
+    // model's multiply-adds per pixel (tools/build_sr_models.py prints them); they all run live, 2x, on videos up to about 720p.
+    const ENH_AI_INFO = {
+      off:               { n: 'Standard (edge-aware)', pro: 'works on every video at any size and costs almost nothing', con: 'enlarges without adding detail', use: 'For videos above about 720p, where the AI upscalers step aside anyway, or to save battery.' },
+      sesr_m5:           { n: 'SESR-M5', pro: 'the lightest photo model: smooth on most phones', con: 'less sharp than XLSR or QuickSRNet medium', use: 'Films and TV on mid-range phones. The enhanced copy uses it when Standard is picked.' },
+      quicksrnet_small:  { n: 'QuickSRNet small', pro: 'light, about as quick as SESR-M5', con: 'less sharp than the medium version', use: 'An alternative to SESR-M5: keep whichever looks better to you.' },
+      xlsr:              { n: 'XLSR', pro: 'a balance of sharpness and speed', con: 'about twice the GPU work of SESR-M5', use: 'Films and TV on a recent phone.' },
+      quicksrnet_medium: { n: 'QuickSRNet medium', pro: 'the sharpest photo model here', con: 'the heaviest photo model, about 2.5x SESR-M5; weaker GPUs may drop frames', use: 'Films and TV on a strong phone.' },
+      anime4k_s:         { n: 'Anime4K S', pro: 'very light: smooth on almost any phone', con: 'the softest of the anime models', use: 'Anime and cartoons on older or low-power phones.' },
+      anime4k_m:         { n: 'Anime4K M', pro: 'sharper lines than S and still very light', con: 'less detail than L and VL', use: 'A good everyday pick for anime on most phones.' },
+      anime4k_l:         { n: 'Anime4K L', pro: 'sharper than M, and it sharpens colour as well as brightness', con: 'about 5x the work of S, though still light', use: 'Anime on a mid-range or better phone.' },
+      anime4k_vl:        { n: 'Anime4K VL', pro: 'the sharpest Anime4K', con: 'the heaviest Anime4K, about as heavy as SESR-M5', use: 'Anime on a recent phone.' },
+      artcnn_c4f16:      { n: 'ArtCNN C4F16', pro: 'clean, sharp line art', con: 'heavier than Anime4K L', use: 'Anime when Anime4K looks rough around the lines.' },
+      artcnn_c4f32:      { n: 'ArtCNN C4F32', pro: 'the cleanest lines here', con: 'among the heaviest here, like QuickSRNet medium', use: 'Anime on a strong phone.' },
+      artcnn_c4f32_ds:   { n: 'ArtCNN C4F32 sharp', pro: 'like C4F32, and it also cleans noise and compression grain for a crisper look', con: 'as heavy as C4F32; can smooth away fine texture', use: 'Noisy or low-bitrate anime on a strong phone.' }
+    };
+    if (ai && window.ppPickList) window.ppPickList(ai, { info: ENH_AI_INFO, max: '40vh' });
     if (ai){
       ai.addEventListener('change', () => {
         enhAI = ENH_AI_IDS.includes(ai.value) ? ai.value : 'off';
@@ -16574,6 +16599,10 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   const subTrLang = document.getElementById('sub-tr-lang'), subTrGo = document.getElementById('sub-tr-go'), subTrBlock = document.getElementById('sub-tr-block');
   subTrLang.innerHTML = SUB_TR_LANGS.map(l => '<option value="' + l[0] + '">' + l[1] + '</option>').join('');
   subTrLang.value = 'en';
+  // Translator: ML Kit is the quick one (a whole film in seconds); Hy-MT3 and Hy-MT2 read better but take a while on long subtitles.
+  const subTrEng = document.getElementById('sub-tr-eng');
+  try { const v = localStorage.getItem('ppSubTrEng'); if (v && [...subTrEng.options].some(o => o.value === v)) subTrEng.value = v; } catch (e) {}
+  subTrEng.addEventListener('change', () => { try { localStorage.setItem('ppSubTrEng', subTrEng.value); } catch (e) {} });
   let subTrBusy = false;
   function subTrUi(has){
     subTrBlock.style.display = subNT() ? '' : 'none';
@@ -16587,6 +16616,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     const cues = subtitleCues, texts = cues.map(c => c.text.replace(/\s*\n\s*/g, ' ').trim()), uniq = Array.from(new Set(texts.filter(Boolean))), map = new Map();
     let from = '';
     try {
+      const eng = subTrEng.value;
+      if (eng !== 'mlkit' && window.ppHyTranslate){
+        const name = eng === 'hymt2' ? 'Hy-MT2' : 'Hy-MT3';
+        if (window.ppHyReady && !(await window.ppHyReady(eng)) && !confirm(name + ' is a one-time download of about 1.8 GB. Continue?')) throw null;
+        const out = await window.ppHyTranslate(uniq, { model: eng, to, status: t => { subtitleStatus.textContent = t; }, alive: () => cues === subtitleCues });
+        if (!out || cues !== subtitleCues) throw new Error('The video changed.');
+        uniq.forEach((u, i) => map.set(u, String(out[i] || '').trim()));
+      } else
       for (let a = 0; a < uniq.length; a += 15){
         subtitleStatus.textContent = 'Translating ' + a + ' of ' + uniq.length + ' lines' + (a ? '' : ' (first use downloads a language pack)') + '…';
         const r = await NT.translate({ lines: uniq.slice(a, a + 15), from, to });
@@ -16597,7 +16634,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       let n = 0; cues.forEach((c, i) => { const tr = map.get(texts[i]); c.tr = tr && tr !== texts[i] ? tr : ''; if (c.tr) n++; });
       if (!n) showToast('These subtitles already look like ' + subTrLang.options[subTrLang.selectedIndex].text + '.', 'error');
       else { subtitleTrLang = to; if (subtitleTrMode === 'orig') subtitleTrMode = 'both'; persistSubtitleState(true); saveSettings(); showToast('Translated ' + n + ' lines. Choose Original, Both or Translation under Show.'); }
-    } catch (e){ showToast('Could not translate: ' + String((e && e.message) || e).slice(0, 120), 'error'); }
+    } catch (e){ if (e !== null) showToast('Could not translate: ' + String((e && e.message) || e).slice(0, 120), 'error'); }
     subTrBusy = false; subtitleLastText = null; updateSubtitleBtnState(); applySubtitleStyle();
   }
   subTrGo.addEventListener('click', () => translateSubtitles(subTrLang.value));
@@ -37206,7 +37243,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     pane.appendChild(sec);
   }
   build();
-  // Settings groups (pp-settings-groups.js) picks the section up and files it under Appearance & layout.
+  // Settings groups (pp-settings-groups.js) picks the section up and files it under Appearance.
 })();
 </script>
 <script id="pp-parallax">
@@ -38642,7 +38679,8 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     ['video','Video & subtitles','film','Video player, frame drops, subtitle styling'],
     ['gest','Gestures & controls','hand','Taps, holds and swipes on the player'],
     ['lib','Library & playlists','list','New files, playlists, loudness'],
-    ['look','Appearance & layout','brush','Theme, layout, tab bar'],
+    ['look','Appearance','brush','Theme, colours, fonts, Customize'],
+    ['layout','Layout','layers','Music player layout, Retro layout, thumbnails, headers'],
     ['ai','Smart features','spark','AI tagging, lyrics, summaries, Bloopy'],
     ['priv','Privacy & internet','shield','Offline mode and everything that goes online'],
     ['notif','Notifications','bell','Reminders, rewards and streaks'],
@@ -38662,7 +38700,8 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     box:'<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
     down:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
-    info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'};
+    info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+    layers:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 17.5l9 5 9-5" opacity=".55"/>'};
   var svg=function(n){ return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||'')+'</svg>'; };
   var root=null,home=null,list=null,search=null,empty=null,cards={},wraps={};
 
@@ -38721,7 +38760,8 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     if(id==='pp-extras-section')return 'dl';
     if(id==='peq-section'||id==='geq31-section')return 'play';
     if(id==='storage-section'||id==='progress-section')return 'data';
-    if(id==='thumbs-section'||id==='tab-headers-section'||id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
+    if(id==='player-layouts-section'||id==='thumbs-section'||id==='tab-headers-section'||/^Retro layout/.test(ft))return 'layout';
+    if(id==='ppb-section'||id==='pw-customize-section'||/^Retro layout/.test(ft)||id==='pp-refined-section'||id==='ppxp-accent-section'||id==='pp-modes-section'||/^Tab bar/.test(lab)||/^Sharper artwork/.test(ft))return 'look';
     return 'fun';
   }
 
@@ -38747,6 +38787,8 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     }
     var ax=document.getElementById('pp-extras-section');   // Add-ons lead the Downloads card
     if(ax&&ax.parentNode===cards.dl&&cards.dl.firstElementChild!==ax&&!((A0.order||{}).dl||[]).length)cards.dl.insertBefore(ax,cards.dl.firstElementChild);
+    var lo=document.getElementById('player-layouts-section');   // the player's layout leads the Layout card
+    if(lo&&lo.parentNode===cards.layout&&cards.layout.firstElementChild!==lo&&!((A0.order||{}).layout||[]).length)cards.layout.insertBefore(lo,cards.layout.firstElementChild);
     var cz=document.getElementById('pw-customize-section');   // Customize leads the Appearance card
     if(cz&&cz.parentNode===cards.look&&cards.look.firstElementChild!==cz&&!((A0.order||{}).look||[]).length)cards.look.insertBefore(cz,cards.look.firstElementChild);
     // the user's order inside each group: only moved when it differs, so this never sets off another pass
@@ -39713,7 +39755,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
 <script src="./pp-playground-album.js?v=20261108a"></script>
 <script src="./pp-playground-lab.js?v=20261108a"></script>   <!-- Press Play Playground (the fourth app mode): hub, orders, charms, wheel. Bump v= when it changes -->
 <script src="./pp-playground-stars.js?v=20261108a"></script>   <!-- Playground Star Shop: Stars for Points, boosts, shields, the vault -->
-<script src="./vocal-separator.js?v=20261219x" defer></script>
+<script src="./vocal-separator.js?v=20261220e" defer></script>
 <script src="./pp-mashup.js?v=20261114a" defer></script>   <!-- mashup mode -->   <!-- bump v= each time vocal-separator.js changes so phones fetch the new copy -->
 <script src="./pp-spatial.js?v=20261114b" defer></script>   <!-- headphone space: split ears, 360 orbit -->
 
@@ -40681,6 +40723,68 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     body.player-layout[data-pl-player]:not(.pl-video) #viz-wrap{
       width:min(calc(100dvh - 160px), 44vw); height:min(calc(100dvh - 160px), 44vw);
     }
+  }
+
+  /* ================= sideways music player: side by side =================
+     The cover (and visualizer) as tall as the screen on the left, everything else in one column on the right:
+     title and artist, the seek bar, the play buttons, then the tools and the volume. Before, a small disc sat in the
+     middle, the tools ran down a rail on the left and the seek bar spanned the bottom, leaving most of the screen empty.
+     The doubled .player-layout outweighs the sideways rules above (shared with video, which keeps them) and the
+     studio's. The Artwork layout (pp-layout-art.css) uses this column too, and only moves and sizes it. */
+  @media (max-height:480px) and (orientation:landscape){
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video){ --pl-lcol:min(46vw, 460px); --pl-ltop:calc(var(--cv-t) + 46px); }
+    body.player-layout.player-layout.immersive[data-pl-player]:not(.pl-video){ --pl-lcol:0px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #main{
+      flex-direction:row; justify-content:center; align-items:center; overflow:hidden;
+      padding:var(--pl-ltop) calc(var(--pl-lcol) + var(--cv-r) + 16px) var(--cv-b) calc(var(--cv-l) + 24px);
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #viz-wrap{
+      /* 90% of the height: the visualizer's bars reach out past the box */
+      width:min(calc((100dvh - var(--pl-ltop) - var(--cv-b)) * .9), calc(100vw - var(--pl-lcol) - var(--cv-l) - var(--cv-r) - 48px));
+      height:min(calc((100dvh - var(--pl-ltop) - var(--cv-b)) * .9), calc(100vw - var(--pl-lcol) - var(--cv-l) - var(--cv-r) - 48px));
+      max-width:none; max-height:none; margin:0; flex:0 0 auto;
+    }
+    /* the column */
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #controls-col{
+      left:auto; right:var(--cv-r); top:var(--pl-ltop); bottom:var(--cv-b); width:var(--pl-lcol);
+      padding:0; box-sizing:border-box; flex-direction:row; flex-wrap:wrap; align-content:center; justify-content:flex-start; row-gap:4px;
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #now-playing{
+      position:static; order:0; flex:0 0 100%; width:100%; height:auto; display:block; margin:0 0 10px; padding:0 2px;
+      pointer-events:auto; text-align:left; box-sizing:border-box;
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #now-playing #np-title{ font-size:var(--art-tsz, 21px); font-weight:750; line-height:1.2; letter-spacing:-.015em; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #now-playing #np-artist{ display:block; font-size:13.5px; margin-top:3px; opacity:.75; text-align:left; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #seek-row{ order:1; flex:0 0 100%; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #transport{
+      order:2; flex:0 0 100%; height:54px; justify-content:space-between; padding:0 4px; box-sizing:border-box; margin:0;
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #transport #play-btn{ width:52px; height:52px; flex-basis:52px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #transport #play-btn svg{ width:34px !important; height:34px !important; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #extra-transport{
+      position:static; order:3; left:auto; top:auto; bottom:auto; flex:1 1 auto; min-width:0; height:var(--cv-row);
+      flex-direction:row; flex-wrap:nowrap; align-items:center; justify-content:flex-start; gap:0; overflow:visible;
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #extra-transport > :not([data-item-wrapper="cast"]){ flex:0 1 38px; min-width:0; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #extra-transport .pill-btn{ width:100%; max-width:38px; height:38px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #extra-transport .pill-btn svg{ width:20px; height:20px; }
+    /* the tools' menus open upward again, not to the right of a rail */
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #extra-transport :is(#speed-dropdown, #ab-dropdown, #sleep-dropdown){
+      left:0; right:auto; top:auto; bottom:calc(100% + 8px);
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #controls-footer{
+      order:4; flex:0 1 130px; min-width:90px; height:var(--cv-row); margin:0 0 0 6px; padding:0; border:none;
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #vol-row{ width:100%; display:flex; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video) #vol-row #volume{ flex:1 1 auto; width:auto; min-width:0; }
+    /* the studio's own-row choices also hold sideways now that there is a column for them */
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tools="center"] #extra-transport{ flex:0 0 100%; justify-content:space-between; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-vol="row"] #controls-footer,
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-tools="off"] #controls-footer{ flex:1 1 100%; margin-left:0; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-talign="center"] #now-playing :is(#np-title, #np-artist){ text-align:center; }
+    /* the studio's panel choices, as a panel round the column */
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-panel="card"], [data-lsa-panel="glass"]) #controls-col{
+      padding:12px 14px; border-radius:calc(22px*var(--ui-round,1)); }
   }
 
   /* ================= upright ================= */
@@ -48547,7 +48651,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       ['playlist', 'Your songs & videos', '#sidebar-pane-playlist > #playlist', E, '#sidebar-pane-playlist > #found-row']],
     'set-top': [
       ['set-level', 'Level', '#sidebar-pane-settings > #ppxp-badge-slot'], ['sg-play', 'Playback', SGS('play')], ['sg-lib', 'Library & playlists', SGS('lib')],
-      ['sg-look', 'Appearance & layout', SGS('look'), E], ['sg-data', 'Backup & storage', SGS('data')], ['sg-dl', 'Downloads', SGS('dl')],
+      ['sg-look', 'Appearance', SGS('look'), E], ['sg-layout', 'Layout', SGS('layout')], ['sg-data', 'Backup & storage', SGS('data')], ['sg-dl', 'Downloads', SGS('dl')],
       ['sg-fun', 'Rewards & games', SGS('fun')], ['sg-credits', 'Credits', SGS('credits'), E], ['set-smart', 'Smart playlists', '#sidebar-pane-settings > #ppv-smartset']],
     'pend-top': [
       ['pd-head', 'Header', PG + ' > .ppp-h'], ['pd-sw', 'Alarms / Pomodoro switch', PG + ' > .ppd-sw', E],
@@ -48732,7 +48836,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var zone = partZone(); if (!zone) return '';
     var have = (L.zones[zone] || []).filter(function(x){ return x.type === 'part'; }).map(function(x){ return x.o.key; });
     var back = SCREEN_PARTS[zone].filter(function(d){ return have.indexOf(d[0]) < 0; }), ess = SCREEN_PARTS[zone].filter(function(d){ return d[3]; });
-    if (zone === 'set-top') ess = ess.concat([['', 'Customize (in Appearance & layout)']]);
+    if (zone === 'set-top') ess = ess.concat([['', 'Customize (in Appearance)']]);
     return (back.length ? '<div class="pw-sh-h">Put back parts of ' + esc(sessionName(editing)) + '</div><div class="pw-add-grid">' + back.map(function(d){
       var at = partWhere(zone, d[0]);
       return '<button type="button" class="pw-add-tile" data-part-back="' + esc(d[0]) + '">' + svg('plus') + '<span><b>' + esc(d[1]) + '</b><small>' + (at ? 'Now on ' + esc(zoneLabel(at)) : 'Removed from this screen') + '</small></span></button>'; }).join('') + '</div>' : '') +
@@ -49451,7 +49555,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 
   var ZNAMES = { home:'Home', player:'Above the controls', 'player-top':'Top of the player', video:'Over the video', playlists:'Top of Playlists', library:'Top of the Library',
     'lib-mid':'In the list', 'pls-mid':'Among your playlists', settings:'Settings', 'set-top':'Top of Settings', 'set-play':'After Playback', 'set-lib':'After Library & playlists',
-    'set-look':'After Appearance & layout', 'set-data':'After Backup & storage', 'set-fun':'After Rewards & games', ring:'the ringing screen', 'pend-top':'Pendulum' };
+    'set-look':'After Appearance', 'set-data':'After Backup & storage', 'set-fun':'After Rewards & games', ring:'the ringing screen', 'pend-top':'Pendulum' };
   function zoneName(z){ return ZNAMES[z] || ((pageById(z.slice(5)) || {}).name || 'Page'); }
   function sessionName(ed){ return ed === 'player' ? 'the player' : ed === 'video' ? 'the video overlay' : ed === 'library' ? 'the Library' : ed === 'playlists' ? 'Playlists' : ed === 'settings' ? 'Settings' : ed === 'pendulum' ? 'Pendulum' : zoneName(ed); }
   function currentZoneOnScreen(){ var K = kit(); return rsOn() ? 'ring' : openPageId === POMO_ID ? 'pendulum' : openPageId ? 'page:' + openPageId : body.hasAttribute('data-pl-player') ? (body.classList.contains('pl-video') ? 'video' : 'player') : K && K.view() === 'playlists' ? 'playlists' : K && K.view() === 'library' ? 'library' : K && K.view() === 'settings' ? 'settings' : 'home'; }
@@ -50082,7 +50186,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   };
   applyHide();
   // The Customize button lives in the player's \u2630 menu, which Home and Settings don't show. This card in
-  // Settings > Appearance & layout is the way in from anywhere.
+  // Settings > Appearance is the way in from anywhere.
   function settingsEntry(){
     var pane = document.getElementById('sidebar-pane-settings');
     if (!pane || document.getElementById('pw-customize-section')) return;
@@ -50611,7 +50715,76 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   .ls-pick svg{ width:22px !important; height:22px !important; }
   .ls-pick span{ max-width:100%; text-align:center; line-height:1.2; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
   .ls-pick.on{ border-color:var(--accent); color:var(--accent); box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+
+  /* ================= Settings > Layout: the music player's layout (pp-layout-settings.js) ================= */
+  .pls-tiles{ display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; }
+  .pls-tile{
+    display:grid; grid-template-columns:36px 1fr; grid-template-rows:auto 1fr; column-gap:10px; row-gap:2px; align-items:start;
+    padding:10px; text-align:left; background:var(--g-1a1b20, #1a1b20); color:var(--text);
+    border:1.5px solid var(--line); border-radius:calc(12px*var(--ui-round,1)); font:inherit; cursor:pointer;
+  }
+  .pls-tile svg.ls-sk{ grid-row:1 / 3; width:36px; height:60px; border-radius:5px; background:rgba(0,0,0,.35); outline:1px solid var(--line); }
+  .pls-tile b{ font-size:13.5px; }
+  .pls-tile small{ font-size:11.5px; line-height:1.35; color:var(--text-dim); }
+  .pls-tile.on{ border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft, #1a2422); }
+  .pls-tile.on b{ color:var(--accent); }
+  #player-layouts-section .ls-opt{ margin-top:12px; }
+  #player-layouts-section .ls-pre svg.ls-sk{ width:36px; height:60px; border-radius:5px; background:rgba(0,0,0,.35); outline:1px solid var(--line); }
+  .pls-foot{ display:flex; justify-content:flex-start; margin-top:14px; }
 </style>
+<!-- Music player layouts other than Disc: the list Layout studio and Settings > Layout read -->
+<script id="pp-layouts">
+// ===================== Music player layouts =====================
+// The music player's layouts other than Disc (the disc and visualizer, the app's own look). Each entry is a whole
+// layout of its own: Layout studio (Music player > Layout) and Settings > Layout list it, its presets join the music
+// player's presets, and its options appear in the studio's parts and in Settings > Layout.
+//
+// An entry:
+//   id        short and stable: saved in 'ppStudioV1' as aud.mode, and set on <body> as data-lsa-mode="<id>"
+//   name      shown wherever layouts are picked
+//   note      one line for Settings > Layout
+//   ownTitle  the layout places the title itself, so the studio offers Line up and Size without "Above the controls"
+//   replaces  Disc options it takes over: they stay saved, but count only while another layout is on
+//   opts      its own options: { part, k, label, c:[[value, label], ...] }. The first choice is the default (never
+//             saved). Name keys after the layout ('<id>-...') so two layouts never share one.
+//   presets   ready-made looks: { id, name, v:{ option:value }, sk } (sk: a tiny drawing, see sketch() in the studio)
+// Its look goes in a CSS file of its own, every rule under body[data-lsa-mode="<id>"]; anything it needs at run time
+// (pp-layout-art.js for Artwork) in a script of its own. Adding a layout means adding an entry here and those files.
+(function(){
+  var L = window.PPLayouts = window.PPLayouts || { list: [] };
+  L.add = function(def){ if (def && def.id && !L.list.some(function(x){ return x.id === def.id; })) L.list.push(def); };
+
+  // ---- Artwork: the whole cover, at its own shape, as big as the screen allows ----
+  L.add({
+    id:'art', name:'Artwork', ownTitle:true,
+    note:'The whole cover, uncropped and as big as fits',
+    replaces:['title', 'cover', 'shape', 'panel'],
+    sk:[[0,0,36,60,0,'c'],[3,5,30,27,2,'t'],[3,35,24,3,1,'t'],[3,39,14,2,1,'a'],[3,44,30,1,1,'a'],[12,48,12,6,3,'a'],[2,56,32,3,2,'d']],
+    presets:[
+      { id:'std', name:'Artwork', v:{} },
+      { id:'edge', name:'Art, edge to edge', v:{ 'art-frame':'edge', tsize:'xl', play:'filled', 'art-accent':'cover' },
+        sk:[[0,0,36,60,0,'c'],[0,0,36,34,0,'t'],[3,37,26,4,1,'t'],[3,42,14,2,1,'a'],[3,46,30,1,1,'a'],[13,49,10,7,4,'a']] },
+      { id:'framed', name:'Art, framed', v:{ 'art-frame':'mat', talign:'center', spread:'center', times:'below' },
+        sk:[[5,5,26,26,1,'c'],[7,7,22,22,0,'t'],[8,36,20,3,1,'t'],[11,40,14,2,1],[3,45,30,1,1,'a'],[13,49,10,6,3,'t']] },
+      { id:'blur', name:'Art, blurred', v:{ 'art-bg':'blur', 'art-accent':'cover' },
+        sk:[[0,0,36,60,0,'d'],[3,5,30,27,2,'t'],[3,35,24,3,1,'t'],[3,39,14,2,1,'a'],[3,44,30,1,1,'a'],[12,48,12,6,3,'a']] },
+      { id:'live', name:'Art, alive', v:{ 'art-bg':'tint', 'art-glow':'beat', 'art-motion':'breathe', 'art-accent':'cover', play:'filled' },
+        sk:[[0,0,36,60,0,'a'],[4,6,28,26,3,'t'],[3,36,24,3,1,'t'],[3,40,14,2,1],[3,45,30,1,1,'t'],[12,49,12,6,3,'t']] }
+    ],
+    opts:[
+      { part:'Layout', k:'art-bg', label:'Backdrop', c:[['app','The app’s background'],['blur','Blurred cover'],['tint','Cover colours']] },
+      { part:'Layout', k:'art-accent', label:'Button and bar colour', c:[['app','The app’s accent'],['cover','From the cover']] },
+      { part:'Layout', k:'art-side', label:'Sideways, the cover goes', c:[['left','On the left'],['right','On the right']] },
+      { part:'Cover', k:'art-frame', label:'Frame', c:[['round','Rounded'],['edge','Edge to edge'],['mat','Framed'],['sharp','Square corners']] },
+      { part:'Cover', k:'art-room', label:'Spare room', c:[['group','Cover and controls together'],['center','Cover centred, controls at the bottom'],['square','Square card'],['fill','Card fills the room'],['screen','Fill the screen']] },
+      { part:'Cover', k:'art-size', label:'Size', c:[['max','As big as fits'],['l','Large'],['m','Medium']] },
+      { part:'Cover', k:'art-glow', label:'Glow', c:[['soft','Soft, in the cover’s colour'],['beat','Pulses with the beat'],['off','None']] },
+      { part:'Cover', k:'art-motion', label:'Movement', c:[['still','Still'],['breathe','Breathes with the bass']] },
+      { part:'Controls panel', k:'art-dock', label:'Behind the controls', c:[['glass','Frosted panel'],['none','Nothing']] }
+    ]
+  });
+})();
+</script>
 <script id="pp-layout-studio">
 // ===================== Layout studio (Customize > Layout > Layout studio) =====================
 // Changes how the app's own screens are built, not what sits on top of them: the music player, the video player,
@@ -50681,10 +50854,12 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
           sk:[[9,8,18,18,4],[7,32,22,3,1,'t'],[11,36,14,2,1],[3,43,30,1,1,'a'],[13,48,10,8,4,'t']] }
       ],
       parts:[
+        { name:'Layout', opts:[
+          { k:'mode', label:'Layout', c:[['classic','Disc']] }] },
         { name:'Title & artist', opts:[
           { k:'title', label:'Where', c:[['bar','In the top bar'],['flow','Above the controls'],['hide','Hidden']] },
-          { k:'talign', label:'Line up', c:[['left','Left'],['center','Centre']], when:{ title:'flow' } },
-          { k:'tsize', label:'Size', c:[['m','Medium'],['s','Small'],['l','Large'],['xl','Huge']], when:{ title:'flow' } }] },
+          { k:'talign', label:'Line up', c:[['left','Left'],['center','Centre']], when:function(v){ return v('title') === 'flow' || laysTitle(v('mode')); } },
+          { k:'tsize', label:'Size', c:[['m','Medium'],['s','Small'],['l','Large'],['xl','Huge']], when:function(v){ return v('title') === 'flow' || laysTitle(v('mode')); } }] },
         { name:'Cover', opts:[
           { k:'cover', label:'Size', c:[['l','Large'],['s','Small'],['m','Medium'],['xl','Edge to edge'],['off','Hidden']] },
           { k:'shape', label:'Shape', c:[['disc','Disc'],['circle','Full circle'],['round','Rounded'],['square','Square'],['squircle','Squircle'],['leaf','Leaf'],['arch','Arch'],['hexagon','Hexagon']] }] },
@@ -50802,6 +50977,33 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
           { k:'desc', label:'Descriptions', c:[['short','Two lines, More for the rest'],['full','In full'],['off','Hidden']] }] }
       ] }
   ];
+  // ---------- player layouts (pp-layouts.js) ----------
+  // Classic is the music player as it always was. Every other layout comes from window.PPLayouts: it adds itself to
+  // the Layout part's choices, its presets to the music player's presets, and its own options to the parts it names.
+  // Its options only count while it is the chosen layout, and the Classic options it 'replaces' only count while it
+  // is not. Nothing here names a layout, so adding one is just a new entry in that list.
+  var LAYS = (window.PPLayouts && window.PPLayouts.list) || [];
+  function layOf(id){ return LAYS.find(function(l){ return l.id === id; }) || null; }
+  function laysTitle(mode){ var l = layOf(mode); return !!(l && l.ownTitle); }
+  (function(){
+    var aud = SURF[0], modeOpt = aud.parts[0].opts[0];
+    LAYS.forEach(function(l){
+      modeOpt.c.push([l.id, l.name]);
+      (l.presets || []).forEach(function(p){ aud.presets.push({ id:l.id + ':' + p.id, name:p.name, v:Object.assign({ mode:l.id }, p.v || {}), sk:p.sk || l.sk || [] }); });
+      (l.opts || []).forEach(function(o){
+        var part = aud.parts.find(function(x){ return x.name === (o.part || 'Layout'); });
+        if (!part){ part = { name:o.part, opts:[] }; aud.parts.push(part); }
+        part.opts.push({ k:o.k, label:o.label, c:o.c, when:{ mode:l.id } });
+      });
+    });
+    // a Classic option a layout replaces counts only while that layout is not on
+    aud.parts.forEach(function(p){ p.opts.forEach(function(o){
+      var by = LAYS.filter(function(l){ return (l.replaces || []).indexOf(o.k) >= 0; }).map(function(l){ return l.id; });
+      if (!by.length) return;
+      var w = o.when;
+      o.when = function(v){ return by.indexOf(v('mode')) < 0 && (!w || (typeof w === 'function' ? w(v) : Object.keys(w).every(function(k){ return v(k) === w[k]; }))); };
+    }); });
+  })();
   var byId = {}; SURF.forEach(function(s){ byId[s.id] = s; s.opt = {}; s.parts.forEach(function(p){ p.opts.forEach(function(o){ s.opt[o.k] = o; }); }); });
 
   function vals(s){ var v = S[s.id]; return v && typeof v === 'object' ? v : {}; }
@@ -50812,10 +51014,17 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (v === o.c[0][0] || !o.c.some(function(c){ return c[0] === v; })) delete cur[k]; else cur[k] = v;
     if (Object.keys(cur).length) S[s.id] = cur; else delete S[s.id];
   }
+  // An option with a 'when' only counts while that holds (the disc's shape in Full cover, Full cover's backdrop in
+  // Classic): it stays saved but sets nothing on the page, so switching back brings it back as it was.
+  function shown(s, o){
+    if (!o.when) return true;
+    if (typeof o.when === 'function') return !!o.when(function(k){ return val(s, k); });
+    return Object.keys(o.when).every(function(k){ var w = o.when[k], v = val(s, k); return Array.isArray(w) ? w.indexOf(v) >= 0 : v === w; });
+  }
   function presetOf(s){
     var cur = vals(s);
     var p = s.presets.find(function(p){
-      var keys = Object.keys(s.opt);
+      var keys = Object.keys(s.opt).filter(function(k){ return shown(s, s.opt[k]); });
       return keys.every(function(k){ return (p.v[k] || s.opt[k].c[0][0]) === val(s, k); });
     });
     return p ? p.id : (Object.keys(cur).length ? 'custom' : s.presets[0].id);
@@ -50827,12 +51036,13 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       var any = false;
       Object.keys(s.opt).forEach(function(k){
         var v = val(s, k), name = 'data-' + s.attr + '-' + k;
-        if (v !== s.opt[k].c[0][0]){ any = true; if (body.getAttribute(name) !== v) body.setAttribute(name, v); }
+        if (v !== s.opt[k].c[0][0] && shown(s, s.opt[k])){ any = true; if (body.getAttribute(name) !== v) body.setAttribute(name, v); }
         else body.removeAttribute(name);
       });
       if (any) body.setAttribute('data-' + s.attr, ''); else body.removeAttribute('data-' + s.attr);
     });
     settingsDom();
+    try { window.dispatchEvent(new CustomEvent('ppstudio')); } catch(e){}   // Settings > Layout follows
     // the controls change height: let the player re-measure, and anything sized to the window re-fit
     requestAnimationFrame(function(){ window.dispatchEvent(new Event('resize')); });
   }
@@ -51065,7 +51275,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   // Where each part is on the screen: the elements it changes. wrap: it holds other parts (its tag goes on the left).
   // first: only the first one on screen is outlined (a row's thumbnail), though a tap on any of them opens it.
   var PART_EL = {
-    aud: { 'Title & artist':{ sel:['#now-playing'] }, 'Cover':{ sel:['#viz-wrap'] }, 'Seek bar':{ sel:['#seek-row'] }, 'Main buttons':{ sel:['#transport'] },
+    aud: { 'Layout':{ sel:['#main'], wrap:true }, 'Title & artist':{ sel:['#now-playing'] }, 'Cover':{ sel:['#viz-wrap'] }, 'Seek bar':{ sel:['#seek-row'] }, 'Main buttons':{ sel:['#transport'] },
            'Tools & volume':{ sel:['#extra-transport', '#controls-footer'] }, 'Controls panel':{ sel:['#controls-col'], wrap:true } },
     vid: { 'Behind the controls':{ sel:['#controls-col'], wrap:true }, 'Top bar':{ sel:['#now-playing', '#video-tools'] }, 'Seek bar':{ sel:['#seek-row'] },
            'Main buttons':{ sel:['#transport'] }, 'Tools & volume':{ sel:['#extra-transport', '#controls-footer'] } },
@@ -51170,10 +51380,6 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var v = val(s, o.k);
     return '<div class="ls-opt"><label>' + esc(o.label) + '</label><div class="ls-seg" data-k="' + o.k + '">' + o.c.map(function(c){
       return '<button type="button" data-v="' + c[0] + '"' + (c[0] === v ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + esc(c[1]) + '</button>'; }).join('') + '</div></div>';
-  }
-  function shown(s, o){
-    if (!o.when) return true;
-    return Object.keys(o.when).every(function(k){ var w = o.when[k], v = val(s, k); return Array.isArray(w) ? w.indexOf(v) >= 0 : v === w; });
   }
   function orderHTML(s){
     var W = window.PPWidgets, A = W && W.arrange; if (!s.order || !A) return '';
@@ -51339,10 +51545,16 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (it.d.part){ var i = byId[cur].parts.findIndex(function(p){ return p.name === it.d.part; }); if (i >= 0) openPart(i); return; }
     curItem = it; openSheet('item', itemName(it.el), itemHTML(it));
   }
+  // the music player's presets: the chosen layout's own looks first, then the others
+  function looksFirst(sf){
+    if (sf.id !== 'aud') return sf.presets;
+    var m = val(sf, 'mode'), mine = function(p){ return (p.v.mode || 'classic') === m; };
+    return sf.presets.filter(mine).concat(sf.presets.filter(function(p){ return !mine(p); }));
+  }
   function presetsHTML(){
     var sf = byId[cur], p = presetOf(sf);
     return '<div class="ls-pname">' + esc(sf.title) + (p === 'custom' ? ' <em>· your own mix</em>' : '') + '</div>' +
-      '<div class="ls-presets">' + sf.presets.map(function(x){
+      '<div class="ls-presets">' + looksFirst(sf).map(function(x){
         return '<button type="button" class="ls-pre' + (x.id === p ? ' on' : '') + '" data-pre="' + x.id + '">' + sketch(x.sk) + '<span>' + esc(x.name) + '</span></button>'; }).join('') + '</div>' +
       '<div class="ls-foot"><button type="button" data-ls="reset"' + (S[sf.id] || (S.spots && S.spots[sf.id]) ? '' : ' disabled') + '>Back to the normal ' + esc(sf.title.toLowerCase()) + '</button></div>';
   }
@@ -51487,7 +51699,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       cur = K && K.playerOpen() ? (body.classList.contains('pl-video') ? 'vid' : 'aud') : K && K.view() === 'library' ? 'lib' : K && K.view() === 'playlists' ? 'pls' : K && K.view() === 'settings' ? 'set' : 'aud';
     }
     var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
-    if (!body.classList.contains('player-layout')){ toast('The layout studio needs the phone layout (Settings > Appearance).'); }
+    if (!body.classList.contains('player-layout')){ toast('The layout studio needs the phone layout (Settings > Layout: turn Retro layout off).'); }
     if (window.PPWidgets && window.PPWidgets.stopEdit) window.PPWidgets.stopEdit();
     open = true; undoS = []; bar.hidden = false; body.classList.add('ls-open', 'ls-editing');
     enterScreen(); applySpots();
@@ -51554,12 +51766,386 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     openSheet('look', byId[id].title + ': look', lookHTML());
   }
   window.PPStudio = { lookSheet: lookSheet, open: openStudio, close: close, apply: apply, partSheet: partSheet, get: function(){ return JSON.parse(JSON.stringify(S)); },
-    set: function(id, v){ if (!byId[id]) return; if (v && typeof v === 'object' && Object.keys(v).length) S[id] = v; else delete S[id]; save(); apply(); } };
+    set: function(id, v){ if (!byId[id]) return; if (v && typeof v === 'object' && Object.keys(v).length) S[id] = v; else delete S[id]; save(); apply(); },
+    // one option at a time, for Settings > Layout: its choices, whether it counts now, its value, and setting it
+    // (through the studio's undo, so Undo in the studio still takes it back)
+    opts: function(id){ var s = byId[id]; return s ? s.parts.map(function(p){ return { name:p.name, opts:p.opts.filter(function(o){ return shown(s, o); }) }; }) : []; },
+    val: function(id, k){ var s = byId[id]; return s && s.opt[k] ? val(s, k) : null; },
+    setOpt: function(id, k, v){ var s = byId[id]; if (!s || !s.opt[k]) return; remember(); setVal(s, k, v); change(); },
+    preset: function(id){ var s = byId[id]; return s ? presetOf(s) : null; },
+    presets: function(id){ var s = byId[id]; return s ? s.presets : []; },
+    usePreset: function(id, pid){ var s = byId[id], pr = s && s.presets.find(function(x){ return x.id === pid; }); if (!pr) return; remember(); if (Object.keys(pr.v).length) S[s.id] = Object.assign({}, pr.v); else delete S[s.id]; change(); },
+    sketch: sketch };
 
   apply();
   // The studio's own screen is retired: its choices live in Edit layout (the Look button), so no ways in are added.
   function boot(){ applySpots(); setTimeout(applySpots, 1200); watchSettings(); settingsDom(); setTimeout(settingsDom, 1500); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+</script>
+<!-- Music player layout: Artwork -->
+<style id="pp-layout-art-css">
+  /* ===================== Music player layout: Artwork (pp-layouts.js, run-time bits in pp-layout-art.js) =====================
+     The whole cover, at its own shape and never cropped, as big as the screen allows, over a backdrop made from it
+     (blurred, or its colours, or plain dark). A big title, the artist in the cover's colour, the controls on a frosted
+     panel. Sideways: the cover fills the height on one side, the controls stand in a column on the other.
+     Every rule waits for body[data-lsa-mode="art"] (Layout studio / Settings > Layout). The doubled .player-layout
+     weighs these over the Disc layout's own rules and the studio's, which they replace. */
+
+  #art-backdrop{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]{
+    --art-top:calc(var(--cv-t) + 48px + var(--pw-top-h, 0px));
+    --art-gx:20px;                                        /* the cover's side margin */
+    --art-k:1;                                            /* its size: a share of the room it has */
+    --art-ctl:calc(var(--cv-ctl-h, 220px) + var(--cv-b) + 16px);
+    --art-tsz:25px;
+    --art-r:calc(18px*var(--ui-round,1));
+    /* the room for the cover (upright: between the top bar and the controls), and the box it gets in there:
+       --art-car is the box's shape: the picture's own, unless Spare room asks for a card */
+    --aw:calc(100vw - 2 * var(--art-gx));
+    --ah:calc(100dvh - var(--art-top) - var(--art-ctl) - 14px);
+    --art-car:var(--art-ar, 1);
+    --art-w:calc(min(var(--aw), var(--ah) * var(--art-car)) * var(--art-k));
+    --art-h:calc(var(--art-w) / var(--art-car));
+    --art-slack:max(0px, calc(var(--ah) - var(--art-h)));
+  }
+  /* Spare room > Square card / Fill the room: a bigger box, with the picture whole in the middle of it */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-room="square"]{ --art-car:var(--art-sq, 1); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-room="fill"]{ --art-w:calc(var(--aw) * var(--art-k)); --art-h:calc(var(--ah) * var(--art-k)); }
+
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-size="l"]{ --art-k:.88; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-size="m"]{ --art-k:.74; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-frame="edge"]{ --art-gx:0px; --art-r:0px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-frame="sharp"]{ --art-r:2px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-tsize="s"]{ --art-tsz:20px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-tsize="l"]{ --art-tsz:30px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-tsize="xl"]{ --art-tsz:36px; }
+  /* fullscreen: the controls go, the cover takes their room */
+  body.player-layout.player-layout.immersive[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]{ --art-ctl:calc(var(--cv-b) + 16px); }
+
+  /* ---------------- the backdrop ---------------- */
+  /* The default backdrop is the app's own background (nothing is drawn: themes and custom backgrounds show as
+     always). Blurred cover and Cover colours draw this layer behind the player. */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]:is([data-lsa-art-bg="blur"], [data-lsa-art-bg="tint"]) #art-backdrop{
+    display:block; position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden;
+    background:color-mix(in srgb, var(--art-c2, #16171c) 40%, #0a0b0e);
+    transition:background-color .8s ease;
+  }
+  #art-backdrop > i{ position:absolute; inset:0; display:block; }
+  #art-backdrop .ab-img{
+    inset:-14%; background:center / cover no-repeat; transform:scale(1.1);
+    filter:blur(52px) saturate(1.7) brightness(.6);
+  }
+  #art-backdrop.ab-none .ab-img{ display:none; }
+  #art-backdrop .ab-tint{
+    background:
+      radial-gradient(110% 70% at 15% 5%, color-mix(in srgb, var(--art-c1, #2a2c34) 60%, transparent), transparent 62%),
+      radial-gradient(120% 80% at 95% 105%, color-mix(in srgb, var(--art-c2, #16171c) 80%, transparent), transparent 70%);
+    opacity:.5;
+  }
+  #art-backdrop .ab-shade{
+    background:linear-gradient(to bottom, rgba(0,0,0,.42), rgba(0,0,0,.08) 26%, rgba(0,0,0,.2) 55%, rgba(0,0,0,.72));
+  }
+  /* Spare room > Fill the screen: the same blurred copy as the cards, over the whole screen (whatever Backdrop says) */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-room="screen"] #art-backdrop{ display:block; position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; background:#000; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-room="screen"] #art-backdrop .ab-img{ display:block; inset:-30px; transform:none; filter:blur(28px) saturate(1.4) brightness(.62); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-room="screen"] #art-backdrop .ab-tint{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-room="screen"] #art-backdrop .ab-shade{ background:linear-gradient(to bottom, rgba(0,0,0,.3), transparent 18%, transparent 62%, rgba(0,0,0,.45)); }
+  body[data-lsa-art-bg="tint"] #art-backdrop .ab-img{ display:none; }
+  body[data-lsa-art-bg="tint"] #art-backdrop .ab-tint{ opacity:1; }
+
+  /* ---------------- the cover ---------------- */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #main{
+    flex-direction:column; justify-content:center; align-items:center;
+    padding:var(--art-top) var(--art-gx) var(--art-ctl) var(--art-gx);
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap{
+    position:relative; z-index:1;
+    width:var(--art-w) !important; height:var(--art-h) !important;
+    min-width:0; min-height:0; max-width:none; max-height:none; margin:0; flex:0 0 auto;
+    border-radius:var(--art-r); background:none;
+    scale:calc(1 + var(--art-motion-on, 0) * var(--art-beat, 0) * .028);
+    transition:width .45s cubic-bezier(.2,.8,.2,1), height .45s cubic-bezier(.2,.8,.2,1);
+  }
+  /* Spare room, upright. Together (the default): the cover sits on the controls and the two are centred as one, the
+     room left over split above and below them, so no gap opens between the cover and the controls. */
+  @media not all and (max-height:480px) and (orientation:landscape){
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]:not([data-lsa-art-room]) #main{ justify-content:flex-end; padding-bottom:calc(var(--art-ctl) + var(--art-slack) / 2); }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]:not([data-lsa-art-room]) #controls-col{ bottom:calc(var(--cv-b) + var(--art-slack) / 2); }
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-motion="breathe"] #viz-wrap{ --art-motion-on:1; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap :is(#viz, #viz-gl, #viz-front){ display:none !important; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap .gesture-layer{ border-radius:var(--art-r); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap #art-ring{
+    inset:0 !important; border-radius:var(--art-r) !important; clip-path:none !important; opacity:1 !important;
+    animation:none !important; transform:none !important; overflow:hidden; background:rgba(0,0,0,.25);
+    box-shadow:0 26px 60px -22px rgba(0,0,0,.85);
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap #art-img{
+    width:100%; height:100%; object-fit:contain; border-radius:inherit; animation:none; transform:none; image-rendering:auto;
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap #art-fallback{ border-radius:inherit; }
+  /* a card: the room round the picture is filled with a blurred copy of the cover */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]:is([data-lsa-art-room="square"], [data-lsa-art-room="fill"]) #viz-wrap #art-ring::before{
+    content:""; position:absolute; inset:-30px; z-index:0; pointer-events:none;
+    background:var(--art-url, none) center / cover no-repeat; filter:blur(28px) saturate(1.4) brightness(.62);
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]:is([data-lsa-art-room="square"], [data-lsa-art-room="fill"]) #viz-wrap #art-img{ position:relative; z-index:1; }
+  /* the glow behind it: soft in the cover's colour, or pulsing with the beat */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #viz-wrap::before{
+    content:""; position:absolute; inset:6%; z-index:-1; pointer-events:none; border-radius:var(--art-r);
+    box-shadow:0 0 90px 6px color-mix(in srgb, var(--art-c1, #2a2c34) 55%, transparent);
+    transition:box-shadow .25s ease;
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-glow="beat"] #viz-wrap::before{
+    box-shadow:0 0 calc(70px + var(--art-beat, 0) * 90px) calc(var(--art-beat, 0) * 22px)
+      color-mix(in srgb, var(--art-ink, #8ad) calc(28% + var(--art-beat, 0) * 52%), transparent);
+    transition:none;
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-glow="off"] #viz-wrap::before{ display:none; }
+  /* framed: a pale mat round the picture, like a print */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-frame="mat"]{ --art-r:2px; --art-mat:clamp(10px, 3.4vw, 18px); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-frame="mat"] #viz-wrap{
+    background:#efebe2; box-shadow:0 30px 70px -24px rgba(0,0,0,.9), inset 0 0 0 1px rgba(0,0,0,.06);
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-frame="mat"] #viz-wrap #art-ring{
+    inset:var(--art-mat) !important; border-radius:0 !important; background:#e4dfd4; box-shadow:inset 0 1px 3px rgba(0,0,0,.25);
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-frame="edge"] #viz-wrap #art-ring{ box-shadow:none; }
+  /* lyrics sit on the cover's lower edge */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #lyrics-overlay{ bottom:10px; }
+
+  /* ---------------- title, controls, panel ---------------- */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #now-playing{
+    position:static; order:0; flex:0 0 100%; width:100%; height:auto; display:block; margin:0 0 12px; padding:0 2px;
+    pointer-events:auto; text-align:left; box-sizing:border-box;
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #now-playing #np-title{
+    font-size:var(--art-tsz); font-weight:800; line-height:1.15; letter-spacing:-.022em; text-align:left;
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #now-playing #np-artist{
+    display:block; margin-top:4px; font-size:max(13px, calc(var(--art-tsz) * .58)); font-weight:600; line-height:1.3;
+    color:var(--art-ink, var(--accent)); opacity:1; text-align:left;
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-talign="center"] #now-playing :is(#np-title, #np-artist){ text-align:center; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-talign="center"] #now-playing #np-title .marquee-track{ margin-inline:auto; }
+
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #controls-col{
+    left:10px; right:10px; bottom:var(--cv-b); padding:16px 14px 6px; border-radius:calc(26px*var(--ui-round,1));
+  }
+  /* drawn by ::after: a backdrop-filter on the column itself would become the box its fixed children are placed in */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #controls-col::after{
+    content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit;
+    background:rgba(12,13,17,.34); border:1px solid rgba(255,255,255,.09);
+    -webkit-backdrop-filter:blur(26px) saturate(1.5); backdrop-filter:blur(26px) saturate(1.5);
+    box-shadow:0 18px 50px rgba(0,0,0,.35);
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-dock="none"] #controls-col::after{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-dock="none"] #controls-col{ padding-top:6px; }
+  /* the cover's colour for the play button, the bars and the switches on the player */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-accent="cover"] :is(#main, #controls-col){
+    --accent:var(--art-ink); --accent-dim:color-mix(in srgb, var(--art-ink) 45%, transparent); --accent-soft:color-mix(in srgb, var(--art-ink) 16%, transparent);
+  }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-accent="cover"] #transport{ --bg:var(--art-on-ink); }
+
+  /* ---------------- sideways ---------------- */
+  @media (max-height:480px) and (orientation:landscape){
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]{
+      --art-col:min(44vw, 440px); --art-top:calc(var(--cv-t) + 46px); --art-tsz:22px;
+      --aw:calc(100vw - var(--art-col) - var(--cv-r) - var(--cv-l) - 50px);
+      --ah:calc(100dvh - var(--art-top) - var(--cv-b) - 14px);
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-tsize="s"]{ --art-tsz:18px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-tsize="l"]{ --art-tsz:26px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-tsize="xl"]{ --art-tsz:30px; }
+    body.player-layout.player-layout.immersive[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]{ --art-col:0px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #main{
+      flex-direction:row;
+      padding:var(--art-top) calc(var(--art-col) + var(--cv-r) + 24px) calc(var(--cv-b) + 8px) calc(var(--cv-l) + 26px);
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"] #controls-col{
+      left:auto; right:var(--cv-r); top:var(--art-top); bottom:var(--cv-b); width:var(--art-col);
+      padding:14px 16px; box-sizing:border-box; align-content:center; border-radius:calc(22px*var(--ui-round,1));
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-side="right"] #main{
+      padding-left:calc(var(--art-col) + var(--cv-l) + 24px); padding-right:calc(var(--cv-r) + 26px);
+    }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"][data-lsa-art-side="right"] #controls-col{
+      right:auto; left:var(--cv-l);
+    }
+  }
+
+  /* the disc clicker's tab on the left edge sits under the player: keep it in sight over the backdrop */
+  body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="art"]:is([data-lsa-art-bg="blur"], [data-lsa-art-bg="tint"], [data-lsa-art-room="screen"]) #dc-widget{ z-index:71; }
+</style>
+<script id="pp-layout-art">
+// ===================== Artwork layout: what it needs at run time (look: pp-layout-art.css) =====================
+// - #art-backdrop: when chosen, the cover again, blurred (or just its colours), behind the whole player
+// - the cover's own shape (--art-ar), with any bars around the picture cut away, so it is shown whole, never cropped
+// - two colours picked from the cover (--art-c1, --art-c2) and a readable accent (--art-ink) for the glow,
+//   the backdrop's tint and, if chosen, the play button and seek bar
+// - the glow and the breathing, from how loud the bass is (window.__ppBassLevel), only while they are on and seen
+(function(){
+  'use strict';
+  var body = document.body, img = document.getElementById('art-img'), main = document.getElementById('main');
+  if (!img || !main) return;
+  var bd = document.createElement('div'); bd.id = 'art-backdrop'; bd.setAttribute('aria-hidden', 'true');
+  bd.innerHTML = '<i class="ab-img"></i><i class="ab-tint"></i><i class="ab-shade"></i>';
+  main.insertBefore(bd, main.firstChild);
+  var abImg = bd.firstChild;
+  var on = function(){ return body.getAttribute('data-lsa-mode') === 'art'; };
+  var shown = function(){ return on() && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video'); };
+
+  // ---- the picture: its shape and its colours ----
+  var lastSrc = '';
+  function hasPic(){ return img.style.display !== 'none' && img.naturalWidth > 0 && !!img.getAttribute('src'); }
+  function shape(){
+    var r = 1;
+    if (hasPic()){
+      var c = window.PPThumbs && PPThumbs.trim ? PPThumbs.trim(img) : null;
+      r = img.naturalWidth * (c ? c.w : 1) / (img.naturalHeight * (c ? c.h : 1));
+      if (!(r > 0)) r = 1;
+      r = Math.max(0.5, Math.min(2.4, r));
+    }
+    body.style.setProperty('--art-ar', r.toFixed(4));
+    body.style.setProperty('--art-sq', Math.min(r, 1).toFixed(4));   // Square card: never wider than tall
+    body.classList.toggle('art-wide', r > 1.15); body.classList.toggle('art-tall', r < 0.87);
+  }
+  function lum(c){ return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255; }
+  function hex(c){ return 'rgb(' + c.map(function(v){ return Math.round(v); }).join(',') + ')'; }
+  // brighten a colour until it reads on a dark backdrop, keeping its hue
+  function lift(c, min){ c = c.slice(); for (var i = 0; i < 12 && lum(c) < min; i++) c = c.map(function(v){ return v + (255 - v) * 0.18; }); return c; }
+  function colours(){
+    var c1 = [40, 42, 52], c2 = [16, 17, 22];
+    if (hasPic()){
+      try {
+        var cv = document.createElement('canvas'); cv.width = cv.height = 24;
+        var x = cv.getContext('2d', { willReadFrequently:true }); x.drawImage(img, 0, 0, 24, 24);
+        var d = x.getImageData(0, 0, 24, 24).data, sum = [0, 0, 0], n = 0, best = null, bestS = -1;
+        for (var i = 0; i < d.length; i += 4){
+          var r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          sum[0] += r; sum[1] += g; sum[2] += b; n++;
+          // the most colourful pixel that is neither near black nor near white
+          var sat = mx ? (mx - mn) / mx : 0, score = sat * (mx / 255) * (mx > 40 && mn < 235 ? 1 : 0.2);
+          if (score > bestS){ bestS = score; best = [r, g, b]; }
+        }
+        var avg = [sum[0] / n, sum[1] / n, sum[2] / n];
+        c1 = bestS > 0.12 ? best : avg; c2 = avg;
+      } catch(e){ /* a picture from another origin cannot be read: keep the neutral colours */ }
+    }
+    var ink = lift(c1, 0.42), s = body.style;
+    s.setProperty('--art-c1', hex(c1)); s.setProperty('--art-c2', hex(c2)); s.setProperty('--art-ink', hex(ink));
+    s.setProperty('--art-on-ink', lum(ink) > 0.6 ? '#0c0d10' : '#fff');
+  }
+  function sync(){
+    if (!on()) return;
+    var src = hasPic() ? img.currentSrc || img.src : '';
+    var u = src ? 'url("' + src.replace(/"/g, '%22') + '")' : 'none';
+    abImg.style.backgroundImage = u; body.style.setProperty('--art-url', u);
+    bd.classList.toggle('ab-none', !src);
+    shape();
+    if (src !== lastSrc){ lastSrc = src; colours(); }
+  }
+  img.addEventListener('load', function(){ setTimeout(sync, 0); });
+  new MutationObserver(function(){ setTimeout(sync, 0); }).observe(img, { attributes:true, attributeFilter:['src', 'style'] });
+  new MutationObserver(function(){ lastSrc = ''; sync(); loop(); }).observe(body, { attributes:true, attributeFilter:['data-lsa-mode', 'data-lsa-art-glow', 'data-lsa-art-motion', 'data-pl-player', 'class'] });
+
+  // ---- the beat: glow and breathing ----
+  var raf = 0, lv = 0, peak = 0.08;
+  function wants(){
+    var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');
+    return shown() && !document.hidden && (g === 'beat' || m === 'breathe') && typeof window.__ppBassLevel === 'function';
+  }
+  function tick(){
+    raf = 0;
+    if (!wants()){ body.style.setProperty('--art-beat', '0'); return; }
+    var v = window.__ppBassLevel();
+    if (v < 0) v = 0;
+    peak = Math.max(peak * 0.995, v, 0.04);          // follows the song's loudness, so quiet songs still move
+    var t = Math.min(1, v / peak);
+    lv = t > lv ? lv + (t - lv) * 0.55 : lv * 0.9;    // fast up, slow down
+    body.style.setProperty('--art-beat', lv.toFixed(3));
+    raf = requestAnimationFrame(tick);
+  }
+  function loop(){ if (!raf && wants()) raf = requestAnimationFrame(tick); else if (!wants()) body.style.setProperty('--art-beat', '0'); }
+  document.addEventListener('visibilitychange', loop);
+  ['play', 'playing'].forEach(function(ev){ document.addEventListener(ev, loop, true); });
+  setInterval(loop, 1500);   // the player opening or a track starting by other ways
+
+  window.PPLayoutArt = { sync: function(){ lastSrc = ''; sync(); } };
+  sync();
+})();
+</script>
+<!-- Settings > Layout: the music player's layout, from the same choices as Layout studio -->
+<script id="pp-layout-settings">
+// ===================== Settings > Layout: the music player's layout =====================
+// A tile for each layout (Disc, then everything in window.PPLayouts), the chosen layout's ready-made looks, and its
+// own options. It reads and writes the same choices as Layout studio (window.PPStudio, saved in 'ppStudioV1'), so the
+// two always agree: a change in one shows in the other. The Layout group (pp-settings-groups.js) holds this section
+// together with the other layout settings (Retro layout, Thumbnails, Headers).
+(function(){
+  'use strict';
+  var pane = document.getElementById('sidebar-pane-settings'); if (!pane) return;
+  var St = function(){ return window.PPStudio || null; };
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  var DISC_SK = [[3,3,18,2,1,'t'],[6,12,24,24,12],[3,42,30,2,1,'a'],[8,47,20,4,2,'t'],[3,54,30,2,1]];
+
+  var sec = document.createElement('div'); sec.className = 'settings-section'; sec.id = 'player-layouts-section';
+  sec.innerHTML = '<div class="settings-section-label">Music player layout</div>' +
+    '<div class="settings-row-sub" style="margin:-4px 0 10px">How the player looks while a song plays. Each layout keeps its own choices.</div>' +
+    '<div class="pls-body"></div>';
+  pane.appendChild(sec);
+  var bodyEl = sec.querySelector('.pls-body');
+
+  function layouts(){
+    var S = St(); if (!S) return [];
+    var mode = (S.opts('aud')[0] || { opts:[] }).opts.find(function(o){ return o.k === 'mode'; });
+    var L = (window.PPLayouts && window.PPLayouts.list) || [];
+    return mode ? mode.c.map(function(c){ var d = L.find(function(x){ return x.id === c[0]; }); return { id:c[0], name:c[1], note:d ? d.note : 'The disc, with the visualizer round it', sk:d && d.sk ? d.sk : DISC_SK }; }) : [];
+  }
+  function render(){
+    var S = St(); if (!S){ bodyEl.innerHTML = ''; return; }
+    var cur = S.val('aud', 'mode') || 'classic';
+    var tiles = layouts().map(function(l){
+      return '<button type="button" class="pls-tile' + (l.id === cur ? ' on' : '') + '" data-pls-mode="' + esc(l.id) + '" aria-pressed="' + (l.id === cur) + '">' +
+        S.sketch(l.sk) + '<b>' + esc(l.name) + '</b><small>' + esc(l.note) + '</small></button>';
+    }).join('');
+    // the chosen layout's looks: the presets that set it (Disc: those that set no layout)
+    var pre = S.preset('aud'), looks = S.presets('aud').filter(function(p){ return (p.v.mode || 'classic') === cur; });
+    var looksHTML = looks.length > 1 ? '<div class="ls-opt"><label>Ready-made looks</label><div class="ls-presets">' + looks.map(function(p){
+      return '<button type="button" class="ls-pre' + (p.id === pre ? ' on' : '') + '" data-pls-pre="' + esc(p.id) + '">' + S.sketch(p.sk || []) + '<span>' + esc(p.name) + '</span></button>'; }).join('') + '</div></div>' : '';
+    // the options only this layout has (the ones it adds, plus the shared title ones it uses)
+    var L = ((window.PPLayouts && window.PPLayouts.list) || []).find(function(x){ return x.id === cur; });
+    var own = L ? (L.opts || []).map(function(o){ return o.k; }) : [];
+    var opts = [];
+    S.opts('aud').forEach(function(p){ p.opts.forEach(function(o){ if (own.indexOf(o.k) >= 0) opts.push(o); }); });
+    var optsHTML = opts.map(function(o){
+      var v = S.val('aud', o.k);
+      return '<div class="ls-opt"><label>' + esc(o.label) + '</label><div class="ls-seg">' + o.c.map(function(c){
+        return '<button type="button" data-pls-k="' + esc(o.k) + '" data-pls-v="' + esc(c[0]) + '"' + (c[0] === v ? ' class="on"' : '') + '>' + esc(c[1]) + '</button>'; }).join('') + '</div></div>';
+    }).join('');
+    bodyEl.innerHTML = '<div class="pls-tiles">' + tiles + '</div>' + looksHTML + optsHTML +
+      '<div class="pls-foot"><button type="button" class="settings-toggle-btn" data-pls-studio="1">Every part of the player…</button></div>';
+  }
+  sec.addEventListener('click', function(e){
+    var S = St(), b; if (!S) return;
+    if ((b = e.target.closest('[data-pls-mode]'))){
+      var to = b.dataset.plsMode;
+      // the first look of a layout, so a layout picked here opens as it was designed; its choices from before are kept
+      if (to !== S.val('aud', 'mode')) S.setOpt('aud', 'mode', to);
+      return;
+    }
+    if ((b = e.target.closest('[data-pls-pre]'))){ S.usePreset('aud', b.dataset.plsPre); return; }
+    if ((b = e.target.closest('[data-pls-k]'))){ S.setOpt('aud', b.dataset.plsK, b.dataset.plsV); return; }
+    if (e.target.closest('[data-pls-studio]')){
+      // the studio's sheet for the music player, over the player itself when a song is loaded
+      var K = window.__ppHomeKit;
+      if (K && K.hasTrack() && !K.playerOpen()) K.openPlayer();
+      setTimeout(function(){ if (S.lookSheet) S.lookSheet('aud'); }, 350);
+    }
+  });
+  window.addEventListener('ppstudio', render);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render); else setTimeout(render, 0);
 })();
 </script>
 <!-- Queue: Up next on the back of the mini player, and the queue board (saved queues and presets) -->
@@ -53127,7 +53713,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       else if (a === 'reset'){ S = { _m:1 }; changed(); }
       else if (a === 'try'){
         if (!document.body.classList.contains('pl-has-track') && get('idle') !== 'on' && !list('inf', INFO).length){ toast('Play something first, or turn on an Info item, then try the bubble.'); return; }
-        if (!window.__ppBubble){ toast('The bubble needs the phone layout (Settings > Appearance).'); return; }
+        if (!window.__ppBubble){ toast('The bubble needs the phone layout (Settings > Layout: turn Retro layout off).'); return; }
         tryBack = true; closeSheet(); window.__ppBubble.show();
       }
       return;

@@ -134,7 +134,7 @@ AI on your phone: the engines
 
 * LiteRT-LM
     By: Google
-    Why: Runs the bigger chat models behind Bloopy, the assistant.
+    Why: Runs the bigger chat models behind Bloopy, the assistant, and the Hy-MT translators.
     Licence: Apache 2.0
     https://github.com/google-ai-edge/LiteRT-LM
 
@@ -195,16 +195,12 @@ AI on your phone: the models
     Why: High-quality vocal / instrumental splitting, karaoke, crowd and reverb removal, and the vocals in the hybrid multi-stem sets.
     Licence: MIT (Ultimate Vocal Remover)
     https://github.com/Anjok07/ultimatevocalremovergui
-    Web version: the browser downloads the same files from LeeAeron's Hugging Face copy of the UVR release,
-    because GitHub does not let browsers download release files.
-    https://huggingface.co/LeeAeron/uvr_mdx-net
 
 * MDX-Net (kuielab, leaderboard A and B models)
     By: Minseok Kim, Woosung Choi, Jaehwa Chung, Daewon Lee and Soonyoung Jung (KUIELab); files from the UVR model release
     Why: The quick 4-stem sets (vocals, drums, bass, other).
     Licence: MIT
     https://github.com/kuielab/mdx-net
-    Web version: files from LeeAeron's Hugging Face copy of the UVR release (https://huggingface.co/LeeAeron/uvr_mdx-net).
 
 * Demucs, half-precision file (htdemucs fp16 weights)
     By: Meta (Demucs, MIT); ONNX export by adowu
@@ -310,6 +306,16 @@ AI on your phone: the models
     Licence: MIT. The MIT licence text is in Part 2.
     https://github.com/ZFTurbo/Music-Source-Separation-Training
 
+* BandIt v2, multilingual (cinematic model: speech, music, effects)
+    By: Karn N. Watcharasupat, Chih-Wei Wu and Iroro Orife (Netflix; "Remastering Divide and Remaster: A Cinematic Audio Source Separation
+        Dataset with Multilingual Support", 2024)
+    Why: Splits the sound of a film or video into speech, music and effects. Its model code is rewritten here (tools/npu/bandit_export.py)
+        into one graph the app runs on the CPU; the weights are the authors' own (checkpoint-multi), only stored in half precision.
+    Licence: Weights under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); the converted model file the app downloads is
+        shared under the same licence. Model code under the Apache License 2.0, whose text is in Part 2.
+    https://github.com/kwatcharasupat/bandit-v2
+    https://zenodo.org/records/12701995
+
 * Discogs-EffNet, genre (Discogs 400, MTG-Jamendo genre) and mood models
     By: Music Technology Group, Universitat Pompeu Fabra (Essentia)
     Why: Tags songs with genre and mood for smart playlists and summaries.
@@ -388,28 +394,29 @@ AI on your phone: the models
     https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512
 
 * LFM2.5 1.2B Instruct
-    By: Liquid AI; LiteRT-LM build by the LiteRT community (Google); ONNX build (web version) by Liquid AI
-    Why: A fast, small chat model for Bloopy, run on the phone GPU or CPU, or in the browser.
+    By: Liquid AI; LiteRT-LM build by the LiteRT community (Google)
+    Why: A fast, small chat model for Bloopy, run on the phone GPU or CPU.
     Licence: LFM Open License v1.0 (text in Part 2). Press Play is free, not commercial use.
     https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct
-    https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-ONNX
+
+* Hy-MT3 1.8B and Hy-MT2 1.8B
+    By: Tencent (Tencent Hy team); LiteRT-LM builds by the LiteRT community (Google)
+    Why: Translate lyrics and captions on the phone (Translate to English, the lyrics editor and video subtitles).
+    Licence: Apache 2.0
+    https://huggingface.co/tencent/Hy-MT3-1.8B
+    https://huggingface.co/tencent/Hy-MT2-1.8B
 
 * Qwen3 and Qwen3.5 (0.6B, 0.8B, 1.7B, 4B, 4B Instruct 2507)
-    By: The Qwen team, Alibaba Cloud; LiteRT-LM builds by the LiteRT community (Google); ONNX builds of Qwen3 0.6B and 1.7B
-    and Qwen2.5 1.5B (web version) by the onnx-community on Hugging Face
+    By: The Qwen team, Alibaba Cloud; LiteRT-LM builds by the LiteRT community (Google)
     Why: Faster and smarter chat models for Bloopy.
     Licence: Apache 2.0
     https://huggingface.co/Qwen
-    https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX
-    https://huggingface.co/onnx-community/Qwen3-1.7B-ONNX
-    https://huggingface.co/onnx-community/Qwen2.5-1.5B-Instruct
 
 * Gemma 3 1B
-    By: Google DeepMind; LiteRT version by the litert-community on Hugging Face; ONNX version (web version) by the onnx-community
+    By: Google DeepMind; LiteRT version by the litert-community on Hugging Face
     Why: A quick, small chat model for Bloopy.
     Licence: Gemma terms of use (https://ai.google.dev/gemma/terms)
     https://huggingface.co/litert-community/Gemma3-1B-IT
-    https://huggingface.co/onnx-community/gemma-3-1b-it-ONNX
 
 * Phi-4-mini-instruct
     By: Microsoft; LiteRT version by the litert-community on Hugging Face
@@ -802,7 +809,7 @@ Apache License 2.0
 ===========================================================================
 
 Used by: AndroidX and Media3, Kotlin, Transformers.js, LiteRT-LM, kokoro-js
-and Kokoro-82M, all-MiniLM-L6-v2, Qwen2.5, Qwen3, Ministral 3, openWakeWord (code), jsQR, PDF.js, Firebase JS SDK, Gradle,
+and Kokoro-82M, all-MiniLM-L6-v2, BandIt v2 (code), Qwen2.5, Qwen3, Ministral 3, openWakeWord (code), jsQR, PDF.js, Firebase JS SDK, Gradle,
 the Android Gradle plugin, and the Coming Soon font.
 
                                  Apache License
