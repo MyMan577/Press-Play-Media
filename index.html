@@ -23086,8 +23086,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (!track) return;
     applyMarquee(container, track.scrollWidth - container.clientWidth);
   }
-  // Rests on the start (2 s), slides to the end at an even ~26 px/s, rests there (1.5 s), fades out, comes back at
-  // the start and fades in. The old CSS loop rested only at the end and slid straight back past the start.
+  // Rests on the start (1.2 s), slides to the end at an even ~70 px/s, rests there (1 s), fades out, comes back at
+  // the start and fades in. (It was 26 px/s with 2 s and 1.5 s rests: a long title took far too long to read.)
+  // A tap on the player's title or artist shows both in full at once (below).
   const marqueeCalm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   function applyMarquee(container, overflow){
     const track = container.querySelector('.marquee-track');
@@ -23096,7 +23097,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       container.classList.add('marquee-active');
       if (track.__mq && track.__mqKey === key && track.__mq.playState !== 'idle') return;   // same title: keep its place
       if (track.__mq) track.__mq.cancel();
-      const hold0 = 2000, move = Math.max(1500, distance / 26 * 1000), hold1 = 1500, fade = 320;
+      const hold0 = 1200, move = Math.max(900, distance / 70 * 1000), hold1 = 1000, fade = 260;
       const total = hold0 + move + hold1 + fade * 2;
       let t = 0; const at = (ms) => (t += ms) / total;
       const end = 'translateX(-' + distance + 'px)';
@@ -23117,6 +23118,61 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       if (track && track.__mq){ track.__mq.cancel(); track.__mq = null; }
     }
   }
+
+  window.setupMarquee = setupMarquee;   // Layout studio re-measures after a text size change
+
+  // The player's artist line scrolls like the title when it is too long for its place. Everything that sets the
+  // artist writes plain text into it, so the text is put back into a scrolling track each time it changes.
+  (function(){
+    const a = document.getElementById('np-artist'); if (!a) return;
+    a.classList.add('marquee');
+    let due = 0;
+    const wrap = () => {
+      const tr = a.firstChild;
+      if (!(a.childNodes.length === 1 && tr.nodeType === 1 && tr.classList.contains('marquee-track'))){
+        const txt = a.textContent; a.innerHTML = '<span class="marquee-track">' + escapeHtml(txt) + '</span>';
+      }
+      cancelAnimationFrame(due); due = requestAnimationFrame(() => setupMarquee(a));
+    };
+    new MutationObserver(wrap).observe(a, { childList: true, characterData: true, subtree: true });
+    wrap();
+    // the player opening, turning sideways or changing layout changes the room the title and artist have
+    let rs = 0;
+    const again = () => { clearTimeout(rs); rs = setTimeout(() => { ['np-title', 'np-artist'].forEach(id => { const x = document.getElementById(id); if (x) setupMarquee(x); }); }, 150); };
+    window.addEventListener('resize', again);
+    new MutationObserver(again).observe(document.body, { attributes: true, attributeFilter: ['data-pl-player', 'data-lsa-mode', 'data-lsa-title', 'class'] });
+  })();
+
+  // A tap on the player's title or artist: the whole title and artist in a card under them, without waiting for the
+  // scroll. Another tap anywhere, or a few seconds, closes it. Not while a layout is being edited (taps pick parts there).
+  (function(){
+    const card = document.createElement('div'); card.id = 'np-full'; card.hidden = true; card.setAttribute('role', 'status');
+    document.body.appendChild(card);
+    let timer = 0;
+    const hide = () => { clearTimeout(timer); card.hidden = true; card.classList.remove('on'); };
+    document.addEventListener('click', e => {
+      const t = e.target;
+      if (!card.hidden && !(t.closest && t.closest('#np-title, #np-artist'))){ hide(); return; }
+      const hit = t.closest && t.closest('#np-title, #np-artist'); if (!hit) return;
+      const b = document.body;
+      if (b.classList.contains('ls-open') || b.classList.contains('pw-editing') || !b.hasAttribute('data-pl-player')) return;
+      if (!card.hidden){ hide(); return; }
+      const title = (document.getElementById('np-title').textContent || '').trim(), artist = (document.getElementById('np-artist').textContent || '').trim();
+      if (!title || title === 'No track selected') return;
+      card.innerHTML = '<b>' + escapeHtml(title) + '</b>' + (artist && artist !== '-' ? '<span>' + escapeHtml(artist) + '</span>' : '');
+      card.hidden = false;
+      const r = document.getElementById('np-title').getBoundingClientRect(), ra = document.getElementById('np-artist').getBoundingClientRect();
+      const bottom = Math.max(r.bottom, ra.height ? ra.bottom : 0), top = r.top, vh = window.innerHeight;
+      const h = card.offsetHeight;
+      const y = bottom + 8 + h < vh - 8 ? bottom + 8 : Math.max(8, top - 8 - h);
+      card.style.top = Math.round(y) + 'px';
+      requestAnimationFrame(() => card.classList.add('on'));
+      clearTimeout(timer); timer = setTimeout(hide, Math.min(9000, 3500 + (title.length + artist.length) * 40));
+    }, true);
+    window.addEventListener('resize', hide);
+    // the phone's Back arrives as Escape: it closes the card first, before the player
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden){ hide(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  })();
 
   function escapeHtml(s){
     const d = document.createElement('div');
@@ -50575,7 +50631,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-title="flow"]{ --ls-tsz:21px; }
     body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-title="flow"][data-lsa-tsize="s"]{ --ls-tsz:17px; }
     body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-title="flow"][data-lsa-tsize="l"]{ --ls-tsz:25px; }
-    body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-title="flow"][data-lsa-tsize="xl"]{ --ls-tsz:31px; }
+    body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-title="flow"][data-lsa-tsize="xl"]{ --ls-tsz:29px; }
     body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-title="flow"] #now-playing{
       position:static; order:0; flex:0 0 100%; width:100%; height:auto; display:block; margin:0 0 10px; padding:0 2px;
       pointer-events:auto; text-align:left; box-sizing:border-box; }
@@ -50909,6 +50965,63 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   #player-layouts-section .ls-opt{ margin-top:12px; }
   #player-layouts-section .ls-pre svg.ls-sk{ width:36px; height:60px; border-radius:5px; background:rgba(0,0,0,.35); outline:1px solid var(--line); }
   .pls-foot{ display:flex; justify-content:flex-start; margin-top:14px; }
+
+  /* ---------------- Text sizes (studio: Aa, and the Look sheet) ----------------
+     data-ltx-<screen>-<kind> on <body>, set by pp-layout-studio.js. Only the text itself grows or shrinks (zoom),
+     in every layout. Presets never set these. The music player's title uses the layout's own sizes instead
+     (data-lsa-tsize) where the layout draws a big title, so the zoom rule skips it then. */
+  body[data-pl-player]:not(.pl-video)[data-ltx-aud-title="s"]:not([data-lsa-tsize]) #np-title{ zoom:.86; }
+  body[data-pl-player]:not(.pl-video)[data-ltx-aud-title="l"]:not([data-lsa-tsize]) #np-title{ zoom:1.16; }
+  body[data-pl-player]:not(.pl-video)[data-ltx-aud-title="xl"]:not([data-lsa-tsize]) #np-title{ zoom:1.32; }
+  body[data-pl-player]:not(.pl-video)[data-ltx-aud-artist="s"] #np-artist{ zoom:.86; }
+  body[data-pl-player]:not(.pl-video)[data-ltx-aud-artist="l"] #np-artist{ zoom:1.16; }
+  body[data-pl-player]:not(.pl-video)[data-ltx-aud-artist="xl"] #np-artist{ zoom:1.32; }
+  body[data-pl-player]:not(.pl-video)[data-ltx-aud-times="s"] :is(#cur-time, #dur-time){ zoom:.86; }
+  body[data-pl-player]:not(.pl-video)[data-ltx-aud-times="l"] :is(#cur-time, #dur-time){ zoom:1.16; }
+  body[data-pl-player]:not(.pl-video)[data-ltx-aud-times="xl"] :is(#cur-time, #dur-time){ zoom:1.32; }
+  body.pl-video[data-ltx-vid-title="s"] #np-title{ zoom:.86; }
+  body.pl-video[data-ltx-vid-title="l"] #np-title{ zoom:1.16; }
+  body.pl-video[data-ltx-vid-title="xl"] #np-title{ zoom:1.32; }
+  body.pl-video[data-ltx-vid-times="s"] :is(#cur-time, #dur-time){ zoom:.86; }
+  body.pl-video[data-ltx-vid-times="l"] :is(#cur-time, #dur-time){ zoom:1.16; }
+  body.pl-video[data-ltx-vid-times="xl"] :is(#cur-time, #dur-time){ zoom:1.32; }
+  body[data-ltx-lib-title="s"] #playlist .track-title{ zoom:.86; }
+  body[data-ltx-lib-title="l"] #playlist .track-title{ zoom:1.16; }
+  body[data-ltx-lib-title="xl"] #playlist .track-title{ zoom:1.32; }
+  body[data-ltx-lib-sub="s"] #playlist :is(.track-artist, .track-meta){ zoom:.86; }
+  body[data-ltx-lib-sub="l"] #playlist :is(.track-artist, .track-meta){ zoom:1.16; }
+  body[data-ltx-lib-sub="xl"] #playlist :is(.track-artist, .track-meta){ zoom:1.32; }
+  body[data-pl-view="playlists"][data-ltx-pls-title="s"] #pl-home :is(.ph-pl-name, .ph-title, .ph-trk-title){ zoom:.86; }
+  body[data-pl-view="playlists"][data-ltx-pls-title="l"] #pl-home :is(.ph-pl-name, .ph-title, .ph-trk-title){ zoom:1.16; }
+  body[data-pl-view="playlists"][data-ltx-pls-title="xl"] #pl-home :is(.ph-pl-name, .ph-title, .ph-trk-title){ zoom:1.32; }
+  body[data-pl-view="playlists"][data-ltx-pls-sub="s"] #pl-home :is(.ph-sub, .ph-pl-counts, .ph-pl-dur, .ph-trk-dur){ zoom:.86; }
+  body[data-pl-view="playlists"][data-ltx-pls-sub="l"] #pl-home :is(.ph-sub, .ph-pl-counts, .ph-pl-dur, .ph-trk-dur){ zoom:1.16; }
+  body[data-pl-view="playlists"][data-ltx-pls-sub="xl"] #pl-home :is(.ph-sub, .ph-pl-counts, .ph-pl-dur, .ph-trk-dur){ zoom:1.32; }
+  body[data-ltx-set-head="s"] #sidebar-pane-settings :is(.pp-sg-title, .settings-section-label){ zoom:.86; }
+  body[data-ltx-set-head="l"] #sidebar-pane-settings :is(.pp-sg-title, .settings-section-label){ zoom:1.16; }
+  body[data-ltx-set-head="xl"] #sidebar-pane-settings :is(.pp-sg-title, .settings-section-label){ zoom:1.32; }
+  body[data-ltx-set-title="s"] #sidebar-pane-settings .settings-row-title{ zoom:.86; }
+  body[data-ltx-set-title="l"] #sidebar-pane-settings .settings-row-title{ zoom:1.16; }
+  body[data-ltx-set-title="xl"] #sidebar-pane-settings .settings-row-title{ zoom:1.32; }
+  body[data-ltx-set-sub="s"] #sidebar-pane-settings .settings-row-sub{ zoom:.86; }
+  body[data-ltx-set-sub="l"] #sidebar-pane-settings .settings-row-sub{ zoom:1.16; }
+  body[data-ltx-set-sub="xl"] #sidebar-pane-settings .settings-row-sub{ zoom:1.32; }
+  .ls-tseg button.ls-tx-s{ font-size:11px; }
+  .ls-tseg button.ls-tx-l{ font-size:14px; }
+  .ls-tseg button.ls-tx-xl{ font-size:16.5px; }
+  .ls-text .ls-note{ margin:10px 0 0; }
+  .ls-foot button > svg{ width:14px; height:14px; vertical-align:-2px; margin-right:4px; }
+
+  /* a tap on the player's title or artist: both in full (pp: 18-helpers-marquee-drag-reorder.js) */
+  #np-full{ position:fixed; left:50%; z-index:2147483000; max-width:min(92vw, 520px); width:max-content; box-sizing:border-box;
+    transform:translate(-50%, 4px); opacity:0; transition:opacity .16s ease, transform .16s ease; pointer-events:none;
+    padding:12px 16px; border-radius:calc(16px*var(--ui-round,1)); border:1px solid var(--line);
+    background:color-mix(in srgb, var(--bg, #0c0d10) 88%, transparent); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
+    box-shadow:0 10px 30px rgba(0,0,0,.35); color:var(--text); text-align:center; overflow-wrap:anywhere; }
+  #np-full.on{ opacity:1; transform:translate(-50%, 0); }
+  #np-full b{ display:block; font-size:16px; font-weight:700; line-height:1.3; }
+  #np-full span{ display:block; margin-top:4px; font-size:13.5px; line-height:1.35; color:var(--text-dim); }
+  #np-title, #np-artist{ cursor:pointer; }
 </style>
 <!-- Music player layouts other than Disc: the list Layout studio and Settings > Layout read -->
 <script id="pp-layouts">
@@ -51074,15 +51187,15 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     { id:'aud', attr:'lsa', name:'Music', title:'Music player', icon:'music',
       presets:[
         { id:'compact', name:'Compact', v:{}, sk:[[3,3,18,2,1,'t'],[6,12,24,24,12],[3,42,30,2,1,'a'],[8,47,20,4,2,'t'],[3,54,30,2,1]] },
-        { id:'classic', name:'Classic', v:{ title:'flow', talign:'center', tsize:'l', play:'filled', btn:'l', tools:'center', vol:'row' },
+        { id:'classic', name:'Classic', v:{ title:'flow', talign:'center', play:'filled', btn:'l', tools:'center', vol:'row' },
           sk:[[5,6,26,26,13],[8,35,20,3,1,'t'],[11,39,14,2,1],[3,44,30,2,1,'a'],[13,48,10,6,3,'a'],[6,56,24,2,1]] },
-        { id:'bigcover', name:'Big cover', v:{ cover:'xl', shape:'square', title:'flow', tsize:'xl', play:'filled', seek:'thick' },
+        { id:'bigcover', name:'Big cover', v:{ cover:'xl', shape:'square', title:'flow', play:'filled', seek:'thick' },
           sk:[[0,2,36,34,0],[3,39,22,3,1,'t'],[3,43,14,2,1],[3,47,30,3,1,'a'],[14,51,8,6,3,'a']] },
         { id:'card', name:'Card', v:{ cover:'m', shape:'round', title:'flow', talign:'center', play:'filled', panel:'card', times:'below' },
           sk:[[8,6,20,20,4],[2,32,32,26,4,'c'],[8,35,20,3,1,'t'],[5,41,26,2,1,'a'],[14,46,8,6,3,'a'],[6,54,24,2,1]] },
         { id:'glass', name:'Glass', v:{ shape:'circle', title:'flow', talign:'center', play:'ring', panel:'glass', spread:'center' },
           sk:[[6,4,24,24,12],[2,32,32,26,6,'c'],[8,35,20,3,1,'t'],[5,41,26,2,1,'a'],[14,46,8,6,4,'t'],[6,54,24,2,1]] },
-        { id:'minimal', name:'Minimal', v:{ cover:'m', shape:'round', title:'flow', talign:'center', tsize:'l', tools:'off', vol:'off', btn:'l', play:'ring', spread:'center', seek:'thin', times:'below' },
+        { id:'minimal', name:'Minimal', v:{ cover:'m', shape:'round', title:'flow', talign:'center', tools:'off', vol:'off', btn:'l', play:'ring', spread:'center', seek:'thin', times:'below' },
           sk:[[9,8,18,18,4],[7,32,22,3,1,'t'],[11,36,14,2,1],[3,43,30,1,1,'a'],[13,48,10,8,4,'t']] }
       ],
       parts:[
@@ -51090,8 +51203,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
           { k:'mode', label:'Layout', c:[['classic','Disc']] }] },
         { name:'Title & artist', opts:[
           { k:'title', label:'Where', c:[['bar','In the top bar'],['flow','Above the controls'],['hide','Hidden']] },
-          { k:'talign', label:'Line up', c:[['left','Left'],['center','Centre']], when:function(v){ return v('title') === 'flow' || laysTitle(v('mode')); } },
-          { k:'tsize', label:'Size', c:[['m','Medium'],['s','Small'],['l','Large'],['xl','Huge']], when:function(v){ return v('title') === 'flow' || laysTitle(v('mode')); } }] },
+          { k:'talign', label:'Line up', c:[['left','Left'],['center','Centre']], when:function(v){ return v('title') === 'flow' || laysTitle(v('mode')); } }] },
         { name:'Cover', opts:[
           { k:'cover', label:'Size', c:[['l','Large'],['s','Small'],['m','Medium'],['xl','Edge to edge'],['off','Hidden']] },
           { k:'shape', label:'Shape', c:[['disc','Disc'],['circle','Full circle'],['round','Rounded'],['square','Square'],['squircle','Squircle'],['leaf','Leaf'],['arch','Arch'],['hexagon','Hexagon']] }] },
@@ -51241,6 +51353,42 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       o.when = function(v){ return by.indexOf(v('mode')) < 0 && (!w || (typeof w === 'function' ? w(v) : Object.keys(w).every(function(k){ return v(k) === w[k]; }))); };
     }); });
   })();
+  // ---------- text sizes ----------
+  // Each screen's text has its own sizes, kept apart from the screen's look: a preset, or Back to normal, never
+  // changes them (the owner's wish). Saved as S.txt = { aud:{ title:'l', ... }, ... } and set on <body> as
+  // data-ltx-<screen>-<key>; pp-layout-studio.css grows or shrinks just that text (zoom). The music player's title
+  // uses the layout's own title sizes (data-lsa-tsize) where the layout draws a big title, so it keeps its looks.
+  // Presets used to set the title's size ('tsize'), which made it too big: that choice is gone, and so is its saved value.
+  var TSZ = [['s','Small'],['m','Normal'],['l','Large'],['xl','Huge']];
+  var TXT = {
+    aud:[['title','Title'],['artist','Artist'],['times','Times']],
+    vid:[['title','Title'],['times','Times']],
+    lib:[['title','Song titles'],['sub','Artist and details']],
+    pls:[['title','Names'],['sub','Details']],
+    set:[['head','Headings'],['title','Setting names'],['sub','Descriptions']]
+  };
+  SURF[0].presets.forEach(function(p){ delete p.v.tsize; });
+  if (S.aud && S.aud.tsize){ delete S.aud.tsize; if (!Object.keys(S.aud).length) delete S.aud; save(); }
+  function txtVals(id){ var x = S.txt && S.txt[id]; return x && typeof x === 'object' ? x : {}; }
+  function txtVal(id, k){ var v = txtVals(id)[k]; return TSZ.some(function(c){ return c[0] === v; }) ? v : 'm'; }
+  function setTxt(id, k, v){
+    var all = Object.assign({}, S.txt), o = Object.assign({}, all[id]);
+    if (v === 'm' || !TSZ.some(function(c){ return c[0] === v; })) delete o[k]; else o[k] = v;
+    if (Object.keys(o).length) all[id] = o; else delete all[id];
+    if (Object.keys(all).length) S.txt = all; else delete S.txt;
+  }
+  function applyTxt(){
+    Object.keys(TXT).forEach(function(id){ TXT[id].forEach(function(t){
+      var name = 'data-ltx-' + id + '-' + t[0], v = txtVal(id, t[0]);
+      if (v === 'm') body.removeAttribute(name); else if (body.getAttribute(name) !== v) body.setAttribute(name, v);
+    }); });
+    var a = byId.aud, lay = layOf(val(a, 'mode')), ts = txtVal('aud', 'title');
+    var big = lay ? (lay.base || lay.id) === 'art' : val(a, 'title') === 'flow';
+    if (big && ts !== 'm') body.setAttribute('data-lsa-tsize', ts); else body.removeAttribute('data-lsa-tsize');
+    // a title or artist that changes size may now fit, or no longer fit: measure the scrolling again
+    requestAnimationFrame(function(){ ['np-title', 'np-artist'].forEach(function(id){ var x = document.getElementById(id); if (x && typeof window.setupMarquee === 'function') window.setupMarquee(x); }); });
+  }
+
   var byId = {}; SURF.forEach(function(s){ byId[s.id] = s; s.opt = {}; s.parts.forEach(function(p){ p.opts.forEach(function(o){ s.opt[o.k] = o; }); }); });
 
   function vals(s){ var v = S[s.id]; return v && typeof v === 'object' ? v : {}; }
@@ -51283,6 +51431,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var lay = layOf(val(byId.aud, 'mode')), base = lay ? (lay.base || lay.id) : '';
     if (base) body.setAttribute('data-lsa-base', base); else body.removeAttribute('data-lsa-base');
     if (lay && lay.fixed) Object.keys(lay.fixed).forEach(function(k){ body.setAttribute('data-lsa-' + k, lay.fixed[k]); });
+    applyTxt();
     settingsDom();
     try { window.dispatchEvent(new CustomEvent('ppstudio')); } catch(e){}   // Settings > Layout follows
     // the controls change height: let the player re-measure, and anything sized to the window re-fit
@@ -51520,6 +51669,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   IC.undo = '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>';
   IC.menu = '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>';
   IC.plus = '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>';
+  IC.type = '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>';
   IC.grid = '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>';
   // Where each part is on the screen: the elements it changes. wrap: it holds other parts (its tag goes on the left).
   // first: only the first one on screen is outlined (a row's thumbnail), though a tap on any of them opens it.
@@ -51584,6 +51734,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     '<button type="button" data-lb="hidden" aria-label="Hidden parts" hidden>' + svg('eye') + '</button>' +
     '<button type="button" data-lb="menu" aria-label="Buttons in the menu" hidden>' + svg('menu') + '</button>' +
     '<button type="button" data-lb="arrange" aria-label="Arrange" hidden>' + svg('list') + '</button>' +
+    '<button type="button" data-lb="text" aria-label="Text sizes">' + svg('type') + '</button>' +
     '<button type="button" data-lb="undo" aria-label="Undo">' + svg('undo') + '</button>' +
     '<button type="button" class="pw-ed-add" data-lb="presets" aria-label="Presets">' + svg('grid') + '</button>';
   var UI = document.documentElement; UI.appendChild(bar);
@@ -51721,7 +51872,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var sf = byId[cur], part = sf.parts[i]; if (!part) return '';
     var opts = part.opts.filter(function(o){ return shown(sf, o); });
     return opts.map(function(o){ return seg(sf, o); }).join('') + (partEls(part, true).length ? '' : '<p class="pw-note">Hidden on this screen right now. Pick a choice above to bring it back.</p>') +
-      (part.name === 'Tools & volume' ? menuButtonsHTML() : '');
+      (part.name === 'Tools & volume' ? menuButtonsHTML() : '') + textLink(part.name);
   }
   // ---- one button (or row) on its own ----
   function menuButtonsHTML(){
@@ -51807,6 +51958,18 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
         return '<button type="button" class="ls-pre' + (x.id === p ? ' on' : '') + '" data-pre="' + x.id + '">' + sketch(x.sk) + '<span>' + esc(x.name) + '</span></button>'; }).join('') + '</div>' +
       '<div class="ls-foot"><button type="button" data-ls="reset"' + (S[sf.id] || (S.spots && S.spots[sf.id]) ? '' : ' disabled') + '>Back to the normal ' + esc(sf.title.toLowerCase()) + '</button></div>';
   }
+  // Text sizes for the screen being changed: one row per kind of text, each button shown at its own size.
+  function textHTML(){
+    var id = cur, list = TXT[id] || []; if (!list.length) return '';
+    return '<div class="ls-part ls-text"><div class="ls-pname">Text sizes</div>' + list.map(function(t){
+      var v = txtVal(id, t[0]);
+      return '<div class="ls-opt"><label>' + esc(t[1]) + '</label><div class="ls-seg ls-tseg" data-tx="' + t[0] + '">' + TSZ.map(function(c){
+        return '<button type="button" class="ls-tx-' + c[0] + (c[0] === v ? ' on' : '') + '" data-v="' + c[0] + '" aria-pressed="' + (c[0] === v) + '">' + esc(c[1]) + '</button>'; }).join('') + '</div></div>';
+    }).join('') + '<p class="ls-note">Presets never change these.</p>' +
+      '<div class="ls-foot"><button type="button" data-tx-reset="1"' + (Object.keys(txtVals(id)).length ? '' : ' disabled') + '>Normal sizes</button></div></div>';
+  }
+  var TEXT_PARTS = { 'Title & artist':1, 'Top bar':1, 'Seek bar':1, 'Text & buttons':1, 'Your playlists':1, 'Rows':1, 'Groups':1 };
+  function textLink(name){ return TEXT_PARTS[name] && TXT[cur] ? '<div class="ls-foot"><button type="button" data-lb="text">' + svg('type') + ' Text sizes</button></div>' : ''; }
   function arrangeHTML(){
     var sf = byId[cur];
     return orderHTML(sf) + (SPOTS[sf.id] ? menuButtonsHTML() + spotsHTML(sf.id) : '') +
@@ -51828,6 +51991,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var top = bodyEl.scrollTop;
     if (sheetKind === 'part') bodyEl.innerHTML = partHTML(sheetPart);
     else if (sheetKind === 'presets') bodyEl.innerHTML = presetsHTML();
+    else if (sheetKind === 'text') bodyEl.innerHTML = textHTML();
     else if (sheetKind === 'look') bodyEl.innerHTML = lookHTML();
     else if (sheetKind === 'arrange') bodyEl.innerHTML = arrangeHTML();
     else if (sheetKind === 'menu') bodyEl.innerHTML = menuButtonsHTML();
@@ -51868,6 +52032,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (k === 'done') close();
     else if (k === 'screens') openSheet('screens', 'Which screen', screensHTML());
     else if (k === 'presets') openSheet('presets', 'Presets', presetsHTML());
+    else if (k === 'text') openSheet('text', 'Text sizes', textHTML());
     else if (k === 'arrange') openSheet('arrange', 'Arrange', arrangeHTML());
     else if (k === 'menu') openSheet('menu', 'Buttons in the ☰ menu', menuButtonsHTML());
     else if (k === 'hidden') openSheet('hidden', 'Hidden parts', hiddenHTML());
@@ -51897,6 +52062,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if ((b = t.closest('[data-ls-tab]'))){ cur = b.dataset.lsTab; undoS = []; enterScreen(); applySpots(); if (sheetKind === 'screens') closeSheet(); return; }
     if ((b = t.closest('[data-part]'))){ openPart(+b.dataset.part); return; }
     if (t.closest('[data-lb="arrange"]')){ openSheet('arrange', 'Arrange', arrangeHTML()); return; }
+    if (t.closest('[data-lb="text"]')){ openSheet('text', 'Text sizes', textHTML()); return; }
+    if ((b = t.closest('.ls-seg[data-tx] button'))){ remember(); setTxt(cur, b.parentNode.dataset.tx, b.dataset.v); change(); return; }
+    if (t.closest('[data-tx-reset]')){ remember(); TXT[cur].forEach(function(x){ setTxt(cur, x[0], 'm'); }); change(); return; }
     if ((b = t.closest('[data-pre]'))){
       var sf = byId[cur], pr = sf.presets.find(function(x){ return x.id === b.dataset.pre; });
       if (pr){ remember(); if (Object.keys(pr.v).length) S[sf.id] = Object.assign({}, pr.v); else delete S[sf.id]; change(); }
@@ -52003,7 +52171,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   // The whole look of one screen as a sheet, opened from Edit layout's Look button: presets, then each part.
   function lookHTML(){
     var sf = byId[cur];
-    return (sf.presets && sf.presets.length ? presetsHTML() : '') +
+    return (sf.presets && sf.presets.length ? presetsHTML() : '') + textHTML() +
       '<div class="pw-sh-h">Parts</div><div class="pw-tabs ls-screens">' + sf.parts.map(function(p, i){
         return '<button type="button" class="pw-lp-row" data-part="' + i + '">' + svg('sliders') + '<b>' + esc(p.name) + '</b></button>'; }).join('') + '</div>' +
       (arrangeHTML() ? '<div class="ls-foot"><button type="button" data-lb="arrange">Order and spots</button></div>' : '');
@@ -52047,7 +52215,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     --art-gx:20px;                                        /* the cover's side margin */
     --art-k:1;                                            /* its size: a share of the room it has */
     --art-ctl:calc(var(--cv-ctl-h, 220px) + var(--cv-b) + 16px);
-    --art-tsz:25px;
+    --art-tsz:22px;
     --art-r:calc(18px*var(--ui-round,1));
     /* the room for the cover (upright: between the top bar and the controls), and the box it gets in there:
        --art-car is the box's shape: the picture's own, unless Spare room asks for a card */
@@ -52066,9 +52234,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-size="m"]{ --art-k:.74; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="edge"]{ --art-gx:0px; --art-r:0px; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="sharp"]{ --art-r:2px; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="s"]{ --art-tsz:20px; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="l"]{ --art-tsz:30px; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="xl"]{ --art-tsz:36px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="s"]{ --art-tsz:18px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="l"]{ --art-tsz:26px; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="xl"]{ --art-tsz:30px; }
   /* fullscreen: the controls go, the cover takes their room */
   body.player-layout.player-layout.immersive[data-pl-player]:not(.pl-video)[data-lsa-base="art"]{ --art-ctl:calc(var(--cv-b) + 16px); }
 
@@ -52200,13 +52368,13 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   /* ---------------- sideways ---------------- */
   @media (max-height:480px) and (orientation:landscape){
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]{
-      --art-col:min(44vw, 440px); --art-top:calc(var(--cv-t) + 46px); --art-tsz:22px;
+      --art-col:min(44vw, 440px); --art-top:calc(var(--cv-t) + 46px); --art-tsz:20px;
       --aw:calc(100vw - var(--art-col) - var(--cv-r) - var(--cv-l) - 50px);
       --ah:calc(100dvh - var(--art-top) - var(--cv-b) - 14px);
     }
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="s"]{ --art-tsz:18px; }
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="l"]{ --art-tsz:26px; }
-    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="xl"]{ --art-tsz:30px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="s"]{ --art-tsz:16px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="l"]{ --art-tsz:23px; }
+    body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-tsize="xl"]{ --art-tsz:26px; }
     body.player-layout.player-layout.immersive[data-pl-player]:not(.pl-video)[data-lsa-base="art"]{ --art-col:0px; }
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #main{
       flex-direction:row;
