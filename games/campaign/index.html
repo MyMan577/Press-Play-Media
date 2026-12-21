@@ -2675,7 +2675,9 @@ function gsLinkSheet(v){const r=CTGoogle.relay()||{},acct=gsAcct();
  <li>Copy the <b>Web app URL</b>, paste it below and tap <b>Save link</b>.</li></ol>
  <button type="button" class="pri" style="width:100%" data-a="slGsCopy" data-v="${esc(v)}">Copy the script</button><div id="gsCode"></div>
  <label class="f" style="margin-top:10px">Web app URL<input id="gsRelayUrl" placeholder="https://script.google.com/macros/s/…/exec" inputmode="url" value="${esc(r.url||'')}"></label>
- <button type="button" style="width:100%" data-a="slGsSaveLink" data-v="${esc(v)}">Save link</button>
+ <label class="f" style="margin-top:6px">Key<input id="gsRelayKey" placeholder="the text between the quotes on the line const KEY = '…'" autocomplete="off" spellcheck="false" value="${esc(r.key||'')}"></label>
+ <p class="note">Already filled in if you copied the script on this device or while signed in to your account. If it's empty, copy it from your script.</p>
+ <button type="button" style="width:100%" data-a="slGsSaveLink" data-v="${esc(v)}">Save link</button><p id="gsLinkMsg" class="note" role="status" aria-live="polite"></p>
  <p class="note">The script only answers Campaign Table's key and only calls Google Drive, Docs and Slides. To turn it off later: Deploy, Manage deployments, Archive.</p></div>
  <button type="button" class="ghost" style="width:100%;margin-top:6px" data-a="slGsMenu" data-v="${esc(v)}">Back</button>`)}
 function gsSheet(v){const{k,x}=gsItem(v);if(!x)return;const g=x.g,M=GMIME[k],busy=GS.busy.has(x.id),G=window.CTGoogle,rel=!!(G&&G.relayOn()),on=G&&G.configured()&&G.supported(),tok=on&&G.token();if(on&&!rel)G.load().catch(()=>{});
@@ -2707,13 +2709,22 @@ async function gsAct(a,v){const{k,x}=gsItem(v);if(!x)return;
   code=code.replace('__CAMPAIGN_TABLE_KEY__',r.key);let ok=false;try{await navigator.clipboard.writeText(code);ok=true}catch(e){}
   const box=$('#gsCode');if(box)box.innerHTML=ok?'<p class="note">Copied. Now paste it into a new project at script.google.com.</p>':`<p class="note">Copying is blocked here. Select all of this and copy it:</p><textarea readonly rows="6" style="width:100%;font:12px monospace">${esc(code)}</textarea>`;
   if(ok)toast('Script copied');return}
- if(a==='slGsSaveLink'){const u=($('#gsRelayUrl')?.value||'').trim().replace(/\?.*$/,''),r=CTGoogle.relay();
-  if(!GS_RELAY_URL.test(u)){toast('Paste the Web app URL: it starts with https://script.google.com/ and ends with /exec.');return}
-  if(!r||!r.key){toast('Tap Copy the script first, then deploy that script.');return}
+ if(a==='slGsSaveLink'){const say=t=>{const m=$('#gsLinkMsg');if(m){m.textContent=t;m.style.color=t?'var(--bad,#b3302a)':''}};say('');
+  // Take the /exec address out of whatever was pasted (Apps Script's copy button can bring the deployment ID along with it).
+  const raw=($('#gsRelayUrl')?.value||''),um=raw.match(/https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/[\w-]{20,}\/exec/),u=um?um[0]:'';
+  const typed=($('#gsRelayKey')?.value||'').trim().replace(/^['"\s]+|['";\s]+$/g,''),r=CTGoogle.relay()||{},key=typed||r.key||'';
+  if(!u){say("That isn't the web app link. In the script, tap Deploy, Manage deployments, and copy the Web app URL: it starts with https://script.google.com/macros/s/ and ends with /exec.");return}
+  if(!key){say("The key is missing on this device. Open your script, copy the text between the quotes on the line const KEY = '…', and paste it into Key.");return}
+  if($('#gsRelayUrl'))$('#gsRelayUrl').value=u;
   const b=$('#gsLinkSheet button[data-a=slGsSaveLink]');if(b){b.disabled=true;b.textContent='Checking the link…'}
-  const prev=r.url;CTGoogle.setRelay({url:u,key:r.key});
-  try{const email=await CTGoogle.relayWho();await gsRelaySave({url:u,key:r.key,email});GS.ct=null;GS.lastPoll=0;gsSheet(v);toast('Google linked'+(email?': '+email:'')+'. Every device signed in to your account uses it now.')}
-  catch(e){CTGoogle.setRelay({url:prev,key:r.key});if(b){b.disabled=false;b.textContent='Save link'}toast(e&&e.message?String(e.message):'That link did not answer. Check the deployment and try again.')}return}
+  const prev=CTGoogle.relay();CTGoogle.setRelay({url:u,key});
+  try{const email=await CTGoogle.relayWho();await gsRelaySave({url:u,key,email});GS.ct=null;GS.lastPoll=0;gsSheet(v);toast('Google linked'+(email?': '+email:'')+'. Every device signed in to your account uses it now.')}
+  catch(e){CTGoogle.setRelay(prev||null);if(b){b.disabled=false;b.textContent='Save link'}
+   const m=String(e&&e.message||'');
+   say(/different key/.test(m)?"The script answered, but its key doesn't match the one here. Copy the text between the quotes on the script's line const KEY = '…' into Key and tap Save link again."
+    :/Google page/.test(m)?"The link opened a Google page instead of the script. In Deploy, Manage deployments, check Who has access is Anyone, then copy the Web app URL again."
+    :/Could not reach/.test(m)?"This device couldn't reach the script at all. Check the internet connection. If you're on a school or work network, it may block script.google.com."
+    :"The script answered with an error: "+(m||'unknown')+". If it mentions authorization, open the script, tap Run on the authorize function once and allow it.")}return}
  if(a==='slGsLinkOff'){if(await ask('Remove your Google link?','Syncing stops on all your devices until you link Google again. Your docs, decks and the Google copies stay as they are. The script stays in your Google account until you archive it there.')){await gsRelaySave(null);toast('Google link removed.')}gsSheet(v);return}
  if(a==='slGsConnect'){if(await gsTok(k))gsSheet(v);return}
  if(a==='slGsSwap'){try{await CTGoogle.connect(true);GS.ct=null;gsSheet(v)}catch(e){toast(e&&e.code==='auth'?String(e.message||'Google sign-in did not finish.'):gsErr(e,k));gsSheet(v)}return}
