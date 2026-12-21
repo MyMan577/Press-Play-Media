@@ -5764,6 +5764,22 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
         <div class="menu-item">
           <div class="menu-item-head">
             <div class="menu-item-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Download track</span>
+            </div>
+            <label class="qb-toggle"><input type="checkbox" class="qb-checkbox" data-qb="download"> Quick bar</label>
+          </div>
+          <div class="menu-item-slot" data-slot="download">
+            <button class="pill-btn" id="download-btn" type="button" title="Save the whole track: the original file, same name, nothing changed" aria-label="Download this track" data-item-wrapper="download">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Download</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="menu-item">
+          <div class="menu-item-head">
+            <div class="menu-item-title">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
               <span>Stem separator</span>
             </div>
@@ -18805,7 +18821,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // real listeners already attached above) that we relocate between the
   // quick bar row and its slot inside the settings menu, rather than
   // cloning or rebuilding anything.
-  const QUICKBAR_ORDER = ['info', 'eq', 'boost', 'fx', 'speed', 'marks', 'abloop', 'cast', 'cutter', 'stems', 'mashup', 'spatial', 'sleep', 'framestep', 'viewmode', 'vizsens', 'latency', 'memc', 'upscale', 'appearance'];
+  const QUICKBAR_ORDER = ['info', 'eq', 'boost', 'fx', 'speed', 'marks', 'abloop', 'cast', 'cutter', 'download', 'stems', 'mashup', 'spatial', 'sleep', 'framestep', 'viewmode', 'vizsens', 'latency', 'memc', 'upscale', 'appearance'];
   const QUICKBAR_DEFAULT = ['speed', 'marks', 'abloop', 'cutter', 'sleep'];
   const QUICKBAR_KEY = 'playerQuickBar';
   // Hard cap: the pill row lives in the same fixed-size column as the
@@ -30050,7 +30066,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
           row('Channels', n && n.ch ? chans(n.ch) : ''), row('Bitrate', kbps ? kbps.toLocaleString() + ' kbps' + (n && n.bitrate ? '' : ' (average)') : ''),
           row('Decoder', n && n.decoder ? n.decoder : '')]) +
         section('File', [row('Name', t.fileName), row('Size', t.size ? formatBytes(t.size) : ''), row('Folder', t.folder), row('Where', where(t), true),
-          row('Added', added ? when(added) : ''), row('Playlists', lists.join(', ')), row('In library', libN ? libPos + ' of ' + libN : '')]) +
+          row('Added', added ? when(added) : ''), row('Playlists', lists.join(', ')), row('In library', libN ? libPos + ' of ' + libN : ''),
+          '<button type="button" class="si-dl" id="song-info-download">Download track</button>']) +
         section('Listening', [row('Plays', pl && pl.count ? pl.count.toLocaleString() : 'Not yet'), row('Time listened', pl && pl.totalMs ? spent(pl.totalMs) : ''),
           row('Last played', pl && pl.lastPlayed ? when(pl.lastPlayed) : '')]);
     }
@@ -30093,6 +30110,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     ov.querySelector('#song-info-close').addEventListener('click', close);
     ov.querySelector('#song-info-cancel').addEventListener('click', () => { editing = false; render(); });
     ov.querySelector('#song-info-save').addEventListener('click', save);
+    bodyEl.addEventListener('click', (e) => { if (e.target.closest('#song-info-download')) window.ppDownloadTrack(tracks[idx]); });
     editBtn.addEventListener('click', () => { editing = !editing; render(); });
     ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
     bodyEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && editing) save(); });
@@ -30102,6 +30120,157 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       if (ov.classList.contains('open') && !editing && currentIndex !== -1){ const was = idx; idx = currentIndex; if (was !== idx) native = null; render(); }
     }));
     window.ppSongInfo = open;
+  })();
+  // ---------- Download track (Player Menu > Download track, its quick bar pill, or Song info) ----------
+  // Saves the whole song or video as it came in: the same bytes under the same file name, never re-encoded, so its sound,
+  // tags, cover and anything else inside stay as they were. What only the library knows (a cover you picked, lyrics or
+  // subtitles, tags you edited) goes next to it in files of the same name, because putting it inside would change the file.
+  (function(){
+    const btn = document.getElementById('download-btn');
+    let busy = false;
+    const stemOf = n => n.replace(/\.[^.]+$/, '');
+    const b64Of = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+    const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
+
+    function fallbackName(t){
+      const ext = (t.convertedFromVideo ? t._origExt : t.ext) || (t.kind === 'video' ? 'mp4' : 'mp3');
+      return (String(t.title || 'track').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').trim().slice(0, 150) || 'track') + '.' + ext;
+    }
+    function nameOf(t){ return String(t.fileName || '').split(/[\\/]/).pop().trim(); }
+
+    // The tags inside the file, in the library's own names. {} when it has none or they cannot be read.
+    async function tagsInFile(t, blob){
+      try {
+        if (t.nativeUri){
+          const r = await PPNative.lib.mediaDetails([t.nativeUri]), o = (r && r.items && r.items[0]) || {};
+          return { title: o.title, artist: o.artist, album: o.album, albumArtist: o.albumArtist, composer: o.composer, genre: o.genre, year: o.year, trackNo: o.track, disc: o.disc };
+        }
+        if (!blob) return {};
+        const J = await jsmediatagsReady; if (!J) return {};
+        const tags = await new Promise(res => { setTimeout(() => res(null), 4000); J.read(blob, { onSuccess: x => res(x.tags), onError: () => res(null) }); });
+        if (!tags) return {};
+        const one = k => { const v = tags[k], d = v && typeof v === 'object' && 'data' in v ? v.data : v; return d == null ? '' : String(typeof d === 'object' ? (d.track || d.disk || '') : d).trim(); };
+        const first = (...ks) => { for (const k of ks){ const v = one(k); if (v) return v; } return ''; };
+        return { title: tags.title, artist: tags.artist, album: tags.album, genre: tags.genre, year: tags.year, trackNo: tags.track,
+          disc: first('TPOS', 'disk', 'DISCNUMBER', 'discnumber'), albumArtist: first('TPE2', 'aART', 'ALBUMARTIST', 'albumartist', 'ALBUM ARTIST'), composer: first('TCOM', '\u00a9wrt', 'COMPOSER', 'composer'),
+          picture: tags.picture ? new Uint8Array(tags.picture.data) : null, lyrics: typeof tags.lyrics === 'string' ? tags.lyrics : (tags.lyrics && tags.lyrics.lyrics) || '' };
+      } catch(e){ return {}; }
+    }
+    // Tags changed in the library that the file does not have
+    function editedTags(t, inFile, name){
+      const NUM = { year: 1, trackNo: 1, disc: 1 };
+      const LABEL = { title: 'Title', artist: 'Artist', album: 'Album', albumArtist: 'Album artist', composer: 'Composer', genre: 'Genre', year: 'Year', trackNo: 'Track number', disc: 'Disc' };
+      const norm = (k, v) => v == null ? '' : NUM[k] ? String(parseInt(String(v).split('/')[0], 10) || '') : String(v).trim();
+      const lines = [];
+      Object.keys(LABEL).forEach(k => {
+        const mine = norm(k, t[k]), theirs = norm(k, inFile[k]);
+        if (!mine || mine === theirs) return;
+        if (k === 'title' && !theirs && mine === stemOf(name)) return;               // no title tag: the library shows the file name
+        if (k === 'artist' && (mine === 'Unknown artist' || mine === 'Video')) return;   // what the library shows for "none"
+        lines.push(LABEL[k] + ': ' + mine);
+      });
+      return lines;
+    }
+    async function sameBytes(blob, bytes){
+      if (!bytes || blob.size !== bytes.length) return false;
+      const a = new Uint8Array(await blob.arrayBuffer());
+      for (let i = 0; i < a.length; i++) if (a[i] !== bytes[i]) return false;
+      return true;
+    }
+    // A video added in the browser gets a frame of itself as its picture: that is not something to keep apart
+    async function isOwnFrame(t, blob){
+      const w = t.width || t._origWidth, h = t.height || t._origHeight;
+      if ((t.nativeUri && !t.nativeLocal) || !w || !h || !/jpeg/.test(blob.type) || !(t.kind === 'video' || t.convertedFromVideo)) return false;
+      try {
+        const b = await createImageBitmap(blob), fw = Math.min(1920, w), same = b.width === fw && Math.abs(b.height - fw * h / w) <= 1;
+        if (b.close) b.close();
+        return same;
+      } catch(e){ return false; }
+    }
+    function toSrt(cues, off, text){
+      const at = s => { const ms = Math.max(0, Math.round((s + off) * 1000)), p = (n, w) => String(n).padStart(w, '0');
+        return p(Math.floor(ms / 3600000), 2) + ':' + p(Math.floor(ms / 60000) % 60, 2) + ':' + p(Math.floor(ms / 1000) % 60, 2) + ',' + p(ms % 1000, 3); };
+      return cues.filter(text).map((c, i) => (i + 1) + '\n' + at(c.start) + ' --> ' + at(c.end) + '\n' + text(c) + '\n').join('\n');
+    }
+
+    // [{ end: what follows the song's name, blob, what, cover }]
+    async function extrasOf(t, blob, name){
+      const out = [], inFile = await tagsInFile(t, blob);
+      const add = (end, what, text) => out.push({ end, what, blob: new Blob([text], { type: 'text/plain' }) });
+      const art = t.artDbId ? await dbGet(t.artDbId) : null;
+      if (art && art.size && !(await sameBytes(art, inFile.picture)) && !(await isOwnFrame(t, art))) out.push({ end: '.' + coverExt(art), what: 'cover', blob: art, cover: true });
+      const lrc = ppJson(PP_LRC_KEY)[t.dbId] || '', subs = getSavedSubtitleEntry(t.dbId);
+      if (lrc.trim() && lrc.trim() !== (inFile.lyrics || '').trim()) add('.lrc', 'lyrics', lrc);
+      if (subs){
+        // a song's words are often saved both ways: once is enough
+        if (t.kind === 'video' || !lrc.trim()) add('.srt', t.kind === 'video' ? 'subtitles' : 'lyrics', toSrt(subs.cues, subs.offset, c => c.text));
+        if (subs.cues.some(c => c.tr)) add('.' + ((subs.trLang || '').replace(/[^\w-]/g, '') || 'translated') + '.srt', 'translation', toSrt(subs.cues, subs.offset, c => c.tr));
+      }
+      const edits = editedTags(t, inFile, name);
+      if (edits.length) add('.details.txt', 'edited details', edits.join('\n') + '\n');
+      return out;
+    }
+    const listOf = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+
+    function browserSave(blob, name){
+      const url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
+    }
+
+    async function download(t){
+      if (!t){ showToast('Play something first.'); return; }
+      if (t.remoteUrl && !t.nativeUri){ showToast('This plays from the internet or another device, so there is no file here to save.'); return; }
+      if (busy){ showToast('Still saving the last one…'); return; }
+      busy = true; if (btn) btn.disabled = true;
+      try {
+        const P = window.Capacitor && Capacitor.Plugins, app = !!(P && P.PPBackup && P.PPBackup.saveFile);
+        const blob = t.nativeUri ? null : (await dbGet(t.dbId)) || (t.url ? await fetch(t._origUrl || t.url).then(r => r.blob()) : null);
+        if (!t.nativeUri && !(blob && blob.size)) throw new Error('its file could not be found');
+        let name = nameOf(t) || (t.nativeUri && !t.nativeLocal ? '' : fallbackName(t)), kept = [], place = '';
+        if ((t.size || 0) > 60 * 1024 * 1024) showToast('Saving ' + (t.title || 'the file') + '…');
+        const extras = await extrasOf(t, blob, name || fallbackName(t));
+
+        if (t.nativeUri && app){
+          const list = [];
+          for (const x of extras) list.push({ end: x.end, what: x.what, cover: !!x.cover, data: await b64Of(x.blob) });
+          const r = await P.PPBackup.saveFile({ uri: t.nativeUri, name, fallback: fallbackName(t), extras: list });
+          name = r.name || name; place = r.location || ''; kept = (r.kept || '').split('|').filter(Boolean);
+          if (r.failed) showToast('Could not save its ' + listOf(r.failed.split('|').filter(Boolean)) + '.', 'warn');
+        } else if (t.nativeUri){
+          throw new Error('this needs Android 10 or newer');
+        } else {
+          if (!name) name = fallbackName(t);
+          const base = stemOf(name), files = [{ blob, name }].concat(extras.map(x => ({ blob: x.blob, name: base + x.end })));
+          kept = extras.map(x => x.what);
+          if (P && P.PPBackup){
+            // Kept inside the app's own storage: a plain type, so Android leaves the file name as it is
+            for (const f of files) await window.ppSaveBlob(new Blob([f.blob], { type: 'application/octet-stream' }), f.name);
+            place = 'Download/Press Play';
+          } else {
+            let shared = false;
+            if (isIOS() && navigator.canShare){   // iPhone and iPad: one share sheet with every file in it ("Save to Files")
+              const F = files.map(f => new File([f.blob], f.name, { type: t.convertedFromVideo && f.blob === blob ? 'video/mp4' : f.blob.type || 'application/octet-stream' }));
+              if (navigator.canShare({ files: F })){
+                try { await navigator.share({ files: F }); shared = true; }
+                catch(e){ if (e && e.name === 'AbortError') return; }
+              }
+            }
+            if (!shared) for (let i = 0; i < files.length; i++){
+              if (i) await new Promise(r => setTimeout(r, 400));   // browsers drop downloads started in the same moment
+              browserSave(files[i].blob, files[i].name);
+            }
+          }
+        }
+        kept = kept.filter((x, i) => kept.indexOf(x) === i);
+        showToast((place ? 'Saved ' : 'Downloaded ') + name + (kept.length ? ' with its ' + listOf(kept) : '') + (place ? ' to ' + place : '') + '.' +
+          (t.cueStart != null ? ' This song is part of one album file, so you got the whole file.' : ''));
+      } catch(e){
+        showToast('Could not save this track: ' + ((e && e.message) || 'unknown error'), 'error');
+      } finally { busy = false; if (btn) btn.disabled = false; }
+    }
+    window.ppDownloadTrack = download;
+    if (btn) btn.addEventListener('click', () => download(tracks[currentIndex]));
   })();
   // =====================================================================
   // Extras: M3U export/import, bookmarks, LRC lyrics, ReplayGain, Open URL,
@@ -40369,6 +40538,9 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     border-radius:calc(10px*var(--ui-round,1)); padding:10px 12px; outline:none; }
   #song-info-panel .si-field input:focus{ border-color:var(--accent); }
   #song-info-panel .si-note, #song-info-panel .si-empty{ font-size:12px; color:var(--text-dim); margin:8px 0 0; }
+  #song-info-panel .si-dl{ display:block; width:100%; margin-top:10px; font:inherit; font-size:14px; font-weight:600; padding:11px; border-radius:calc(12px*var(--ui-round,1));
+    border:1px solid var(--line); background:none; color:var(--text); cursor:pointer; }
+  #song-info-panel .si-dl:active{ border-color:var(--accent); color:var(--accent); }
   #song-info-panel .si-empty{ padding:24px 0; text-align:center; font-size:13.5px; }
   #song-info-panel .si-foot{ display:flex; gap:10px; padding:12px 16px 14px; border-top:1px solid var(--line); }
   #song-info-panel .si-foot[hidden]{ display:none; }
@@ -52558,7 +52730,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
           ['r1','Right edge, top'],['r2','Right edge, middle'],['r3','Right edge, bottom']]
   };
   var EL_CHOICES = [['shuffle-btn','Shuffle'],['repeat-btn','Repeat'],['prev-btn','Previous'],['next-btn','Next'],['extras-btn','Bookmarks, chapters & lyrics'],
-    ['cutter-btn','Trim & clip'],['eq-btn','Equalizer'],['menu-btn','Player menu'],['immersive-btn','Fullscreen (music)'],['fullscreen-btn','Fullscreen (video)'],
+    ['cutter-btn','Trim & clip'],['download-btn','Download track'],['eq-btn','Equalizer'],['menu-btn','Player menu'],['immersive-btn','Fullscreen (music)'],['fullscreen-btn','Fullscreen (video)'],
     ['snap-btn','Snapshot (video)'],['rotate-btn','Rotate (video)'],['to-audio-btn','Switch to audio (video)']];
   function spotVals(k){ var x = S.spots && S.spots[k]; return x && typeof x === 'object' ? x : {}; }
   function spotChoices(){
@@ -53831,7 +54003,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 // Music player layouts Big cover, Up next and Turntable: the parts CSS cannot draw (list in pp-layouts.js, look in pp-layouts-more.css).
 (function(){
   var body = document.body, $ = function(id){ return document.getElementById(id); };
-  var NAMES = { 'speed-btn':'Speed', 'extras-btn':'Marks', 'ab-loop-btn':'A-B', 'cutter-btn':'Cut', 'sleep-btn':'Timer', 'eq-btn':'EQ', 'boost-btn':'Boost',
+  var NAMES = { 'speed-btn':'Speed', 'extras-btn':'Marks', 'ab-loop-btn':'A-B', 'cutter-btn':'Cut', 'download-btn':'Download', 'sleep-btn':'Timer', 'eq-btn':'EQ', 'boost-btn':'Boost',
     'fx-btn':'Effects', 'cast-btn':'Cast', 'song-info-btn':'Info', 'ppv-btn':'Stems', 'mashup-btn':'Mashup', 'spatial-btn':'Space', 'customize-btn':'Look', 'viz-sens-btn':'Sens.' };
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
   // short names for the pills (Big cover and Up next show them)
@@ -53868,7 +54040,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     list.innerHTML = '<div class="pn-h">Up next</div>' + (ids.length ? ids.map(function(i, k){
       var t = tr[i] || {}, art = arts[k];
       return '<button type="button" class="pn-row" data-i="' + i + '">' + (art ? '<img alt="" loading="lazy" src="' + esc(art) + '" onerror="this.replaceWith(document.createElement(\'i\'))">' : '<i></i>') +
-        '<span><b>' + esc(t.title || 'Untitled') + '</b><small>' + esc(t.artist || '') + '</small></span></button>';
+        '<span><b>' + esc(t.title || 'Untitled') + '</b><small>' + esc(t.artist && t.artist !== 'Video' && t.artist !== 'Unknown artist' ? t.artist : '') + '</small></span></button>';   // a video with no artist reads "Video": left out
     }).join('') : '<div class="pn-none">Nothing after this song</div>');
     body.style.setProperty('--pl-next-h', list.offsetHeight + 'px');
   }
@@ -54048,7 +54220,10 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (!W || !H || getComputedStyle(vw).display === 'none'){ hide(); return; }
     // the box unscaled (a beat may be scaling it): the scale is about its middle, so the middle holds
     var wr = vw.getBoundingClientRect(), mx = wr.left + wr.width / 2, my = wr.top + wr.height / 2;
-    var c = { l:mx - W / 2, t:my - H / 2, r:mx + W / 2, b:my + H / 2 };
+    var c = { l:mx - W / 2, t:my - H / 2, r:mx + W / 2, b:my + H / 2 }, wb = c;
+    // round a video the bars go round the picture itself, which can be smaller than the cover box (pp-video-layouts.js)
+    var pic = body.classList.contains('pl-vlay') && window.PPVideoFit && PPVideoFit.pic && PPVideoFit.pic();
+    if (pic && pic.w > 20 && pic.h > 20){ c = { l:pic.x, t:pic.y, r:pic.x + pic.w, b:pic.y + pic.h }; W = pic.w; H = pic.h; }
     var f = { l:0, t:0, r:window.innerWidth, b:window.innerHeight };
     var tb = box($('menu-btn')) || box($('immersive-btn')); f.t = tb ? tb.bottom + 4 : 50;
     // anything on the player page beside the cover bounds the room on that side
@@ -54059,12 +54234,23 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       else if (r.right <= c.l + 2) f.l = Math.max(f.l, r.right + 6);
       else if (r.left >= c.r - 2) f.r = Math.min(f.r, r.left - 6);
     });
+    // Turntable round a video: the bars round the record keep off the picture and the title beside the record
+    if (body.classList.contains('pl-vlay') && mode() === 'deck'){
+      var vp = window.PPVideoFit && PPVideoFit.picAny && PPVideoFit.picAny(), tt = box($('np-title'));
+      var obs = []; if (vp) obs.push({ left:vp.x, top:vp.y, right:vp.x + vp.w, bottom:vp.y + vp.h }); if (tt) obs.push(tt);
+      obs.forEach(function(r){
+        if (r.bottom <= c.t + 2) f.t = Math.max(f.t, r.bottom + 4);
+        else if (r.top >= c.b - 2) f.b = Math.min(f.b, r.top - 4);
+        else if (r.right <= c.l + 2) f.l = Math.max(f.l, r.right + 4);
+        else if (r.left >= c.r - 2) f.r = Math.min(f.r, r.left - 4);
+      });
+    }
     f.l = Math.min(f.l, c.l); f.t = Math.min(f.t, c.t); f.r = Math.max(f.r, c.r); f.b = Math.max(f.b, c.b);
     var m = mode(), rad = getComputedStyle(vw).borderTopLeftRadius || '0', kind, R = 0, row = null;
     var round = m === 'deck' || (/%$/.test(rad) && parseFloat(rad) >= 49) || parseFloat(rad) >= Math.min(W, H) / 2 - 1;
     if (m === 'deck'){ kind = 'ring'; R = W * 0.535 + 3; }              // outside the platter's rim (it sits 3.5% past the record)
     else if (round){ kind = 'ring'; R = Math.min(W, H) / 2 + 5; }
-    else if (m === 'big' || m === 'next') kind = 'row';
+    else if (m === 'big' || m === 'next' || pic) kind = 'row';     // round a video: a row in the band kept under it
     else {
       kind = 'rect';
       // no room on any side (the cover fills its room): a row over its foot instead
@@ -54079,12 +54265,12 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       else row = { base:c.b - Math.max(8, Math.min(H * 0.03, 16)), h:Math.min(H * 0.22, 92), over:true };
     }
     // the canvas is the room, placed in the cover box's own coordinates
-    var k = [kind, Math.round(f.l - c.l), Math.round(f.t - c.t), Math.round(f.r - f.l), Math.round(f.b - f.t), W, H, row && row.over].join(',');
+    var k = [kind, Math.round(f.l - wb.l), Math.round(f.t - wb.t), Math.round(f.r - f.l), Math.round(f.b - f.t), W, H, row && row.over].join(',');
     dpr = Math.min(2, window.devicePixelRatio || 1);
     if (k !== key){
       key = k;
       var s = cv.style;
-      s.left = Math.round(f.l - c.l) + 'px'; s.top = Math.round(f.t - c.t) + 'px';
+      s.left = Math.round(f.l - wb.l) + 'px'; s.top = Math.round(f.t - wb.t) + 'px';
       s.width = Math.round(f.r - f.l) + 'px'; s.height = Math.round(f.b - f.t) + 'px';
       cv.width = Math.round((f.r - f.l) * dpr); cv.height = Math.round((f.b - f.t) * dpr);
       cv.classList.toggle('pv-over', !!(row && row.over));
@@ -54124,7 +54310,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (P.kind === 'ring'){
       var R = P.R;
       return { at:function(u){ var a = -Math.PI / 2 + u * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); return [P.cx + x * R, P.cy + y * R, x, y]; },
-        path:function(d){ ctx.beginPath(); ctx.arc(P.cx, P.cy, R + d, 0, Math.PI * 2); }, len:Math.PI * 2 * R, L0:Math.min(R * 0.34, 78) };
+        path:function(d){ ctx.beginPath(); ctx.arc(P.cx, P.cy, R + d, 0, Math.PI * 2); }, len:Math.PI * 2 * R,
+        // round a video the record is small (the picture has the room): longer bars, so they still read; room() keeps them on screen
+        L0:body.classList.contains('pl-vlay') ? Math.min(Math.max(R * 0.55, 36), 78) : Math.min(R * 0.34, 78) };
     }
     var ax = P.cw / 2 + g, ay = P.ch / 2 + g, rc = Math.min(Math.max(P.r + g, Math.min(ax, ay) * 0.22), Math.min(ax, ay));
     var sx = ax - rc, sy = ay - rc, q = Math.PI * rc / 2, segs = [2 * sx, q, 2 * sy, q, 2 * sx, q, 2 * sy, q], L = 4 * (sx + sy) + 4 * q;
@@ -54353,6 +54541,20 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   }
   html.pp-native-video body.player-layout[data-pl-player].pl-vlay #vl-amb{ clip-path:var(--vl-ahole, none); }
 
+  /* sideways the video tools sit in the top bar, left of its own buttons (pp-video-layouts.js sets its right end) */
+  #vl-tb{ display:none; }
+  body.player-layout[data-pl-player].pl-vlay > #vl-tb:has(> #video-tools){
+    display:flex; position:fixed; z-index:76; top:var(--cv-t, 6px); height:40px; align-items:center; pointer-events:none; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools{
+    position:static !important; inset:auto !important; translate:none !important; transform:none !important; display:flex; flex-wrap:nowrap; align-items:center; gap:0;
+    margin:0; padding:0; opacity:1; pointer-events:auto; background:none; border:none; box-shadow:none; z-index:auto; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools > div:has(> #snap-btn){ display:flex; gap:0; }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools .video-tool-btn{
+    width:38px; height:38px; background:transparent; border-color:transparent; border-radius:calc(10px*var(--ui-round,1)); color:var(--text); }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools .video-tool-btn svg{ width:21px; height:21px; filter:drop-shadow(0 1px 3px rgba(0,0,0,.8)); }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools .video-tool-btn.toggled{ color:var(--accent); }
+  body.player-layout.player-layout[data-pl-player].pl-vlay #vl-tb > #video-tools :is(#subtitle-dropdown, #filter-dropdown, #pip-dropdown){ top:calc(100% + 8px); bottom:auto; }
+
   /* the frame counter, off the picture (pp-video-layouts.js picks the spot) */
   body.player-layout[data-pl-player] > #fps-counter.vl-fps{ position:fixed !important; right:auto !important; bottom:auto !important; z-index:78; translate:none; }
   /* a video with no artist: the layouts leave out the "Video" line */
@@ -54566,6 +54768,13 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   }
 
   // ---------------- 2. a music layout with a video ----------------
+  // the bars' band under the picture, when Visualizer > Show round videos is on (pp-layout-viz.js draws them there)
+  var VIZ_BAND = 70;
+  function vizRound(){
+    if (window.ppLite) return false;
+    var L = window.__ppVizLevels && window.__ppVizLevels();
+    return !!(L && L.video && L.style !== 'off');
+  }
   function layoutRadius(){
     var f = body.getAttribute('data-lsa-art-frame'), m = body.getAttribute('data-lsa-mode');
     if (m === 'next' || f === 'edge') return 0;
@@ -54578,6 +54787,26 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var r = rect(ring); if (!r) return null;
     var room = body.getAttribute('data-lsa-art-room'), m = body.getAttribute('data-lsa-mode');
     var slot = { x:r.left, y:r.top, w:r.width, h:r.height };
+    // Visualizer > Show round videos: the bars stand in a row under the picture, so keep a band free for them there
+    // (the picture gives up a little height when the page leaves none)
+    // (the picture and its band move up into free room above first, and give up a little height only when there is none)
+    if (vizRound()){
+      var lim = innerHeight - 4, top = 0;
+      [$('pl-back'), $('menu-btn'), $('pl-tb-own'), $('vl-tb')].forEach(function(e){ var q = shown(e) && rect(e); if (q && q.top < innerHeight / 3) top = Math.max(top, q.bottom + 6); });
+      ['now-playing', 'controls-col', 'pl-next', 'extra-transport', 'pl-lq'].forEach(function(id){
+        var e = $(id), q = shown(e) && rect(e);
+        if (!q || q.left >= slot.x + slot.w - 2 || q.right <= slot.x + 2) return;
+        if (q.top >= slot.y + slot.h * .5) lim = Math.min(lim, q.top);
+        else if (q.bottom <= slot.y + slot.h * .5) top = Math.max(top, q.bottom + 6);
+      });
+      if (slot.y + slot.h > lim - VIZ_BAND){
+        var bx = nativeOn() ? { w:1, h:1 } : box(), fit = fitIn(slot.w, slot.h, frameAR() * bx.w / bx.h), room0 = lim - VIZ_BAND - top;
+        if (room0 >= fit.h){                                   // it fits: the picture and its band, in the middle of the free room
+          var y = top + (lim - top - fit.h - VIZ_BAND) / 2;
+          slot = { x:slot.x, y:Math.min(slot.y + (slot.h - fit.h) / 2, y), w:slot.w, h:fit.h };
+        } else if (room0 > fit.h * .55) slot = { x:slot.x, y:top, w:slot.w, h:room0 };
+      }
+    }
     // a card bigger than the picture (Square card, Fill the room, Up next): the picture sits whole in the middle of it,
     // on the blurred copy of itself the card draws
     var res = pictureAt(slot, (room === 'square' || room === 'fill') && m !== 'next' ? 0 : layoutRadius());
@@ -54721,11 +54950,21 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 
   // ---------------- the video tools: off the picture, into the controls ----------------
   var vt = $('video-tools'), vtHome = vt && vt.parentNode, vtNext = vt && vt.nextSibling;
+  // Upright they get a row under the title. Sideways the column has no height to spare (the quick pills fell off its
+  // foot and had to be scrolled to), while the top bar is long and nearly empty: they go there, left of fullscreen.
+  var vtBar = document.createElement('div'); vtBar.id = 'vl-tb'; body.appendChild(vtBar);
   function tools(){
     if (!vt) return;
     var want = body.hasAttribute('data-pl-player') && body.classList.contains('pl-vlay'), col = $('controls-col'), np = $('now-playing');
-    if (want && col && vt.parentNode !== col){ col.insertBefore(vt, np && np.parentNode === col ? np.nextSibling : col.firstChild); }
-    else if (!want && vt.parentNode !== vtHome){ vtHome.insertBefore(vt, vtNext && vtNext.parentNode === vtHome ? vtNext : null); }
+    if (want && LAND.matches){ if (vt.parentNode !== vtBar) vtBar.appendChild(vt); }
+    else if (want && col){ if (vt.parentNode !== col) col.insertBefore(vt, np && np.parentNode === col ? np.nextSibling : col.firstChild); }
+    else if (vt.parentNode !== vtHome){ vtHome.insertBefore(vt, vtNext && vtNext.parentNode === vtHome ? vtNext : null); }
+    // the bar's right end: left of the top bar's own buttons (fullscreen, menu, CC, Back to video)
+    if (vt.parentNode === vtBar){
+      var rx = innerWidth;
+      ['menu-btn', 'immersive-btn', 'pl-tb-own'].forEach(function(id){ var r = shown($(id)) && rect($(id)); if (r && r.top < 90 && r.width) rx = Math.min(rx, r.left); });
+      var rr = Math.round(innerWidth - rx + 6) + 'px'; if (vtBar.style.right !== rr) vtBar.style.right = rr;
+    }
   }
 
   // ---------------- the frame counter: a spot of its own, off the picture ----------------
@@ -54749,7 +54988,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var W = innerWidth, H = innerHeight, P = { left:pic.x, top:pic.y, right:pic.x + pic.w, bottom:pic.y + pic.h };
     // what it must keep clear of
     var obs = [P];
-    ['pl-back', 'menu-btn', 'immersive-btn', 'pl-tb-own', 'pl-next', 'now-playing', 'pl-pin-btn', 'video-tools'].forEach(function(id){ var r = shown($(id)) && rect($(id)); if (r) obs.push(r); });
+    ['pl-back', 'menu-btn', 'immersive-btn', 'pl-tb-own', 'pl-next', 'now-playing', 'pl-pin-btn', 'video-tools', 'vl-tb'].forEach(function(id){ var r = shown($(id)) && rect($(id)); if (r) obs.push(r); });
     var cc = $('controls-col');
     [].forEach.call(cc ? cc.children : [], function(el){ var r = shown(el) && rect(el); if (r) obs.push(r); });
     var strip = $('extra-transport'), sr = shown(strip) && rect(strip); if (sr) obs.push(sr);
@@ -54827,7 +55066,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     fpsPlace(vl ? lastPic : full ? fullPic() : null);
     artistLine();
   }
-  window.PPVideoFit = { aspect:aspect, box:box, place:schedule };
+  // pic(): where the picture is on screen in a music layout (viewport px), or null
+  window.PPVideoFit = { aspect:aspect, box:box, place:schedule, pic:function(){ return body.classList.contains('pl-vlay') && body.getAttribute('data-lsa-mode') !== 'deck' ? lastPic : null; },
+    picAny:function(){ return body.classList.contains('pl-vlay') ? lastPic : null; } };
   // Subtitles grow with the picture: sized for a picture about 250px tall (a 16:9 video across a phone held upright), and
   // up to half as big again on a bigger one (the same video filling the screen sideways).
   var subK = '';
@@ -54843,7 +55084,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   var tick = 0;
   setInterval(function(){
     if (!body.hasAttribute('data-pl-player') || !(body.classList.contains('pl-vlay') || body.classList.contains('pl-video'))){ if (last !== '{}') { body.classList.remove('vl-placed'); setVars({}); } if (fpsKey || (fps && fps.parentNode === body)) fpsPlace(null); return; }
-    place(); subSize(); ambient(false); if (++tick % 4 === 0) coverPic(false);
+    tools(); place(); subSize(); ambient(false); if (++tick % 4 === 0) coverPic(false);
   }, 250);
   window.addEventListener('resize', schedule);
   window.addEventListener('ppstudio', function(){ coverPic(true); schedule(); });
