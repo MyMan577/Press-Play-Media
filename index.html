@@ -48899,8 +48899,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var defs = SCREEN_PARTS[zone]; if (!defs) return;
     var fresh = !L.zones[zone], z = L.zones[zone] || (L.zones[zone] = []);
     L.pmig = L.pmig || {};
+    var keys = defs.map(function(d){ return d[0]; }), made = false;
     if (fresh || !L.pmig[zone]){
-      var keys = defs.map(function(d){ return d[0]; });
+      made = true;
       if (zone === 'set-top'){
         var old = (L.order || {}).settings || [], grp = keys.filter(function(k){ return k.indexOf('sg-') === 0; });
         grp = old.filter(function(k){ return grp.indexOf(k) >= 0; }).concat(grp.filter(function(k){ return old.indexOf(k) < 0; }));
@@ -48910,16 +48911,28 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       } else keys.forEach(function(k){ z.push({ id:uid(), type:'part', o:{ key:k } }); });
       L.pmig[zone] = 1;
     }
-    // one of each part; unknown ones dropped; an essential that went missing comes back where it normally sits
+    // one of each part; unknown ones dropped; an essential that went missing comes back where it normally sits, and so
+    // does a part added to the app after this list was made (it was never removed, the list just predates it: the
+    // Layout group of Settings, added later, stayed hidden on phones whose list was older)
     var seen = {};
     for (var i = 0; i < z.length; i++){ var it = z[i]; if (it.type !== 'part') continue;
       var k = it.o && it.o.key; if (!partDef(zone, k) || seen[k]){ z.splice(i, 1); i--; } else seen[k] = 1; }
+    L.pknown = L.pknown || {};
+    var known = made ? keys : (L.pknown[zone] || keysBefore(zone));
     defs.forEach(function(d, di){
-      if (!d[3] || seen[d[0]] || partWhere(zone, d[0])) return;   // an essential that is on another screen is not missing
+      if (seen[d[0]] || partWhere(zone, d[0])) return;   // a part that is on another screen is not missing
+      if (!d[3] && known.indexOf(d[0]) >= 0) return;    // one the user took off stays off
       var at = z.length;
       for (var j = di + 1; j < defs.length; j++){ var f = z.findIndex(function(x){ return x.type === 'part' && x.o.key === defs[j][0]; }); if (f >= 0){ at = f; break; } }
       z.splice(at, 0, { id:uid(), type:'part', o:{ key:d[0] } }); seen[d[0]] = 1;
     });
+    L.pknown[zone] = keys;
+  }
+  // The parts each screen had before the app kept a note of them (L.pknown): a part not in here is newer than any
+  // list made before then, so an older list without it never had the chance to show it.
+  function keysBefore(zone){
+    var later = { 'set-top': ['sg-layout'] }[zone] || [];
+    return (SCREEN_PARTS[zone] || []).map(function(d){ return d[0]; }).filter(function(k){ return later.indexOf(k) < 0; });
   }
   var partCss = {};
   function partStyle(zone, css){
@@ -48935,7 +48948,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   var partRaf = 0, partMarked = [], partSel = null, subTimer = 0, subDrag = null;
   var PART_GEAR = {
     playlist:['lib', 'Rows'], 'action-row':['lib', 'Top of the list'], 'search-row':['lib', 'Top of the list'],
-    'sg-play':['set', 'Groups'], 'sg-lib':['set', 'Groups'], 'sg-look':['set', 'Groups'], 'sg-data':['set', 'Groups'], 'sg-dl':['set', 'Groups'], 'sg-fun':['set', 'Groups'], 'sg-credits':['set', 'Groups']
+    'sg-play':['set', 'Groups'], 'sg-lib':['set', 'Groups'], 'sg-look':['set', 'Groups'], 'sg-layout':['set', 'Groups'], 'sg-data':['set', 'Groups'], 'sg-dl':['set', 'Groups'], 'sg-fun':['set', 'Groups'], 'sg-credits':['set', 'Groups']
   };
   // The things inside parts. id(el): what it is kept by; hidden(id) / setHidden(id, on); move(el, target, after).
   var SA_KEY = 'ppSettingsArrV1';
