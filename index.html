@@ -5903,6 +5903,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
                 </div>
                 <label class="override-toggle viz-gap"><input type="checkbox" id="viz-spin-toggle"><span>Spin the bars round the cover</span></label>
                 <label class="override-toggle viz-gap"><input type="checkbox" id="viz-thump-toggle"><span>Cover thumps with the beat</span></label>
+                <label class="override-toggle viz-gap"><input type="checkbox" id="viz-video-toggle"><span>Show round videos</span></label>
                 <p class="viz-status" id="viz-pres-note" style="display:none">Square and Bars below draw Bars or Blocks; the other styles are for Ring.</p>
                 <label class="override-toggle viz-gap" id="viz-tilt-row" style="display:none"><input type="checkbox" id="viz-tilt-toggle"><span>Tilt the 3D view with the phone</span></label>
                 <label class="override-toggle viz-gap"><input type="checkbox" id="viz-stem-toggle"><span>Stem visuals (split songs)</span></label>
@@ -21712,6 +21713,10 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   try { vizSpinOn = localStorage.getItem('ppVizSpin') !== '0'; } catch(e){}
   // Visualizer > Cover thumps with the beat: off keeps the cover still in every layout (no kick scale on the cover, no
   // Breathes with the bass in Artwork, no swelling ring or 3D disc). body.viz-no-thump tells the layouts' CSS and scripts.
+  // Visualizer > Show round videos: in the music layouts a video takes the cover's place; the visualizer is drawn round
+  // it only when this is on (off by default). pp-layout-viz.js reads it from __ppVizLevels().video.
+  let vizVideo = false;
+  try { vizVideo = localStorage.getItem('ppVizVideo') === '1'; } catch(e){}
   let vizThump = true;
   try { vizThump = localStorage.getItem('ppVizThump') !== '0'; } catch(e){}
   document.body.classList.toggle('viz-no-thump', !vizThump);
@@ -21775,6 +21780,11 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       paint();
     });
     { const spinTog = document.getElementById('viz-spin-toggle');
+      const videoTog = document.getElementById('viz-video-toggle');
+      if (videoTog){ videoTog.checked = vizVideo; videoTog.addEventListener('change', () => {
+        vizVideo = videoTog.checked;
+        try { localStorage.setItem('ppVizVideo', vizVideo ? '1' : '0'); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
+        vizIdle = false; if (window.PPLayoutViz) PPLayoutViz.refresh(); }); }
       const thumpTog = document.getElementById('viz-thump-toggle');
       if (thumpTog){ thumpTog.checked = vizThump; thumpTog.addEventListener('change', () => {
         vizThump = thumpTog.checked; document.body.classList.toggle('viz-no-thump', !vizThump);
@@ -21846,7 +21856,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   }
   // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualiser widget and the layouts' own visualizer
   // (pp-layout-viz.js), with the chosen style, Spin, and when the last beat landed (a rAF time). Read only, never changed.
-  window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, spin: vizSpinOn, beatAt: vizBeatAt });
+  window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, video: vizVideo, spin: vizSpinOn, beatAt: vizBeatAt });
   let vizLast = 0, vizIdle = false, vizEverLive = false;
   function drawViz(ts){
     const vizLive = audioCtx && isPlaying && currentIndex !== -1;
@@ -53829,7 +53839,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 //   Big cover          a row of bars in the gap under the cover (over the cover's foot when there is no gap)
 //   Up next            a row over the foot of the cover card (it fills the room)
 // Only Bars, Blocks and Pulse (and Off) are drawn here: Wave, Scope and 3D disc need Disc's round cover, so the picker
-// hides them in these layouts and a saved one draws as Bars.
+// hides them in these layouts and a saved one draws as Bars. Round a video (body.pl-vlay) only with Visualizer >
+// Show round videos on (off by default).
 // Nothing here writes styles on the page per frame: the canvas is placed only when the room changes (checked twice a
 // second), and every frame only draws on it.
 (function(){
@@ -53854,11 +53865,13 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden' ? r : null;
   }
-  function hide(){ if (cv && cv.classList.contains('on')){ cv.classList.remove('on'); key = ''; } P = null; }
+  function hide(){ if (cv && cv.classList.contains('on')){ cv.classList.remove('on'); key = ''; } if (cv) cv.removeAttribute('data-row-top'); P = null; }
+  // round a video only with Visualizer > Show round videos (then the captions needn't keep clear of it either)
+  function videoOff(){ var L = window.__ppVizLevels && window.__ppVizLevels(); return body.classList.contains('pl-vlay') && !(L && L.video); }
 
   // ---- where it goes: the room round the cover, between the top bar, the controls and the screen's edges ----
   function place(){
-    if (!owns()){ hide(); return; }
+    if (!owns() || videoOff()){ hide(); return; }
     var vw = wrap(); if (!vw) return;
     var W = vw.offsetWidth, H = vw.offsetHeight;
     if (!W || !H || getComputedStyle(vw).display === 'none'){ hide(); return; }
@@ -53979,7 +53992,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   function playing(){ var b = $('play-btn'); return !!(b && b.classList.contains('is-playing')); }
   function wanted(){
     if (!P || document.hidden || !window.__ppVizLevels) return false;
-    var L = window.__ppVizLevels(); return !!L && L.style !== 'off';
+    var L = window.__ppVizLevels(); if (!L || L.style === 'off') return false;
+    return !body.classList.contains('pl-vlay') || !!L.video;      // round a video only with Visualizer > Show round videos
   }
   function frame(ts){
     raf = 0;
@@ -54105,6 +54119,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   function tick(){
     place(); repaint();
     var o = owns(); if (o !== lastOwn){ lastOwn = o; if (!o && ctx && cv) ctx.clearRect(0, 0, cv.width, cv.height); }
+    if (!raf && ctx && cv && !wanted()){ ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); }
     kick();
   }
   window.PPLayoutViz = { owns:owns, style:style, refresh:function(){ key = ''; tick(); } };
