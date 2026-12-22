@@ -685,8 +685,8 @@ Games
     https://developers.google.com/workspace
 
 * Campaign Table: rules reference
-    By: Wizards of the Coast (System Reference Document 5.1)
-    Why: The free 5e rules, monsters and magic items Campaign Table looks up.
+    By: Wizards of the Coast (System Reference Document 5.2.1); ordinary gear descriptions from the copy at Open5e (open5e.com)
+    Why: The free 5e rules, monsters, gear and magic items Campaign Table looks up.
     Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
     https://www.dndbeyond.com/srd
 
