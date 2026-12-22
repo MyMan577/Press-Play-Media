@@ -1,0 +1,13 @@
+{
+  "name": "press-play-media",
+  "private": true,
+  "description": "Only used to minify src/ into the files the site serves: npm ci && npm run build",
+  "scripts": {
+    "build": "node tools/minify.mjs",
+    "check": "node tools/minify.mjs --check"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "terser": "5.51.4"
+  }
+}

@@ -37,9 +37,16 @@ To run your own copy, download the whole repository (`index.html` needs the file
 
 ## Tech
 
-Plain HTML, CSS and JavaScript, with no framework. Most of the app is in `index.html`. The AI tools are in `vocal-separator.js`, other features are in the `pp-*.js` scripts, and the games are in `games/`. `sw.js` handles offline caching and `manifest.json` makes it installable.
+Plain HTML, CSS and JavaScript, with no framework. Most of the app is in `index.html`. The AI tools are in `vocal-separator.js`, other features are in the `pp-*.js` scripts, and the games are in `games/`. `sw.js` handles offline caching and `manifest.json` makes it installable. The libraries, models and fonts used are listed in `CREDITS.txt`.
 
-`index.html` and `vocal-separator.js` are built from smaller source files in the Android app's repository (see below), so make changes there. The libraries, models and fonts used are listed in `CREDITS.txt`.
+**The readable code is in `src/`.** The files with the same names in the main folder are minified copies made from it, so edit `src/` and then run:
+
+```
+npm ci
+npm run build
+```
+
+`npm run check` tells you if a minified file no longer matches `src/`. The build also moves four parts of `index.html` into files of their own (`pp-widgets.js`, `pp-tutorial.js`, `pp-mp4-muxer.js`, `pp-imgedit.js`): the picture editor loads when it is first opened, and the tutorial and MP4 writer load after the page. See `SPLIT` in `tools/minify.mjs`.
 
 ## Where this version comes from
 
@@ -47,9 +54,9 @@ The app files here (`index.html`, `vocal-separator.js`, `native-bridge.js`, `ala
 
 What this repository adds on top: `manifest.json`, the icons, `sw.js` (offline caching) and `update-option.js` (the "check for updates on every load" option in Settings). They are linked from the end of `index.html` and its `<head>`.
 
-To update to a newer app version: build `www/` in Terrifying-Press, copy its contents over this folder, put the manifest/icon links and the service worker script back into `index.html`, and bump `CACHE_NAME` in `sw.js`.
+To update to a newer app version: build `www/` in Terrifying-Press. Copy its `index.html`, `alarm.html`, `native-bridge.js`, `pp-build.js`, `vocal-separator.js` and `pp-*.js` scripts into `src/` (not `pp-sr-models.js`, which goes in the main folder with everything else). Put the manifest/icon links and the service worker script back into `src/index.html`, bump `CACHE_NAME` in `sw.js`, then run `npm ci && npm run build`.
 
-### Web-only changes in `vocal-separator.js`
+### Web-only changes in `src/vocal-separator.js`
 
 The Android app's AI file is not copied over unchanged. Keep these parts when updating:
 
