@@ -192,7 +192,7 @@ AI on your phone: the models
 
 * UVR-MDX-NET models (Voc_FT, MDX-Net 1, Karaoke 1 and 2, Inst HQ 3, 4 and 5, Kim Vocal 2, Kim Inst, Crowd HQ 1, Reverb HQ)
     By: The Ultimate Vocal Remover project (Anjok07, aufr33, Kimberley Jensen, FoxJoy and others)
-    Why: High-quality vocal / instrumental splitting, karaoke, crowd and reverb removal, and the vocals in the hybrid multi-stem sets.
+    Why: High-quality vocal / instrumental splitting, karaoke, crowd and reverb removal.
     Licence: MIT (Ultimate Vocal Remover)
     https://github.com/Anjok07/ultimatevocalremovergui
 
@@ -221,6 +221,17 @@ AI on your phone: the models
     https://github.com/inagoy/drumsep
     https://huggingface.co/gridshiftstudio/drumsep-onnx
     https://huggingface.co/Acapellas/drumsep-v2-onnx
+
+* DrumSep MDX23C (splits drums into kick, snare, toms, hi-hat, ride and crash)
+    By: aufr33 and jarredou; TFC-TDF-Net v3 architecture by Minseok Kim, Jun Hyung Lee and Soonyoung Jung (KUIELab); training code
+        by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); the checkpoint copy used is the one mdxnet-infer (openmirlab)
+        publishes with its SHA-256
+    Why: The Drum kit, 6 parts set and the DrumSep MDX23C step of Custom blend: cleaner drum parts than DrumSep v2. Rewritten for the
+        app's MDX-Net path by tools/npu/mdx23c_export.py and published on this project's "rofo-cpu-1" release.
+    Licence: none stated by the authors; used here for non-commercial purposes only.
+    https://github.com/openmirlab/mdxnet-infer/releases/tag/weights-drumsep-v1
+    https://mvsep.com/algorithms/29
+    https://github.com/ZFTurbo/Music-Source-Separation-Training
 
 * Mel-Band RoFormer vocals (Kim)
     By: Kimberley Jensen (KimberleyJSN/melbandroformer); Mel-Band RoFormer architecture by Ju-Chiang Wang, Wei-Tsung Lu and Minz Won
@@ -334,6 +345,28 @@ AI on your phone: the models
     Converted to ONNX for the app (fixed 30-second window).
     Licence: MIT
     https://github.com/CPJKU/beat_this
+
+* CLAP2-M (clap2-medium-audioxl-s1B)
+    By: LAION (Gijs Wijngaard, Felix Förster, Ross Wightman, Marianna Nezhurina, Christoph Schuhmann, Jenia Jitsev and A. Sophia Koepke)
+    Why: Sound Search: listens to your songs and reads your description, so songs can be found by how they sound.
+    "LAION-Audio-XL: A Web-Scale Corpus and Scaling Studies for Contrastive Language-Audio Pretraining", arXiv 2611.11592, 2026.
+    Changed for the app: exported to ONNX with its sound front end inside, weights stored in 16-bit, built with OpenCLIP (MIT) and
+    timm (Apache License 2.0).
+    Licence: Apache License 2.0
+    https://huggingface.co/laion/clap2-medium-audioxl-s1B
+
+* CLAP2-M Music Emotion-40 + Arousal & Valence
+    By: LAION
+    Why: Sound Search's Mood map and the feelings shown under each song.
+    Changed for the app: built into the CLAP2-M listening file, weights stored in 16-bit, answers given as z-scores.
+    Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+    https://huggingface.co/laion/clap2m-music-emotion40-arousal-valence
+
+* GPT-2 byte-pair word list (r50k_base)
+    By: OpenAI
+    Why: Splits what you type into the pieces CLAP2 reads.
+    Licence: MIT
+    https://github.com/openai/tiktoken
 
 * ADTOF Frame_RNN (drum transcription)
     By: Mickaël Zehren, Marco Alunno and Paolo Bientinesi. ONNX conversion by the Silly MIDI Tools project (thebluescreen).
@@ -724,7 +757,7 @@ MIT License
 ===========================================================================
 
 Used by: Capacitor (Copyright (c) 2017-present Drifty Co.), ONNX Runtime
-(Copyright (c) Microsoft Corporation), Whisper (Copyright (c) 2022 OpenAI),
+(Copyright (c) Microsoft Corporation), Whisper and tiktoken (Copyright (c) 2022 OpenAI),
 Distil-Whisper (Hugging Face), Moonshine (Useful Sensors), Demucs (Copyright
 (c) Meta Platforms, Inc. and affiliates), Spleeter (Copyright (c) 2019-present
 Deezer), Ultimate Vocal Remover (Copyright (c) 2022 Anjok07), MDX-Net

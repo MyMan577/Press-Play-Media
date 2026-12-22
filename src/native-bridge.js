@@ -969,6 +969,11 @@
     hashFiles: function (uris) { return Lib.hashFiles({ uris: uris || [] }); },
     getPendingOpen: function () { return Lib.getPendingOpen(); },
     deleteLocal: function (uri) { return Lib.deleteLocal({ uri: uri }); },
+    allFilesAccess: function () { return Lib.allFilesAccess(); },
+    requestAllFilesAccess: function () { return Lib.requestAllFilesAccess(); },
+    deviceFolders: function () { return Lib.deviceFolders(); },
+    folderFiles: function (path) { return Lib.folderFiles({ path: path }); },
+    deleteMedia: function (uris) { return Lib.deleteMedia({ uris: uris || [] }); },
     saveToDevice: function (o) { return Lib.saveToDevice(o); },
     fileSrc: function (path) { return Cap.convertFileSrc('file://' + String(path).replace(/^file:\/\//, '')); }
   };
