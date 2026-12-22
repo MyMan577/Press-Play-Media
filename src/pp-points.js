@@ -139,6 +139,15 @@
       { id:'ch3',  n:'Storyteller',       d:'Finish 3 chapters',  p:30, k:'bt', e:'chapter', v:3 },
       { id:'ch8',  n:'Legend of the Wild',d:'Finish all 8 chapters', p:100, k:'bt', e:'chapter', v:8 }
     ],
+    beats: [
+      { id:'mv1',  n:'Songwriter',     d:'Teach your Beat a move',       p:10, k:'ev', e:'move', v:1 },
+      { id:'mv25', n:'Hit Factory',    d:'Teach 25 moves',               p:40, k:'ev', e:'move', v:25 },
+      { id:'win1', n:'Opening Act',    d:'Win a battle',                 p:10, k:'ev', e:'win', v:1 },
+      { id:'win10',n:'Headliner',      d:'Win 10 battles',               p:30, k:'ev', e:'win', v:10 },
+      { id:'win50',n:'Chart Topper',   d:'Win 50 battles',               p:80, k:'ev', e:'win', v:50 },
+      { id:'st5',  n:'On Tour',        d:'Win 5 battles in a row',       p:40, k:'bt', e:'streak', v:5 },
+      { id:'hard5',n:'Tough Crowd',    d:'Win 5 battles on Hard',        p:50, k:'ev', e:'hard', v:5 }
+    ],
     weaponball: [
       { id:'run1', n:'Rogue Start',  d:'Start a Roguelite run',          p:5,  k:'ev', e:'run', v:1 },
       { id:'run20',n:'Rogue Regular',d:'Start 20 Roguelite runs',        p:30, k:'ev', e:'run', v:20 },
@@ -287,6 +296,9 @@
     ['ev', 'blob', 'match', 2, 15, 'Finish 2 CPU matches in Blob Barrage'],
     ['ev', 'blob', 'win', 1, 25, 'Beat the CPU in Blob Barrage'],
     ['ev', 'blob', 'win', 2, 40, 'Beat the CPU twice in Blob Barrage'],
+    ['ev', 'beats', 'battle', 2, 15, 'Finish 2 battles in Beat Buddies'],
+    ['ev', 'beats', 'win', 2, 30, 'Win 2 battles in Beat Buddies'],
+    ['ev', 'beats', 'move', 1, 15, 'Teach your Beat a new move in Beat Buddies'],
     ['ev', 'cube', 'clear', 2, 15, 'Clear 2 stages in Dashcube Knight'],
     ['ev', 'cube', 'clear', 5, 35, 'Clear 5 stages in Dashcube Knight'],
     ['ev', 'cube', 'kill', 40, 20, 'Defeat 40 foes in Dashcube Knight'],
