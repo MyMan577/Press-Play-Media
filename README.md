@@ -1,31 +1,45 @@
 # Press Play Media
 
-A local-first music and video player that runs entirely in the browser. No server, no account, no upload. Drop in your files and it plays them.
+A music and video player that runs in your browser. No account needed, and your songs and videos are never uploaded. Add your files and it plays them.
 
-Built as a single-page PWA, installable on desktop and mobile, and fully usable offline once loaded.
+It started as one small HTML file. It has since grown into a full media player with AI tools, a dozen built-in games and an Android version.
+
+**[Open Press Play](https://myman577.github.io/Press-Play-Media/)**
 
 ## Features
 
-- Playlist sidebar with drag-to-reorder tracks and multiple saved playlists
-- Shuffle and repeat (all/one) playback modes
-- Built-in equalizer and audio visualizer with adjustable sensitivity
-- Clip trimming and export tool
-- Customizable UI (background art, quick action bar, resizable sidebar)
-- Keyboard shortcuts and configurable touch gestures
-- Local storage via IndexedDB (media files) and localStorage (settings, playlists, metadata), so your library persists between sessions
-- Installable as a Progressive Web App with offline support via a service worker
+**Playing**
+- Music and video, with playlists, a queue, shuffle, repeat and a sleep timer
+- Equalizer, headphone effects (split ears, 360 orbit) and a Bluetooth delay fix for video
+- Lyrics, subtitles, bookmarks and chapters
+- Video filters, zoom, picture-in-picture, motion smoothing and AI upscaling
+
+**Making**
+- Split songs into stems (vocals, drums and more)
+- Mashups: the vocals of one song over another
+- Trim and export clips
+
+**Making it yours**
+- Audio visualizers and several player layouts
+- Backgrounds, fonts, a quick bar you can arrange, keyboard shortcuts and touch gestures
+
+**Extras**
+- Bloopy, an AI chat helper that runs on your device
+- 12 built-in games
+
+Your library, playlists and settings are saved in the browser. The player works offline once it has loaded. AI models and some extras download the first time you use them.
 
 ## Getting started
 
-1. Clone or download this repository.
-2. Open `index.html` in a browser, or serve the folder with any static file server.
-3. Add your music or video files through the playlist panel.
+Open the [website](https://myman577.github.io/Press-Play-Media/) and add your music or video files. To keep it as an app, use your browser's install or add-to-home-screen option.
 
-To install as an app, open the page in a supporting browser and use the install/add-to-home-screen option.
+To run your own copy, download the whole repository (`index.html` needs the files next to it) and serve the folder with any static file server.
 
 ## Tech
 
-Plain HTML, CSS, and JavaScript. No build step, no dependencies. All playback, storage, and UI logic live in `index.html`, with `sw.js` handling offline caching and `manifest.json` providing PWA metadata.
+Plain HTML, CSS and JavaScript, with no framework. Most of the app is in `index.html`. The AI tools are in `vocal-separator.js`, other features are in the `pp-*.js` scripts, and the games are in `games/`. `sw.js` handles offline caching and `manifest.json` makes it installable.
+
+`index.html` and `vocal-separator.js` are built from smaller source files in the Android app's repository (see below), so make changes there. The libraries, models and fonts used are listed in `CREDITS.txt`.
 
 ## Where this version comes from
 
