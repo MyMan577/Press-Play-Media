@@ -1,4 +1,4 @@
-const CACHE_NAME = 'press-play-media-v275';
+const CACHE_NAME = 'press-play-media-v276';
 // The app and the scripts it loads at start. Games, alarm.html, pp-sr-models.js and CREDITS.txt are cached the first time they are opened.
 const CORE_ASSETS = [
   './',
@@ -23,6 +23,10 @@ const CORE_ASSETS = [
   './pp-playground-stars.js',
   './pp-mashup.js',
   './pp-spatial.js',
+  './pp-widgets.js',
+  './pp-mp4-muxer.js',
+  './pp-imgedit.js',
+  './pp-tutorial.js',
   './fonts/bebas-neue-latin-400.woff2',
   './fonts/caveat-latin.woff2',
   './fonts/comfortaa-latin.woff2',
@@ -111,8 +115,17 @@ self.addEventListener('message', (event) => {
   }
 });
 
+// The page asks for its scripts as name.js?v=..., but install saves them as plain name.js. Without this, a first visit
+// followed by going offline would find none of them.
+async function fromCache(req){
+  const hit = await caches.match(req);
+  if (hit) return hit;
+  const url = new URL(req.url);
+  return url.search && url.origin === self.location.origin && url.pathname.endsWith('.js') ? caches.match(url.origin + url.pathname) : undefined;
+}
+
 async function shellCacheFirst(req){
-  const cached = (await caches.match(req)) || (req.mode === 'navigate' ? await caches.match('./index.html') : null);
+  const cached = (await fromCache(req)) || (req.mode === 'navigate' ? await caches.match('./index.html') : null);
   return cached || networkFirst(req);
 }
 
@@ -156,7 +169,7 @@ async function networkFirst(req){
     }
     return fresh;
   } catch (err) {
-    const cached = await caches.match(req);
+    const cached = await fromCache(req);
     return cached || caches.match('./index.html');
   }
 }
