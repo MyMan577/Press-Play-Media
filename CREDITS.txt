@@ -233,6 +233,20 @@ AI on your phone: the models
     https://mvsep.com/algorithms/29
     https://github.com/ZFTurbo/Music-Source-Separation-Training
 
+* DrumSep 5 parts (splits drums into kick, snare, toms, hi-hat and cymbals)
+    By: jarredou (MDX23C DrumSep, 5 stems); OpenVINO conversion by Intel (Intel/drumsep_mdx23c_jarredou_openvino, made for
+        Intel's OpenVINO plugins for Audacity); TFC-TDF-Net v3 architecture by Minseok Kim, Jun Hyung Lee and Soonyoung Jung
+        (KUIELab); training code by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); settings from mdxnet-infer (openmirlab)
+    Why: The Drum kit, 5 parts set and the DrumSep 5 parts step of Custom blend: the cleanest kick, snare, toms and cymbals of the
+        drum splitters here. jarredou's own checkpoint is no longer online, so the weights are read from Intel's copy by
+        tools/npu/ov_import.py (checked against OpenVINO), rewritten for the app's MDX-Net path by tools/npu/mdx23c_export.py and
+        published on this project's "rofo-cpu-1" release.
+    Licence: Intel's copy: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/); jarredou states none.
+        Non-commercial use: Press Play is free. The app's files made from it are shared under the same licence.
+    https://huggingface.co/Intel/drumsep_mdx23c_jarredou_openvino
+    https://mvsep.com/algorithms/29
+    https://github.com/ZFTurbo/Music-Source-Separation-Training
+
 * Mel-Band RoFormer vocals (Kim)
     By: Kimberley Jensen (KimberleyJSN/melbandroformer); Mel-Band RoFormer architecture by Ju-Chiang Wang, Wei-Tsung Lu and Minz Won
         (ByteDance); code by Phil Wang (lucidrains) and Roman Solovyev (ZFTurbo, Music-Source-Separation-Training)
