@@ -145,8 +145,13 @@
       { id:'win1', n:'Opening Act',    d:'Win a battle',                 p:10, k:'ev', e:'win', v:1 },
       { id:'win10',n:'Headliner',      d:'Win 10 battles',               p:30, k:'ev', e:'win', v:10 },
       { id:'win50',n:'Chart Topper',   d:'Win 50 battles',               p:80, k:'ev', e:'win', v:50 },
-      { id:'st5',  n:'On Tour',        d:'Win 5 battles in a row',       p:40, k:'bt', e:'streak', v:5 },
-      { id:'hard5',n:'Tough Crowd',    d:'Win 5 battles on Hard',        p:50, k:'ev', e:'hard', v:5 }
+      { id:'stop5',n:'On the Road',    d:'Get 5 stops into a tour',      p:20, k:'bt', e:'stop', v:5 },
+      { id:'ca1',  n:'First Signing',  d:'Catch a song',                 p:15, k:'ev', e:'catch', v:1 },
+      { id:'ca25', n:'Record Label',   d:'Catch 25 songs',               p:80, k:'ev', e:'catch', v:25 },
+      { id:'riv5', n:'Press Player',   d:'Beat 5 Opposing Press Players', p:40, k:'ev', e:'rival', v:5 },
+      { id:'tour1',n:'World Tour',     d:'Finish a tour',                p:50, k:'ev', e:'tour', v:1 },
+      { id:'stad1',n:'Stadium Act',    d:'Finish the Stadiums tour',     p:100, k:'ev', e:'stadium', v:1 },
+      { id:'show1',n:'Showtime',       d:'Use a Showtime move',          p:15, k:'ev', e:'show', v:1 }
     ],
     weaponball: [
       { id:'run1', n:'Rogue Start',  d:'Start a Roguelite run',          p:5,  k:'ev', e:'run', v:1 },
@@ -298,6 +303,7 @@
     ['ev', 'blob', 'win', 2, 40, 'Beat the CPU twice in Blob Barrage'],
     ['ev', 'beats', 'battle', 2, 15, 'Finish 2 battles in Beat Buddies'],
     ['ev', 'beats', 'win', 2, 30, 'Win 2 battles in Beat Buddies'],
+    ['ev', 'beats', 'catch', 1, 25, 'Catch a song in Beat Buddies'],
     ['ev', 'beats', 'move', 1, 15, 'Teach your Beat a new move in Beat Buddies'],
     ['ev', 'cube', 'clear', 2, 15, 'Clear 2 stages in Dashcube Knight'],
     ['ev', 'cube', 'clear', 5, 35, 'Clear 5 stages in Dashcube Knight'],
@@ -552,6 +558,14 @@
     },
     info: function(g, key, v){ (P.info[g] = P.info[g] || {})[key] = v; save(); },
     has: function(g, kind){ return pgFree() || !!P.own[g + ':' + kind]; },
+    points: function(){ return P.pts; },
+    spend: function(g, kind, price, label){
+      price = Math.round(+price); if (!(price > 0) || P.pts < price || P.own[g + ':' + kind]) return false;
+      P.own[g + ':' + kind] = 1; P.pts -= price; P.spent += price; P.m.buys++; td().buys++; tw().buys++;
+      P.log.unshift({ t:Date.now(), n:-price, d:String(label || NAME[g]).slice(0, 80) }); if (P.log.length > 40) P.log.length = 40;
+      save(true); questNotices(); checkMeta(); changed(); return true;
+    },
+    pay: function(g, n, why){ n = Math.min(80, Math.round(+n)); if (n > 0) { earn(n, NAME[g] + ': ' + String(why || 'reward').slice(0, 60)); save(); changed(); } },
     charm: function(g, kind){ var Q = window.PPPlayground; if (!Q || !Q.gameFx) return (kind === 'score' || kind === 'coins') ? 1 : 0; return Q.gameFx(g, kind); },
     take: function(g, kind){
       var k = g + ':' + kind, n = P.bo[k] || 0;
