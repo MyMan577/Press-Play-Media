@@ -1996,20 +1996,23 @@
   // ---------- The tagger ----------
   // opt.deep  : scan the whole track (default = the middle ~2 minutes). Also gives "first vocals at".
   // opt.cache : object that keeps ONNX sessions alive between tracks (batch mode).
+  // opt.parts : [[from, to], ...] in seconds. Several short clips in one file (Beat Buddies puts a song's five clips in one): only the instruments,
+  //             singing and moods of each part (r.parts), in one model run, since a run takes 64 patches whether they are used or not.
+  //             opt.heads: just these mood models.
   async function tagTrack(url, status, lv, opt) {
-    opt = opt || {};
+    opt = opt || {}; const parts = opt.parts || null;
     const P = f => { try { opt.progress && opt.progress(Math.max(0, Math.min(1, f))); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
     P(0); await loadOrt();
     const low = !!(lv && lv.blob), r = { errors: [] }, own = [], dg = {};
-    const TF = ['tg_effnet', 'tg_hinst', 'tg_hvoice', 'tg_mel', 'tg_mn10'];
+    const TF = ['tg_effnet', 'tg_hinst', 'tg_hvoice', 'tg_mel'].concat(parts ? [] : ['tg_mn10']);
     for (let i = 0; i < TF.length; i++) { await ensureTagFile(TF[i], status, low, (g, t) => P(0.1 * (i + (t ? g / t : 0.5)) / TF.length)); P(0.1 * (i + 1) / TF.length); await tick(); }
-    let hasGenre = true; try { await ensureTagFile('tg_hgenre', status, low); } catch (e) { hasGenre = false; }
-    let hasBeat = (() => { try { return localStorage.getItem('ppvBeat') === '1'; } catch (e) { return false; } })();   // Beat This! is a switch: it adds time
+    let hasGenre = !parts; if (hasGenre) try { await ensureTagFile('tg_hgenre', status, low); } catch (e) { hasGenre = false; }
+    let hasBeat = !parts && (() => { try { return localStorage.getItem('ppvBeat') === '1'; } catch (e) { return false; } })();   // Beat This! is a switch: it adds time
     if (hasBeat) try { await ensureTagFile('tg_beat', status, low); } catch (e) { hasBeat = false; r.errors.push('Beats: the Beat This! model could not be downloaded (' + e.message + ')'); }
     let beatX = null, beatT0 = 0;
     let hasStyleNet = false;
-    if (!hasGenre) { try { await ensureTagFile('tg_effstyle', status, low); hasStyleNet = true; } catch (e) { r.errors.push('Styles model download failed: ' + e.message); } }
-    let heads = await loadHeads(status, low, moodsOn(), f => P(0.10 + 0.10 * f));
+    if (!hasGenre && !parts) { try { await ensureTagFile('tg_effstyle', status, low); hasStyleNet = true; } catch (e) { r.errors.push('Styles model download failed: ' + e.message); } }
+    let heads = await loadHeads(status, low, moodsOn(), f => P(0.10 + 0.10 * f)); if (opt.heads) heads = heads.filter(h => opt.heads.includes(h.id));
     P(0.2); await tick();
     if (moodsOn() && headsLog.length) r.errors.push('Moods: ' + headsLog.join('; '));
     const S = async key => {
@@ -2022,7 +2025,7 @@
       status('Listening (1 of 2)…');
       let full = await decodeMono(url, 32000);                    // decoded ONCE: EffNet (16 kHz) and the AudioSet windows (32 kHz) both come from this
       r.dur = full.length / 32000;
-      tagWins = audiosetWindows(full);                            // cut out now, so the long array can go
+      if (!parts) tagWins = audiosetWindows(full);                            // cut out now, so the long array can go
       const SEC = 140 * 16000, n16 = full.length >> 1, mid = !opt.deep && n16 > SEC; let off = 0;
       if (mid) off = (n16 - SEC) >> 1;                            // the middle ~2 minutes is plenty
       if (hasBeat) { try {                                          // quick: one 30 s window from the middle is enough for tempo, metre and steadiness
@@ -2030,13 +2033,13 @@
         beatT0 = a0 / 32000; beatX = to22k(full.subarray(a0, a1)); } catch (e) { beatX = null; } }
       let x = down2(full, off * 2, mid ? SEC : n16); full = null;
       const whole = !!opt.deep || r.dur <= 142;
-      status('Finding the key…'); await tick();
-      try { const k = await chromaKey(x); if (k) { r.key = k.name; r.camelot = k.camelot; r.keyConf = k.conf; } } catch (e) { r.errors.push('Key: ' + e.message); }
+      if (!parts) status('Finding the key…'); await tick();
+      if (!parts) try { const k = await chromaKey(x); if (k) { r.key = k.name; r.camelot = k.camelot; r.keyConf = k.conf; } } catch (e) { r.errors.push('Key: ' + e.message); }
       status('Analysing sound (1 of 2)…'); await tick();
       const mel = await effnetMel(x, parseNpy(await getPart('tg_mel'))); x = null;
       const nF = mel.length / 96;
-      try { const t = tempoFromMel(mel, nF); if (t) { r.bpm = t.bpm; r.bpmConf = t.conf; } } catch (e) { r.errors.push('Tempo: ' + e.message); }
-      try { const sh = shiftsFromMel(mel, nF, mid ? off / 16000 : 0, r.bpm); if (sh) { r.shifts = sh.list; r.shiftSpan = [sh.from, sh.to]; } } catch (e) { r.errors.push('Shifts: ' + e.message); }
+      if (!parts) try { const t = tempoFromMel(mel, nF); if (t) { r.bpm = t.bpm; r.bpmConf = t.conf; } } catch (e) { r.errors.push('Tempo: ' + e.message); }
+      if (!parts) try { const sh = shiftsFromMel(mel, nF, mid ? off / 16000 : 0, r.bpm); if (sh) { r.shifts = sh.list; r.shiftSpan = [sh.from, sh.to]; } } catch (e) { r.errors.push('Shifts: ' + e.message); }
       const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1, take = Math.min(nP, opt.deep ? 400 : 64);   // quick: 64 patches spread over the middle 2 minutes, one model run
       const idx = Array.from({ length: take }, (_, i) => Math.floor(i * nP / take));
       // Loudness of each patch (mean log-mel). Near-silent patches (intros, fades, gaps) say nothing about genre or mood,
@@ -2122,6 +2125,18 @@
         }
         rows += cnt; await tick();
         await ease(performance.now() - tb0, opt.rest, 'eff', cnt);
+      }
+      if (parts) {
+        const sq = v => 1 / (1 + Math.exp(-v)), out = a => { for (const v of a) if (v < -0.01 || v > 1.01) return true; return false; }, rawI = out(instAll), rawH = hper.map(h => !!h && out(h));
+        r.parts = parts.map(([a, z]) => {
+          let mine = []; for (let i = 0; i < rows; i++) { const t = idx[i] * 62 * 256 / 16000; if (t >= a - 0.1 && t + 2 <= z + 0.1) mine.push(i); }
+          if (!mine.length) { const m = (a + z) / 2 - 1; mine = [idx.reduce((b, q, i) => Math.abs(q * 0.992 - m) < Math.abs(idx[b] * 0.992 - m) ? i : b, 0)]; }
+          const avg = f => mine.reduce((s, i) => s + f(i), 0) / mine.length, o = { voice: avg(i => pv[i]), heads: {} };
+          o.inst = INST40.map((n, c) => { const v = Math.max(...mine.map(i => instAll[i * 40 + c])); return [n, rawI ? sq(v) : Math.max(0, Math.min(1, v))]; });
+          heads.forEach((h, j) => { const H = hper[j]; if (H) o.heads[h.id] = { kind: h.kind, classes: h.classes, pos: h.pos, p: Array.from({ length: H.n }, (_, c) => avg(i => rawH[j] ? sq(H[i * H.n + c]) : H[i * H.n + c])) }; });
+          return o;
+        });
+        return r;
       }
       r.voice = voice / rows;
       { let lo = Infinity, hi = -Infinity; for (let i = 0; i < rows * 40 && i < instAll.length; i++) { const v = instAll[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
@@ -12467,7 +12482,7 @@
     }
   };
 
-  window.PPVocals = { basicPitch, midiFile, muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
+  window.PPVocals = { tagParts: true, basicPitch, midiFile, muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
   const boot = () => { try { ui(); } catch (e) { console.error(e); } };
   if (typeof document !== 'undefined' && document.body) boot();
   else if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', boot);

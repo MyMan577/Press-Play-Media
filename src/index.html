@@ -40005,7 +40005,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     { id:'kitchen', icon:'games/kitchen/icon.png', loading:'games/kitchen/loading.jpg', name:'Kitchen Rush', tag:'Cook every order before the clock runs out.', src:'games/kitchen/index.html', bg:'#2c241a', mono:'KR', grad:['#ffa53a','#7a4a2a'] },
     { id:'cube', icon:'games/cube/icon.png', loading:'games/cube/loading.jpg', name:'Dashcube Knight', tag:'Tap to dash through stages of monsters.', src:'games/cube/index.html', bg:'#62bfe8', mono:'DK', grad:['#62bfe8','#45a23f'] },
     { id:'rhythm', icon:'games/rhythm/icon.png', loading:'games/rhythm/loading.jpg', name:'Stem Jam', tag:'Play the drums, vocals, piano or bass of your own split songs.', src:'games/rhythm/index.html', bg:'#0b0a14', mono:'SJ', grad:['#ff4fd8','#22d3ee'] },
-    { id:'beats', icon:'games/beats/icon.png', loading:'games/beats/loading.jpg', name:'Beat Buddies', tag:'Turn your songs into fighters. Their best moments are the moves.', src:'games/beats/index.html', bg:'#14110f', mono:'BB', grad:['#ffae1f','#ff4456'] },
+    { id:'beats', icon:'games/beats/icon.png', loading:'games/beats/loading.jpg', name:'Beat Buddies', tag:'Your songs fight, their lyrics are the moves. Catch more songs and take your band on tour.', src:'games/beats/index.html', bg:'#14110f', mono:'BB', grad:['#ffae1f','#ff4456'] },
     { id:'campaign', icon:'games/campaign/icon.png', loading:'games/campaign/loading.jpg', name:'Campaign Table', tag:'Run your tabletop campaign: fights, party, cards and dice.', src:'games/campaign/index.html', bg:'#245640', mono:'CT', grad:['#2f6d51','#5a2db5'] }
   ];
   // Until a game has its own icon, it gets a coloured tile with its initials.
@@ -59093,7 +59093,7 @@ window.__ppTutDefine(function(CH, T){
         boxes: function(){ var out = []; document.querySelectorAll('#pp-games .ppg-card[data-game]').forEach(function(c){ var id = c.getAttribute('data-game'), img = c.querySelector('img');
           out.push({ t: (c.textContent || '').trim().replace(/\s+/g, ' ').replace(GAME_TAGS[id] || '\u0000', '').trim().slice(0, 24) || id, d: GAME_TAGS[id] || '', img: img ? img.src : '' }); }); return out; } },
       { at: '#pp-games .ppg-card[data-game="rhythm"]', say: '**Stem Jam** plays along with your own music! Each thumb takes a side.' },
-      { at: '#pp-games .ppg-card[data-game="beats"]', say: '**Beat Buddies** turns your songs into fighters. Type a lyric and that moment becomes a move!' },
+      { at: '#pp-games .ppg-card[data-game="beats"]', say: '**Beat Buddies** turns your songs into fighters. Type a lyric and that moment becomes a move. Then go on tour and catch more songs!' },
       { say: 'Your music keeps playing while you play, unless a game has its own soundtrack.' },
       { face: 'happy', say: 'Pick one whenever you\'re ready!' }
     ] });

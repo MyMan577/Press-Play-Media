@@ -31,6 +31,11 @@
     take: function(kind){ return +call('take', [kind], 0) || 0; },
     // what the player's equipped Playground charms do in this game: 'score' and 'coins' multiply (1 if none), everything else adds (0 if none)
     charm: function(kind){ var d = (kind === 'score' || kind === 'coins') ? 1 : 0, v = +call('charm', [kind], d); return isFinite(v) ? v : d; },
+    // Press Play Points: how many the player has (null when the app is too old for this), spending them on something kept for good (kind, as
+    // in has), and paying some out. spend asks nothing, so ask the player first.
+    points: function(){ return call('points', [], null); },
+    spend: function(kind, price, label){ return !!call('spend', [kind, price, label], false); },
+    pay: function(n, why){ call('pay', [n, why]); },
     // the song playing in the app: { playing, id, title, bpm (0 if not tagged), key, bass (low-end level, -1 if unknown),
     // pos (seconds into the song, -1 if unknown), beats (the song's beat times in seconds, null until the AI has found them) }
     song: function(){ return call('song', [], null); },
