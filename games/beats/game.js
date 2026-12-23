@@ -13,7 +13,12 @@ function busy(t){ $('busy').classList.toggle('on', !!t); $('btxt').textContent =
 function ask(html){ $('ovb').innerHTML = html || ''; $('ov').classList.toggle('on', !!html); }
 function tell(t){ ask('<b>' + esc(t) + '</b><button class="big" data-close>OK</button>'); }
 $('ov').addEventListener('click', function(e){ if (e.target.closest('[data-close]')) ask(); });
-function types(ty){ var t = B.TYPE[ty]; return '<span class="ty" style="--c:' + t.c + '"><i>' + t.n[0] + '</i><i>' + t.n[1] + '</i></span>'; }
+function types(ty, st){ var t = B.TYPE[ty]; return '<span class="ty" data-ty="' + ty + '" style="--c:' + t.c + '"><i>' + t.n + '</i>' + (st ? '<i class="sty">' + B.STYLE[st].n + '</i>' : '') + '</span>'; }
+// The ring of types with one of them picked out: green is what it is strong against, red what it is weak to
+document.addEventListener('click', function(e){ var x = e.target.closest('.who .ty, .stw .ty'); if (x) sheet(ring(x.dataset.ty)); });
+function ring(ty){
+  return '<div class="mring">' + B.LOOP.map(function(k, i){ var a = (135 + i * -45) * Math.PI / 180, e = B.eff(ty, k), T = B.TYPE[k]; return '<i class="' + (k === ty ? 'me' : e > 1 ? 'g' : e < 1 ? 'b' : '') + '" style="--c:' + T.c + ';left:' + (50 + 38 * Math.cos(a)).toFixed(1) + '%;top:' + (50 - 40 * Math.sin(a)).toFixed(1) + '%">' + T.n + '</i>'; }).join('') + '</div><p class="sub"><span class="g">Green</span>: ' + B.TYPE[ty].n + ' moves hit it harder. <span class="w">Red</span>: they do less.</p>';
+}
 
 // ---------------- the save ----------------
 var KEY = 'ppBeatBuddies1', S = lsJ(KEY, null) || {}; S.b = S.b || {}; S.w = S.w || 0; S.l = S.l || 0; S.st = S.st || 0; S.lv = S.lv == null ? 1 : S.lv;
@@ -62,9 +67,10 @@ async function study(){
     var g = function(k){ return R[k](hd(s, k)); }, bpm = rb(s.c && s.c.bpm), z = s.h && Z ? s.h.map(function(x, k){ return (x - Z[k][0]) / Z[k][1]; }) : null, rd1 = READ(s.c, z, s.c && s.c.bpm), a = rd1.a, v = rd1.v, m = rd1.m; s.z = z;
     s.a = B.clamp(a, 0, 1); s.v = B.clamp(v, 0, 1); s.type = B.typeOf(s.a, s.v);
     s.m = m; s.tag = s.c ? READ(s.c, null, s.c.bpm).m : null; s.pick = z ? moods(z) : null; s.bpm = s.c && s.c.bpm || 0;
-    s.st = B.stats({ hp:rd(s.t.duration || s.c && s.c.d || null), pow:(g('aggressive') + s.a) / 2, grd:(g('electronic') + g('party')) / 2, sol:(Math.max(g('sad'), g('happy')) + rv(s.c && s.c.v)) / 2, spi:(g('relaxed') + g('acoustic')) / 2, spd:bpm });
+    s.raw = { hp:rd(s.t.duration || s.c && s.c.d || null), pow:(g('aggressive') + s.a) / 2, grd:(g('electronic') + g('party')) / 2, sol:(Math.max(g('sad'), g('happy')) + rv(s.c && s.c.v)) / 2, spi:(g('relaxed') + g('acoustic')) / 2, spd:bpm }; s.st = B.stats(s.raw);
     s.crit = g('danceable') * 6;
   });
+  var stl = B.styles(L); L.forEach(function(s, i){ var b = S.b[s.id]; if (b && !b.sty) b.sty = stl[i]; s.style = b && B.STYLE[b.sty] ? b.sty : stl[i]; s.st = B.stats(s.raw, s.style); });   // a song that has been played keeps its style as the library grows
   LIB = L; return L;
 }
 function moods(z){ var o = {}; for (var k in EMO) o[k] = mean(EMO[k].map(function(i){ return z[i]; })); return o; }
@@ -186,7 +192,7 @@ function describe(so, s, e, sp, inf, ear){
   f.loud = ld; f.quiet = -ld; f.rise = B.clamp((db10(mean(a.slice(half))) - db10(mean(a.slice(0, half)))) / 4, -1.5, 2.5); f.peak = B.clamp((db10(hi) - db10(r) - 3) / 2, -1.5, 2.5);
   f.hits = B.clamp(((ws.length || on.length) - 3.5) / 1.5, -1.5, 2); f.rep = tk.length > 1 ? B.clamp((1 - new Set(tk).size / tk.length) * 3.6 - .4, -.4, 2.2) : -.3; f.fast = B.clamp(((inf.bpm || 112) - 112) / 28, -1.5, 2) + (ws.length ? B.clamp(ws.length / (e - s) - 2.5, -1, 1) * .4 : 0);
   var ca = ear ? inf.a * .3 + ear.a * .7 + ld * .05 : inf.a + ld * .14, cv = ear ? inf.v * .3 + ear.v * .7 : inf.v;
-  return { f:f, pick:pick, text:sp ? sp.text : '', key:so.t.dbId + '|' + s.toFixed(1), hits:h, st:inf.st, type:B.typeOf(ca, cv), ts:ts.map(function(x){ return +x.toFixed(2); }), pk:+(pk * HOP).toFixed(2), s:s, e:e, ear:ear, here:here.ins, hv:here.sing };
+  return { f:f, pick:pick, text:sp ? sp.text : '', key:so.t.dbId + '|' + s.toFixed(1), hits:h, st:inf.st, style:inf.style, type:B.typeOf(ca, cv), ts:ts.map(function(x){ return +x.toFixed(2); }), pk:+(pk * HOP).toFixed(2), s:s, e:e, ear:ear, here:here.ins, hv:here.sing };
 }
 // The clip, heard by the app's own models: the tagger (instruments, singing, moods, themes) and Sound Search (42 emotions). Whichever are
 // on the phone. The clip is looped to about 12 seconds, since the tagger works in two-second steps.
@@ -267,7 +273,7 @@ function half(s){
   if (TOP == null) { var l = LIB.map(function(x){ if (x.q2 === undefined) x.q2 = B.split(x.c && x.c.sc); return x.q2 ? x.q2.s : 0; }).sort(function(x, y){ return y - x; }); TOP = l.length < 20 ? 0 : l[Math.floor(l.length * .15)]; }
   for (k in s) o[k] = s[k]; o.m = {}; for (k in s.m) o.m[k] = s.m[k]; delete o.h2; o.at = null; o.ok = !!(q && q.ok && q.s >= TOP);
   if (q) { a += (q.two.en - q.one.en) * .5 + (q.two.e - q.one.e) * .25; v += (q.two.v - q.one.v) * .35; if (q.ok) o.at = q.two.at; s.c.sc.forEach(function(x){ var w = MIX[x[7]], z; if (!w) return; z = q.two.at.some(function(t){ return t[0] === x[0]; }); o.m[w] += (z ? .8 : -.6) * (x[1] - x[0]) / 60; }); }
-  if (B.typeOf(a, v) === s.type) { var da = Math.abs(a - s.a), dv = Math.abs(v - s.v); if (da + dv > .08 ? da >= dv : Math.abs(s.a - .5) < Math.abs(s.v - .5)) a = s.a >= .5 ? Math.min(a, .35) : Math.max(a, .65); else v = s.v >= .5 ? Math.min(v, .35) : Math.max(v, .65); }
+  if (B.near(B.typeOf(a, v), s.type) < 2) { var up = Math.abs(a - s.a) + Math.abs(v - s.v) > .08 ? Math.abs(a - s.a) >= Math.abs(v - s.v) : Math.abs(s.a - .5) >= Math.abs(s.v - .5); if (up) a = s.a >= .5 ? .15 : .85; else v = s.v >= .5 ? .15 : .85; if (B.near(B.typeOf(a, v), s.type) < 2) { a = 1 - s.a; v = 1 - s.v; } }   // really the other way round the ring
   o.a = B.clamp(a, 0, 1); o.v = B.clamp(v, 0, 1); o.type = B.typeOf(o.a, o.v); if (o.tag) o.tag = o.m; return s.h2 = o;
 }
 function within(at, t){ return !at || at.some(function(p){ return t >= p[0] - .5 && t < p[1] - 1; }); }
@@ -320,7 +326,7 @@ function home(){
   if (LIB.length < 4) { h.innerHTML = '<div class="empty">Beat Buddies needs at least four songs it knows the sound of.<br><br>Tag some songs first (Library, AI tagging), or let Sound Search listen to them, then come back.</div>'; return; }
   if (!me) { h.innerHTML = '<div class="empty">Pick the song that opens your first tour.<br>Its lyrics become its moves, and you catch the rest of your band on the road.</div><button class="big" data-a="songs">Pick a song</button>'; return; }
   document.documentElement.style.setProperty('--t', B.TYPE[me.type].c);
-  h.innerHTML = '<div class="marq"><canvas id="hscene"></canvas><div class="cov' + (faced(me.id) ? ' half' : '') + '" id="hcov"></div></div><div class="who"><b class="el">' + esc(me.t.title) + '</b><span class="el">' + esc(artist(me.t)) + '</span>' + types(me.type) + '</div>' +
+  h.innerHTML = '<div class="marq"><canvas id="hscene"></canvas><div class="cov' + (faced(me.id) ? ' half' : '') + '" id="hcov"></div></div><div class="who"><b class="el">' + esc(me.t.title) + '</b><span class="el">' + esc(artist(me.t)) + '</span>' + types(me.type, me.style) + '</div>' +
     (run ? '<button class="big" data-a="on">Back on tour<small>' + R.TOURS[run.tour].n + ', stop ' + Math.max(1, run.y + 1) + ' of ' + R.ROWS + '</small></button>' : '<div class="tix">' + R.TOURS.map(function(T, i){ return '<button data-tour="' + i + '"' + (S.lv === i ? ' class="on"' : '') + '>' + T.n + '</button>'; }).join('') + '</div><button class="big" data-a="tour">Start the tour</button>') +
     '<div class="two"><button class="sec" data-a="moves">Moves</button><button class="sec" data-a="songs">Songs</button></div>' + (run ? '<button class="link" data-a="stop">End this tour</button>' : '');
   setArt($('hcov'), me.t); BeatScene.start($('hscene'), { els:['hcov'], type:me.type, bpm:me.bpm, seed:B.hash(me.id) * 1e9, col:[B.TYPE[me.type].c] }); BeatScene.sing(0);
@@ -343,7 +349,7 @@ function plist(){
 $('q').addEventListener('input', plist);
 $('plist').addEventListener('click', async function(e){
   var x = e.target.closest('[data-id]'); if (!x) return; var s = info(x.dataset.id); ctx(); if (S.run) return tell('Finish or end your tour first. Then this song can open the next one.');
-  try { if (!S.b[s.id]) { busy('Learning the moves of ' + cut(s.t.title, 40)); hold1(true); await line.catch(function(){}); var mv = await scanned(s.id), so = null; if (!mv) { so = await open(s.t); mv = await autoMoves(so, s, true); } S.b[s.id] = { mv:mv, five:1 }; if (so) await keep(s.id, mv, so); } else await longer(s); S.beat = s.id; save(); home(); }
+  try { if (!S.b[s.id]) { busy('Learning the moves of ' + cut(s.t.title, 40)); hold1(true); await line.catch(function(){}); var mv = await scanned(s.id), so = null; if (!mv) { so = await open(s.t); mv = await autoMoves(so, s, true); } S.b[s.id] = { mv:mv, five:1, sty:s.style, fit:s.style }; if (so) await keep(s.id, mv, so); } else await longer(s); S.beat = s.id; save(); home(); }
   catch(err){ console.warn(err); tell('This song could not be opened. Try another one.'); } finally { busy(); hold1(false); }
 });
 
@@ -352,7 +358,7 @@ $('plist').addEventListener('click', async function(e){
 // goes on where it stopped, waits while you fight or make a move, and stops when the game is closed.
 var scan = { on:false, wait:false, done:null, ms:[], bad:{}, now:'' };
 function mk0(id){ return 'moves|' + id; }
-function scanned(id){ return store('readonly', function(o){ return o.get(mk0(id)); }).then(function(x){ return x && x.mv && x.mv.length ? x.mv : null; }, function(){ return null; }); }
+function scanned(id){ return store('readonly', function(o){ return o.get(mk0(id)); }).then(function(x){ if (!x || !x.mv || !x.mv.length) return null; var s = info(id); return !s || x.sty === s.style ? x.mv : looks(B.refit(x.mv, s.type, s.st, s.style, s.id), s); }, function(){ return null; }); }
 function hold1(x){ scan.wait = x; }
 async function scanKeys(){ if (scan.done) return scan.done; var o = {}; try { (await store('readonly', function(z){ return z.getAllKeys(IDBKeyRange.bound('moves|', 'moves|\uffff')); })).forEach(function(k){ o[k.slice(6)] = 1; }); } catch(e){} return scan.done = o; }
 function left(){ return LIB.filter(function(s){ return !S.b[s.id] && !(scan.done || {})[s.id] && !scan.bad[s.id]; }); }
@@ -365,7 +371,7 @@ async function scanAll(){
   if (scan.on) { scan.on = false; return scanBar(); } scan.on = true; await scanKeys(); scanBar(); var me = scan.run = {}, wl = null; try { wl = await navigator.wakeLock.request('screen'); } catch(e){}
   while (scan.on && scan.run === me) {
     if (!idle()) { await new Promise(function(r){ setTimeout(r, 500); }); continue; } var s = left()[0]; if (!s) break; scan.now = s.t.title; scanBar(); var t0 = performance.now();
-    var job = line.catch(function(){}).then(async function(){ var so = await open(s.t), mv = await autoMoves(so, s, true); await store('readwrite', function(o){ o.put({ mv:mv }, mk0(s.id)); }); }); line = job;
+    var job = line.catch(function(){}).then(async function(){ var so = await open(s.t), mv = await autoMoves(so, s, true); await store('readwrite', function(o){ o.put({ mv:mv, sty:s.style }, mk0(s.id)); }); }); line = job;
     try { await job; scan.done[s.id] = 1; scan.ms.push(performance.now() - t0); if (scan.ms.length > 12) scan.ms.shift(); } catch(e){ console.warn('not scanned', s.t.title, e); if (e && e.name === 'QuotaExceededError') { tell('The phone is out of space for this, so the scan stopped.'); break; } scan.bad[s.id] = 1; }
     scanBar(); await new Promise(function(r){ setTimeout(r, 60); });
   }
@@ -379,9 +385,9 @@ function setl(b){ var l = (b.set || [0, 1, 2]).filter(function(i){ return b.mv[i
 function moves(){
   show('moves'); BeatScene.stop(); hush(); var me = lead(), b = S.b[me.id], L = setl(b), pts = PPHub.points(), can = b.sh || !S.free;
   $('mvn').textContent = me.t.title;
-  $('mlist').innerHTML = '<p class="sub">The three with a star start the tour. The rest are earned on the way.</p>' + b.mv.map(function(mv, i){ return moveCard(mv, i, '<button class="st' + (L.indexOf(i) >= 0 ? ' on' : '') + '" data-star="' + i + '" aria-label="Start with this move">\u2605</button>'); }).join('') +
+  $('mlist').innerHTML = '<p class="sub">The three with a star start the tour. The rest are earned on the way.</p>' + (b.fit === me.style ? '' : '<button class="sec" data-a="fit" style="width:100%;margin-bottom:10px">Pick moves for a ' + B.STYLE[me.style].n + '</button>') + b.mv.map(function(mv, i){ return moveCard(mv, i, '<button class="st' + (L.indexOf(i) >= 0 ? ' on' : '') + '" data-star="' + i + '" aria-label="Start with this move">\u2605</button>'); }).join('') +
     (b.two ? '<div class="seg"><button data-tf="0"' + (b.tf ? '' : ' class="on"') + '>Showtime</button><button data-tf="1"' + (b.tf ? ' class="on"' : '') + '>Two-Faced</button></div>' : '') +
-    (b.tf && b.two ? moveCard(b.two.turn, 'turn') + b.two.mv.map(function(mv, i){ return moveCard(mv, 'f' + i); }).join('') : (b.show ? moveCard(b.show, 'show') : '<button class="shot" data-a="show"><b>' + (can ? 'Make its Showtime' : 'Unlock its Showtime') + '</b><span>One huge move, once a fight, when the hype is full.</span><u>' + (b.sh ? 'Unlocked' : !S.free ? 'Your first one is free' : pts == null ? 'Needs a newer Press Play' : PRICE + ' points. You have ' + pts + '.') + '</u></button>') + (b.two ? '' : twoCard(me, pts))) + '<div class="stw" style="--t:' + B.TYPE[b.tf && b.two ? b.two.type : me.type].c + '">' + types(b.tf && b.two ? b.two.type : me.type) + statBars(B.geared(me.st, b.tf && b.two ? b.two.mv : b.mv)) + '</div>'; arts($('mlist'));
+    (b.tf && b.two ? moveCard(b.two.turn, 'turn') + b.two.mv.map(function(mv, i){ return moveCard(mv, 'f' + i); }).join('') : (b.show ? moveCard(b.show, 'show') : '<button class="shot" data-a="show"><b>' + (can ? 'Make its Showtime' : 'Unlock its Showtime') + '</b><span>One huge move, once a fight, when the hype is full.</span><u>' + (b.sh ? 'Unlocked' : !S.free ? 'Your first one is free' : pts == null ? 'Needs a newer Press Play' : PRICE + ' points. You have ' + pts + '.') + '</u></button>') + (b.two ? '' : twoCard(me, pts))) + '<div class="stw" style="--t:' + B.TYPE[b.tf && b.two ? b.two.type : me.type].c + '">' + types(b.tf && b.two ? b.two.type : me.type, me.style) + '<p class="sub">' + B.STYLE[me.style].d + '</p>' + statBars(B.geared(me.st, b.tf && b.two ? b.two.mv : b.mv)) + '</div>'; arts($('mlist'));
 }
 function twoCard(me, pts){ var ok = half(me).ok; return '<button class="shot two2" data-a="two">' + cover(me.id, 'half') + '<span><b>Two-Faced</b>Swap its Showtime for a switch into its other half, with a new type and five stronger moves.<u>' + (PPHub.has('two' + me.id) ? 'Unlocked' : pts == null ? 'Needs a newer Press Play' : (ok ? 'This song has two sides: ' : '') + TWO[ok ? 1 : 0] + ' points') + '</u></span></button>'; }
 $('mlist').addEventListener('click', function(e){
@@ -389,12 +395,14 @@ $('mlist').addEventListener('click', function(e){
   if (x.dataset.play) return play1(me.id, of(x.dataset.play)); if (x.dataset.edit) return maker(/^\d/.test(x.dataset.edit) ? +x.dataset.edit : x.dataset.edit);
   if (x.dataset.tf) { b.tf = +x.dataset.tf; save(); var y0 = $('mlist').scrollTop; moves(); $('mlist').scrollTop = y0; return; }
   if (x.dataset.star) { var i = +x.dataset.star, L = setl(b), y = $('mlist').scrollTop; if (L.indexOf(i) >= 0) return; L.push(i); b.set = L.slice(-R.START); save(); moves(); $('mlist').scrollTop = y; return; }
+  if (x.dataset.a === 'fit') return ask('<b>Pick five new moves?</b><p class="sub">They use the clips you have now, but do what a ' + B.STYLE[me.style].n + ' needs. The old ones are replaced.</p><button class="big" data-r="fit">Pick them</button><button class="sec" data-close>Keep mine</button>');
   if (x.dataset.a === 'two') return twoAsk(me);
   if (b.sh || !S.free) { if (!b.sh) { b.sh = 1; S.free = 1; save(); } return maker('show'); }
   var pts = PPHub.points(); if (PPHub.has('show' + me.id)) { b.sh = 1; save(); return moves(); }
   if (pts == null) return tell('Update Press Play to unlock more Showtimes.'); if (pts < PRICE) return tell('You need ' + (PRICE - pts) + ' more points. Every tour pays some.');
   ask('<b>Unlock Showtime for ' + esc(cut(me.t.title, 40)) + '?</b><p class="sub">' + PRICE + ' points. It stays unlocked for good.</p><button class="big" data-r="buy">Unlock</button><button class="sec" data-close>Not now</button>');
 });
+function fitAll(){ var me = lead(), b = S.b[me.id]; ask(); b.mv = looks(B.refit(b.mv, me.type, me.st, me.style, me.id), me); b.fit = me.style; b.set = [0, 1, 2]; delete prepped[me.id]; delete prepped[me.id + '*']; save(); moves(); }
 function buy(){ var me = lead(), b = S.b[me.id]; ask(); if (!PPHub.spend('show' + me.id, PRICE, 'Showtime for ' + cut(me.t.title, 40))) return tell('That didn\u2019t go through. Nothing was spent.'); b.sh = 1; save(); maker('show'); }
 
 function twoAsk(me){
@@ -506,7 +514,7 @@ function looker(mv){
   var st = E.fx = { mv:mv, col:col, stage:new BeatFx.Stage(c, at, function(g){ at().forEach(function(p, i){ g.fillStyle = i ? '#4b3f38' : col; g.beginPath(); g.roundRect(p.x - p.w / 2 - 3, p.y - p.w / 2 - 3, p.w + 6, p.w + 6, 10); g.fill(); if (!i && im.complete && im.naturalWidth) g.drawImage(im, p.x - p.w / 2, p.y - p.w / 2, p.w, p.w); }); }) };
   im.onload = function(){ st.stage.wake(); }; if (u) im.src = u; st.stage.wake();
 }
-function aims(mv){ var q = M[mv.id]; return q && (q.c !== 'X' || q.fx.some(function(e){ return e.st || e.dn; }) || /^(leech|encore|mute|poison|taunt|even)$/.test(q.x || '')); }   // does it do something to the other side?
+function aims(mv){ var q = M[mv.id]; return q && (q.c !== 'X' || q.fx.some(function(e){ return e.st || e.dn || e.cu; }) || /^(leech|encore|mute|poison|taunt|even|spread|flip|mix)$/.test(q.x || '')); }   // does it do something to the other side?
 function lookGo(){ var x = E.fx; if (!x) return; x.stage.clear(true); x.stage.play({ from:0, kind:x.mv.look, col:x.col, t0:performance.now(), d:.9, hits:aims(x.mv) ? [.5] : [] }); clearTimeout(FXT); FXT = setTimeout(function(){ if (E && E.fx === x) x.stage.burst(aims(x.mv) ? 1 : 0, x.mv.look, x.col, .5); }, 500); }
 function tuned(){
   var T = E.tune, mv = T.mv; if (T.pre === 'own') { delete mv.at; delete mv.how; } else { mv.at = T.at.slice(); mv.how = T.how; }
@@ -585,7 +593,7 @@ $('map').addEventListener('click', function(e){
 });
 function match(run, f){ var g = [], b = []; run.band.forEach(function(m){ if (m.hp <= 0) return; var s = info(m.id), x = B.eff(s.type, f.type) - B.eff(f.type, s.type); if (x > .3) g.push(s.t.title); else if (x < -.3) b.push(s.t.title); }); return (g.length ? '<p class="sub"><span class="g">Good match:</span> ' + esc(g.map(function(t){ return cut(t, 26); }).join(', ')) + '</p>' : '') + (b.length ? '<p class="sub"><span class="w">Bad match:</span> ' + esc(b.map(function(t){ return cut(t, 26); }).join(', ')) + '</p>' : ''); }
 function member(i){
-  var run = S.run, b = run.band[i], s = info(b.id); sheet(cover(b.id, 'mid') + '<b>' + esc(s.t.title) + '</b><p>' + types(s.type) + '</p>' + b.mv.map(function(mv){ return '<div class="pk" style="--c:' + B.TYPE[mv.ty].c + '"><b>' + esc(mv.name) + (mv.up ? ' <em>+' + mv.up + '</em>' : '') + '</b><span>' + esc(descr(mv)) + '</span>' + bar(mv) + '</div>'; }).join('') + (shw(b.id) ? '<div class="pk star"><b>' + esc(shw(b.id).name) + '</b><span>' + esc(descr(shw(b.id))) + '</span></div>' : '') + (i ? '<button class="big" data-r="first" data-k="' + i + '">Send out first</button>' : '')); arts($('ovb'));
+  var run = S.run, b = run.band[i], s = info(b.id); sheet(cover(b.id, 'mid') + '<b>' + esc(s.t.title) + '</b><p>' + types(s.type, s.style) + '</p><p class="sub">' + B.STYLE[s.style].d + '</p>' + b.mv.map(function(mv){ return '<div class="pk" style="--c:' + B.TYPE[mv.ty].c + '"><b>' + esc(mv.name) + (mv.up ? ' <em>+' + mv.up + '</em>' : '') + '</b><span>' + esc(descr(mv)) + '</span>' + bar(mv) + '</div>'; }).join('') + (shw(b.id) ? '<div class="pk star"><b>' + esc(shw(b.id).name) + '</b><span>' + esc(descr(shw(b.id))) + '</span></div>' : '') + (i ? '<button class="big" data-r="first" data-k="' + i + '">Send out first</button>' : '')); arts($('ovb'));
 }
 
 // ---------------- getting songs ready ----------------
@@ -648,7 +656,7 @@ function cardHtml(f, i, foot){ return '<button class="card" style="--c:' + f.c +
 function deal(t, sub, cards, foot, bar){ show('deal'); BeatScene.stop(); $('dt').textContent = t; $('ds').textContent = sub || ''; $('dc').innerHTML = cards.join(''); $('dc').className = 'cards n' + cards.length; $('df').innerHTML = foot || ''; $('db').innerHTML = bar && S.run ? bandBar(S.run) : ''; arts($('deal')); $('dw').scrollTop = 0; }
 function prizes(){ var p = S.run.pend; deal('Pick one', p.t ? '+' + p.t + ' tips' : '', p.c.map(function(c, i){ return cardHtml(face(c), i); }), '', 1); }
 function shop(){ var run = S.run, o = run.pend.o; deal('Merch table', run.tips + ' tips', o.map(function(x, i){ return x.sold ? '' : cardHtml(face(x.c), i, '<u' + (run.tips < x.p ? ' class="no"' : '') + '>' + x.p + ' tips</u>'); }), '<button class="big" data-d="map">Back on the road</button>', 1); }
-function songCard(id, i){ var s = info(id); return cardHtml({ c:B.TYPE[s.type].c, a:id, k:B.TYPE[s.type].n.join(' and '), n:s.t.title, d:artist(s.t) }, i); }
+function songCard(id, i){ var s = info(id); return cardHtml({ c:B.TYPE[s.type].c, a:id, k:B.TYPE[s.type].n + ' ' + B.STYLE[s.style].n, n:s.t.title, d:artist(s.t) }, i); }
 function steal(){ var p = S.run.pend; deal('Take one with you', S.run.over ? 'It stays in your collection.' : '', p.ids.map(songCard), '<button class="sec" data-d="nosteal">None of them</button>', !S.run.over); }
 function fullUp(){ var p = S.run.pend, s = info(p.m.id); deal('Your band is full', 'Who makes room for ' + cut(s.t.title, 30) + '?', S.run.band.map(function(b, i){ return songCard(b.id, i); }), '<button class="sec" data-d="stay">Nobody. It waits at home.</button>'); }
 function next(){                                                            // after a win: the new song, then a rival's, then the cards
@@ -669,7 +677,7 @@ $('deal').addEventListener('click', async function(e){
 });
 function still(run, c){ var b = run.band[c.b]; return c.k === 'up' ? (b.mv[c.i].up || 0) < (M[b.mv[c.i].id].c === 'X' ? 1 : 3) : b.mv.length < R.MAXMV && !b.mv.some(function(q){ return q.id === c.mv.id; }); }
 function copy3(id){ var b = S.b[id]; return JSON.parse(JSON.stringify(setl(b).map(function(i){ return b.mv[i]; }))); }
-async function adopt(id){ var k = await (prepped[id + '*'] || prep(id)); if (!S.b[id]) S.b[id] = { mv:JSON.parse(JSON.stringify(k.mv)), five:1 }; if (!S.col[id]) ev('catch'); S.col[id] = 1; delete prepped[id]; delete prepped[id + '*']; prepped[id] = Promise.resolve({ mv:S.b[id].mv, show:S.b[id].show || null, bufs:k.bufs.slice(0, k.mv.length) }); save(); }
+async function adopt(id){ var k = await (prepped[id + '*'] || prep(id)); if (!S.b[id]) S.b[id] = { mv:JSON.parse(JSON.stringify(k.mv)), five:1, sty:info(id).style, fit:info(id).style }; if (!S.col[id]) ev('catch'); S.col[id] = 1; delete prepped[id]; delete prepped[id + '*']; prepped[id] = Promise.resolve({ mv:S.b[id].mv, show:S.b[id].show || null, bufs:k.bufs.slice(0, k.mv.length) }); save(); }
 function finale(){
   var run = S.run, won = run.over === 'won', n = R.prize(run), k = PPHub.points() != null, f = run.beat || []; if (won) { S.tw++; S.done = S.done || {}; S.done[run.tour] = 1; ev('tour'); if (run.tour === 2) ev('stadium'); } if (k && n) PPHub.pay(n, won ? 'finished a tour on ' + R.TOURS[run.tour].n : 'tour of ' + run.won + (run.won === 1 ? ' win' : ' wins'));
   var hint = ''; if (!won && f.length) { var c = {}; f.forEach(function(id){ var s = info(id); if (s) B.LOOP.forEach(function(t){ c[t] = (c[t] || 0) + B.eff(t, s.type) - B.eff(s.type, t); }); }); var t = B.LOOP.slice().sort(function(a, b){ return c[b] - c[a]; })[0]; hint = '<p class="hint">' + types(t) + '<span>would have been a better match.</span></p>'; }
@@ -687,14 +695,14 @@ async function fight(){
   var run = S.run, nd = R.here(run), P0 = R.power(run, nd), ids = pool(run), W = R.foes(run, nd, ids, rnd), rival = nd.t === 'rival' || nd.t === 'boss', bufs = {}, foes = [], mine = []; ctx(); hush(); var id, k, i;
   W.ids = W.ids.filter(info);
   try { for (i = 0; i < run.band.length; i++) { if (run.band[i].hp <= 0) continue; id = run.band[i].id; busy(name(id) + ' is warming up'); await clipsFor(run.band[i], bufs); } } catch(err){ console.warn(err); busy(); map(); return tell(name(id) + ' could not be opened. Is the file still there?'); }
-  var add = function(id, k){ var s = info(id), mv = k.mv.slice(0, P0.moves), sh = P0.show ? k.show : null; bufs[id] = k.bufs.slice(0, mv.length).concat(sh ? [k.bufs[k.mv.length]] : []); return B.buddy({ id:id, name:cut(s.t.title, 24), type:s.type, st:R.scaled(s.st, P0.st), moves:mv, crit:s.crit, show:sh }); };
+  var add = function(id, k){ var s = info(id), mv = k.mv.slice(0, P0.moves), sh = P0.show ? k.show : null; bufs[id] = k.bufs.slice(0, mv.length).concat(sh ? [k.bufs[k.mv.length]] : []); return B.buddy({ id:id, name:cut(s.t.title, 24), style:s.style, type:s.type, st:R.scaled(s.st, P0.st), moves:mv, crit:s.crit, show:sh }); };
   var later = [], tries = 0; busy(rival ? RIVAL + ' is on the way' : 'Something is coming');
   while (foes.length < W.out[1] && tries++ < 6) { id = W.ids.shift() || ids[Math.floor(rnd() * ids.length)]; if (run.band.some(function(b){ return b.id === id; }) && ids.length > run.band.length || foes.some(function(f){ return f.id === id; })) continue; try { foes.push(add(id, await prep(id, P0.show))); } catch(err){ console.warn(err); } }
   busy(); if (!foes.length) { run.mob = null; onward(); return tell('None of the songs I tried could be opened, so this stop is skipped.'); }
   W.out[1] = Math.min(W.out[1], foes.length); if (W.out[1] < 2) W.out[0] = 1;
-  run.band.forEach(function(b){ var s = info(b.id), sh = shw(b.id), fc = faced(b.id); mine.push(B.buddy({ id:b.id, name:cut(s.t.title, 24), type:s.type, st:B.perked(s.st, run.pk), moves:b.mv, crit:s.crit, show:sh && bufs[b.id] && bufs[b.id][b.mv.length] ? sh : null, face:fc, pk:run.pk, at:b.hp })); });
+  run.band.forEach(function(b){ var s = info(b.id), sh = shw(b.id), fc = faced(b.id); mine.push(B.buddy({ id:b.id, name:cut(s.t.title, 24), style:s.style, type:s.type, st:B.perked(s.st, run.pk), moves:b.mv, crit:s.crit, show:sh && bufs[b.id] && bufs[b.id][b.mv.length] ? sh : null, face:fc, pk:run.pk, at:b.hp })); });
   // the rest of a rival's band gets ready while the first song fights
-  var rest = W.ids.map(function(id){ var s = info(id), f = B.buddy({ id:id, name:cut(s.t.title, 24), type:s.type, st:R.scaled(s.st, P0.st), moves:[], crit:s.crit }); f.wait = 1; foes.push(f); return prep(id, P0.show).then(function(k){ if (!f.wait) return; f.wait = 0; var z = add(id, k); f.moves = z.moves; f.show = z.show; f.shows = z.shows; }, function(err){ console.warn(err); f.wait = 0; if (f.pos == null) f.hp = 0; }); });
+  var rest = W.ids.map(function(id){ var s = info(id), f = B.buddy({ id:id, name:cut(s.t.title, 24), style:s.style, type:s.type, st:R.scaled(s.st, P0.st), moves:[], crit:s.crit }); f.wait = 1; foes.push(f); return prep(id, P0.show).then(function(k){ if (!f.wait) return; f.wait = 0; var z = add(id, k); f.moves = z.moves; f.show = z.show; f.shows = z.shows; }, function(err){ console.warn(err); f.wait = 0; if (f.pos == null) f.hp = 0; }); });
   F = new B.Battle(mine, foes, rnd, { out:W.out, wild:W.wild, grit:P0.grit }); var g = G = { bufs:bufs, on:[null, null, null, null], hp:{}, hy:F.hype[0], ready:Promise.all(rest), rival:rival, nd:nd, big:F.out[1] > 1 || F.out[0] > 1 };
   show('fight'); $('fight').classList.toggle('duo', g.big); FX = new BeatFx.Stage($('fx'), spotsNow); $('dock').classList.add('wait'); $('acts').innerHTML = ''; $('mvs').innerHTML = ''; $('say').textContent = ''; $('cap').className = ''; [0, 1, 2, 3].forEach(function(w){ $('s' + w).className = 'side off'; $('i' + w).className = 'info off'; });
   var f0 = foes[0], s0 = info(f0.id); BeatScene.start($('scene'), { type:s0.type, bpm:s0.bpm, seed:B.hash(f0.id) * 1e9, col:[0, 1, 2, 3].map(function(w){ return F.s[w] ? B.TYPE[F.s[w].type].c : '#888'; }) }); hype(); buttons();
@@ -715,9 +723,10 @@ function gone(w, how){ var el = $('s' + w); el.classList.add(how || 'out'); $('i
 function say(t, ms){ $('say').textContent = t; return wait(ms || Math.max(700, 340 + t.length * 16)); }
 function hpBar(r){ return '<i style="width:' + r * 100 + '%;background:' + hpc(r) + '"></i>'; }
 function panel(w){
-  var s = G.on[w]; if (!s) return; var hp = G.hp[s.id], tags = s.cond ? '<i class="b">' + B.COND[s.cond] + '</i>' : ''; if (s.v.daze) tags += '<i class="b">Dazed</i>'; if (s.v.rage || s.v.taunt) tags += '<i class="b">Angry</i>'; if (s.v.aim) tags += '<i class="g">Wound up</i>'; if (s.v.spike) tags += '<i class="g">Barbed</i>'; if (s.v.bind) tags += '<i class="b">In a loop</i>';
+  var s = G.on[w]; if (!s) return; var hp = G.hp[s.id], tags = s.cond ? '<i class="b">' + B.COND[s.cond] + '</i>' : ''; if (s.v.daze) tags += '<i class="b">Dazed</i>'; if (s.v.rage || s.v.taunt) tags += '<i class="b">Angry</i>'; if (s.v.aim) tags += '<i class="g">Wound up</i>'; if (s.v.spike) tags += '<i class="g">Barbed</i>'; var v = s.v; if (v.nrg) tags += '<i class="g">Energy ' + v.nrg + '</i>'; if (v.chain) tags += '<i class="g">Chain ' + v.chain + '</i>'; if (v.curse) tags += '<i class="b">Curse ' + v.curse + '</i>'; if (v.mix) tags += '<i class="b">Mixed up</i>';
+  if (s.v.bind) tags += '<i class="b">In a loop</i>';
   for (var k in s.b) if (s.b[k]) tags += '<i class="' + (s.b[k] > 0 ? 'g' : 'b') + '">' + B.STAT[k] + ' ' + (s.b[k] > 0 ? '+' : '\u2212') + Math.abs(s.b[k]) + '</i>';
-  var p = $('i' + w); p.style.setProperty('--c', B.TYPE[s.type].c); p.innerHTML = '<div class="n"><b class="el">' + esc(s.name) + '</b>' + (w % 2 ? '' : '<span>' + hp + '/' + s.max + '</span>') + '</div><div class="hp">' + hpBar(hp / s.max) + '</div>' + types(s.type) + '<div class="tags">' + tags + '</div>'; $('s' + w).classList.toggle('sleep', s.cond === 'sleep'); $('s' + w).classList.toggle('sub', !!s.v.sub);
+  var p = $('i' + w); p.style.setProperty('--c', B.TYPE[s.type].c); p.innerHTML = '<div class="n"><b class="el">' + esc(s.name) + '</b>' + (w % 2 ? '' : '<span>' + hp + '/' + s.max + '</span>') + '</div><div class="hp">' + hpBar(hp / s.max) + '</div>' + types(s.type, s.style) + '<div class="tags">' + tags + '</div>'; $('s' + w).classList.toggle('sleep', s.cond === 'sleep'); $('s' + w).classList.toggle('sub', !!s.v.sub);
 }
 function setHp(w, hp){ var s = G.on[w]; if (!s) return; G.hp[s.id] = hp; var r = hp / s.max, p = $('i' + w), b = p.querySelector('.hp i'), n = p.querySelector('.n span'); b.style.width = r * 100 + '%'; b.style.background = hpc(r); if (n) n.textContent = hp + '/' + s.max; }
 function hype(v){ if (v != null) G.hy = B.clamp(v, 0, 100); $('hype').firstChild.style.width = G.hy + '%'; $('hype').classList.toggle('full', G.hy >= 100); }
@@ -744,7 +753,7 @@ function hold(box, sel, f){                                                 // h
   var t = 0; box.addEventListener('pointerdown', function(e){ var x = e.target.closest(sel); held = null; clearTimeout(t); if (x) t = setTimeout(function(){ if ((G || box.id === 'mapb') && f(x)) held = x; }, 380); }); ['pointerup', 'pointercancel', 'pointerleave'].forEach(function(n){ box.addEventListener(n, function(){ clearTimeout(t); }); });
 }
 function moveSheet(mv, left){ sheet('<b>' + esc(mv.name) + '</b><p>' + types(mv.ty) + '</p><p>' + esc(descr(mv)) + '</p>' + bar(mv) + '<p class="sub">' + esc(facts(mv, left)) + '</p>'); return true; }
-hold($('mapb'), '.nd.can.fight', function(x){ var L = R.lvl(S.run), f = info(L.map[L.y + 1][+x.dataset.n].foe[0]); if (!f) return; sheet(cover(f.id, 'mid') + '<b>' + esc(f.t.title) + '</b><p>' + types(f.type) + '</p>' + match(S.run, f)); arts($('ovb')); return true; });
+hold($('mapb'), '.nd.can.fight', function(x){ var L = R.lvl(S.run), f = info(L.map[L.y + 1][+x.dataset.n].foe[0]); if (!f) return; sheet(cover(f.id, 'mid') + '<b>' + esc(f.t.title) + '</b><p>' + types(f.type, f.style) + '</p>' + match(S.run, f)); arts($('ovb')); return true; });
 hold($('mvs'), '.bm[data-i]', function(x){ var mv = F.s[G.w == null ? 0 : G.w]; mv = mv && mv.moves[+x.dataset.i]; return mv && moveSheet(mv, mv.left); });
 hold($('acts'), '.show', function(){ var s = F.s[G.w]; return s && s.show && moveSheet(s.show); });
 hold($('arena'), '.side', function(x){ var w = +x.id[1], s = G.on[w]; if (!s || $('dock').classList.contains('wait')) return; var mv = w % 2 ? s.moves.filter(function(q){ return s.seen[q.k]; }) : s.moves; sheet('<b>' + esc(info(s.id).t.title) + '</b><p>' + types(s.type) + '</p>' + (mv.length ? mv.map(function(q){ return '<div class="pk" style="--c:' + B.TYPE[q.ty].c + '"><b>' + esc(q.name) + '</b><span>' + esc(descr(q)) + '</span>' + bar(q) + '</div>'; }).join('') : '<p class="sub">It hasn\u2019t used any moves yet.</p>')); return true; });
@@ -832,7 +841,7 @@ async function done(){
 }
 function leave(){ BeatScene.stop(); if (FX) FX.clear(true); G = null; F = null; beat = null; if (skip) skip(); hush(); ask(); }
 $('ovb').addEventListener('click', function(e){
-  var x = e.target.closest('[data-r]'); if (!x) return; var r = x.dataset.r, run = S.run; ctx(); if (r === 'buy') return buy(); if (r === 'two') return buyTwo(); ask();
+  var x = e.target.closest('[data-r]'); if (!x) return; var r = x.dataset.r, run = S.run; ctx(); if (r === 'buy') return buy(); if (r === 'two') return buyTwo(); if (r === 'fit') return fitAll(); ask();
   if (r === 'go') go1(+x.dataset.k); if (r === 'first') { run.band.unshift(run.band.splice(+x.dataset.k, 1)[0]); save(); if ($('map').classList.contains('on')) map(); else proceed(); } if (r === 'end') { run.over = 'lost'; run.pend = { k:'over' }; save(); finale(); } if (r === 'retry') fight(); if (r === 'out') { leave(); home(); }
 });
 $('quit').addEventListener('click', function(){ if (F && F.over != null) return; ask('<b>Leave this fight?</b><p class="sub">Your tour is saved. This fight starts over when you come back.</p><button class="big" data-close>Keep fighting</button><button class="sec" data-r="out">Leave</button>'); });
