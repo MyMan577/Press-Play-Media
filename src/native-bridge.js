@@ -811,7 +811,8 @@
     // video stays where it was, out of sight, until the editor closes.
     var hold = show && r.visible && !!document.body && document.body.classList.contains('pc-edit');
     markHole(show && r.visible && !hold ? S.raw : null);
-    if (hold && lastRect && JSON.parse(lastRect).visible) { if (!rectTimer) rectTimer = setInterval(scheduleRect, 300); lastBoxKey = ''; return; }
+    var was = hold && lastRect ? JSON.parse(lastRect) : null;      // (sent again only when its shape is another one: a video that was still opening)
+    if (was && was.visible && Math.abs(was.w / was.h - r.w / r.h) < 0.02) { if (!rectTimer) rectTimer = setInterval(scheduleRect, 300); lastBoxKey = ''; return; }
     var j = JSON.stringify(r), moved = j !== lastRect;
     // Zoom and pan only change the scale and offset inside the same box. Those go to the renderer as they are (every frame
     // while a zoom eases or a finger pans), without the look under the box below: that look restyles the whole page, and
@@ -935,6 +936,7 @@
     if (S && S.active && S.track && S.track.kind === 'video') pushFilter(S.raw.style.filter || '', false);
   }
   N.snapshot = async function (o) {        // { w }: a small, quick copy at most that wide
+    if (!lastRect || !JSON.parse(lastRect).visible) return Promise.reject(new Error('no video on screen'));
     var r = await Player.snapshot(o || {}), bin = atob(r.png), a = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
     return new Blob([a], { type: r.type || 'image/png' });

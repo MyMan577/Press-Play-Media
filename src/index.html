@@ -50075,7 +50075,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     c = document.createElement('canvas'); c.id = 'pc-still'; wrap.insertBefore(c, wrap.firstChild);
     var again = function(ms){ setTimeout(next, ms); };
     var next = function(){
-      if (!cvEd){ setTimeout(function(){ if (!cvEd) c.remove(); }, 700); return; }   // it covers the hole until the video is back in its place
+      if (!cvEd){ setTimeout(function(){ if (cvEd) next(); else c.remove(); }, 700); return; }   // it covers the hole until the video is back in its place
       if (!(N && N.videoActive && N.videoActive() && N.snapshot)){ c.width = 0; again(500); return; }
       if (cvG || document.hidden){ again(150); return; }
       N.snapshot({ w:640 }).then(createImageBitmap).then(function(b){ if (c.width !== b.width || c.height !== b.height){ c.width = b.width; c.height = b.height; } c.getContext('2d').drawImage(b, 0, 0); b.close(); again(200); }, function(){ again(600); });
