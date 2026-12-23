@@ -109,6 +109,18 @@ h1 { font-size: 22px; margin: 0 0 6px; }.sub { color: var(--muted); font-size: 1
 .section { margin: 14px 0; padding: 12px; background: var(--panel2); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; }
 .label { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
 .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* the block palette: a picture of each block over its name */
+#tools { grid-template-columns: repeat(12, 1fr); gap: 6px; }
+#tools > button { grid-column: span 6; }
+#tools > button.pic { grid-column: span 3; padding: 7px 2px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; border-left-width: 1px !important; border-left-color: rgba(255,255,255,.08) !important; }
+#tools > button.pic canvas { width: 34px; height: 34px; display: block; }
+#tools > button.pic .tn { font-size: 9.5px; line-height: 1.1; font-weight: 700; min-height: 2.2em; display: flex; align-items: center; justify-content: center; text-align: center; overflow-wrap: anywhere; }
+#obTune { position: absolute; z-index: 140; padding: 10px; border-radius: 14px; background: rgba(16,19,38,.96); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 12px 34px rgba(0,0,0,.5); color: #fff; font: 700 12px system-ui, sans-serif; }
+#obTune .h { display: flex; justify-content: space-between; align-items: center; gap: 14px; font-size: 13px; margin-bottom: 4px; }
+#obTune .r { display: flex; align-items: center; gap: 5px; margin-top: 6px; }
+#obTune .r > span { width: 46px; opacity: .7; }
+#obTune button { min-width: 38px; min-height: 36px; padding: 4px 9px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.07); color: #fff; font: inherit; }
+#obTune button.on { background: #5fd38a; border-color: #5fd38a; color: #0d1a12; }
 button {
   appearance: none; border: 0; border-radius: 12px; padding: 10px 12px;
   background: rgba(255,255,255,0.08); color: var(--text); cursor: pointer;
@@ -1637,7 +1649,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
         <button id="redoBtn" title="Redo (N)">↷ Redo</button>
       </div>
       <div class="spacer"></div>
-      <div class="hint">Press <span class="kbd">M</span> to undo, <span class="kbd">N</span> to redo. Max 20 steps.</div>
+      <div class="hint">Press <span class="kbd">M</span> to undo, <span class="kbd">N</span> to redo. Up to 300 steps.</div>
     </div>
 
     
@@ -2085,6 +2097,12 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       <div class='small'>❄️ Freeze: ices you briefly · Ice: slippery · 🟢 Sticky: slows you</div>
       <div class='small'>Slope ↗ ↘ · Half Block ▄ ▀ (slide under it) · One-Way → ↓ ← ↑: pass only the way it points</div>
       <div class='small'>🫥 Faker: vanishes when you land, back after 3s</div>
+      <div class='small' style='margin-top:8px;color:#ff9f43;font-weight:700'>🪤 Traps and 🎡 Machines</div>
+      <div class='small'>📦 Pieces: planks, posts, stairs and more in one tap. ⟳ turns them.</div>
+      <div class='small'>Crossbow · Flame Jet · Swinging Axe · Spinner · Stomper · Laser Beam · Buzz Block: deadly, always on the same beat. A dash gets you through all but fire and lasers.</div>
+      <div class='small'>Boxing Glove: knocks you away · Fan: blows you along · Barrel Cannon: fires you the way it points · Ferris Wheel and Glider: ride them · Beat Blocks: red and blue take turns · Jetpack: hold jump</div>
+      <div class='small'>🎛️ Tune: tap a placed trap, saw, mover or machine to set its speed, reach and timing. 💣 Blast clears 3×3.</div>
+      <div class='small'>🎉 Party: everyone adds a block, everyone runs, reach the goal when the others can't.</div>
       <div class='small' style='margin-top:8px;color:#7cdbff;font-weight:700'>⚡ Movement</div>
       <div class='small'>Spring ↑ · Angled Spring ↗ ↖ · Bouncer: a stronger spring · 🟣 Trampoline: big bounce from any landing · 🍄 Mushroom: small bounce · 🟠 Bumper: knocks you away</div>
       <div class='small'>Mover: carries you the way it points · Conveyor → ← · Wind → ↓ ← ↑ · 🪢 Zipline: 8 directions</div>
@@ -2093,7 +2111,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       <div class='small'>Spike · ☠️ Thorn: deadly from above · 🌋 Lava and 🔴 Laser: instant, even dashing · 🧪 Acid: dissolves you in 1.5s</div>
       <div class='small'>Saw ↔ ↕ · 💣 Bomber · 🕳️ Black Hole: pulls you in · 💀 Cursed: no dashes for 5s</div>
       <div class='small' style='margin-top:8px;color:#fbbf24;font-weight:700'>🔋 Pick-ups and more</div>
-      <div class='small'>⚡ Dash · 🔁 Refill · 🪙 Coin · ✨ Cosmic Coin · ❤️ HP · 🔻 Shrink (5s) · 💫 Pulse: flings you up · 🧲 Magnet</div>
+      <div class='small'>⚡ Dash · 🔁 Refill · 🪙 Coin · ✨ Cosmic Coin · ❤️ HP · 🔻 Shrink (5s) · 💫 Pulse: flings you up · 🧲 Magnet: pulls you in</div>
       <div class='small'>🗝️ Key opens 🚪 Door 1/2/4 · 🟣🔵 Portals pair up · 🚩 Checkpoint · 🏁 Goal · 🪧 Sign: shows a character</div>
       <div class='small'>🎰 Roulette: a random effect · 🔄 Inverter: flips your controls for 3s</div>
       <div class='small' style='margin-top:8px;color:#f97316;font-weight:700'>👾 Enemies</div>
@@ -2697,13 +2715,15 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
   if (!_orig) return;
   CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
     const maxR = Math.min(Math.abs(w) / 2, Math.abs(h) / 2);
-    const safeR = Math.max(0, Math.min(typeof r === 'number' ? r : 0, maxR));
+    const safeR = Array.isArray(r) ? r.map(v => Math.max(0, Math.min(v || 0, maxR))) : Math.max(0, Math.min(typeof r === 'number' ? r : 0, maxR));
     return _orig.call(this, x, y, w, h, safeR);
   };
 })();
 </script>
+<script src="gadgets.js"></script>
 <script>
 (() => {
+  const PPG = window.PPG;   // the moving traps, machines and pieces, and how the classic blocks look (gadgets.js)
   const canvas = document.getElementById('c');
   let ctx = canvas.getContext('2d');
   const hud = document.getElementById('hud');
@@ -2852,6 +2872,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
     enemy_bonecrusher: '#78716c',
     enemy_hivemind:    '#a16207',
   };
+  for (const k of PPG.types) palette[k] = PPG.defs[k].color;
 
   
   const cosplayerForms = [
@@ -3081,7 +3102,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
     localStorage.setItem('obby_upgrades', JSON.stringify([...unlockedUpgrades]));
   }
 
-  function hasUpgrade(id) { const fp = window._fighterPass; if (fp && fp.ups) return fp.ups.has(id); return unlockedUpgrades.has(id); }   // a second fighter has its own upgrades
+  function hasUpgrade(id) { if (window.PPParty && window.PPParty.on) return false; const fp = window._fighterPass; if (fp && fp.ups) return fp.ups.has(id); return unlockedUpgrades.has(id); }   // a second fighter has its own upgrades
   window.hasUpgrade = hasUpgrade; 
 
   
@@ -3387,6 +3408,8 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       group: '🗑️ Actions',
       tools: [
         { id: 'delete', label: '🗑️ Delete', color: '#ff6b6b', isDelete: true },
+        { id: 'tuneTool', label: '🎛️ Tune', color: '#5fd38a', title: 'Tap a placed trap, saw, mover or machine to set its speed, reach and timing.' },
+        { id: 'blastTool', label: '💣 Blast 3×3', color: '#ff9f43', title: 'Clears a 3 by 3 area.' },
         { id: 'rotateTool', label: '🔄 Turn placed', color: '#a78bfa', title: 'Tap any placed block or enemy to turn it. Directional blocks change what they do; movers travel the way they point; enemies start facing that way.' },
       ]
     },
@@ -3500,6 +3523,20 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       ]
     },
   ];
+  {
+    const G = (id, title) => { const f = id === 'beatA' ? 'beat' : id; return Object.assign({ id, label: PPG.defs[id].label, color: PPG.defs[id].color, title }, PPG.families[f] ? { fam: f } : {}); };
+    toolGroups.splice(2, 0,
+      { group: '📦 Pieces', tools: Object.keys(PPG.pieces).map(k => ({ id: 'piece:' + k, label: PPG.pieces[k].label, color: palette[PPG.pieces[k].cells[0].type], title: PPG.pieces[k].label + ': placed in one tap. ⟳ turns it.' })) },
+      { group: '🪤 Traps', tools: [
+        G('crossbow', 'Crossbow: shoots a bolt every couple of seconds. ⟳ turns it.'), G('flamer', 'Flame Jet: puffs smoke, then breathes fire. ⟳ turns it.'),
+        G('axe', 'Swinging Axe: hangs from its block and swings. ⟳ turns it.'), G('spinner', 'Spinner: two bladed arms going round. ⟳ turns them the other way.'),
+        G('stomper', 'Stomper: drops until it hits something. ⟳ turns it.'), G('glove', 'Boxing Glove: knocks you flying. ⟳ turns it.'),
+        G('beam', 'Laser Beam: on and off, up to the first wall. ⟳ turns it.'), G('buzz', 'Buzz Block: stand on it if you dare, a saw runs round it.') ] },
+      { group: '🎡 Machines', tools: [
+        G('cannon', 'Barrel Cannon: hop in and it fires you the way it points. ⟳ turns it (8 ways).'), G('fan', 'Fan: blows you along. ⟳ turns it.'),
+        G('ferris', 'Ferris Wheel: ride its seats.'), G('glider', 'Glider: a wide platform that goes there and back. ⟳ turns it.'),
+        G('beatA', 'Beat Block: red and blue take turns being solid. ⟳ swaps the colour.'), G('jetpack', 'Jetpack: hold jump to fly for a moment. Comes back after 5 seconds.') ] });
+  }
   const toolDefs = toolGroups.flatMap(g => g.tools);
   let selectedTool = 'solid';
   let selectedEnemyDrop = 'none'; 
@@ -3544,10 +3581,12 @@ let jumpJustPressed = false;
 
   const history = [];
   const redoStack = [];
-  const MAX_HISTORY = 20;
+  const MAX_HISTORY = 300;
+  let _histGrp = 0;   // while set, changes belong together: one ↶ takes them all back (pieces, Blast)
   
   function saveHistory(action) {
     if (window._charLockOnEdit) window._charLockOnEdit();
+    if (_histGrp) action.grp = _histGrp;
     history.push(action);
     if (history.length > MAX_HISTORY) history.shift();
     redoStack.length = 0;
@@ -3565,6 +3604,7 @@ let jumpJustPressed = false;
     redoStack.push(action);
     if (action.type === 'add') { world.tiles.delete(action.key); if (action.tile.type === 'mover') { const idx = movers.findIndex(m => m.id === action.key); if (idx >= 0) movers.splice(idx, 1); } if (action.tile.type === 'goal') syncGoalFromTiles(); if (action.tile.type === 'checkpoint') { world.checkpoint = null; claimedCheckpoints.delete(action.key); } } 
     else if (action.type === 'delete') { world.tiles.set(action.key, action.tile); if (action.tile.type === 'mover') movers.push({ id: action.key, x: action.tile.x, x0: action.tile.x, x1: action.tile.x + 5, dir: 1, speed: 1.4 }); if (action.tile.type === 'goal') world.goal = { x: action.tile.x, y: action.tile.y, w: 1, h: 1 }; }
+    if (action.grp && history.length && history[history.length - 1].grp === action.grp) { undo(); return; }
     updateUndoRedoButtons(); setMessage('↶ Undone');
     if (window._charLockOnEdit) window._charLockOnEdit();
   }
@@ -3575,6 +3615,7 @@ let jumpJustPressed = false;
     history.push(action);
     if (action.type === 'add') { world.tiles.set(action.key, action.tile); if (action.tile.type === 'mover') movers.push({ id: action.key, x: action.tile.x, x0: action.tile.x, x1: action.tile.x + 5, dir: 1, speed: 1.4 }); if (action.tile.type === 'goal') world.goal = { x: action.tile.x, y: action.tile.y, w: 1, h: 1 }; } 
     else if (action.type === 'delete') { world.tiles.delete(action.key); if (action.tile.type === 'mover') { const idx = movers.findIndex(m => m.id === action.key); if (idx >= 0) movers.splice(idx, 1); } if (action.tile.type === 'goal') syncGoalFromTiles(); if (action.tile.type === 'checkpoint') { world.checkpoint = null; claimedCheckpoints.delete(action.key); } }
+    if (action.grp && redoStack.length && redoStack[redoStack.length - 1].grp === action.grp) { redo(); return; }
     updateUndoRedoButtons(); setMessage('↷ Redone');
     if (window._charLockOnEdit) window._charLockOnEdit();
   }
@@ -3608,9 +3649,9 @@ let jumpJustPressed = false;
   function invalidateStaticTileCache() { _staticDirty = true; }
 
   class TileMap extends Map {
-    set(k, v)    { const r = super.set(k, v);    _typeIndexDirty = true; invalidateStaticTileCache(); return r; }
-    delete(k)    { const r = super.delete(k);    _typeIndexDirty = true; invalidateStaticTileCache(); return r; }
-    clear()      { const r = super.clear();       _typeIndexDirty = true; invalidateStaticTileCache(); return r; }
+    set(k, v)    { PPG.ver++; const r = super.set(k, v);    _typeIndexDirty = true; invalidateStaticTileCache(); return r; }
+    delete(k)    { PPG.ver++; const r = super.delete(k);    _typeIndexDirty = true; invalidateStaticTileCache(); return r; }
+    clear()      { PPG.ver++; const r = super.clear();       _typeIndexDirty = true; invalidateStaticTileCache(); return r; }
   }
   const world = { tiles: new TileMap(), goal: { x: 280, y: 50, w: 1, h: 1 }, spawn: { x: 2.5, y: 50 }, checkpoint: null, xs: {} };   // xs: extra spawn points { p2, s1, s2 }, each { x, y } or unset
 
@@ -3622,7 +3663,7 @@ let jumpJustPressed = false;
   
   
   
-  const TP_SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD','oneWayU']);
+  const TP_SOLID_TYPES = new Set([...PPG.walls,'solid','mover','ice','crumble','half','oneWayL','oneWayR','oneWayD','oneWayU']);
   function _tpBlocked(rx, ry, rw, rh) {
     if (rx < 0 || rx + rw > WORLD_W || ry < 0 || ry + rh > WORLD_H) return true;
     for (const tile of world.tiles.values()) {
@@ -3756,7 +3797,7 @@ let jumpJustPressed = false;
   let currentLevelId = null; 
 
   
-  const WALL_BLOCKING_TYPES = new Set(['solid','mover','ice','crumble','breakable','sand','oily','half','oneWayL','oneWayR','oneWayD','oneWayU','drillable','phantom']);
+  const WALL_BLOCKING_TYPES = new Set([...PPG.walls,'solid','mover','ice','crumble','breakable','sand','oily','half','oneWayL','oneWayR','oneWayD','oneWayU','drillable','phantom']);
 
   
   let enemies = []; 
@@ -4102,7 +4143,8 @@ let srEchoFrames = [];
   function lerp(a,b,t){ return a + (b-a)*t; }
   function rectsOverlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
   
-  function getChar() { 
+  function getChar() {
+    if (window.PPParty && window.PPParty.on && !window.PPParty.skin) return window.PPParty.char;   // (a party: the same moves for everyone) 
     if (selectedCharacter === 'cosplayer') {
       
       const form = cosplayerForms[player.cosplayerFormIndex];
@@ -4473,6 +4515,9 @@ let srEchoFrames = [];
     shake(n) { screenShake = Math.max(screenShake, n); },
     player, cam,
     exportLevel: () => exportLevel(), importLevel: j => importLevel(j),
+    drawTiles: (c, size, cells, pad) => drawTilesTo(c, size, cells, pad),   // pictures of blocks for menus
+    drawTile: t => drawTile(t), drawMe: () => drawPlayer(), resize: () => resize(),
+    retile: () => { movers.length = 0; collectedTiles.clear(); _rebuildTileTypeIndex(); },
     takeDamage: t => takeDamage(t),   // (a level's 🥊 Character enemy hits you like any enemy)
     resetPlayer: () => resetPlayer(),
     setMessage: t => setMessage(t),
@@ -7890,7 +7935,7 @@ const SOLID_TYPES = new Set(['solid','mover','ice','crumble','half','oneWayL','o
       
       if (wiz.vx === undefined) { wiz.vx = 0; wiz.vy = 0; wiz.onGround = false; wiz.dir = 1; }
 
-      const NON_SOLID_WIZ = ['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','ghost','charSign'];
+      const NON_SOLID_WIZ = [...PPG.open,'goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','ghost','charSign'];
 
       
       wiz.vy += 28 * dt;
@@ -8891,6 +8936,7 @@ function activateDash() {
       if (type === 'faker' && !placeStartActive) { tile.fakerGone = true; tile.fakerForcedOff = true; }
     }
     if (type === 'plate' || type === 'switch') { tile.linkedLasers = []; tile.groupOn = true; } 
+    if (PPG.WELL[type]) tile.v = 2;   // (the reworked pull; ones in older courses keep theirs)
     if (type === 'half') {
       
       tile.halfVariant = (opts.fracY !== undefined && opts.fracY < 0.5) ? 'top' : 'bottom';
@@ -8967,6 +9013,8 @@ function droneSteerAllowed(dt, steering) {
 window._refillFlight = () => refillFlight();
 
 function resetPlayer() {
+  PPG.reset(player);
+  for (const _s of [...getTilesByType('sawH'), ...getTilesByType('sawV')]) if (_s.off) { _s.sawOffset = _s.off * _s.sawRange; _s.sawDir = 1; }
   window._ppWarp = (window._ppWarp || 0) + 1;   // a reset moves the player on purpose: the wall check leaves it alone
   
   if (recordGhosts && currentRunFrames.length > 10) {
@@ -9302,8 +9350,10 @@ function resetPlayer() {
     }
   }
   function setMode(newMode) {
+    closeTune();
     _playSnapshotSwitch(mode, newMode);
     mode = newMode;
+    if (newMode === 'play') PPG.reset(player);
     _music.dangerActive = false;
     if (!window._gtActive) _music.play(mode === 'play' ? 'play' : 'build');
     buildBtn.classList.toggle('active', mode === 'build');
@@ -9372,12 +9422,13 @@ function resetPlayer() {
     trampoline:   ['↑', '→', '↓', '←'].map((i, rot) => ({ type: 'trampoline', set: { rot }, i })),
     mushroom:     ['↑', '→', '↓', '←'].map((i, rot) => ({ type: 'mushroom', set: { rot }, i })),
   };
+  Object.assign(TURN_FAMILIES, PPG.families);
   const turnIdx = {};   // the direction each family is set to place
   let selectedFam = null;
   // Everything else turns too: four ways (an enemy: facing → or ←). Movers then travel that way, enemies start
   // facing it, and any other block is drawn turned.
   let genericRot = 0;
-  const NO_TURN = new Set(['delete', 'rotateTool', 'linkPlate']);
+  const NO_TURN = new Set(['delete', 'rotateTool', 'linkPlate', 'tuneTool', 'blastTool', 'solid', 'jetpack']);
   const GEN_ICONS = ['↑', '→', '↓', '←'], ENEMY_ICONS = ['→', '', '←'];
   const turnable = () => !!selectedFam || (selectedTool && !NO_TURN.has(selectedTool));
   const isEnemyTool = () => !!selectedTool && selectedTool.startsWith('enemy_');
@@ -9404,10 +9455,36 @@ function resetPlayer() {
     const st = TURN_FAMILIES[selectedFam][turnIdx[selectedFam] || 0];
     return Object.assign({ rot: 0 }, st.set || {});
   }
+  // a block in the palette: its picture (as the game draws it, turned the way it will be placed) over its name
+  function toolIcon(tool, px) {
+    const cv = document.createElement('canvas'), k = Math.min(3, Math.max(2, dpr)); cv.width = cv.height = Math.round(px * k);
+    const c = cv.getContext('2d'); let cells;
+    if (tool.id.startsWith('piece:')) cells = PPG.pieceCells(tool.id.slice(6), selectedTool === tool.id ? genericRot : 0);
+    else if (tool.fam) { const st = TURN_FAMILIES[tool.fam][turnIdx[tool.fam] || 0]; cells = [Object.assign({ dx: 0, dy: 0, type: st.type }, st.set)]; }
+    else if (palette[tool.id]) cells = [{ dx: 0, dy: 0, type: tool.id }];
+    else return null;
+    drawTilesTo(c, cv.width, cells); return cv;
+  }
+  function drawTilesTo(c, size, cells, pad) {
+    const w = Math.max(...cells.map(q => q.dx)) + 1, h = Math.max(...cells.map(q => q.dy)) + 1, p = pad == null ? 0.12 : pad, s = size / ((Math.max(w, h) + p * 2) * TILE);
+    const keepCtx = ctx, kx = cam.x, ky = cam.y, m = new Map(); cells.forEach(q => m.set(q.dx + ',' + q.dy, q));
+    c.save(); c.scale(s, s); c.translate((size / s - w * TILE) / 2, (size / s - h * TILE) / 2);
+    ctx = c; cam.x = cam.y = 0; _iconEnv = { get: k => m.get(k) };
+    try { for (const q of cells) drawTile(Object.assign({ w: 1, h: 1, t: 0, active: true, id: 'icon' }, q, { x: q.dx, y: q.dy, sawRange: 0 })); } catch (e) {}
+    finally { ctx = keepCtx; cam.x = kx; cam.y = ky; _iconEnv = null; c.restore(); }
+  }
+  let _iconEnv = null;
+  function paintToolBtn(b) {
+    const tool = b._tool; if (!tool) return;
+    const pic = toolIcon(tool, 34), name = pic ? tool.label : tool.fam ? famLabel(tool.fam) : tool.label, plain = pic ? name.replace(/\s*\p{Extended_Pictographic}[\uFE0F\u20E3\u200D\p{Extended_Pictographic}]*/gu, '').trim() || name : name;
+    b.textContent = ''; if (pic) b.appendChild(pic);
+    const sp = document.createElement('span'); sp.className = 'tn'; sp.textContent = plain; b.appendChild(sp); b.classList.toggle('pic', !!pic);
+  }
   function famLabel(f) { const st = TURN_FAMILIES[f][turnIdx[f] || 0]; return famTool[f].label + ' ' + st.i; }
   function syncTurnUI() {
     if (selectedFam) selectedTool = TURN_FAMILIES[selectedFam][turnIdx[selectedFam] || 0].type;
-    for (const b of toolsEl.querySelectorAll('button[data-fam]')) b.textContent = famLabel(b.dataset.fam);
+    for (const b of toolsEl.querySelectorAll('button[data-fam]')) paintToolBtn(b);
+    for (const b of toolsEl.querySelectorAll('button[data-tool^="piece:"]')) paintToolBtn(b);
     const fb = document.getElementById('obTurnFab');
     if (fb) { const on = mode === 'build' && turnable(); fb.style.display = on ? 'flex' : 'none'; if (on) fb.querySelector('span').textContent = selectedFam ? TURN_FAMILIES[selectedFam][turnIdx[selectedFam] || 0].i : genericIcon(); }
   }
@@ -9450,6 +9527,42 @@ function resetPlayer() {
     setMessage('🔄 ' + famTool[at.f].label + ' ' + nx.i);
   }
   window._ppTurnPlaced = turnPlaced;
+
+  // ---- 🎛️ Tune: how fast a placed trap, saw, mover or machine goes, how far it reaches, and where in its cycle it starts
+  const TUNES = { sawH: ['spd', 'rng', 'off'], sawV: ['spd', 'rng', 'off'], mover: ['spd', 'rng'], blackhole: ['rng'], magnet: ['rng'] };
+  const tunesOf = t => (PPG.defs[t.type] && PPG.defs[t.type].tune) || (PPG.WELL[t.type] && t.v !== 2 ? null : TUNES[t.type]) || null;
+  const TUNE_ROWS = { spd: ['Speed', ['🐢 Slow', 'Normal', '🐇 Fast'], [0, 1, 2], 1], rng: ['Reach', ['Short', 'Normal', 'Long'], [0, 1, 2], 1], off: ['Starts', ['0', '¼', '½', '¾'], [0, 0.25, 0.5, 0.75], 0] };
+  let _tuneEl = null;
+  function closeTune() { if (_tuneEl) _tuneEl.remove(); _tuneEl = null; }
+  function openTune(gx, gy) {
+    closeTune();
+    let k = keyFor(gx, gy), t = world.tiles.get(k), rows = t && tunesOf(t);
+    if (!rows) { setMessage('🎛️ Tap a trap, saw, mover or machine to tune it.'); return; }
+    const el = _tuneEl = document.createElement('div'); el.id = 'obTune';
+    const draw = () => {
+      el.textContent = '';
+      const h = document.createElement('div'); h.className = 'h'; h.textContent = '🎛️ ' + ((PPG.defs[t.type] || {}).label || { sawH: 'Saw', sawV: 'Saw', mover: 'Mover', blackhole: 'Black Hole', magnet: 'Magnet' }[t.type]);
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.onclick = closeTune; h.appendChild(x); el.appendChild(h);
+      for (const r of rows) {
+        const [name, names, vals, def] = TUNE_ROWS[r], row = document.createElement('div'); row.className = 'r'; const lb = document.createElement('span'); lb.textContent = name; row.appendChild(lb);
+        vals.forEach((v, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = names[i]; if ((t[r] == null ? def : t[r]) === v) b.className = 'on'; b.onclick = () => set(r, v, def); row.appendChild(b); });
+        el.appendChild(row);
+      }
+    };
+    const set = (r, v, def) => {
+      if (mode !== 'build' || world.tiles.get(k) !== t) { closeTune(); return; }
+      _histGrp = ++_histSeq; saveHistory({ type: 'delete', key: k, tile: { ...t } });
+      if (v === def) delete t[r]; else t[r] = v;
+      if (t.type === 'sawH' || t.type === 'sawV') { t.sawRange = [2, 3, 6][t.rng == null ? 1 : t.rng]; t.sawOffset = (t.off || 0) * t.sawRange; t.sawDir = 1; }
+      saveHistory({ type: 'add', key: k, tile: { ...t } }); _histGrp = 0;
+      world.tiles.set(k, t); window._levelIsImported = false; if (window._srNotifyEdit) window._srNotifyEdit('place');
+      draw();
+    };
+    el.addEventListener('pointerdown', e => e.stopPropagation()); draw();
+    (canvas.parentElement || document.body).appendChild(el);
+    const z = window._gameZoom || 1, sx = ((gx + 1.3) * TILE - cam.x) * z, sy = (gy * TILE - cam.y) * z, W = canvas.clientWidth, H = canvas.clientHeight;
+    el.style.left = Math.max(8, sx + el.offsetWidth + 8 > W ? sx - el.offsetWidth - TILE * 1.6 * z : sx) + 'px'; el.style.top = Math.max(8, Math.min(H - el.offsetHeight - 8, sy - 20)) + 'px';
+  }
   (window._rafHubTickers = window._rafHubTickers || []).push(() => { const fb = document.getElementById('obTurnFab'); if (fb && (fb.style.display === 'flex') !== (mode === 'build' && turnable())) syncTurnUI(); });
   // the floating ⟳ button on the level (for touch screens), shown while placing something that turns
   (function () {
@@ -9471,7 +9584,7 @@ function resetPlayer() {
       // Courses that already have them still work.
       if (['oily', 'sand', 'mirror', 'repulsor', 'noclip'].includes(tool.id)) return;
       const btn = document.createElement('button');
-      btn.textContent = tool.fam ? famLabel(tool.fam) : tool.label; btn.title = tool.title || tool.id;
+      btn._tool = tool; paintToolBtn(btn); btn.title = tool.title || tool.id;
       btn.dataset.tool = tool.id;   // (what the Quick Bar remembers it by)
       if (tool.fam) btn.dataset.fam = tool.fam;
       if (tool._eggLocked) {
@@ -9483,7 +9596,7 @@ function resetPlayer() {
       btn.classList.toggle('active', tool.id === selectedTool);
       btn.addEventListener('click', () => {
         if (tool.fam && selectedFam === tool.fam && btn.classList.contains('active')) { turnSelected(); return; }   // tap it again: turn it
-        selectedTool = tool.id; selectedFam = tool.fam || null; genericRot = 0; syncTurnUI();
+        closeTune(); selectedTool = tool.id; selectedFam = tool.fam || null; genericRot = 0; syncTurnUI();
         [...toolsEl.children].forEach(ch => ch.classList.remove('active'));
         btn.classList.add('active');
         if (window.selectMode !== undefined && selectMode) exitSelectMode();
@@ -11258,8 +11371,26 @@ function resetPlayer() {
   let paintLastCell = null;
   let paintErasing = false;
 
+  let _histSeq = 0;
   function paintTileAt(gx, gy, fracY) {
     if (paintErasing) { addTile(gx, gy, 'erase'); return; }
+    if (selectedTool === 'tuneTool') return;
+    if (selectedTool === 'blastTool' || selectedTool.startsWith('piece:')) {
+      _histGrp = ++_histSeq;
+      try {
+        if (selectedTool === 'blastTool') {
+          for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) addTile(gx + x, gy + y, 'erase');
+          screenShake = Math.max(screenShake, 5);
+          for (let i = 0; i < 24; i++) particles.push({ x: (gx + 0.5) * TILE, y: (gy + 0.5) * TILE, vx: (Math.random() - 0.5) * 12, vy: (Math.random() - 0.5) * 12, life: 0.6, color: i % 2 ? '#ff9f43' : '#ffe66d', size: 3 + Math.random() * 4 });
+        } else {
+          // a piece goes where all its cells are free (so dragging lays them end to end)
+          const cells = PPG.pieceCells(selectedTool.slice(6), genericRot), w = Math.max(...cells.map(c => c.dx)), h = Math.max(...cells.map(c => c.dy)), ox = gx - (w >> 1), oy = gy - (h >> 1);
+          if (cells.some(c => world.tiles.has(keyFor(ox + c.dx, oy + c.dy)))) return;
+          for (const c of cells) { const ex = Object.assign({ rot: 0 }, c); delete ex.dx; delete ex.dy; delete ex.type; addTile(ox + c.dx, oy + c.dy, c.type, { extra: ex }); }
+        }
+      } finally { _histGrp = 0; }
+      return;
+    }
     const existing = world.tiles.get(keyFor(gx, gy));
     const ex = placeExtra();
     if (existing && existing.type === selectedTool && (!ex || ((existing.rot || 0) === (ex.rot || 0) && (!ex.halfVariant || existing.halfVariant === ex.halfVariant)))) return;
@@ -11317,6 +11448,7 @@ function resetPlayer() {
 
     
     if (mode === 'build' && selectedTool === 'rotateTool') { turnPlaced(gx, gy); return; }
+    if (mode === 'build' && selectedTool === 'tuneTool' && e.button !== 2) { openTune(gx, gy); return; }
     if (mode === 'build' && e.pointerType === 'mouse' && e.button === 1) { e.preventDefault(); isDragging = true; dragStart = { x: e.clientX, y: e.clientY }; camStart = { x: cam.x, y: cam.y }; canvas.setPointerCapture(e.pointerId); return; }
 
     if (mode === 'build' && !selectedTool.startsWith('enemy_') && (e.button === 0 || e.pointerType !== 'mouse')) {
@@ -11715,6 +11847,7 @@ function applyTileEffect(tile) {
   function dieAndRespawn(text) {
     window._ppWarp = (window._ppWarp || 0) + 1;
     if (window.__smash && window.__smash.active && window.__smash.onDie(text)) return;
+    if (window.PPParty && window.PPParty.on) { window.PPParty.die(text); return; }
     
     if (selectedCharacter === 'pl_grand_pebble' && window._gpPebbleShield) {
       window._gpPebbleShield = false;
@@ -11791,6 +11924,7 @@ function applyTileEffect(tile) {
   }
   function takeDamage(text) {
     if (window.__smash && window.__smash.active) { window.__smash.onEnvDamage(text); return; }
+    if (window.PPParty && window.PPParty.on) { window.PPParty.die(text); return; }
     if (player.hpInvuln > 0 || player.dashInvuln > 0) return;
     
     // a parry (any fighter's _parryT): close attackers are countered, far ones get a reflected bolt
@@ -11853,6 +11987,7 @@ function applyTileEffect(tile) {
   }
 
   function triggerWin() {
+    if (window.PPParty && window.PPParty.on) { window.PPParty.goal(); return; }
     won = true; winTimer = 0.6; player.vy = -10; player.onGround = false;
     if (window._charLockOnWin) { try { window._charLockOnWin(selectedCharacter); } catch (e) {} }
     
@@ -11965,18 +12100,19 @@ function applyTileEffect(tile) {
   
   
   
-  const _NON_SOLID_E_SET = new Set(['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','noclip','ghost','charSign']);
+  const _NON_SOLID_E_SET = new Set([...PPG.open,'goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','noclip','ghost','charSign']);
   // a mover's path from how it's turned (set when it's turned; one left as it was keeps its own path)
   function _moverCfg(m, t) {
     if (!t) return;
     const r = (t.rot || 0) & 3;
-    if (m._rot === r) return;
-    const first = m._rot === undefined; m._rot = r;
+    const L = [3, 5, 9][t.rng == null ? 1 : t.rng] || 5, key = r + (L !== 5 ? 'L' + L : ''); m.speed = 1.4 * PPG.spd(t);
+    if (m._rot === key) return;
+    const first = m._rot === undefined && L === 5; m._rot = key;
     m.x = t.x; m.y = t.y;
-    if (r === 0) { m.ax = 'x'; if (!first || m.x0 == null) { m.x0 = t.x; m.x1 = t.x + 5; } m.dir = 1; }
-    else if (r === 2) { m.ax = 'x'; m.x0 = t.x - 5; m.x1 = t.x; m.dir = -1; }
-    else if (r === 1) { m.ax = 'y'; m.y0 = t.y; m.y1 = t.y + 5; m.dir = 1; }
-    else { m.ax = 'y'; m.y0 = t.y - 5; m.y1 = t.y; m.dir = -1; }
+    if (r === 0) { m.ax = 'x'; if (!first || m.x0 == null) { m.x0 = t.x; m.x1 = t.x + L; } m.dir = 1; }
+    else if (r === 2) { m.ax = 'x'; m.x0 = t.x - L; m.x1 = t.x; m.dir = -1; }
+    else if (r === 1) { m.ax = 'y'; m.y0 = t.y; m.y1 = t.y + L; m.dir = 1; }
+    else { m.ax = 'y'; m.y0 = t.y - L; m.y1 = t.y; m.dir = -1; }
   }
   window._ppNear = function (r) { return getTilesNear(r.x, r.y, r.w, r.h, 0); };   // (the tiles a box can touch, instead of the whole level)
   function getTilesNear(bx, by, bw, bh, padding) {
@@ -12009,6 +12145,16 @@ function applyTileEffect(tile) {
     return out;
   }
   
+  // what the gadgets may use of the game
+  const _ppgApi = {
+    env: world.tiles, tiles: getTilesByType,
+    get jump() { return !!(jumpPressed || mobileKeys.jump); },
+    setJumps(n) { jumpCount = n; },
+    die(text) { dieAndRespawn(text); }, say(t) { setMessage(t); }, shake(n) { screenShake = Math.max(screenShake, n); },
+    prize(tile) { if (window.PPParty && window.PPParty.on) window.PPParty.prize(tile); },
+    blocked: _tpBlocked,
+    spark(x, y, color, n) { for (let i = 0; i < n; i++) particles.push({ x: x * TILE, y: y * TILE, vx: (Math.random() - 0.5) * 7, vy: (Math.random() - 0.5) * 7 - 1, life: 0.45, color, size: 2 + Math.random() * 2.5 }); }
+  };
   function update(dt) {
     
     const _wasOnGround = player.onGround;
@@ -12022,6 +12168,7 @@ function applyTileEffect(tile) {
     }
     
 
+    if (!window._fighterPass) PPG.clock += dt;   // (in the builder too: placed traps run, so you see their timing)
     if (mode === 'play' && !window._fighterPass) {   // world: once per frame, not in a second fighter's pass
       for (const m of movers) {
         const _mt = world.tiles.get(m.id);
@@ -12050,7 +12197,7 @@ function applyTileEffect(tile) {
       
       
       if (mode === 'play' && (tile.type === 'sawH' || tile.type === 'sawV')) {
-        tile.sawOffset += tile.sawDir * dt * 1.8; 
+        tile.sawOffset += tile.sawDir * dt * 1.8 * PPG.spd(tile); 
         if (tile.sawOffset >= tile.sawRange) { tile.sawOffset = tile.sawRange; tile.sawDir = -1; }
         if (tile.sawOffset <= 0) { tile.sawOffset = 0; tile.sawDir = 1; }
       }
@@ -13487,7 +13634,12 @@ function applyTileEffect(tile) {
          
          const pCx = player.x + player.w / 2, pCy = _moveCenterY();
          for (const tile of [...getTilesByType('magnet'), ...getTilesByType('blackhole')]) {   // was every tile in the level
-           if (tile.type === 'magnet') {
+           if (tile.v === 2) {
+             const w = PPG.well(tile, pCx, pCy); if (!w) continue;
+             if (w.dead && player.dashInvuln <= 0) { PPG.lastHit = tile; dieAndRespawn('🕳️ Consumed by void!'); return; }
+             player.vx += w.ax * dt; player.vy += w.ay * dt;
+           }
+           else if (tile.type === 'magnet') {
              const mCx = tile.x + 0.5, mCy = tile.y + 0.5;
              const dx = mCx - pCx, dy = mCy - pCy;
              const dist = Math.sqrt(dx*dx + dy*dy) || 1;
@@ -13523,6 +13675,7 @@ function applyTileEffect(tile) {
          }
 
          
+         if (PPG.step(player, dt, _ppgApi)) return;
          for (const tile of [...getTilesByType('sawH'), ...getTilesByType('sawV')]) {
            if (tile.type !== 'sawH' && tile.type !== 'sawV') continue;
            const sawX = tile.type === 'sawH' ? tile.x + tile.sawOffset : tile.x;
@@ -13599,7 +13752,7 @@ function applyTileEffect(tile) {
                const _ry = Math.floor(_pCy + _dy * _t2);
                const _rt = world.tiles.get(`${_rx},${_ry}`);
                if (_rt && _rt.type !== 'hookBlock' &&
-                   !['goal','dashCharge','dashRefill','windRight','windUp',
+                   ![...PPG.open,'goal','dashCharge','dashRefill','windRight','windUp',
                      'checkpoint','key','door1','door2','door4','laser','speedBoost','speedSlow',
                      'lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup',
                      'repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole',
@@ -13658,7 +13811,7 @@ function applyTileEffect(tile) {
                const _ry = Math.floor(_pCy + _dy * _t2);
                const _rt = world.tiles.get(`${_rx},${_ry}`);
                if (_rt && _rt.type !== 'hookBlock' &&
-                   !['goal','dashCharge','dashRefill','windRight','windUp',
+                   ![...PPG.open,'goal','dashCharge','dashRefill','windRight','windUp',
                      'checkpoint','key','door1','door2','door4','laser','speedBoost','speedSlow',
                      'lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup',
                      'repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole',
@@ -14530,7 +14683,7 @@ d.vy *= Math.pow(0.85, _k);
         
         
         
-        const _NON_SOLID_EDGE = new Set(['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','ghost']);
+        const _NON_SOLID_EDGE = new Set([...PPG.open,'goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','ghost']);
         const _NO_TOP = new Set(['oneWayL', 'oneWayR', 'oneWayD', 'oneWayU']);   // one-way walls have no top to walk on
         const groundAheadOf = (ent, dir) => {
           
@@ -16135,7 +16288,7 @@ d.vy *= Math.pow(0.85, _k);
           
           let landed = false;
           if (qb.y + qb.h >= WORLD_H - 1) { qb.y = WORLD_H - 1 - qb.h; landed = true; }
-          const NON_SOLID_QB = ['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','sawH','sawV','lava','gravityFlip','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','frozen','roulette','inverter','acidpit','blackhole','shrink','cursed','faker','bomber','spike'];
+          const NON_SOLID_QB = [...PPG.open,'goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','sawH','sawV','lava','gravityFlip','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','frozen','roulette','inverter','acidpit','blackhole','shrink','cursed','faker','bomber','spike'];
           for (const tile of window._ppNear({x:qb.x,y:qb.y,w:qb.w,h:qb.h})) {
             if (NON_SOLID_QB.includes(tile.type)) continue;
             if (rectsOverlap({x:qb.x,y:qb.y,w:qb.w,h:qb.h},window._ppRect(tile))) {
@@ -16353,7 +16506,7 @@ d.vy *= Math.pow(0.85, _k);
         if (e.dead || !e._thrown) continue;
 
         
-        const NON_WALL = ['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','ghost'];
+        const NON_WALL = [...PPG.open,'goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','ghost'];
         let hitWall = false;
         let hitTile = null;
         for (const tile of window._ppNear({x:e.x,y:e.y,w:e.w,h:e.h})) {
@@ -16482,7 +16635,7 @@ d.vy *= Math.pow(0.85, _k);
         }
 
 
-        const NON_SOLID_SK = ['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','ghost'];
+        const NON_SOLID_SK = [...PPG.open,'goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','lava','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','roulette','inverter','acidpit','blackhole','shrink','cursed','spike','gravityFlip','sawH','sawV','frozen','ghost'];
 
         
         sk.vy += 28 * dt;
@@ -16964,6 +17117,7 @@ function resolveCollisions(axis, dt) {
     }
 
     for (const tile of getTilesNear(p.x, p.y, p.w, p.h, 0.5)) {
+        if (PPG.is(tile.type) && (!PPG.defs[tile.type].solid || PPG.passable(tile, p))) continue;
         if (['goal','dashCharge','dashRefill','windRight','windUp','checkpoint','key','door1','door2','door4','laser','plate','switch','speedBoost','speedSlow','sawH','sawV','lava','gravityFlip','thorn','bumper','warp','magnet','pulse','coin','cosmicCoin','hpPickup','repulsor','noclip','zipline','frozen','roulette','inverter','acidpit','blackhole','shrink','cursed','charSign','hookBlock'].includes(tile.type)) continue;
         if (tile.type && tile.type.startsWith('enemy_')) continue; 
         if (tile.type === 'crumble' && tile.crumbleState === 'gone') continue;
@@ -17162,7 +17316,7 @@ function resolveCollisions(axis, dt) {
                 } else {
                     p.x = r.x - p.w;
                     p.vx = 0;
-                    if (!p.onGround && ['solid','ice','mover','crumble','breakable','sticky','conveyor','conveyor_l','phantom','trampoline','half','oneWayL','oneWayR'].includes(tile.type)) {
+                    if (!p.onGround && [...PPG.walls,'solid','ice','mover','crumble','breakable','sticky','conveyor','conveyor_l','phantom','trampoline','half','oneWayL','oneWayR'].includes(tile.type)) {
                         p.onWall = true;
                         p.wallSide = -1;
                     }
@@ -17179,7 +17333,7 @@ function resolveCollisions(axis, dt) {
                 } else {
                     p.x = r.x + r.w;
                     p.vx = 0;
-                    if (!p.onGround && ['solid','ice','mover','crumble','breakable','sticky','conveyor','conveyor_l','phantom','trampoline','half','oneWayL','oneWayR'].includes(tile.type)) {
+                    if (!p.onGround && [...PPG.walls,'solid','ice','mover','crumble','breakable','sticky','conveyor','conveyor_l','phantom','trampoline','half','oneWayL','oneWayR'].includes(tile.type)) {
                         p.onWall = true;
                         p.wallSide = 1;
                     }
@@ -17193,7 +17347,7 @@ function resolveCollisions(axis, dt) {
                 
                 if (tile.type === 'ice') {
                     player.lastSurface = 'ice';
-                } else if (['solid', 'mover', 'crumble', 'breakable', 'phantom', 'cloud', 'half', 'oneWayL', 'oneWayR', 'oneWayD', 'oneWayU'].includes(tile.type)) {
+                } else if (['solid', 'mover', 'crumble', 'breakable', 'phantom', 'cloud', 'half', 'oneWayL', 'oneWayR', 'oneWayD', 'oneWayU', ...PPG.walls].includes(tile.type)) {
                     player.lastSurface = 'normal';
                 } else if (tile.type === 'sticky') {
                     player.lastSurface = 'sticky';
@@ -17205,7 +17359,7 @@ function resolveCollisions(axis, dt) {
                     player.lastSurface = 'sand';
                 } else if (tile.type === 'oily') {
                     player.lastSurface = 'oily';
-                } else if (['mirror','drillable','portal_l','portal_r','mushroom','bridge','faker','bomber'].includes(tile.type)) {
+                } else if (PPG.is(tile.type) || ['mirror','drillable','portal_l','portal_r','mushroom','bridge','faker','bomber'].includes(tile.type)) {
                     player.lastSurface = 'normal';
                 } else if (tile.type === 'thorn') {
                     
@@ -17320,6 +17474,7 @@ function resolveCollisions(axis, dt) {
 
     
     if (axis === 'y') _slopeSnap();   // (again: something below may have moved you)
+    if (axis === 'y' && PPG.land(p, dt, _prevFoot, _ppgApi)) { jumpCount = 0; p.wallJumped = false; p.lastWallJumpSide = 0; p.lastSurface = 'normal'; }
 
 }
 
@@ -17344,10 +17499,14 @@ function resolveCollisions(axis, dt) {
       ctx.translate(offX, offY);
     }
     // a turned tile is drawn turned (a zipline in 45° steps, others in quarter turns); one-way ↑ is the ↓ art turned round
+    const _env = _iconEnv || world.tiles, _pg = PPG.defs[tile.type];
+    if (_pg) { if (_iconEnv) PPG.icon(ctx, tile, _env); else if (!_pg.pickup || !PPG.gone(tile)) _pg.body(ctx, tile, PPG.clock, _env); ctx.restore(); return; }
     const _enemyTile = tile.type && tile.type.startsWith('enemy_');
+    const _artFn = PPG.art[tile.type], _skinned = _artFn && window.getActiveBlockReskin && window.getActiveBlockReskin(tile.type);
     if (_enemyTile && (tile.rot || 0) === 2) { ctx.translate(TILE, 0); ctx.scale(-1, 1); }   // an enemy turned: facing left
     const _rot = _enemyTile ? 0 : tile.type === 'zipline' ? ((tile.rot || 0) & 7) * Math.PI / 4 : tile.type === 'oneWayU' ? Math.PI : (tile.rot || 0) * Math.PI / 2;
-    if (_rot) { ctx.translate(TILE / 2, TILE / 2); ctx.rotate(_rot); ctx.translate(-TILE / 2, -TILE / 2); }
+    if (_rot && !(tile.type === 'solid' && !_skinned)) { ctx.translate(TILE / 2, TILE / 2); ctx.rotate(_rot); ctx.translate(-TILE / 2, -TILE / 2); }
+    if (_artFn && !_skinned) { _artFn(ctx, tile, performance.now() / 1000, _env); ctx.restore(); return; }
     if (tile.type === 'solid') {
       const _brskin = window.getActiveBlockReskin ? window.getActiveBlockReskin('solid') : null;
       ctx.fillStyle = _brskin ? _brskin.tint : palette.solid;
@@ -21288,7 +21447,7 @@ function resolveCollisions(axis, dt) {
   const VOLATILE_KEYS = ['active', 'unlocked', 'crumbleState', 'fakerGone', 'groupOn', 'drillHits', 'bomberTimer', 'bomberArmed', 'pulseTimer'];
   const LIVE_TYPES = new Set(['charSign']);    // drawn with the clock
   function _isLiveTile(t) {
-    if (ANIMATED_TILE_TYPES.has(t.type) || LIVE_TYPES.has(t.type)) return true;
+    if (ANIMATED_TILE_TYPES.has(t.type) || LIVE_TYPES.has(t.type) || PPG.liveArt.has(t.type) || PPG.is(t.type)) return true;
     for (let i = 0; i < VOLATILE_KEYS.length; i++) if (t[VOLATILE_KEYS[i]] !== undefined) return true;
     return false;
   }
@@ -21379,6 +21538,19 @@ function resolveCollisions(axis, dt) {
       if (tile.type === 'crumble' && tile.crumbleState === 'gone') return;
       drawTile(tile);
     });
+    drawGadgetParts();
+  }
+  // the parts of traps and machines that reach out of their cell (arms, bolts, beams), over all the blocks
+  function drawGadgetParts() {
+    const m = TILE * 25;
+    for (const type of PPG.types) {
+      const d = PPG.defs[type]; if (!d.fx) continue;
+      for (const tile of getTilesByType(type)) {
+        const x = tile.x * TILE - cam.x, y = tile.y * TILE - cam.y;
+        if (x < -m || x > viewW + m || y < -m || y > viewH + m) continue;
+        ctx.save(); ctx.translate(x, y); d.fx(ctx, tile, PPG.clock, world.tiles); ctx.restore();
+      }
+    }
   }
 
 
@@ -23181,7 +23353,8 @@ function resolveCollisions(axis, dt) {
     ctx.setTransform(dpr,0,0,dpr,0,0);
     // online: the parts of this frame that are your own character are recorded for the other phone (netdraw.js)
     const _rq = window.__ppRec; if (_rq) _rq.frameStart(ctx);
-    const _bgTheme = window.getActiveBgTheme ? window.getActiveBgTheme() : {bgTop:'#17214a',bgBot:'#0f1220',starColor:'rgba(124,219,255,0.75)'};
+    const _party = window.PPParty && window.PPParty.on ? window.PPParty : null;
+    const _bgTheme = _party ? _party.sky : window.getActiveBgTheme ? window.getActiveBgTheme() : {bgTop:'#17214a',bgBot:'#0f1220',starColor:'rgba(124,219,255,0.75)'};
     const _bgKey = _bgTheme.bgTop + '|' + (_bgTheme.bgMid||'') + '|' + _bgTheme.bgBot;
     if (!_bgGradCache || _bgKey !== _bgGradThemeKey || viewH !== _bgGradViewH) {
       _bgGradCache = ctx.createLinearGradient(0,0,0,viewH);
@@ -23220,8 +23393,8 @@ function resolveCollisions(axis, dt) {
     }
     ctx.save(); if (_sx || _sy) ctx.translate(_sx, _sy);
     ctx.save(); ctx.translate(-cam.x * 0.25, -cam.y * 0.12);
-    for (let i=0; i<(_bgTheme.vividBg ? 90 : 42); i++) { const sx = (i * 233) % (WORLD_W * TILE), sy = ((i * 179) % (WORLD_H * TILE * 0.8)); if (_bgTheme.vividBg && i % 5 === 0) { const cols=[_bgTheme.starColor||'#fff',_bgTheme.accent1||'#ff70d0',_bgTheme.accent2||'#00eaff',_bgTheme.accent3||'#ffe84a']; ctx.fillStyle=cols[i%cols.length]; ctx.shadowBlur=8; ctx.shadowColor=ctx.fillStyle; } else { ctx.fillStyle = i % 6 === 0 ? (_bgTheme.starColor||"rgba(124,219,255,0.75)") : "rgba(255,255,255,0.55)"; ctx.shadowBlur=0; } ctx.fillRect(sx, sy, _bgTheme.vividBg ? 2 + (i % 4) : 2 + (i % 3), _bgTheme.vividBg ? 2 + ((i+1) % 3) : 2 + (i % 2)); } ctx.shadowBlur=0;
-    ctx.restore(); if (window._settingShowGrid !== false) drawGrid(); drawAllTiles();
+    for (let i=0; i<(_party ? 0 : _bgTheme.vividBg ? 90 : 42); i++) { const sx = (i * 233) % (WORLD_W * TILE), sy = ((i * 179) % (WORLD_H * TILE * 0.8)); if (_bgTheme.vividBg && i % 5 === 0) { const cols=[_bgTheme.starColor||'#fff',_bgTheme.accent1||'#ff70d0',_bgTheme.accent2||'#00eaff',_bgTheme.accent3||'#ffe84a']; ctx.fillStyle=cols[i%cols.length]; ctx.shadowBlur=8; ctx.shadowColor=ctx.fillStyle; } else { ctx.fillStyle = i % 6 === 0 ? (_bgTheme.starColor||"rgba(124,219,255,0.75)") : "rgba(255,255,255,0.55)"; ctx.shadowBlur=0; } ctx.fillRect(sx, sy, _bgTheme.vividBg ? 2 + (i % 4) : 2 + (i % 3), _bgTheme.vividBg ? 2 + ((i+1) % 3) : 2 + (i % 2)); } ctx.shadowBlur=0;
+    ctx.restore(); if (_party) _party.scene(ctx, cam, viewW, viewH); if (_party ? _party.grid : window._settingShowGrid !== false) drawGrid(); drawAllTiles();
 
     
     if (_rq) _rq.on();
@@ -23253,7 +23426,7 @@ function resolveCollisions(axis, dt) {
 
     if (_rq) _rq.on(); drawParticles(); drawConduitEffects(); if (_rq) _rq.off();
     if (window.__obbyNet) window.__obbyNet.frame();
-    if (_rq) _rq.on(); drawPlayer(); if (_rq) _rq.off(); drawSpawnMarks();
+    if (_rq) _rq.on(); if (window.PPParty && window.PPParty.on) window.PPParty.draw(ctx, cam); else drawPlayer(); if (_rq) _rq.off(); drawSpawnMarks();
     if (window.__smash && (window.__smash.active || (window.__smash.lvlOn && window.__smash.lvlOn()))) window.__smash.draw();
     if (window._drawSelectionOverlay) window._drawSelectionOverlay();
     
@@ -24758,6 +24931,8 @@ function resolveCollisions(axis, dt) {
           ...(tile.dropItem && tile.dropItem !== 'none' && { dropItem: tile.dropItem }),
           ...(tile.enemySpawn && { enemySpawn: tile.enemySpawn }),
           ...(tile.pairId && { pairId: tile.pairId }),
+          ...(tile.rot && { rot: tile.rot }),   // (which way it is turned, and its 🎛️ Tune settings)
+          ...(tile.spd != null && { spd: tile.spd }), ...(tile.rng != null && { rng: tile.rng }), ...(tile.off && { off: tile.off }), ...(tile.v && { v: tile.v }),
           ...(tile.signChar && { signChar: tile.signChar }),
           ...(tile.halfVariant && { halfVariant: tile.halfVariant }),
           ...(LINKABLE_TYPES.has(tile.type) && { active: tile.active !== false }),
@@ -24894,7 +25069,7 @@ function resolveCollisions(axis, dt) {
   // smash.js) this remembers where you and every foe stood, then walks each one along the path it was moved:
   // at the first wall, floor or wrong-way one-way wall it stops (sliding along it, for diagonal moves).
   // Resets and respawns bump window._ppWarp and are left alone, as are characters whose ability is to phase.
-  const _PS_WALL = new Set(['solid','mover','ice','crumble','breakable','sand','oily','half','drillable','sticky','conveyor','conveyor_l','trampoline']);
+  const _PS_WALL = new Set([...PPG.walls,'solid','mover','ice','crumble','breakable','sand','oily','half','drillable','sticky','conveyor','conveyor_l','trampoline']);
   function _psBlocked(x, y, w, h, dx, dy, ox, oy) {
     const T = window._gameWorld && window._gameWorld.tiles; if (!T) return false;
     const rect = window._ppSolidRect;
@@ -24958,12 +25133,14 @@ function resolveCollisions(axis, dt) {
     // hit-stop: a heavy hit freezes the game for a few frames (set by the strike engine)
     if (window._ppHitstop > 0) { window._ppHitstop -= dt; draw(); _hubLastMs = t; requestAnimationFrame(loop); return; }
     // paused (the Levels play screen's pause menu, levels.js): the course stands still
+    if (window.PPParty && window.PPParty.on) window.PPParty.before(dt);
     if (window._ppPaused) { draw(); _hubLastMs = t; requestAnimationFrame(loop); return; }
     
     if (mode !== _lastMode) { _rebuildTileTypeIndex(); _lastMode = mode; }
     if (window.__smash) window.__smash.pre(dt);
     update(dt);
     if (window.__smash) window.__smash.post(dt);
+    if (window.PPParty && window.PPParty.on) window.PPParty.after(dt);
     draw(); _sharedRafHub(t);
     if (window.__fighterHubs) for (const fh of window.__fighterHubs) { try { fh(dt); } catch (e) {} }   // second fighters' plugin ticks (Smash CPU)
     if (window._tutEnemyWatchTick) window._tutEnemyWatchTick();
@@ -32398,6 +32575,8 @@ function resolveCollisions(axis, dt) {
       s.style.borderLeft = '4px solid ' + f.color; s.title = f.label;
       s.innerHTML = '<span class="qi"></span><span class="ql"></span>';
       s.querySelector('.qi').textContent = f.icon; s.querySelector('.ql').textContent = f.label;
+      const pic = id && id.startsWith('tool:') && el(id) && el(id).querySelector('canvas');
+      if (pic) { const im = new Image(); im.src = pic.toDataURL(); im.width = im.height = 26; im.alt = ''; s.querySelector('.qi').replaceChildren(im); }
       if (editing) { const x = document.createElement('span'); x.className = 'qb-x'; x.textContent = '✕'; x.title = 'Remove'; x.addEventListener('click', ev => { ev.stopPropagation(); slots.splice(i, 1); save(); assigning = -1; render(); }); s.appendChild(x); }
       s.addEventListener('click', () => { if (editing) startAssign(i); else run(i); });
       tray.appendChild(s);
@@ -39646,6 +39825,9 @@ function resolveCollisions(axis, dt) {
 <script src="gacha-fx.js"></script>
 <script src="smash-capsule.js"></script>
 <script src="levels.js"></script>
+<script src="party-bot.js"></script>
+<script src="party-rules.js"></script>
+<script src="party.js"></script>
 <script>
 // Free mystery boxes and character capsules bought in the Press Play shop open one after another.
 // Each is taken from the shop only as it opens, so leaving mid-way keeps the rest for next time.
