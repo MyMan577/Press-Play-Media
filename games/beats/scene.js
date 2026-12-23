@@ -81,6 +81,7 @@ window.BeatScene = {
   start:function(el, o){ this.stop(); S = { el:el, els:o.els || ['s0', 's1', 's2', 's3'], type:o.type, look:LOOK[o.type], bpm:Math.max(60, Math.min(180, o.bpm || 100)), seed:(o.seed >>> 0) || 7, col:o.col, g:null, on:null, jump:0, flash:0 }; if (S.bpm > 130) S.bpm /= 2; if (measure()) { if (still) frame(0); else S.raf = requestAnimationFrame(frame); } else S.raf = requestAnimationFrame(frame); },
   stop:function(){ if (S) cancelAnimationFrame(S.raf); S = null; },
   stage:function(g){ if (S) { S.g = g || null; redraw(); } },
+  mood:function(t){ if (S && S.type !== t && S.w) { S.type = t; S.look = LOOK[t]; paint(); redraw(); } },   // the whole place changes with a Two-Faced song
   place:function(){ if (S) { measure(); redraw(); } },                       // someone came on stage or left it
   colour:function(w, c){ if (S) { S.col[w] = c; redraw(); } },
   sing:function(w){ if (S) { S.on = w; redraw(); } },

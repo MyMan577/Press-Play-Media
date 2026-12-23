@@ -150,8 +150,9 @@
       { id:'ca25', n:'Record Label',   d:'Catch 25 songs',               p:80, k:'ev', e:'catch', v:25 },
       { id:'riv5', n:'Press Player',   d:'Beat 5 Opposing Press Players', p:40, k:'ev', e:'rival', v:5 },
       { id:'tour1',n:'World Tour',     d:'Finish a tour',                p:50, k:'ev', e:'tour', v:1 },
-      { id:'stad1',n:'Stadium Act',    d:'Finish the Stadiums tour',     p:100, k:'ev', e:'stadium', v:1 },
-      { id:'show1',n:'Showtime',       d:'Use a Showtime move',          p:15, k:'ev', e:'show', v:1 }
+      { id:'stad1',n:'Stadium Act',    d:'Finish a tour on Hard',        p:100, k:'ev', e:'stadium', v:1 },
+      { id:'show1',n:'Showtime',       d:'Use a Showtime move',          p:15, k:'ev', e:'show', v:1 },
+      { id:'two1', n:'Other Half',     d:'Switch a Two-Faced song in a fight', p:30, k:'ev', e:'two', v:1 }
     ],
     weaponball: [
       { id:'run1', n:'Rogue Start',  d:'Start a Roguelite run',          p:5,  k:'ev', e:'run', v:1 },
