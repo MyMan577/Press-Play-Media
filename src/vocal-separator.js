@@ -25,7 +25,7 @@
     strings: 'All strings', wind: 'All winds', keys: 'All keys', percussion: 'Percussion', drums: 'Drum kit', 'bowed_strings': 'Bowed strings' };
   const megaName = k => MEGA_NAMES[k] || (k[0].toUpperCase() + k.slice(1)).replace(/[-_]/g, ' ');
   // Instruments the person downloaded (Mega menu), in the model's order
-  const megaPicked = () => { let a = []; try { a = (localStorage.getItem('ppvMegaInst') || '').split(','); } catch (e) {} return MEGA_INST.filter(k => a.includes(k)); };
+  const megaPicked = () => { let a = []; try { a = (localStorage.getItem('ppvMegaInst') || '').split(','); } catch(e){globalThis.ppCaught&&ppCaught(e);} return MEGA_INST.filter(k => a.includes(k)); };
   // One MDX pass of a multi-stem set. key: where the file is stored (shared with the 2-stem model of the same file, so nothing downloads twice).
   const KL = (set, stem, nfft, dimT) => ({ kind: 'mdx', key: 'mx_kl' + set + '_' + stem, file: UVR + 'kuielab_' + set + '_' + stem + '.onnx', stem: stem[0].toUpperCase() + stem.slice(1), nfft, dimF: 2048, dimT, comp: 1.035 });
   const VFT = { kind: 'mdx', key: 'mdx_voc', file: 'UVR-MDX-NET-Voc_FT.onnx', stem: 'Vocals', nfft: 7680, dimF: 3072, comp: 1.021 };
@@ -141,7 +141,7 @@
     if (e == null) return 'Unknown error.' + OOM_HINT;
     if (typeof e === 'number') return 'The audio engine crashed (code ' + e + ').' + OOM_HINT;
     let m = e.message || (typeof e === 'string' ? e : '');
-    if (!m) { try { m = JSON.stringify(e); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); } if (!m || m === '{}') m = String(e); }
+    if (!m) { try { m = JSON.stringify(e); } catch(x){globalThis.ppCaught&&ppCaught(x); if (typeof ppCaught === "function") ppCaught(x); } if (!m || m === '{}') m = String(e); }
     if (/abort|assertions|out of memory|memory access|alloc|bad_alloc|RangeError/i.test(m)) m += OOM_HINT;
     return m;
   };
@@ -156,7 +156,7 @@
   ];
   // Custom level (option 4): the person picks each setting. Stored as JSON under ppvCustom.
   const CUSTOM_DEFAULT = { threads: 0, rest: 0, lean: false, skip: true, smooth: false, wake: false, blob: false, spin: false, less: true, burst: false, pipe: true };
-  const customLoad = () => { try { return Object.assign({}, CUSTOM_DEFAULT, JSON.parse(localStorage.getItem('ppvCustom') || '{}')); } catch (e) { return Object.assign({}, CUSTOM_DEFAULT); } };
+  const customLoad = () => { try { return Object.assign({}, CUSTOM_DEFAULT, JSON.parse(localStorage.getItem('ppvCustom') || '{}')); } catch(e){globalThis.ppCaught&&ppCaught(e); return Object.assign({}, CUSTOM_DEFAULT); } };
   const customLevel = () => {
     const c = customLoad(), d = Math.max(0, Math.min(1, (+c.rest || 0) / 100));     // rest = % of each chunk's working time spent idle
     return { name: 'Custom', custom: true, info: 'Custom mix. Pick each setting below.', blob: !!c.blob, lean: !!c.lean, skip: !!c.skip, ye: c.smooth ? 64 : 0, wake: !!c.wake,
@@ -186,14 +186,14 @@
       try {
         const url = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => rej(fr.error); fr.readAsDataURL(new Blob([f32])); });
         const i = url.indexOf(','); if (i > 0) return url.slice(i + 1);
-      } catch (e) { b64Fast = false; }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); b64Fast = false; }
     }
     return toB64Slow(f32);
   };
   const fromB64 = async b64 => {
     if (b64Fast) {
       try { const buf = await (await fetch('data:application/octet-stream;base64,' + b64)).arrayBuffer(); if (buf.byteLength % 4 === 0) return new Float32Array(buf); }
-      catch (e) { b64Fast = false; }
+      catch(e){globalThis.ppCaught&&ppCaught(e); b64Fast = false; }
     }
     return fromB64Slow(b64);
   };
@@ -203,7 +203,7 @@
     let last = null;
     for (const url of urls) {
       try { curStatus = status; await NP.download({ id: key, url }); curStatus = null; return; }
-      catch (e) { last = e; }
+      catch(e){globalThis.ppCaught&&ppCaught(e); last = e; }
     }
     curStatus = null;
     const why = errText(last);
@@ -212,11 +212,11 @@
   }
   // NNAPI (phone GPU/NPU) for everything except Demucs, whose transformer ops run better on CPU. The Java side falls back to CPU by itself.
   // The tiny classifier heads (a few hundred KB) lose time compiling for NNAPI and copying data over: CPU is faster for them.
-  const cpuOnly = new Set((() => { try { return JSON.parse(localStorage.getItem('ppvCpuOnly') || '[]'); } catch (e) { return []; } })());   // models whose NNAPI output came back NaN: always CPU
-  const markCpu = key => { cpuOnly.add(key); try { localStorage.setItem('ppvCpuOnly', JSON.stringify([...cpuOnly])); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+  const cpuOnly = new Set((() => { try { return JSON.parse(localStorage.getItem('ppvCpuOnly') || '[]'); } catch(e){globalThis.ppCaught&&ppCaught(e); return []; } })());   // models whose NNAPI output came back NaN: always CPU
+  const markCpu = key => { cpuOnly.add(key); try { localStorage.setItem('ppvCpuOnly', JSON.stringify([...cpuOnly])); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
   const hasBad = d => { if (!d || !d.length) return true; const st = Math.max(1, (d.length / 512) | 0); for (let i = 0; i < d.length; i += st) if (!Number.isFinite(d[i])) return true; return !Number.isFinite(d[d.length - 1]); };
   const wantNnapi = key => { if (cpuOnly.has(key) || /^demucs/.test(key) || /^(tgh_|tg_hinst$|tg_hvoice$|tg_hgenre$|tg_effnet$|tg_effstyle$|tg_mn10$|tg_beat$|tg_adtof$|tg_swift$|tg_bpitch$|ww_)/.test(key)) return false;   // tagger models stay on CPU: NNAPI fp16 blurs the embedding and the in-graph log-mel, so every score came out weak
-     try { return localStorage.getItem('ppvNnapi') !== '0'; } catch (e) { return true; } };
+     try { return localStorage.getItem('ppvNnapi') !== '0'; } catch(e){globalThis.ppCaught&&ppCaught(e); return true; } };
   const b64Memo = new WeakMap();
   // Where the tagging models ran ("NPU", "CPU"), for the tagging status line: "Listening on the NPU + CPU…".
   const tagHw = new Set();
@@ -241,7 +241,7 @@
         let o = await once(feed);
         if (hasBad(o.data) && wantNnapi(key)) {                      // NNAPI (fp16) overflowed: reload this model on the CPU and redo the call
           console.warn('NaN from NNAPI for', key, '- switching to CPU');
-          markCpu(key); try { await NP.unload({ id: key }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+          markCpu(key); try { await NP.unload({ id: key }); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
           info = await NP.load({ id: key, nnapi: false });
           o = await once(feed);
         }
@@ -316,7 +316,7 @@
   const EASE_BEST = {}; let thermalDead = false;
   async function ease(workMs, rest, key, size) {
     let f = rest || 0;
-    if (NATIVE && NP && !thermalDead) { try { f = Math.max(f, (await NP.thermal()).factor || 0); } catch (e) { thermalDead = true; } }
+    if (NATIVE && NP && !thermalDead) { try { f = Math.max(f, (await NP.thermal()).factor || 0); } catch(e){globalThis.ppCaught&&ppCaught(e); thermalDead = true; } }
     if (key && workMs > 400) {
       const per = workMs / (size || 1), b = EASE_BEST[key];
       if (!b || per < b) EASE_BEST[key] = per;
@@ -333,7 +333,7 @@
       try {
         if (!sleepW){ sleepW = new Worker(URL.createObjectURL(new Blob(['onmessage=e=>setTimeout(()=>postMessage(e.data[0]),e.data[1])'], { type: 'text/javascript' }))); sleepW.onmessage = e => { const f = sleepCb.get(e.data); sleepCb.delete(e.data); if (f) f(); }; }
         const id = ++sleepN; sleepCb.set(id, r); sleepW.postMessage([id, ms]);
-      } catch (e) { setTimeout(r, ms); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); setTimeout(r, ms); }
     });
   }
 
@@ -537,7 +537,7 @@
   // Returns { spans: [[startSec, endSec], ...] } or { skip: 'why' } when the lyrics can't be trusted to cover the whole song.
   function subtitleSpans(dbId, level, dur, tag, ov) {
     const m = MASKS[level]; if (!m) return { skip: '' };
-    let e; try { e = (JSON.parse(localStorage.getItem('playerSubtitles')) || {})[dbId]; } catch (x) {}
+    let e; try { e = (JSON.parse(localStorage.getItem('playerSubtitles')) || {})[dbId]; } catch(x){globalThis.ppCaught&&ppCaught(x);}
     const raw = ov && ov.length ? ov.map(q => [q.start, q.end, q.text, q.m]) : e && (Array.isArray(e) ? e.map(q => [q.start, q.end, q.text]) : e.c);
     if (!raw || raw.length < 3) return { skip: ' Subtitle mute skipped: this track has no synced lyrics or subtitles.' };
     const off = !ov && e && !Array.isArray(e) && isFinite(+e.o) ? +e.o : 0;     // positive offset = lines appear later (re-timed cues are already in media time)
@@ -615,12 +615,12 @@
     const ref = Array.from(rms).sort((p, q) => p - q)[Math.floor(n * 0.95)] || 0, thr = Math.max(1e-3, ref * 0.12);
     const votes = new Uint8Array(n); let nJ = 1, note = '';
     for (let i = 0; i < n; i++) if (rms[i] >= thr) votes[i]++;
-    let pk = false; try { pk = NATIVE && (await NP.exists({ id: PK_FILES[0][0] })).ready && (await NP.exists({ id: PK_FILES[1][0] })).ready; } catch (e) {}
+    let pk = false; try { pk = NATIVE && (await NP.exists({ id: PK_FILES[0][0] })).ready && (await NP.exists({ id: PK_FILES[1][0] })).ready; } catch(e){globalThis.ppCaught&&ppCaught(e);}
     for (const [size, label] of [['base_en', 'Whisper Base'], pk ? ['parakeet', 'Parakeet'] : ['tiny_en', 'Whisper Tiny']]) {
       let cues = null;
       try { status('Listening for words (' + label + ')…'); cues = await transcribeRun(t, { size, lang: '', task: 'transcribe', clean: true, acc: 0, strength: o.strength, lv: o.lv, x }, status); }
-      catch (e) { console.warn(label + ' vote failed', e); note += ' ' + label + ' could not vote (' + errText(e) + ').'; }
-      finally { if (asr) { try { await asr.dispose(); } catch (e) {} asr = null; asrId = ''; } }
+      catch(e){globalThis.ppCaught&&ppCaught(e); console.warn(label + ' vote failed', e); note += ' ' + label + ' could not vote (' + errText(e) + ').'; }
+      finally { if (asr) { try { await asr.dispose(); } catch(e){globalThis.ppCaught&&ppCaught(e);} asr = null; asrId = ''; } }
       if (!cues) continue;
       nJ++; const hit = new Uint8Array(n);
       for (const c of cues) {
@@ -668,23 +668,23 @@
   const mergeSpans = sp => { const o = []; for (const q of sp.slice().sort((a, b) => a[0] - b[0])) { const l = o[o.length - 1]; if (l && q[0] <= l[1] + 0.3) l[1] = Math.max(l[1], q[1]); else o.push([q[0], q[1]]); } return o; };
 
   async function alignedCues(t, o, status) {
-    let e; try { e = (JSON.parse(localStorage.getItem('playerSubtitles')) || {})[t.dbId]; } catch (x) {}
+    let e; try { e = (JSON.parse(localStorage.getItem('playerSubtitles')) || {})[t.dbId]; } catch(x){globalThis.ppCaught&&ppCaught(x);}
     if (!e || (!Array.isArray(e) && /^whisper/i.test(e.n || ''))) return null;
     const off = Array.isArray(e) || !isFinite(+e.o) ? 0 : +e.o;
     const raw = (Array.isArray(e) ? e.map(q => [q.start, q.end, q.text]) : e.c || []).map(q => ({ start: +q[0] + off, end: +q[1] + off, text: String(q[2] || '') })).filter(q => isFinite(q.start) && q.text.trim());
     if (raw.length < 3) return null;
     const sig = (Array.isArray(e) ? '' : e.n || '') + '|' + raw.length + '|' + raw[0].start.toFixed(2) + '|' + raw[raw.length - 1].start.toFixed(2);
-    let cache = {}; try { cache = JSON.parse(localStorage.getItem('ppvAlign')) || {}; } catch (x) {}
+    let cache = {}; try { cache = JSON.parse(localStorage.getItem('ppvAlign')) || {}; } catch(x){globalThis.ppCaught&&ppCaught(x);}
     const hit = cache[t.dbId];
     if (hit && hit.sig === sig) { const cues = hit.c.map(q => ({ start: q[0], end: q[1], text: q[2], m: !!q[3] })); return { cues, matched: cues.filter(q => q.m).length, total: cues.length, cached: true }; }
     const sz0 = ls0('ppvWSize'), m0 = sz0 && WH[sz0] && WH[sz0][2], size = whOk(sz0) && m0 && !m0.big ? sz0 : 'base_en';   // never pops a big-download prompt mid-split
     const lg = ls0('ppvWLang');
     let ref;
     try { status('Whisper is checking where the lines really are…'); ref = await transcribeRun(t, { size, lang: whEn(size) ? '' : (lg === null ? 'english' : lg), task: 'transcribe', clean: true, acc: 0, strength: o.strength, lv: o.lv }, status); }
-    finally { if (asr) { try { await asr.dispose(); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); } asr = null; asrId = ''; } }   // give the memory back before the real split
+    finally { if (asr) { try { await asr.dispose(); } catch(x){globalThis.ppCaught&&ppCaught(x); if (typeof ppCaught === "function") ppCaught(x); } asr = null; asrId = ''; } }   // give the memory back before the real split
     const cues = alignLines(raw, (ref || []).map(q => ({ start: q.start, end: q.end, text: q.text })));
     const out = { cues, matched: cues.filter(q => q.m).length, total: cues.length };
-    try { cache[t.dbId] = { sig, c: cues.map(q => [+q.start.toFixed(2), +q.end.toFixed(2), q.text, q.m ? 1 : 0]) }; localStorage.setItem('ppvAlign', JSON.stringify(cache)); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
+    try { cache[t.dbId] = { sig, c: cues.map(q => [+q.start.toFixed(2), +q.end.toFixed(2), q.text, q.m ? 1 : 0]) }; localStorage.setItem('ppvAlign', JSON.stringify(cache)); } catch(x){globalThis.ppCaught&&ppCaught(x); if (typeof ppCaught === "function") ppCaught(x); }
     return out;
   }
 
@@ -755,10 +755,10 @@
       if (typeof Worker === 'undefined') return false;
       const lame = new URL('./lame.min.js', document.baseURI).href;
       const src = 'importScripts(' + JSON.stringify(lame) + ');const core=' + wavMp3Core.toString() + ';\n' +
-        'onmessage=async e=>{const d=e.data;try{const b=await core(await d.blob.arrayBuffer(),f=>postMessage({id:d.id,f:f}));postMessage({id:d.id,b:b,done:1})}catch(x){postMessage({id:d.id,err:String(x&&x.message||x),done:1})}};';
+        'onmessage=async e=>{const d=e.data;try{const b=await core(await d.blob.arrayBuffer(),f=>postMessage({id:d.id,f:f}));postMessage({id:d.id,b:b,done:1})}catch(x){globalThis.ppCaught&&ppCaught(x);postMessage({id:d.id,err:String(x&&x.message||x),done:1})}};';
       mp3Pool = { url: URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), idle: [], busy: 0, wait: [], n: 0, timer: 0,
         max: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)) };
-    } catch (e) { console.warn('MP3 worker unavailable', e); mp3Pool = false; }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('MP3 worker unavailable', e); mp3Pool = false; }
     return mp3Pool;
   }
   function wavToMp3Worker(blob, onFrac) {
@@ -766,7 +766,7 @@
     return new Promise((resolve, reject) => {
       const start = () => {
         clearTimeout(P.timer);
-        let w; try { w = P.idle.pop() || new Worker(P.url); } catch (e) { mp3Pool = false; next(); reject(e); return; }
+        let w; try { w = P.idle.pop() || new Worker(P.url); } catch(e){globalThis.ppCaught&&ppCaught(e); mp3Pool = false; next(); reject(e); return; }
         const id = ++P.n; P.busy++;
         const end = ok => {
           w.onmessage = w.onerror = null; P.busy--;
@@ -791,7 +791,7 @@
   async function wavToMp3(blob, onFrac) {
     if (!window.lamejs || !blob) return null;
     try { return await wavToMp3Worker(blob, onFrac); }
-    catch (e) { console.warn('MP3 worker failed, encoding on the page', e); }
+    catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('MP3 worker failed, encoding on the page', e); }
     return wavMp3Core(await blob.arrayBuffer(), onFrac, tick);
   }
   // 16-bit PCM WAV (what the Android engines hand back) -> { ch, sr, frames, pcm (interleaved Int16Array) }, else null.
@@ -869,9 +869,9 @@
   let mbLib = null, videoBlobFor = null, videoBlobCache = null;
   async function muxVideo(videoUrl, audioBlob, onFrac) {
     // A WAV stem would be copied into the MP4 as raw PCM, which Android's player can't decode: the video played silent.
-    if (/wav/i.test(audioBlob.type || '')) { try { audioBlob = (await wavToMp3(audioBlob)) || audioBlob; } catch (e) { console.warn('WAV to MP3 failed:', e); } }
+    if (/wav/i.test(audioBlob.type || '')) { try { audioBlob = (await wavToMp3(audioBlob)) || audioBlob; } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('WAV to MP3 failed:', e); } }
     try { return await muxVideoFast(videoUrl, audioBlob, onFrac); }
-    catch (e) { console.warn('Fast video mux failed, using real-time re-record:', e); return muxVideoSlow(videoUrl, audioBlob, onFrac); }
+    catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Fast video mux failed, using real-time re-record:', e); return muxVideoSlow(videoUrl, audioBlob, onFrac); }
   }
   async function muxVideoFast(videoUrl, audioBlob, onFrac) {
     const mb = mbLib || (mbLib = await import(MB));
@@ -938,7 +938,7 @@
       await ctx.resume(); rec.start(1000); v.currentTime = 0; await v.play(); src.start();
       await ended; rec.stop(); await stopped;
       return new Blob(chunks, { type: mime.split(';')[0] });
-    } finally { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} ctx.close && ctx.close(); }
+    } finally { try { v.pause(); v.removeAttribute('src'); v.load(); } catch(e){globalThis.ppCaught&&ppCaught(e);} ctx.close && ctx.close(); }
   }
   function addToLibrary(files) {
     const inp = document.getElementById('file-input'); if (!inp) throw new Error('file-input not found');
@@ -1130,7 +1130,7 @@
     if (NATIVE) {
       if (engineDead) throw new Error('The audio engine crashed earlier. Reload the app, then try again.');
       try { return await nativeSession(key); }
-      catch (e) { throw new Error('Could not load model "' + key + '": ' + errText(e)); }
+      catch(e){globalThis.ppCaught&&ppCaught(e); throw new Error('Could not load model "' + key + '": ' + errText(e)); }
     }
     if (engineDead) throw new Error('The audio engine crashed earlier and cannot recover until the app is reloaded. Reload the app, then try again.');
     const buf = await getPart(key);
@@ -1159,7 +1159,7 @@
         ort.env.wasm.proxy = false;   // worker mode hands our input buffers to the worker (detaching them), and our loops reuse those buffers
         await new Promise(r => setTimeout(r, 30));          // let the status text paint first
         return await ort.InferenceSession.create(u8, Object.assign({}, base, { executionProviders: t.eps, graphOptimizationLevel: t.opt }));
-      } catch (e) {
+      } catch(e){globalThis.ppCaught&&ppCaught(e);
         last = e; if (!first) first = e; console.warn('session create failed', key, t, e);
         if (/abort|not initialized|initializeWebAssembly/i.test(errText(e))) { engineDead = true; break; }   // retrying after an abort only produces "WebAssembly is not initialized yet" and hides the real cause
         await new Promise(r => setTimeout(r, 50));
@@ -1179,13 +1179,13 @@
 
   // Native 4-stem, MDX and Demucs path (Android app): decode, STFT, model and WAV output all run in Java.
   const nativeGrab = async p => new Blob([await (await fetch(window.Capacitor.convertFileSrc(p))).arrayBuffer()], { type: 'audio/wav' });
-  const ls0 = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const ls0 = k => { try { return localStorage.getItem(k); } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } };
   // Subtitle mute for the native engines: the Java side rewrites the finished WAVs in place (OnnxSeparator.maskStems).
   // nm = { spans, floor, fade }. Never fails the split: on an error the stems are kept as they came out, with a note.
   async function nativeMask(nm, vocals, extras, status) {
     if (!nm || !vocals) return '';
     try { status('Muting non-vocal parts…'); await NP.maskStems({ vocals, extras: extras.filter(Boolean), spans: nm.spans, floor: nm.floor, fade: nm.fade }); return ''; }
-    catch (e) { console.warn('native subtitle mute failed', e); return ' Subtitle mute failed (' + errText(e) + '), so the stems were left as they came out.'; }
+    catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('native subtitle mute failed', e); return ' Subtitle mute failed (' + errText(e) + '), so the stems were left as they came out.'; }
   }
   // "Mute vocal gaps" for the native engines: finds where the finished Vocals stem is really sung and mutes the rest (the removed sound
   // goes to the Instrumental/Other stems), by the same Java mute the checker uses. Joins spans the checker or subtitles already set.
@@ -1198,13 +1198,13 @@
       nm.spans = nm.spans ? intersectSpans(nm.spans, gs) : gs;
       const f = GATES[+level].floor; nm.floor = nm.floor == null ? f : Math.min(nm.floor, f); nm.fade = nm.fade || 0.1;
       return '';
-    } catch (e) { console.warn('vocal gap mute failed', e); return ' Mute vocal gaps failed (' + errText(e) + '), so the stems were left as they came out.'; }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('vocal gap mute failed', e); return ' Mute vocal gaps failed (' + errText(e) + '), so the stems were left as they came out.'; }
   }
   // Length of a track in seconds without decoding it (0 if the WebView can't tell).
   function mediaDur(url) {
     return new Promise(res => {
       const a = document.createElement('audio'); let done = false;
-      const end = d => { if (done) return; done = true; clearTimeout(tm); a.removeAttribute('src'); try { a.load(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } res(isFinite(d) && d > 0 ? d : 0); };
+      const end = d => { if (done) return; done = true; clearTimeout(tm); a.removeAttribute('src'); try { a.load(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } res(isFinite(d) && d > 0 ? d : 0); };
       const tm = setTimeout(() => end(0), 8000);
       a.preload = 'metadata'; a.onloadedmetadata = () => end(a.duration); a.onerror = () => end(0); a.src = url;
     });
@@ -1242,7 +1242,7 @@
     const name = 'track-' + Date.now() + '.audio';
     if (track && track.nativeUri && !/^(blob|data|https?):/i.test(String(track.nativeUri))) {
       try { return await SS.copyInput({ uri: String(track.nativeUri), name }); }
-      catch (e) { console.warn('native copy of the song failed, sending it over instead', e); }
+      catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('native copy of the song failed, sending it over instead', e); }
     }
     const blob = await (await fetch(track.url)).blob();
     const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
@@ -1288,7 +1288,7 @@
       status('Loading models…');
       if (m.kind === 'sp4') {
         try { out = await NP.separate(Object.assign({ kind: m.five ? 'sp5' : 'sp4', prefix: m.five ? 'sp5_' : 'sp4_' }, base)); }
-        catch (e) {                                                   // half precision rejected: use the full precision files
+        catch(e){globalThis.ppCaught&&ppCaught(e);                                                   // half precision rejected: use the full precision files
           if (m.five || !/Could not load model/.test(errText(e))) throw e;
           for (const n of ['vocals', 'drums', 'bass', 'other']) if (!(await NP.exists({ id: 'sp4f_' + n })).ready) await nativeFetch('sp4f_' + n, n + '.onnx', status);
           status('Loading models…');
@@ -1308,11 +1308,11 @@
     } finally { h.remove(); hr.remove(); clearInterval(ltick); }
     if (m.cpu) out.npuNote = '';                                       // runs on the CPU by design: nothing to warn about
     window.__ppLastSep = ' (' + Math.round(out.seconds + tPrep) + ' s on ' + out.accel + sepTimes(out, tPrep) + (out.npuNote ? '. Not on the NPU: ' + out.npuNote : '') + ')';
-    try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    try { localStorage.setItem(accKey, /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     if (opts.judge && out.files.Vocals) {                              // after the split: the taggers judge the finished Vocals stem
       try { const fl = out.files, rest = fl.Instrumental ? [fl.Instrumental] : Object.keys(fl).filter(n => n !== 'Vocals' && typeof fl[n] === 'string').map(n => fl[n]);   // the rest of the split, for the level judge
         const sp = await opts.judge(window.Capacitor.convertFileSrc(fl.Vocals), rest.map(f => window.Capacitor.convertFileSrc(f))); if (sp) { nm.spans = sp; nm.floor = 0; nm.fade = MASKS[3].fade; } }
-      catch (e) { console.warn('vocal check failed', e); window.__ppLastSep += ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
+      catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('vocal check failed', e); window.__ppLastSep += ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
     }
     if (nm && out.files.Vocals) window.__ppLastSep += await nativeGate(nm, out.files.Vocals, opts.gate, status);
     if (nm) {
@@ -1336,7 +1336,7 @@
     const h = await SS.addListener('progress', e => { sepSeen(e && e.accel); onProgress(e.fraction); status(sepLabel() + ' ' + Math.round(e.fraction * 100) + '%'); });
     const hr = await ranListen();
     let out;
-    try { out = await SS.separate({ input: saved.path, sharp: opts.strength, nnapi: opts.nnapi !== false && ls0('ppvAccel_spleeter2') !== 'cpu' && !cpuOnly.has('spleeter2'), tune: false }); try { localStorage.setItem('ppvAccel_spleeter2', /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+    try { out = await SS.separate({ input: saved.path, sharp: opts.strength, nnapi: opts.nnapi !== false && ls0('ppvAccel_spleeter2') !== 'cpu' && !cpuOnly.has('spleeter2'), tune: false }); try { localStorage.setItem('ppvAccel_spleeter2', /nnapi|npu|gpu/i.test(String(out.accel)) ? 'nnapi' : 'cpu'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
     finally { h.remove(); hr.remove(); }
     window.__ppLastSep = ' (' + Math.round(out.seconds) + ' s on ' + out.accel + ')';
     { const gm = opts.nmask || (+opts.gate > 0 ? {} : null); if (gm) { window.__ppLastSep += await nativeGate(gm, out.vocals, opts.gate, status); if (gm.spans) window.__ppLastSep += await nativeMask(gm, out.vocals, [out.instrumental], status); } }
@@ -1392,7 +1392,7 @@
       const load = async pre => { sess = []; for (const n of names) sess.push(await makeSession(pre + n, false, opts.lv)); };
       try {
         try { await load('sp4_'); }
-        catch (e) {                                                       // half precision rejected here: use the 39 MB full precision files
+        catch(e){globalThis.ppCaught&&ppCaught(e);                                                       // half precision rejected here: use the 39 MB full precision files
           sess.forEach(x => x.release && x.release());
           for (const n of names) if (!(await getPart('sp4f_' + n))) await fetchPart('sp4f_' + n, n + '.onnx', (g, t) => status('Downloading ' + n + '.onnx ' + (t ? Math.round(g / t * 100) + '%' : (g / 1048576 | 0) + ' MB')), opts.lv && opts.lv.blob);
           status('Loading models…'); await load('sp4f_');
@@ -1456,7 +1456,7 @@
     if (NATIVE && /\.onnx$/.test(f)) {                                 // the app's native engine reads its own model store, not IndexedDB
       if ((await NP.exists({ id: key })).ready) return;
       status('Downloading ' + f.split('/').pop() + '…');
-      try { await nativeFetch(key, f, status); } catch (e) { if (!TAG_FALLBACK[key]) throw e; await nativeFetch(key, TAG_FALLBACK[key], status); }
+      try { await nativeFetch(key, f, status); } catch(e){globalThis.ppCaught&&ppCaught(e); if (!TAG_FALLBACK[key]) throw e; await nativeFetch(key, TAG_FALLBACK[key], status); }
       return;
     }
     if (await idbGet(key)) return;
@@ -1520,9 +1520,9 @@
     ['engaging', 'engagement_2c', 'Engaging', 'binary', 'feel', ['not_engaging', 'engaging']]
   ].map(([id, dir, label, kind, group, classes]) => ({ id, label, kind, group, classes, pos: 1, extra: true, base: dir + '-discogs-effnet-1', file: ESS + dir + '/' + dir + '-discogs-effnet-1.onnx', info: ESS + dir + '/' + dir + '-discogs-effnet-1.json' }));
   const HEAD_MISS = 'ppvHeadMiss', MISS_MS = 3 * 864e5;
-  const headMiss = () => { try { return JSON.parse(localStorage.getItem(HEAD_MISS)) || {}; } catch (e) { return {}; } };
-  const setHeadMiss = (id, on) => { const m = headMiss(); if (on) m[id] = Date.now(); else delete m[id]; try { localStorage.setItem(HEAD_MISS, JSON.stringify(m)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
-  const moodsOn = () => { try { return localStorage.getItem('ppvMoods') !== '0'; } catch (e) { return true; } };
+  const headMiss = () => { try { return JSON.parse(localStorage.getItem(HEAD_MISS)) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } };
+  const setHeadMiss = (id, on) => { const m = headMiss(); if (on) m[id] = Date.now(); else delete m[id]; try { localStorage.setItem(HEAD_MISS, JSON.stringify(m)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
+  const moodsOn = () => { try { return localStorage.getItem('ppvMoods') !== '0'; } catch(e){globalThis.ppCaught&&ppCaught(e); return true; } };
   // Fetch with a hard deadline (response start AND stalls mid-download), so a dead host can never freeze the app.
   async function fetchTimed(url, ms, onProgress) {
     const ac = new AbortController(); let t = setTimeout(() => ac.abort(), ms);
@@ -1533,7 +1533,7 @@
       for (;;) { clearTimeout(t); t = setTimeout(() => ac.abort(), ms); const { done, value } = await rd.read(); if (done) break; chunks.push(value); n += value.length; onProgress && onProgress(n, total); }
       const out = new Uint8Array(n); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; }
       return out.buffer;
-    } catch (e) { throw ac.signal.aborted ? new Error('timed out') : e; }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); throw ac.signal.aborted ? new Error('timed out') : e; }
     finally { clearTimeout(t); }
   }
   let headsFailed = false;                                           // set when every route failed this session, so we stop retrying every track
@@ -1555,7 +1555,7 @@
         const buf = await fetchTimed(HEAD_ROUTES[i](u, f), ms, onProgress);
         if (ext === 'onnx') { const hd = new Uint8Array(buf, 0, Math.min(16, buf.byteLength)); if (buf.byteLength < 1024 || hd[0] === 0x3C) throw new Error('not an ONNX file'); }
         headRoute = i; return buf;
-      } catch (e) { last = e; console.warn('mood route', i, 'failed for', f, e && e.message); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); last = e; console.warn('mood route', i, 'failed for', f, e && e.message); }
     }
     throw last || new Error('all routes failed');
   }
@@ -1568,7 +1568,7 @@
     let last = null;
     for (const f of tries) {
       try { await nativeFetch('tgh_' + b.id, f, () => {}); return; }
-      catch (e) { last = e; }
+      catch(e){globalThis.ppCaught&&ppCaught(e); last = e; }
     }
     throw new Error('not found in your Hugging Face repo or on essentia.upf.edu (' + errText(last) + ')');
   }
@@ -1579,11 +1579,11 @@
     const ok = new Array(LIST.length).fill(null); let got = 0;
     const one = async (b, k) => {
       try {
-        let h = null; try { const c = await idbGet('tghm_' + b.id); if (c) h = JSON.parse(c); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        let h = null; try { const c = await idbGet('tghm_' + b.id); if (c) h = JSON.parse(c); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
         if (!h || !(NATIVE ? (await NP.exists({ id: 'tgh_' + b.id })).ready : await idbGet('tgh_' + b.id))) {
           h = { id: b.id, label: b.label, kind: b.kind || 'binary', group: b.group || 'mood', pos: b.pos, classes: b.classes ? b.classes.slice() : null };
           const buf = NATIVE ? (await nativeHeadFetch(b), null) : await fetchHeadFile(b, 'onnx', 8000);
-          let j = null; try { j = JSON.parse(new TextDecoder().decode(await fetchHeadFile(b, 'json', 4000))); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+          let j = null; try { j = JSON.parse(new TextDecoder().decode(await fetchHeadFile(b, 'json', 4000))); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
           if (j && Array.isArray(j.classes) && j.classes.length >= 2 && (h.kind === 'multi' || j.classes.length === 2)) h.classes = j.classes;
           if (h.kind === 'binary' && h.classes && h.classes.length === 2) { const p = h.classes.findIndex(c => !/^(non|not)[_ -]/i.test(c)); if (p >= 0) h.pos = p; }
           if (h.kind !== 'binary' && !h.classes) throw new Error('class names (.json) not found');
@@ -1591,7 +1591,7 @@
           await idbPut('tghm_' + b.id, JSON.stringify(h));
         }
         ok[k] = h; headsFailed = false; if (b.extra) setHeadMiss(b.id, false);
-      } catch (e) { if (b.extra) setHeadMiss(b.id, true); else headsLog.push(b.label + ': ' + ((e && e.message) || e)); console.warn('mood head skipped', b.id, e); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); if (b.extra) setHeadMiss(b.id, true); else headsLog.push(b.label + ': ' + ((e && e.message) || e)); console.warn('mood head skipped', b.id, e); }
       finally { got++; status('Mood & theme models: ' + got + ' of ' + LIST.length + ' ready…'); prog && prog(got / LIST.length); }
     };
     status('Mood & theme models: checking…');
@@ -1607,9 +1607,9 @@
     if (enabled === false) return [];
     if (headsMemo) return headsMemo;
     let man = null;
-    try { const c = await idbGet('tg_manifest'); if (c) man = JSON.parse(c); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    try { const c = await idbGet('tg_manifest'); if (c) man = JSON.parse(c); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     if (!man) {
-      try { man = JSON.parse(new TextDecoder().decode(await fetchTimed(HF_BASE + 'tagger-heads.json', 6000))); await idbPut('tg_manifest', JSON.stringify(man)); } catch (e) { man = null; }
+      try { man = JSON.parse(new TextDecoder().decode(await fetchTimed(HF_BASE + 'tagger-heads.json', 6000))); await idbPut('tg_manifest', JSON.stringify(man)); } catch(e){globalThis.ppCaught&&ppCaught(e); man = null; }
     }
     const heads = [];
     for (const h of ((man && man.heads) || [])) {
@@ -1617,7 +1617,7 @@
         if (NATIVE) { if (!(await NP.exists({ id: 'tgh_' + h.id })).ready) await nativeFetch('tgh_' + h.id, h.file, () => {}); }
         else if (!(await idbGet('tgh_' + h.id))) await fetchPart('tgh_' + h.id, h.file, (g, t) => status('Downloading ' + h.file + ' ' + (t ? Math.round(g / t * 100) + '%' : '')), low);
         heads.push(h);
-      } catch (e) { console.warn('head skipped', h.id, e); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('head skipped', h.id, e); }
     }
     let custom = heads.length > 0;
     if (!custom) heads.push(...await builtinHeads(status, low, prog));
@@ -1626,9 +1626,9 @@
   }
   async function resetHeads() {
     headsMemo = null; headsFailed = false;
-    try { const c = await idbGet('tg_manifest'); if (c) for (const h of (JSON.parse(c).heads || [])) await idbDel('tgh_' + h.id); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    try { const c = await idbGet('tg_manifest'); if (c) for (const h of (JSON.parse(c).heads || [])) await idbDel('tgh_' + h.id); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     await idbDel('tg_manifest').catch(() => {});
-    try { localStorage.removeItem(HEAD_MISS); } catch (e) {}
+    try { localStorage.removeItem(HEAD_MISS); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     for (const b of BUILTIN_HEADS.concat(EXTRA_HEADS)) { if (NATIVE) await NP.remove({ id: 'tgh_' + b.id }).catch(() => {}); await idbDel('tgh_' + b.id).catch(() => {}); await idbDel('tghm_' + b.id).catch(() => {}); }
   }
 
@@ -2001,17 +2001,17 @@
   //             opt.heads: just these mood models.
   async function tagTrack(url, status, lv, opt) {
     opt = opt || {}; const parts = opt.parts || null;
-    const P = f => { try { opt.progress && opt.progress(Math.max(0, Math.min(1, f))); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    const P = f => { try { opt.progress && opt.progress(Math.max(0, Math.min(1, f))); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
     P(0); await loadOrt();
     const low = !!(lv && lv.blob), r = { errors: [] }, own = [], dg = {};
     const TF = ['tg_effnet', 'tg_hinst', 'tg_hvoice', 'tg_mel'].concat(parts ? [] : ['tg_mn10']);
     for (let i = 0; i < TF.length; i++) { await ensureTagFile(TF[i], status, low, (g, t) => P(0.1 * (i + (t ? g / t : 0.5)) / TF.length)); P(0.1 * (i + 1) / TF.length); await tick(); }
-    let hasGenre = !parts; if (hasGenre) try { await ensureTagFile('tg_hgenre', status, low); } catch (e) { hasGenre = false; }
-    let hasBeat = !parts && (() => { try { return localStorage.getItem('ppvBeat') === '1'; } catch (e) { return false; } })();   // Beat This! is a switch: it adds time
-    if (hasBeat) try { await ensureTagFile('tg_beat', status, low); } catch (e) { hasBeat = false; r.errors.push('Beats: the Beat This! model could not be downloaded (' + e.message + ')'); }
+    let hasGenre = !parts; if (hasGenre) try { await ensureTagFile('tg_hgenre', status, low); } catch(e){globalThis.ppCaught&&ppCaught(e); hasGenre = false; }
+    let hasBeat = !parts && (() => { try { return localStorage.getItem('ppvBeat') === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } })();   // Beat This! is a switch: it adds time
+    if (hasBeat) try { await ensureTagFile('tg_beat', status, low); } catch(e){globalThis.ppCaught&&ppCaught(e); hasBeat = false; r.errors.push('Beats: the Beat This! model could not be downloaded (' + e.message + ')'); }
     let beatX = null, beatT0 = 0;
     let hasStyleNet = false;
-    if (!hasGenre && !parts) { try { await ensureTagFile('tg_effstyle', status, low); hasStyleNet = true; } catch (e) { r.errors.push('Styles model download failed: ' + e.message); } }
+    if (!hasGenre && !parts) { try { await ensureTagFile('tg_effstyle', status, low); hasStyleNet = true; } catch(e){globalThis.ppCaught&&ppCaught(e); r.errors.push('Styles model download failed: ' + e.message); } }
     let heads = await loadHeads(status, low, moodsOn(), f => P(0.10 + 0.10 * f)); if (opt.heads) heads = heads.filter(h => opt.heads.includes(h.id));
     P(0.2); await tick();
     if (moodsOn() && headsLog.length) r.errors.push('Moods: ' + headsLog.join('; '));
@@ -2030,16 +2030,16 @@
       if (mid) off = (n16 - SEC) >> 1;                            // the middle ~2 minutes is plenty
       if (hasBeat) { try {                                          // quick: one 30 s window from the middle is enough for tempo, metre and steadiness
         const W32 = 30 * 32000, a0 = opt.deep || full.length <= W32 ? 0 : (full.length - W32) >> 1, a1 = opt.deep ? full.length : Math.min(full.length, a0 + W32);
-        beatT0 = a0 / 32000; beatX = to22k(full.subarray(a0, a1)); } catch (e) { beatX = null; } }
+        beatT0 = a0 / 32000; beatX = to22k(full.subarray(a0, a1)); } catch(e){globalThis.ppCaught&&ppCaught(e); beatX = null; } }
       let x = down2(full, off * 2, mid ? SEC : n16); full = null;
       const whole = !!opt.deep || r.dur <= 142;
       if (!parts) status('Finding the key…'); await tick();
-      if (!parts) try { const k = await chromaKey(x); if (k) { r.key = k.name; r.camelot = k.camelot; r.keyConf = k.conf; } } catch (e) { r.errors.push('Key: ' + e.message); }
+      if (!parts) try { const k = await chromaKey(x); if (k) { r.key = k.name; r.camelot = k.camelot; r.keyConf = k.conf; } } catch(e){globalThis.ppCaught&&ppCaught(e); r.errors.push('Key: ' + e.message); }
       status('Analysing sound (1 of 2)…'); await tick();
       const mel = await effnetMel(x, parseNpy(await getPart('tg_mel'))); x = null;
       const nF = mel.length / 96;
-      if (!parts) try { const t = tempoFromMel(mel, nF); if (t) { r.bpm = t.bpm; r.bpmConf = t.conf; } } catch (e) { r.errors.push('Tempo: ' + e.message); }
-      if (!parts) try { const sh = shiftsFromMel(mel, nF, mid ? off / 16000 : 0, r.bpm); if (sh) { r.shifts = sh.list; r.shiftSpan = [sh.from, sh.to]; } } catch (e) { r.errors.push('Shifts: ' + e.message); }
+      if (!parts) try { const t = tempoFromMel(mel, nF); if (t) { r.bpm = t.bpm; r.bpmConf = t.conf; } } catch(e){globalThis.ppCaught&&ppCaught(e); r.errors.push('Tempo: ' + e.message); }
+      if (!parts) try { const sh = shiftsFromMel(mel, nF, mid ? off / 16000 : 0, r.bpm); if (sh) { r.shifts = sh.list; r.shiftSpan = [sh.from, sh.to]; } } catch(e){globalThis.ppCaught&&ppCaught(e); r.errors.push('Shifts: ' + e.message); }
       const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1, take = Math.min(nP, opt.deep ? 400 : 64);   // quick: 64 patches spread over the middle 2 minutes, one model run
       const idx = Array.from({ length: take }, (_, i) => Math.floor(i * nP / take));
       // Loudness of each patch (mean log-mel). Near-silent patches (intros, fades, gaps) say nothing about genre or mood,
@@ -2051,7 +2051,7 @@
       const hG = hasGenre ? await S('tg_hgenre') : null;
       const sNet = hasStyleNet ? await S('tg_effstyle') : null;
       const hs = [], okHeads = [];
-      for (const h of heads) { try { hs.push(await S('tgh_' + h.id)); okHeads.push(h); status('Loading mood models ' + okHeads.length + ' of ' + heads.length + '…'); P(0.2 + 0.05 * okHeads.length / heads.length); await tick(); } catch (e) { console.warn('mood head unusable', h.id, e); try { await idbDel('tgh_' + h.id); await idbDel('tghm_' + h.id); } catch(e2){ if (typeof ppCaught === "function") ppCaught(e2); } headsMemo = null; } }
+      for (const h of heads) { try { hs.push(await S('tgh_' + h.id)); okHeads.push(h); status('Loading mood models ' + okHeads.length + ' of ' + heads.length + '…'); P(0.2 + 0.05 * okHeads.length / heads.length); await tick(); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('mood head unusable', h.id, e); try { await idbDel('tgh_' + h.id); await idbDel('tghm_' + h.id); } catch(e2){globalThis.ppCaught&&ppCaught(e2); if (typeof ppCaught === "function") ppCaught(e2); } headsMemo = null; } }
       const heads0 = heads; heads = okHeads; if (!okHeads.length && heads0.length) r.errors.push('Moods skipped: the mood models would not load (they will be re-downloaded next run).');
       // Reads a classifier head's answer by its own output shape. If a head hands back one row for the whole batch instead of one per patch
       // (or fewer values than expected), that row is used for every patch instead of reading past the end and producing NaN.
@@ -2072,14 +2072,14 @@
             const stepR = Math.max(1, Math.ceil(cnt / 16));
             for (let i = 0; i < cnt; i += stepR) {
               const row = em.slice(i * 1280, (i + 1) * 1280); let oi;
-              if (!sess.__rep) { try { oi = await run1(new ort.Tensor('float32', row, [1, 1280])); } catch (e1) { if (i) throw e1; sess.__rep = 1; } }
+              if (!sess.__rep) { try { oi = await run1(new ort.Tensor('float32', row, [1, 1280])); } catch(e1){globalThis.ppCaught&&ppCaught(e1); if (i) throw e1; sess.__rep = 1; } }
               if (sess.__rep) { const rep = new Float32Array(64 * 1280); for (let k = 0; k < 64; k++) rep.set(row, k * 1280); oi = await run1(new ort.Tensor('float32', rep, [64, 1280])); }
               n = (oi.dims && oi.dims[oi.dims.length - 1]) || oi.data.length;
               if (!outd) outd = new Float32Array(cnt * n);
               for (let j = i; j < Math.min(cnt, i + stepR); j++) outd.set(oi.data.subarray(0, n), j * n);
             }
             o = { data: outd, dims: [cnt, n] }; per = true; note = (note || 'batch-folding model') + ', run one patch at a time';
-          } catch (e) { sess.__rows = 0; sess.__broke = 1; if (!o) o = await run1(E); note = (note || '') + ', one row for the whole batch'; per = false; }
+          } catch(e){globalThis.ppCaught&&ppCaught(e); sess.__rows = 0; sess.__broke = 1; if (!o) o = await run1(E); note = (note || '') + ', one row for the whole batch'; per = false; }
         }
         if (!dg[name]) dg[name] = note;
         return { n, at: (i, c) => { const v = per ? o.data[i * n + c] : o.data[c]; return Number.isFinite(v) ? v : 0; } };
@@ -2105,7 +2105,7 @@
         }
         for (let j = 0; j < hs.length; j++) {
           if (!hs[j]) continue;
-          let y; try { y = await runHead(hs[j], E, cnt, 'mood head ' + heads[j].id); } catch (e) { console.warn('mood head failed', heads[j].id, e); hs[j] = null; continue; }
+          let y; try { y = await runHead(hs[j], E, cnt, 'mood head ' + heads[j].id); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('mood head failed', heads[j].id, e); hs[j] = null; continue; }
           const n = y.n;
           if (!hacc[j]) hacc[j] = new Float64Array(n);
           for (let i = 0; i < cnt; i++) if (useP[b + i]) for (let c = 0; c < n; c++) hacc[j][c] += y.at(i, c);
@@ -2176,8 +2176,8 @@
         const stp = { t: Float32Array.from(idx, q => off / 16000 + q * 62 * 256 / 16000 + 1), emb: embAll, inst: instAll, gen: gAny ? gAll : null, genRaw: styleLo < 0 || styleHi > 1, voice: pv, loud: pLoud, whole: !!whole, dur: r.dur, INST40, DISCOGS,
           heads: heads.map((h, j) => hper[j] ? { id: h.id, kind: h.kind, group: h.group, classes: h.classes, pos: h.pos, n: hper[j].n, v: hper[j] } : null).filter(Boolean) };
         const sr = structureFromPatches(stp); if (sr) { r.sections = sr.sections; r.stemEv = sr.events; r.structSpan = [sr.from, sr.to]; r.structWhole = !!whole; }
-      } catch (e) { console.error(e); r.errors.push('Structure: ' + e.message); }
-    } catch (e) { console.error(e); r.errors.push('EffNet: ' + e.message); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); r.errors.push('Structure: ' + e.message); }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); r.errors.push('EffNet: ' + e.message); }
     finally { own.forEach(s => s.release && s.release()); own.length = 0; }
     // 2) AudioSet tagger
     try {
@@ -2187,7 +2187,7 @@
           const bm = beatMel(beatX); beatX = null;
           const bt = await beatsOf(await S('tg_beat'), bm, beatT0), bf = beatFacts(bt);
           if (bf) { r.bpmOld = r.bpm; r.bpm = bf.bpm; r.bpmConf = 1; r.meter = bf.meter; r.beatSteady = bf.steady; r.beatSrc = 'Beat This!'; }
-        } catch (e) { r.errors.push('Beats: ' + e.message); }
+        } catch(e){globalThis.ppCaught&&ppCaught(e); r.errors.push('Beats: ' + e.message); }
         beatX = null;
       }
       status('Listening (2 of 2)…');
@@ -2216,7 +2216,7 @@
       const pick = (lo, hi) => { const o = []; for (let i = lo; i <= hi; i++) o.push([AUDIOSET[i], probs[i]]); return o; };
       r.genre = pick(AS_GENRE[0], AS_GENRE[1]); r.mood = pick(AS_MOOD[0], AS_MOOD[1]); r.music = probs[137];
       r.inst2 = []; for (let i = 140; i <= 213; i++) if (asInst(i)) r.inst2.push([AUDIOSET[i], probs[i]]);
-    } catch (e) { console.error(e); r.errors.push('AudioSet: ' + e.message); }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); r.errors.push('AudioSet: ' + e.message); }
     if (r.voice != null && !Number.isFinite(r.voice)) { delete r.voice; r.errors.push('Vocal detector gave no usable result' + (dg['vocal head'] ? ' (' + dg['vocal head'] + ')' : '') + '.'); }
     else if (dg['vocal head'] && /one row/.test(dg['vocal head'])) r.errors.push('Vocal detector: ' + dg['vocal head'] + '.');
     if (dg['instrument head'] && /one row/.test(dg['instrument head'])) r.errors.push('Instrument model: ' + dg['instrument head'] + '.');
@@ -2395,7 +2395,7 @@
     await loadOrt();
     const low = !!(lv && lv.blob);
     for (const k of ['tg_effnet', 'tg_hinst', 'tg_hvoice', 'tg_mel']) await ensureTagFile(k, status, low);
-    let asOk = true; try { await ensureTagFile('tg_mn10', status, low); } catch (e) { asOk = false; }
+    let asOk = true; try { await ensureTagFile('tg_mn10', status, low); } catch(e){globalThis.ppCaught&&ppCaught(e); asOk = false; }
     const x16 = down2(x32, 0, x32.length >> 1), HOP = 62 * 256 / 16000;            // patch i starts at i*HOP s and lasts 128 frames (~2 s)
     status('Checking the Vocals stem: reading the sound…'); await tick();
     const mel = await effnetMel(x16, parseNpy(await getPart('tg_mel'))), nF = mel.length / 96;
@@ -2411,10 +2411,10 @@
     try {
       // judges 1 and 2: the vocal head and the instrument head, on the Discogs-EffNet embedding (also the patch's fingerprint)
       let eff = null, hI = null, hV = null;
-      try { eff = await makeSession('tg_effnet', false, lv); own.push(eff); } catch (e) { note += ' The sound model would not load (' + errText(e) + ').'; }
+      try { eff = await makeSession('tg_effnet', false, lv); own.push(eff); } catch(e){globalThis.ppCaught&&ppCaught(e); note += ' The sound model would not load (' + errText(e) + ').'; }
       if (eff) {
-        try { hV = await makeSession('tg_hvoice', false, lv); own.push(hV); nJ++; } catch (e) { note += ' The vocal tagger sat out.'; }
-        try { hI = await makeSession('tg_hinst', false, lv); own.push(hI); nJ++; } catch (e) { note += ' The instrument tagger sat out.'; }
+        try { hV = await makeSession('tg_hvoice', false, lv); own.push(hV); nJ++; } catch(e){globalThis.ppCaught&&ppCaught(e); note += ' The vocal tagger sat out.'; }
+        try { hI = await makeSession('tg_hinst', false, lv); own.push(hI); nJ++; } catch(e){globalThis.ppCaught&&ppCaught(e); note += ' The instrument tagger sat out.'; }
         const one = async (s, E, i, n) => { const row = E.subarray(i * 1280, i * 1280 + 1280); const o = (await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', row, [1, 1280]) }))[s.outputNames[0]]; return o.data.length >= n ? o.data : null; };
         for (let b = 0; b < aud.length; b += 64) {
           const cnt = Math.min(64, aud.length - b), X = new Float32Array(64 * 128 * 96);
@@ -2441,7 +2441,7 @@
       }
       // judge 3: the AudioSet tagger, 5 s around each patch. Its votes count only if it answers for every patch.
       if (asOk) {
-        let as = null; try { as = await makeSession('tg_mn10', false, lv); own.push(as); } catch (e) { note += ' The AudioSet tagger sat out.'; }
+        let as = null; try { as = await makeSession('tg_mn10', false, lv); own.push(as); } catch(e){globalThis.ppCaught&&ppCaught(e); note += ' The AudioSet tagger sat out.'; }
         if (as) {
           const VOX = [0, 1, 2, 3, 5, 27, 28, 29, 30, 32, 33, 34, 35, 36, 37, 254], W = 160000;
           const aYes = new Uint8Array(nP), aNear = new Float32Array(nP), aWhat = new Array(nP).fill(''), aFeat = new Array(nP).fill(null); let ok = true;
@@ -2465,7 +2465,7 @@
           }
         }
       }
-    } finally { own.forEach(s => { try { s.release && s.release(); } catch (e) {} }); }
+    } finally { own.forEach(s => { try { s.release && s.release(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }); }
     if (!nJ) throw new Error('none of the taggers could run.' + note);
     const nT = nJ, lyr = extra && extra.lyr && extra.lyr.length ? extra.lyr : null;
     // judge 4: level. Its bar is the song's own clear singing (patches every tagger called voice), so a quiet mix or a loud one does not matter.
@@ -2503,7 +2503,7 @@
   const TAGS_KEY = 'ppTagsV2';
   let tagStore = null, tagVer = 0;
   const loadTags = () => {
-    if (tagStore) return tagStore; try { tagStore = JSON.parse(localStorage.getItem(TAGS_KEY)) || {}; } catch (e) { tagStore = {}; }
+    if (tagStore) return tagStore; try { tagStore = JSON.parse(localStorage.getItem(TAGS_KEY)) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); tagStore = {}; }
     // Older builds could save instrument scores from raw model output (e.g. 420%). Squash those once, the same way the tagger now does.
     let fixed = false; const sq = v => Math.round(100 / (1 + Math.exp(-v / 100)));
     Object.values(tagStore).forEach(c => {
@@ -2512,10 +2512,10 @@
       if (c.bpm && (c.bpm < 30 || c.bpm > 300)) { delete c.bpm; fixed = true; }
       if (c.v != null && (c.v > 100 || c.v < 0)) { c.v = Math.max(0, Math.min(100, c.v)); fixed = true; }
     });
-    if (fixed) try { localStorage.setItem(TAGS_KEY, JSON.stringify(tagStore)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    if (fixed) try { localStorage.setItem(TAGS_KEY, JSON.stringify(tagStore)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     return tagStore;
   };
-  const saveTagStore = () => { tagVer++; try { localStorage.setItem(TAGS_KEY, JSON.stringify(tagStore)); return true; } catch (e) { return false; } };
+  const saveTagStore = () => { tagVer++; try { localStorage.setItem(TAGS_KEY, JSON.stringify(tagStore)); return true; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } };
   function compactTags(r) {
     const top = (a, n, min) => (a || []).filter(v => v[1] >= min).sort((u, v) => v[1] - u[1]).slice(0, n).map(v => [v[0], Math.round(v[1] * 100)]);
     const c = { ts: Date.now() };
@@ -2556,12 +2556,12 @@
     const old = loadTags()[dbId], c = compactTags(r);
     if (autoEq) {
       const name = eqPresetFor(c), A = window.__ppApi;
-      let eqs = {}; try { eqs = JSON.parse(localStorage.getItem('playerTrackEq')) || {}; } catch (e) {}
+      let eqs = {}; try { eqs = JSON.parse(localStorage.getItem('playerTrackEq')) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
       if (name && A && A.setTrackEqPreset && (!eqs[dbId] || (old && old.ae))) { if (A.setTrackEqPreset(dbId, name)) c.ae = name; }
     } else if (old && old.ae) c.ae = old.ae;
     loadTags()[dbId] = c;
     const ok = saveTagStore();
-    if (r.emb) { try { await saveEmb(dbId, r.emb); } catch (e) { console.warn('embedding not saved', e); } }
+    if (r.emb) { try { await saveEmb(dbId, r.emb); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('embedding not saved', e); } }
     return ok;
   }
 
@@ -2649,12 +2649,12 @@
     const now = Date.now();
     if (now - txtAt > 1500 || txtTagVer !== tagVer) {
       txtAt = now;
-      let l1 = '', l2 = ''; try { l1 = localStorage.getItem('playerLyricsV1') || ''; l2 = localStorage.getItem('playerSubtitles') || ''; } catch (e) {}
+      let l1 = '', l2 = ''; try { l1 = localStorage.getItem('playerLyricsV1') || ''; l2 = localStorage.getItem('playerSubtitles') || ''; } catch(e){globalThis.ppCaught&&ppCaught(e);}
       const sig = l1.length + ':' + l2.length;
       if (sig !== txtSig) {
         txtSig = sig; txtLyr.clear();
-        try { const o = JSON.parse(l1) || {}; for (const k in o) txtLyr.set(k, strip(o[k]).toLowerCase().slice(0, 8000)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-        try { const o = JSON.parse(l2) || {}; for (const k in o) { const v = o[k], cues = Array.isArray(v) ? v.map(c => c.text) : (v && v.c ? v.c.map(c => c[2]) : []); txtLyr.set(k, ((txtLyr.get(k) || '') + ' ' + cues.join(' ').toLowerCase()).slice(0, 8000)); } } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        try { const o = JSON.parse(l1) || {}; for (const k in o) txtLyr.set(k, strip(o[k]).toLowerCase().slice(0, 8000)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
+        try { const o = JSON.parse(l2) || {}; for (const k in o) { const v = o[k], cues = Array.isArray(v) ? v.map(c => c.text) : (v && v.c ? v.c.map(c => c[2]) : []); txtLyr.set(k, ((txtLyr.get(k) || '') + ' ' + cues.join(' ').toLowerCase()).slice(0, 8000)); } } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       }
       if (txtTagVer !== tagVer) { txtTagVer = tagVer; txtTags.clear(); }
     }
@@ -2664,7 +2664,7 @@
   };
   // Used by the library's Genres view when a file carries no genre tag: the tagger's best genre, or ''.
   window.__ppTagGenre = id => {
-    try { const c = loadTags()[String(id)], g = c && (c.gn || [])[0]; return g ? String(g[0]).split('---')[0].trim() : ''; } catch (e) { return ''; }
+    try { const c = loadTags()[String(id)], g = c && (c.gn || [])[0]; return g ? String(g[0]).split('---')[0].trim() : ''; } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; }
   };
 
   // ---------- "More like this" ----------
@@ -2733,11 +2733,11 @@
   let tfMod = null, asr = null, asrId = '';
   // Optional: run Whisper on the phone's GPU (WebGPU). Off unless ticked in the Whisper panel; any failure drops back to the CPU for the rest of the session.
   let wGpuFailed = false;
-  const wGpu = () => { try { return !wGpuFailed && !!navigator.gpu && localStorage.getItem('ppvWGpu') === '1'; } catch (e) { return false; } };
+  const wGpu = () => { try { return !wGpuFailed && !!navigator.gpu && localStorage.getItem('ppvWGpu') === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } };
   async function getAsr(id, status) {
     const ent0 = Object.values(WH).find(v => v[0] === id), dev = wGpu() && !(ent0 && ent0[2] && ent0[2].noGpu) ? 'webgpu' : 'wasm', key = id + '|' + dev;   // the biggest models are too large for the GPU path
     if (asr && asrId === key) return asr;
-    if (asr) { try { await asr.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } asr = null; asrId = ''; }
+    if (asr) { try { await asr.dispose(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } asr = null; asrId = ''; }
     if (!tfMod) { status('Loading Whisper…'); tfMod = await import(TF_URL); }
     const cb = p => { if (p && p.status === 'progress' && p.file) status('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); else if (p && p.status === 'ready') status('Whisper ready.'); };
     if (dev === 'webgpu') {
@@ -2745,7 +2745,7 @@
         const ent = Object.values(WH).find(v => v[0] === id), dd = (ent && ent[2] && ent[2].gpuDec) || 'q4';
         asr = await tfMod.pipeline('automatic-speech-recognition', id, { device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: dd }, progress_callback: cb });
         asrId = key; return asr;
-      } catch (e) { console.warn('Whisper on the GPU failed, using the CPU', e); wGpuFailed = true; status('GPU not available here, using the CPU…'); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Whisper on the GPU failed, using the CPU', e); wGpuFailed = true; status('GPU not available here, using the CPU…'); }
     }
     asr = await tfMod.pipeline('automatic-speech-recognition', id, { progress_callback: cb });
     asrId = id + '|wasm'; return asr;
@@ -2793,9 +2793,9 @@
   const WHN = { tiny: 'wh_tiny', base: 'wh_base', small: 'wh_small', tiny_en: 'wh_tiny_en', distil_med_en: 'wh_distil_med_en', medium_en: 'wh_medium_en', turbo: 'wh_turbo', base_en: 'wh_base_en', small_en: 'wh_small_en', distil_en: 'wh_distil_en' };
   const WH_CODE = { english: 'en', spanish: 'es', french: 'fr', german: 'de', italian: 'it', portuguese: 'pt', dutch: 'nl', russian: 'ru', polish: 'pl', turkish: 'tr', arabic: 'ar', hindi: 'hi', japanese: 'ja', korean: 'ko', chinese: 'zh', indonesian: 'id', swedish: 'sv', ukrainian: 'uk' };
   let wNativeFailed = false;
-  const whNativeOn = () => { try { return !!NATIVE && !wNativeFailed && localStorage.getItem('ppvWNative') !== '0'; } catch (e) { return !!NATIVE && !wNativeFailed; } };
+  const whNativeOn = () => { try { return !!NATIVE && !wNativeFailed && localStorage.getItem('ppvWNative') !== '0'; } catch(e){globalThis.ppCaught&&ppCaught(e); return !!NATIVE && !wNativeFailed; } };
   // Phone GPU/NPU for subtitles (app only): the encoder (the heavy part) can run through NNAPI. It needs the float encoder file, not the int8 one.
-  const whNativeGpu = size => { try { return !!NATIVE && localStorage.getItem('ppvWGpu') === '1' && !(WH[size] && WH[size][2] && (WH[size][2].noGpu || WH[size][2].pk)); } catch (e) { return false; } };
+  const whNativeGpu = size => { try { return !!NATIVE && localStorage.getItem('ppvWGpu') === '1' && !(WH[size] && WH[size][2] && (WH[size][2].noGpu || WH[size][2].pk)); } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } };
   async function whNativeFiles(size, status, gpu) {
     const base = 'https://huggingface.co/' + WH[size][0] + '/resolve/main/onnx/';
     for (const [k, f] of [[WHN[size] + '_enc', 'encoder_model_quantized.onnx'], [WHN[size] + '_dec', 'decoder_model_merged_quantized.onnx']].concat(gpu ? [[WHN[size] + '_encf', 'encoder_model.onnx']] : [])) {
@@ -2876,7 +2876,7 @@
     status('Preparing native Whisper…');
     const [c, tok] = await Promise.all([whConfig(size), whTokenizer(WH[size][0], status)]);
     const gpuOn = whNativeGpu(size);
-    try { await whNativeFiles(size, status, gpuOn); } catch (e) { if (!gpuOn) throw e; console.warn('float encoder download failed, using the CPU', e); await whNativeFiles(size, status, false); }
+    try { await whNativeFiles(size, status, gpuOn); } catch(e){globalThis.ppCaught&&ppCaught(e); if (!gpuOn) throw e; console.warn('float encoder download failed, using the CPU', e); await whNativeFiles(size, status, false); }
     const hasF = gpuOn && (await NP.exists({ id: k + '_encf' })).ready;
     const code = o.lang ? WH_CODE[o.lang] : '';
     let langId = c.lang && code ? (c.lang['<|' + code + '|>'] || 0) : 0;   // 0 = let the model detect it on the first window, then keep it
@@ -2893,7 +2893,7 @@
         whHw = r.accel === 'GPU' ? ' on the NPU + CPU' : ' on the CPU';   // the encoder ran through NNAPI/QNN; the decoder always runs on the CPU
         if (hasF && !gpuNote) {                                          // first window tells us where the encoder really ran
           gpuNote = r.accel === 'GPU' ? 'Subtitles: encoder is running on the phone GPU/NPU.' : 'The phone GPU was not faster than the CPU here, so the CPU is used. The GPU option was turned off.';
-          if (r.accel !== 'GPU') { try { localStorage.setItem('ppvWGpu', '0'); const cb = document.getElementById('ppv-wgpu'); if (cb) cb.checked = false; await NP.remove({ id: k + '_encf' }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+          if (r.accel !== 'GPU') { try { localStorage.setItem('ppvWGpu', '0'); const cb = document.getElementById('ppv-wgpu'); if (cb) cb.checked = false; await NP.remove({ id: k + '_encf' }); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
           status(gpuNote); await tick();
         }
         const segs = whParse(r.tokens || [], c.tsBegin), complete = segs.filter(g => g.e != null);
@@ -2918,8 +2918,8 @@
   let pkVoc = null;
   async function pkVocab() {                                           // vocab.txt lines look like "▁the 42"; saved after the first download so it works offline
     if (pkVoc) return pkVoc;
-    let txt = ''; try { txt = localStorage.getItem('ppvPkVocab') || ''; } catch (e) {}
-    if (!txt) { txt = await (await fetch(PK_BASE + 'vocab.txt')).text(); try { localStorage.setItem('ppvPkVocab', txt); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+    let txt = ''; try { txt = localStorage.getItem('ppvPkVocab') || ''; } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    if (!txt) { txt = await (await fetch(PK_BASE + 'vocab.txt')).text(); try { localStorage.setItem('ppvPkVocab', txt); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
     const toks = []; let blank = -1;
     for (const line of txt.split('\n')) {
       const l = line.replace(/\r$/, ''); if (!l) continue;
@@ -2976,7 +2976,7 @@
     const total = pieces.reduce((n, p) => n + p.own1 - p.own0, 0) || 1; let doneS = 0;
     // "Parakeet on the NPU" (Whisper panel, app only): the ready-made NPU encoder on Snapdragon 8 Gen 3, downloaded the first time
     // it is used; other phones, and a failed load, stay on the CPU. Its download and loading notes arrive as progress events.
-    let npu = false; try { npu = localStorage.getItem('ppvPkNpu') === '1'; } catch (e) {}
+    let npu = false; try { npu = localStorage.getItem('ppvPkNpu') === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e);}
     let hw = '', noted = false, pkT = 0, pkA = 0;
     const nh = npu && NP.addListener ? await NP.addListener('progress', e => { if (e && e.note) status(e.note); }).catch(() => null) : null;
     try {
@@ -3004,7 +3004,7 @@
       doneS += p.own1 - p.own0;
       await ease(performance.now() - t0, 0, 'whn', s1 - s0);
     }
-    } finally { if (nh) try { nh.remove(); } catch (e) {} }
+    } finally { if (nh) try { nh.remove(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
     // How fast it ran (model loading left out), kept for the result line and for comparing the NPU with the CPU
     if (pkA > 0) { window.__ppPkSpeed = { hw, x: pkA / (pkT / 1000) }; console.log('Parakeet on the ' + hw + ': ' + (pkA / (pkT / 1000)).toFixed(1) + 'x real time'); }
     words.sort((a, b) => a.s - b.s);
@@ -3286,9 +3286,9 @@
     const den = B.filter(b => !b.bv).length + hitB;                 // backing words that were not heard do not lower the match
     return { starts, anchored, ratio: hit / (den || m) };
   }
-  const rpAltsLoad = id => { try { return (JSON.parse(localStorage.getItem('ppvAlts') || '{}')[id]) || []; } catch (e) { return []; } };
+  const rpAltsLoad = id => { try { return (JSON.parse(localStorage.getItem('ppvAlts') || '{}')[id]) || []; } catch(e){globalThis.ppCaught&&ppCaught(e); return []; } };
   const rpAltsSave = (id, items) => {
-    try { const all = JSON.parse(localStorage.getItem('ppvAlts') || '{}'), list = items.filter(c => c.alts && c.alts.length).map(c => [Math.round((c.s != null ? c.s : c.start) * 100) / 100, c.alts.slice(0, 3)]); if (list.length) all[id] = list; else delete all[id]; localStorage.setItem('ppvAlts', JSON.stringify(all)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    try { const all = JSON.parse(localStorage.getItem('ppvAlts') || '{}'), list = items.filter(c => c.alts && c.alts.length).map(c => [Math.round((c.s != null ? c.s : c.start) * 100) / 100, c.alts.slice(0, 3)]); if (list.length) all[id] = list; else delete all[id]; localStorage.setItem('ppvAlts', JSON.stringify(all)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
   };
   // Merge extra passes into alternatives, find repeated lines, and unify the wording when most repeats agree.
   async function rpFinish(passes, x) {
@@ -3309,7 +3309,7 @@
         if (vs.size > 1 && ms.length >= 3 && v.sup >= 2 && v.sc / ms.length >= 0.8) { ms.forEach(c => { if (rpNorm(c.text) !== rpNorm(v.text)) { c.alts.unshift(c.text); c.text = v.text; c.w = null; rep.fixed++; } }); }
         else if (vs.size > 1) rep.unsure++;
       }
-    } catch (e) { console.warn('repeat check failed', e); }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('repeat check failed', e); }
     main.forEach(c => { c.alts = c.alts.slice(0, 3); });
     return main;
   }
@@ -3342,7 +3342,7 @@
     heavyJob = true; let wl = null;
     if (NATIVE) NP.keepAlive({ on: true }).catch(() => {});
     try {
-      if (o.lv && o.lv.wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+      if (o.lv && o.lv.wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
       // Translate to English in two steps (o.tr = a translator other than Whisper's own): the picked model writes down what is sung or
       // said, in its own language, then the translator turns each line into English. Every line keeps its start and end time.
       // Any listener can be used that way, Large-v3 Turbo and Qwen3-ASR included; only the English-only ones cannot hear other languages.
@@ -3355,7 +3355,7 @@
         return await trCues(src, tr, status);
       }
       const cues = await transcribeRun(t, o, status);
-      try { rpAltsSave(t.dbId, cues); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }                  // alternative wordings live beside the subtitles, for the editor's Repeats tab
+      try { rpAltsSave(t.dbId, cues); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }                  // alternative wordings live beside the subtitles, for the editor's Repeats tab
       return cues.map(c => c.w ? { start: c.start, end: c.end, text: c.text, w: c.w } : { start: c.start, end: c.end, text: c.text });
     } finally { if (NATIVE) NP.keepAlive({ on: false }).catch(() => {}); wl && wl.release().catch(() => {}); heavyJob = false; }
   }
@@ -3375,7 +3375,7 @@
     let out;
     if (HYMT[tr]) {
       try { out = await hyTranslate(uniq, { model: tr, to: 'en', lyrics: true, status, free: window.__ppvChatFree }); }
-      catch (e) { console.warn('Hy-MT failed', e); if (!NT) throw e; status(HYMT[tr].n + ' could not run (' + errText(e).slice(0, 80) + '). Using Google ML Kit\u2026'); out = await viaMlKit(); }
+      catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Hy-MT failed', e); if (!NT) throw e; status(HYMT[tr].n + ' could not run (' + errText(e).slice(0, 80) + '). Using Google ML Kit\u2026'); out = await viaMlKit(); }
     } else out = await viaMlKit();
     const map = new Map(); uniq.forEach((u, i) => map.set(u, out && out[i] ? out[i] : u));
     return cues.map((c, i) => ({ start: c.start, end: c.end, text: map.get(texts[i]) || c.text }));
@@ -3397,7 +3397,7 @@
       pcm = null; const v = res.Vocals; status('Reading vocals…');
       let eb = null, eext = v.ext || 'wav';
       if (v.path) {                                                   // app: the vocals sit in a temp file; read it once so it can be decoded AND kept
-        try { eb = await (await fetch(window.Capacitor.convertFileSrc(v.path))).blob(); } catch (e) { console.warn('Could not read the vocals file', e); }
+        try { eb = await (await fetch(window.Capacitor.convertFileSrc(v.path))).blob(); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Could not read the vocals file', e); }
         try { if (eb) { const u = URL.createObjectURL(eb); try { x = await decodeMono(u, 16000); } finally { URL.revokeObjectURL(u); } } else x = await decodeMono(window.Capacitor.convertFileSrc(v.path), 16000); }
         finally { NP.deleteFiles({ paths: [v.path] }).catch(() => {}); }
       } else {
@@ -3406,12 +3406,12 @@
       // Keep the vocals as a split track, exactly like a normal split, so the next transcription (or a split) reuses them.
       if (eb && !t.stem) {
         try {
-          if (eext === 'wav' && ls0('ppvSmall') === '1') { try { const op = await wavToOpus(eb, f => status('Saving the vocals… ' + Math.round(f * 100) + '%')); if (op) { eb = op; eext = 'ogg'; } } catch (e) { console.warn('WAV to Opus failed, using MP3', e); } }   // Smaller split tracks (Stems panel)
-          if (eext === 'wav') { try { const mp = await wavToMp3(eb, f => status('Saving the vocals… ' + Math.round(f * 100) + '%')); if (mp) { eb = mp; eext = 'mp3'; } } catch (e) { console.warn('WAV to MP3 failed, keeping the WAV', e); } }
+          if (eext === 'wav' && ls0('ppvSmall') === '1') { try { const op = await wavToOpus(eb, f => status('Saving the vocals… ' + Math.round(f * 100) + '%')); if (op) { eb = op; eext = 'ogg'; } } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('WAV to Opus failed, using MP3', e); } }   // Smaller split tracks (Stems panel)
+          if (eext === 'wav') { try { const mp = await wavToMp3(eb, f => status('Saving the vocals… ' + Math.round(f * 100) + '%')); if (mp) { eb = mp; eext = 'mp3'; } } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('WAV to MP3 failed, keeping the WAV', e); } }
           const mk = ls0('ppvMkPl') === '1';
           addSplit([new File([eb], t.title + ' (Vocals).' + eext, { type: eb.type || 'audio/wav' })], { srcId: t.dbId, srcTitle: t.title, makePlaylist: mk, showInTab: mk && ls0('ppvPlTab') === '1' });
           window.__ppvSaved = true; status('Saved the vocals to Split tracks.');
-        } catch (e) { console.warn('Could not save the vocals', e); }
+        } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Could not save the vocals', e); }
       }
       eb = null;
       }
@@ -3426,28 +3426,28 @@
     heavyJob = true; let wl = null;
     if (NATIVE) NP.keepAlive({ on: true }).catch(() => {});
     try {
-      if (o.lv && o.lv.wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+      if (o.lv && o.lv.wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
       const x = await whAudio(t, o, status), regs = speechRegions(x, 16000);
       // when the singing is: from the song's backing vocals track if it has one, otherwise from the vocals heard here
       const withEnv = async words => {
         if (!o.env) return words;                                     // only "Time the words" asks for it
         try {
           const A0 = window.__ppApi, bs = findBackingStem(A0 && A0.tracks(), t); let env = null;
-          if (bs) { try { status('Reading the backing vocals track…'); env = singEnv(await decodeMono(bs.url, 16000), 0.05); if (env) env.own = true; } catch (e) { console.warn('Could not read the backing vocals track', e); } }
+          if (bs) { try { status('Reading the backing vocals track…'); env = singEnv(await decodeMono(bs.url, 16000), 0.05); if (env) env.own = true; } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Could not read the backing vocals track', e); } }
           words.env = env || (o.clean || isVocalsStem(t) ? singEnv(x, 0.05) : null);   // the whole mix says nothing about the singing
-        } catch (e) { console.warn('singing envelope', e); }
+        } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('singing envelope', e); }
         return words;
       };
       if (whPk(o.size) && NATIVE) {
         try { return await withEnv(await parakeetWords(x, regs, o, status)); }
-        catch (e) { console.warn('Parakeet failed', e); status('Parakeet failed: ' + errText(e) + ' Using Whisper instead…'); }
+        catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Parakeet failed', e); status('Parakeet failed: ' + errText(e) + ' Using Whisper instead…'); }
         finally { NP.parakeetUnload().catch(() => {}); }
       }
       const ids = [whPk(o.size) || !WH[o.size] ? WH.base_en[0] : WH[o.size][0], 'onnx-community/whisper-base_timestamped'];
       let err = null;
       for (const id of ids) {
         try { return await withEnv(await whWordsWith(id, x, regs, o, status)); }
-        catch (e) { console.warn('Word timings failed with ' + id, e); err = e; if (id !== ids[ids.length - 1]) status('This model cannot time single words. Trying Whisper Base for word timings…'); }
+        catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Word timings failed with ' + id, e); err = e; if (id !== ids[ids.length - 1]) status('This model cannot time single words. Trying Whisper Base for word timings…'); }
       }
       throw err;
     } finally { if (NATIVE) NP.keepAlive({ on: false }).catch(() => {}); wl && wl.release().catch(() => {}); heavyJob = false; }
@@ -3574,7 +3574,7 @@
       let style = o.style || 'vocals', v = null, note = '';
       if (style !== 'all') {
         const vs = findVocalsStem(A && A.tracks(), t);
-        if (vs) { status('Reading the vocals…'); await tick(); try { v = await decode(vs.url); v = [v[0].slice(), v[1].slice()]; } catch (e) { console.warn('Could not read the vocals stem', e); } }
+        if (vs) { status('Reading the vocals…'); await tick(); try { v = await decode(vs.url); v = [v[0].slice(), v[1].slice()]; } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Could not read the vocals stem', e); } }
         if (!v) { note = 'The vocals could not be read, so the whole sound is muted on those words instead.'; style = style === 'bleep' ? 'bleep' : 'all'; }
       }
       status('Reading the song…'); await tick();
@@ -3587,7 +3587,7 @@
       addSplit([new File([enc.blob], name, { type: enc.blob.type })], { srcId: t.dbId, srcTitle: t.title, makePlaylist: false });
       if (A && A.cleanCopyAdded) A.cleanCopyAdded(t.dbId);
       const list = spans.flatMap(s => s[2].map(w => ({ s: w.s, w: clStars(w.text) })));
-      try { const all = JSON.parse(localStorage.getItem('ppvCleanLog') || '{}'); all[t.dbId] = { n: found, ts: Date.now(), st: style, l: list.slice(0, 80).map(x => [Math.round(x.s * 10) / 10, x.w]) }; localStorage.setItem('ppvCleanLog', JSON.stringify(all)); } catch (e) { if (typeof ppCaught === 'function') ppCaught(e); }
+      try { const all = JSON.parse(localStorage.getItem('ppvCleanLog') || '{}'); all[t.dbId] = { n: found, ts: Date.now(), st: style, l: list.slice(0, 80).map(x => [Math.round(x.s * 10) / 10, x.w]) }; localStorage.setItem('ppvCleanLog', JSON.stringify(all)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); }
       return { n: found, words: words.length, list, style, note, lag: info.lag };
     } finally { heavyJob = false; }
   }
@@ -3614,7 +3614,7 @@
     for (let i = 0; i < holes.length; i++) {
       status('Listening again to parts with singing but no words (' + (i + 1) + ' of ' + holes.length + ')…'); await tick();
       const [hs, he] = holes[i];
-      let got = []; try { got = await decode([[hs, he]]); } catch (e) { console.warn('second listen failed', e); continue; }
+      let got = []; try { got = await decode([[hs, he]]); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('second listen failed', e); continue; }
       for (const c of got) { const mid = (c.start + (c.end > c.start ? c.end : c.start + 2)) / 2; if (mid >= hs && mid <= he && !cues.some(q => c.start < (q.end || q.start + 2) - 0.2 && (c.end || c.start + 2) > q.start + 0.2)) add.push(c); }
     }
     return add.length ? cues.concat(add).sort((u, v) => u.start - v.start) : cues;
@@ -3642,7 +3642,7 @@
         if (!NATIVE) throw new Error('Qwen only runs in the Android app');
         return await rpFinish([cleanCues(await qwenCues(x, regs, status), dur, x)], x);
       }
-      catch (e) { console.warn('Qwen failed', e); status('Qwen failed: ' + errText(e) + ' Using Base instead…'); o = Object.assign({}, o, { size: 'base' }); }
+      catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Qwen failed', e); status('Qwen failed: ' + errText(e) + ' Using Base instead…'); o = Object.assign({}, o, { size: 'base' }); }
       finally { if (NATIVE) NP.qwenUnload().catch(() => {}); }
     }
     if (whPk(o.size)) {
@@ -3652,14 +3652,14 @@
         pc = await fillHoles(pc, x, async rg => cleanCues(await parakeetNative(x, rg, o, () => {}), dur, x), status);
         return await rpFinish([pc], x);
       }
-      catch (e) { console.warn('Parakeet failed', e); status('Parakeet failed: ' + errText(e) + ' Using English Base instead…'); o = Object.assign({}, o, { size: 'base_en' }); }
+      catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Parakeet failed', e); status('Parakeet failed: ' + errText(e) + ' Using English Base instead…'); o = Object.assign({}, o, { size: 'base_en' }); }
       finally { if (NATIVE) NP.parakeetUnload().catch(() => {}); }          // give the memory back
     }
     const decodeOnce = async (xx, rg, oo, st, k) => {
       const d2 = xx.length / 16000, SL = 90, OV = 4, raw = [];
       if (whNativeOn()) {                                                // Android app: native Whisper first
         try { return cleanCues(await whisperNative(xx, rg, oo, st), d2, xx); }
-        catch (e) { console.warn('Native Whisper failed, using the web version', e); wNativeFailed = true; st('Native Whisper unavailable, using the web version…'); }
+        catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Native Whisper failed, using the web version', e); wNativeFailed = true; st('Native Whisper unavailable, using the web version…'); }
       }
       let pipe = await getAsr(WH[oo.size][0], st);
       const pieces = [];
@@ -3676,8 +3676,8 @@
         const part = xx.subarray(Math.floor(s0 * 16000), Math.min(xx.length, Math.ceil(s1 * 16000)));
         let out;
         try { out = await pipe(part, kw); }
-        catch (e) {
-          if (kw.num_beams || kw.do_sample) { console.warn('Beam search / sampling failed, using normal decoding', e); delete kw.num_beams; delete kw.do_sample; delete kw.temperature; try { out = await pipe(part, kw); } catch (e2) { e = e2; } }
+        catch(e){globalThis.ppCaught&&ppCaught(e);
+          if (kw.num_beams || kw.do_sample) { console.warn('Beam search / sampling failed, using normal decoding', e); delete kw.num_beams; delete kw.do_sample; delete kw.temperature; try { out = await pipe(part, kw); } catch(e2){globalThis.ppCaught&&ppCaught(e2); e = e2; } }
           if (!out) {                                                   // the GPU path broke mid-run: finish on the CPU instead of failing
             if (!/webgpu$/.test(asrId)) throw e;
             console.warn('Whisper GPU run failed, retrying on the CPU', e); wGpuFailed = true; pipe = await getAsr(WH[oo.size][0], st); out = await pipe(part, kw);
@@ -3697,7 +3697,7 @@
     for (let k = 0; k < offs.length; k++) {
       const off = offs[k], xx = off ? x.subarray(Math.floor(off * 16000)) : x, rg = off ? regs.map(r => [Math.max(0, r[0] - off), r[1] - off]).filter(r => r[1] - r[0] > 0.5) : regs;
       const st = offs.length > 1 ? (m => status('Pass ' + (k + 1) + ' of ' + offs.length + ': ' + m)) : status;
-      let c; try { c = await decodeOnce(xx, rg, o, st, k); } catch (e) { if (!k) throw e; console.warn('Extra pass failed, keeping what we have', e); break; }
+      let c; try { c = await decodeOnce(xx, rg, o, st, k); } catch(e){globalThis.ppCaught&&ppCaught(e); if (!k) throw e; console.warn('Extra pass failed, keeping what we have', e); break; }
       if (!k) c = await fillHoles(c, x, rg2 => decodeOnce(x, rg2, o, () => {}, 0), st);
       passes.push(off ? c.map(q => ({ start: q.start + off, end: q.end + off, text: q.text })) : c);
     }
@@ -3811,7 +3811,7 @@
       return Array.isArray(j) && j.length ? [{ src: 'Textyl', trackName: q, artistName: '', syncedLyrics: j.map(x => lyLrcLine(+x.seconds || 0, String(x.lyrics || ''))).join('\n') }] : [];
     } }
   };
-  async function lyEnsure(it) { if (it.load) { const f = it.load; it.load = null; try { await f(); } catch (e) { it.plainLyrics = ''; throw e; } } }
+  async function lyEnsure(it) { if (it.load) { const f = it.load; it.load = null; try { await f(); } catch(e){globalThis.ppCaught&&ppCaught(e); it.plainLyrics = ''; throw e; } } }
   async function lySearch(q, keys) {
     if (window.ppNet && !ppNet.ok('lyrics')) return { items: [], failed: keys.map(k => LY_SRC[k].name), blocked: true };   // Settings, Privacy & internet
     const rs = await Promise.allSettled(keys.map(k => LY_SRC[k].find(q))), items = [], failed = [];
@@ -3855,7 +3855,7 @@
     whisper:{ g: 1, n: 'Whisper (the old way)', sz: 'no extra download', pro: 'listens and translates in one step', con: 'only Tiny, Base or Small can do it, so it hears and translates the least well', use: 'Only if the others are not downloaded and there is no internet.' }
   };
   const TR_GROUPS = ['On-device AI translators', 'Quick'];
-  const hyReady = async k => { try { return !!(NATIVE && HYMT[k] && (await NP.exists({ id: HYMT[k].lid })).ready); } catch (e) { return false; } };
+  const hyReady = async k => { try { return !!(NATIVE && HYMT[k] && (await NP.exists({ id: HYMT[k].lid })).ready); } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } };
   // Translates lines one-for-one (same count, same order; a line that could not be translated stays as it was).
   // Lines go in batches with their line breaks kept, so the model sees the lines around each one; a batch that comes back with
   // another number of lines is redone one line at a time. o: { model, to (language code), lyrics, status, alive }.
@@ -3863,7 +3863,7 @@
     if (!NATIVE) throw new Error('The Hy-MT translators run in the Android app only.');
     const m = HYMT[o.model] || HYMT.hymt3, say = o.status || (() => {}), alive = o.alive || (() => true), to = lyName(o.to || 'en');
     if (!(await hyReady(o.model in HYMT ? o.model : 'hymt3'))) { say('Downloading ' + m.n + ' (about ' + (m.mb / 1000).toFixed(1) + ' GB, once)\u2026'); await nativeFetch(m.lid, m.url, say); }
-    if (o.free) { try { await o.free(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }   // Bloopy's chat model gives its memory to the translator
+    if (o.free) { try { await o.free(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }   // Bloopy's chat model gives its memory to the translator
     say('Starting ' + m.n + '\u2026');
     const lr = await NP.trLoad({ id: m.lid, gpu: true });
     const hw = /gpu/i.test(String(lr && lr.backend)) ? 'GPU' : 'CPU';
@@ -3893,9 +3893,9 @@
           try {
             const r = clean((await NP.trRun({ prompt: prompt(src.join('\n'), true), maxNew: Math.min(1536, 64 + chars * 3) })).text).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
             if (r.length === batch.length) got = r;
-          } catch (e) { console.warn('Hy-MT batch failed, going line by line', e); }
+          } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Hy-MT batch failed, going line by line', e); }
         }
-        if (!got) { got = []; for (const s of src) { if (!alive()) return null; try { got.push(await one(s)); } catch (e) { console.warn('Hy-MT line failed', e); got.push(''); } } }
+        if (!got) { got = []; for (const s of src) { if (!alive()) return null; try { got.push(await one(s)); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Hy-MT line failed', e); got.push(''); } } }
         batch.forEach((i, k) => { if (got[k]) out[i] = got[k]; });
         done += batch.length;
       }
@@ -3914,14 +3914,14 @@
   let lyRunning = false, lyAgain = false; const lyTried = {};
   const lyKey = t => lyNorm(t.title);
   // Not 'ppvLyAuto': that key is the on/off switch for this feature.
-  const lyAutoGet = () => { try { const m = JSON.parse(localStorage.getItem('ppvLyAutoTitles')); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } };
-  const lyAutoPut = m => { try { localStorage.setItem('ppvLyAutoTitles', JSON.stringify(m)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+  const lyAutoGet = () => { try { const m = JSON.parse(localStorage.getItem('ppvLyAutoTitles')); return m && typeof m === 'object' ? m : {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } };
+  const lyAutoPut = m => { try { localStorage.setItem('ppvLyAutoTitles', JSON.stringify(m)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
   async function lyPrefetch(enabled) {
     if (lyRunning) { lyAgain = true; return; }
     if (!enabled() || !navigator.onLine) return; const A = window.__ppApi, lyr = window.__ppLyrics; if (!A || !lyr || !A.tracks) return;
     lyRunning = true; lyAgain = false;
     try {
-      let subs = {}; try { subs = JSON.parse(localStorage.getItem('playerSubtitles') || '{}') || {}; } catch (e) {}
+      let subs = {}; try { subs = JSON.parse(localStorage.getItem('playerSubtitles') || '{}') || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
       const tags = loadTags(), keys = Object.keys(LY_SRC).filter(k => LY_SRC[k].auto), auto = lyAutoGet();
       const todo = A.tracks().filter(t => {
         if (t.stem || t.dbId == null || !t.title || lyTried[t.dbId] === lyKey(t)) return false;
@@ -3946,15 +3946,15 @@
         const ok = items.filter(it => (lyNorm(it.trackName) === tt || (tt2 && lyNorm(it.trackName) === tt2)) && (!art || (() => { const a = lyNorm(it.artistName).replace(/ /g, ''), b = ta.replace(/ /g, ''); return !!a && (a === b || a.includes(b) || b.includes(a)); })()) && (durOk(it) || (vid && art)));
         const rank = it => (it.syncedLyrics && durOk(it) ? 2 : 0) + (durOk(it) ? 1 : 0);
         ok.sort((a, b) => rank(b) - rank(a));
-        for (const it of ok) { try { await lyEnsure(it); } catch (e) { continue; } if (lyLines(it.syncedLyrics || it.plainLyrics || '').length >= 4) { got = it; break; } }
+        for (const it of ok) { try { await lyEnsure(it); } catch(e){globalThis.ppCaught&&ppCaught(e); continue; } if (lyLines(it.syncedLyrics || it.plainLyrics || '').length >= 4) { got = it; break; } }
         if (got) break;
         }
         if (offline) break;
         lyTried[t.dbId] = lyKey(t);
-        if (got) { try { if (got.syncedLyrics && durOk(got)) { const cues = lyParseLrc(got.syncedLyrics); lyr.set(t.dbId, got.syncedLyrics); if (cues.length) { try { A.setSubtitles(t.dbId, cues, 'Online.lrc'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } } else lyr.set(t.dbId, got.plainLyrics || lyLines(got.syncedLyrics || '').join('\n')); const m = lyAutoGet(); m[t.dbId] = lyKey(t); lyAutoPut(m); } catch (e) { console.warn('lyrics save failed', e); } }
+        if (got) { try { if (got.syncedLyrics && durOk(got)) { const cues = lyParseLrc(got.syncedLyrics); lyr.set(t.dbId, got.syncedLyrics); if (cues.length) { try { A.setSubtitles(t.dbId, cues, 'Online.lrc'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } } } else lyr.set(t.dbId, got.plainLyrics || lyLines(got.syncedLyrics || '').join('\n')); const m = lyAutoGet(); m[t.dbId] = lyKey(t); lyAutoPut(m); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('lyrics save failed', e); } }
         await lyWait(1500);
       }
-    } catch (e) { console.warn('lyrics background fetch', e); }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('lyrics background fetch', e); }
     lyRunning = false;
     if (lyAgain) setTimeout(() => lyPrefetch(enabled), 1000);             // a title changed while this run was busy
   }
@@ -3966,7 +3966,7 @@
     if (!lySeen) { lySeen = now; return; }
     const changed = Object.keys(now).filter(id => lySeen[id] != null && lySeen[id] !== now[id]); lySeen = now;
     if (!changed.length) return;
-    let subs = {}; try { subs = JSON.parse(localStorage.getItem('playerSubtitles') || '{}') || {}; } catch (e) {}
+    let subs = {}; try { subs = JSON.parse(localStorage.getItem('playerSubtitles') || '{}') || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
     const auto = lyAutoGet(); let upd = false;
     for (const id of changed) {                                         // lyrics downloaded before this was tracked are known by their 'Online.lrc' name
       const e = subs[id]; if (auto[id] == null && e && !Array.isArray(e) && e.n === 'Online.lrc') { auto[id] = '\u0000old'; upd = true; }
@@ -3986,49 +3986,49 @@
   // (about 5 MB for lyrics, subtitles, tags and settings too) and a full one used to make a save fail without a word.
   // sumLoad() stays instant: it returns an in-memory copy that is filled from the database at start-up.
   // The old localStorage blob is read once, copied into the database, and only then removed.
-  let sumCache = (() => { try { return JSON.parse(localStorage.getItem(SUM_KEY)) || {}; } catch (e) { return {}; } })(), sumDbP = null;
+  let sumCache = (() => { try { return JSON.parse(localStorage.getItem(SUM_KEY)) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } })(), sumDbP = null;
   const sumDb = () => sumDbP || (sumDbP = new Promise((res, rej) => {
-    try { const r = indexedDB.open('ppSummariesDB', 1); r.onupgradeneeded = () => r.result.createObjectStore('sums', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); }
+    try { const r = indexedDB.open('ppSummariesDB', 1); r.onupgradeneeded = () => r.result.createObjectStore('sums', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch(e){globalThis.ppCaught&&ppCaught(e); rej(e); }
   }).catch(e => { sumDbP = null; throw e; }));
   const sumTx = async (mode, fn) => {
     const db = await sumDb();
     return new Promise((res, rej) => { const tx = db.transaction('sums', mode); let out; fn(tx.objectStore('sums'), v => { out = v; }); tx.oncomplete = () => res(out); tx.onerror = tx.onabort = () => rej(tx.error); });
   };
   const sumLoad = () => sumCache;
-  const sumPing = () => { try { document.dispatchEvent(new Event('ppv-sums')); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+  const sumPing = () => { try { document.dispatchEvent(new Event('ppv-sums')); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
   async function sumInit() {
     try {
       const rows = await sumTx('readonly', (st, set) => { const q = st.getAll(); q.onsuccess = () => set(q.result || []); });
       const have = new Set(rows.map(r => String(r.id)));
       rows.forEach(r => { if (r && r.id != null && r.v && (!sumCache[r.id] || (r.v.ts || 0) >= (sumCache[r.id].ts || 0))) sumCache[r.id] = r.v; });
-      let legacy = null; try { legacy = JSON.parse(localStorage.getItem(SUM_KEY) || 'null'); } catch (e) {}
+      let legacy = null; try { legacy = JSON.parse(localStorage.getItem(SUM_KEY) || 'null'); } catch(e){globalThis.ppCaught&&ppCaught(e);}
       if (legacy && typeof legacy === 'object') {
         const mv = Object.entries(legacy).filter(([id, v]) => v && v.t && !have.has(String(id)));
         if (mv.length) await sumTx('readwrite', st => { mv.forEach(([id, v]) => st.put({ id: String(id), v })); });
-        try { localStorage.removeItem(SUM_KEY); } catch (e) {}                 // only after every record is safely in the database
+        try { localStorage.removeItem(SUM_KEY); } catch(e){globalThis.ppCaught&&ppCaught(e);}                 // only after every record is safely in the database
       }
-    } catch (e) { console.warn('summary store unavailable, using localStorage', e); }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('summary store unavailable, using localStorage', e); }
     sumPing();
   }
   async function sumSave(id, v) {                                      // resolves true when the summary is safely stored on the device
     sumCache[id] = v; let ok = false;
-    try { await sumTx('readwrite', st => { st.put({ id: String(id), v }); }); ok = true; } catch (e) { console.warn('summary save failed', e); }
-    if (!ok) { try { localStorage.setItem(SUM_KEY, JSON.stringify(sumCache)); ok = true; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }   // database unavailable: fall back to the old place
-    try { if (ok && navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // ask the browser not to clear it when space is low
+    try { await sumTx('readwrite', st => { st.put({ id: String(id), v }); }); ok = true; } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('summary save failed', e); }
+    if (!ok) { try { localStorage.setItem(SUM_KEY, JSON.stringify(sumCache)); ok = true; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }   // database unavailable: fall back to the old place
+    try { if (ok && navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }   // ask the browser not to clear it when space is low
     sumPing(); return ok;
   }
   async function sumDelete(id) {
     delete sumCache[id];
-    try { await sumTx('readwrite', st => { st.delete(String(id)); }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-    try { const o = JSON.parse(localStorage.getItem(SUM_KEY) || 'null'); if (o && id in o) { delete o[id]; localStorage.setItem(SUM_KEY, JSON.stringify(o)); } } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    try { await sumTx('readwrite', st => { st.delete(String(id)); }); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
+    try { const o = JSON.parse(localStorage.getItem(SUM_KEY) || 'null'); if (o && id in o) { delete o[id]; localStorage.setItem(SUM_KEY, JSON.stringify(o)); } } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     sumPing();
   }
   sumInit();
   const andJoin = a => a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
   function getTranscript(dbId) {                                       // subtitle cues first, else the saved lyrics; repeated lines (choruses, "yeah") counted once
     let lines = [];
-    try { const e = (JSON.parse(localStorage.getItem('playerSubtitles')) || {})[dbId]; if (e && e.c) lines = e.c.map(c => String(c[2] || '').trim()); } catch (x) {}
-    if (!lines.length) { try { const l = (JSON.parse(localStorage.getItem('playerLyricsV1')) || {})[dbId]; if (l) lines = String(l).split('\n').map(q => q.replace(/\[[^\]]*\]/g, '').trim()); } catch (x) {} }
+    try { const e = (JSON.parse(localStorage.getItem('playerSubtitles')) || {})[dbId]; if (e && e.c) lines = e.c.map(c => String(c[2] || '').trim()); } catch(x){globalThis.ppCaught&&ppCaught(x);}
+    if (!lines.length) { try { const l = (JSON.parse(localStorage.getItem('playerLyricsV1')) || {})[dbId]; if (l) lines = String(l).split('\n').map(q => q.replace(/\[[^\]]*\]/g, '').trim()); } catch(x){globalThis.ppCaught&&ppCaught(x);} }
     const seen = new Set(), out = [];
     for (const q of lines) { const k = q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); if (!k || seen.has(k)) continue; seen.add(k); out.push(q); }
     return { lines: out, words: out.join(' ').split(/\s+/).filter(Boolean).length };
@@ -4093,9 +4093,9 @@
     c = c || loadTags()[dbId];
     const sc = c && c.sc && c.sc.length ? c.sc : null;
     let cues = [], timed = true;
-    try { const e = (JSON.parse(localStorage.getItem('playerSubtitles')) || {})[dbId]; if (e && e.c) cues = e.c.map(q => [+q[0], +q[1], String(q[2] || '').trim()]).filter(q => q[2] && isFinite(q[0])); } catch (x) {}
+    try { const e = (JSON.parse(localStorage.getItem('playerSubtitles')) || {})[dbId]; if (e && e.c) cues = e.c.map(q => [+q[0], +q[1], String(q[2] || '').trim()]).filter(q => q[2] && isFinite(q[0])); } catch(x){globalThis.ppCaught&&ppCaught(x);}
     if (cues.length < 6) {
-      let raw = ''; try { raw = String((JSON.parse(localStorage.getItem('playerLyricsV1')) || {})[dbId] || ''); } catch (x) {}
+      let raw = ''; try { raw = String((JSON.parse(localStorage.getItem('playerLyricsV1')) || {})[dbId] || ''); } catch(x){globalThis.ppCaught&&ppCaught(x);}
       const re = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g, lrc = [];
       raw.split(/\r?\n/).forEach(l => { const ts = []; let m; re.lastIndex = 0; while ((m = re.exec(l))) ts.push(+m[1] * 60 + +m[2] + (m[3] ? +('0.' + m[3]) : 0)); const tx = l.replace(re, '').trim(); if (tx && !/^\[[a-z]+:/i.test(l)) ts.forEach(t => lrc.push([t, NaN, tx])); });
       if (lrc.length >= 6) cues = lrc.sort((a, b) => a[0] - b[0]);
@@ -4243,14 +4243,14 @@
     detailed: { label: 'Two paragraphs (max 250 words, default)', words: 'exactly two paragraphs separated by a blank line. Paragraph one: what the song is about, the story or situation and who is speaking. Paragraph two: its message, themes and significance, and why it hits people the way it does', adj: 'two-paragraph', tok: 480, part: 160, paras: 2, max: 250, nb: 8 },
     long:     { label: 'Long (three paragraphs, max 360 words)', words: 'three paragraphs separated by blank lines: what it is about, its message and themes, then its significance and context', adj: 'detailed', tok: 680, part: 180, paras: 3, max: 360, nb: 10 }
   };
-  const sumLenKey = () => { try { const k = localStorage.getItem('ppvSumLen'); return SUM_LENS[k] ? k : 'detailed'; } catch (e) { return 'detailed'; } };
+  const sumLenKey = () => { try { const k = localStorage.getItem('ppvSumLen'); return SUM_LENS[k] ? k : 'detailed'; } catch(e){globalThis.ppCaught&&ppCaught(e); return 'detailed'; } };
   // ---------- Reply length + reply style menus ----------
   // Chat menus (ppvChatLen / ppvChatStyle) shape regular chat and Song Talk. Summary menus (ppvSumLen / ppvSumStyle) shape the AI summaries.
   // Each menu exists in the Assistant settings, and the summary ones also under Lyrics & subtitles: a change in one is copied to the others.
-  const ppvLs = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const ppvLs = k => { try { return localStorage.getItem(k); } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } };
   // The user's favourite topics (assistant setting, or learned from "my favourite topics are ..."), so Bloopy chats about them too.
   const favTopics = () => String(ppvLs('ppvTopics') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
-  const setFavTopics = v => { try { localStorage.setItem('ppvTopics', String(v || '').replace(/\s+/g, ' ').trim().slice(0, 200)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } document.querySelectorAll('#ppv-topics').forEach(x => { x.value = favTopics(); }); };
+  const setFavTopics = v => { try { localStorage.setItem('ppvTopics', String(v || '').replace(/\s+/g, ' ').trim().slice(0, 200)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } document.querySelectorAll('#ppv-topics').forEach(x => { x.value = favTopics(); }); };
   const CHAT_LENS = {
     short:  { label: 'Short (one sentence)', say: 'in one short plain sentence', bul: 'in two short bullet points', talk: 'in one short paragraph of two or three sentences', mul: 0.5 },
     normal: { label: 'Normal (one or two sentences, default)', say: 'in one or two short plain sentences', bul: 'in three short bullet points', talk: 'in one to three short paragraphs', mul: 1 },
@@ -4295,7 +4295,7 @@
   const menuOpts = o => Object.keys(o).map(k => '<option value="' + k + '">' + o[k].label + '</option>').join('');
   document.addEventListener('change', e => {                          // keep copies of the same menu in step, and save the choice
     const sel = e.target; if (!sel || !sel.dataset || !sel.dataset.sync) return;
-    try { localStorage.setItem(sel.dataset.sync, sel.value); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
+    try { localStorage.setItem(sel.dataset.sync, sel.value); } catch(x){globalThis.ppCaught&&ppCaught(x); if (typeof ppCaught === "function") ppCaught(x); }
     document.querySelectorAll('select[data-sync="' + sel.dataset.sync + '"]').forEach(o => { if (o !== sel) o.value = sel.value; });
   });
   // A summary that hit the token cap ends mid-sentence: cut back to the last full sentence.
@@ -4333,10 +4333,10 @@
   // say it once per song, in the box under Lyrics & subtitles or in Song Talk ("this song is about ..."), and the close reading,
   // summary and Song Talk treat it as a known fact.
   const HINT_LS = 'ppSongHintV1';
-  const hintGet = id => { try { return String((JSON.parse(localStorage.getItem(HINT_LS)) || {})[id] || ''); } catch (e) { return ''; } };
+  const hintGet = id => { try { return String((JSON.parse(localStorage.getItem(HINT_LS)) || {})[id] || ''); } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; } };
   const hintSet = (id, v) => {
     try { const all = JSON.parse(localStorage.getItem(HINT_LS)) || {}; v = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 400);
-      if (v) all[id] = v; else delete all[id]; localStorage.setItem(HINT_LS, JSON.stringify(all)); } catch (e) { console.warn('song note not saved', e); }
+      if (v) all[id] = v; else delete all[id]; localStorage.setItem(HINT_LS, JSON.stringify(all)); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('song note not saved', e); }
   };
   const hintLine = id => { const h = id == null ? '' : hintGet(id); return h ? 'WHAT THE USER KNOWS ABOUT THIS SONG (treat it as true and read everything in its light): ' + h : ''; };
   // ---------- Song background lookup (Settings, Privacy & internet; off by default) ----------
@@ -4346,9 +4346,9 @@
   // not as gospel. Every failure (offline, switched off, no match, bad token) just means no background.
   const WEB_LS = 'ppSongWebV1';
   const webNorm = x => String(x || '').toLowerCase().replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').replace(/&/g, 'and').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const webGet = id => { try { const e = (JSON.parse(localStorage.getItem(WEB_LS)) || {})[id]; return e && Date.now() - e.ts < 365 * 86400000 ? e : null; } catch (e) { return null; } };
+  const webGet = id => { try { const e = (JSON.parse(localStorage.getItem(WEB_LS)) || {})[id]; return e && Date.now() - e.ts < 365 * 86400000 ? e : null; } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } };
   const webSet = (id, v) => { try { const all = JSON.parse(localStorage.getItem(WEB_LS)) || {}; delete all[id]; all[id] = Object.assign({ ts: Date.now() }, v);
-    const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 400)).forEach(k => delete all[k]); localStorage.setItem(WEB_LS, JSON.stringify(all)); } catch (e) { console.warn('song lookup not saved', e); } };
+    const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 400)).forEach(k => delete all[k]); localStorage.setItem(WEB_LS, JSON.stringify(all)); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('song lookup not saved', e); } };
   // JSON over the internet. In the app, Capacitor's native HTTP is used (Genius does not allow browser requests); in a browser, fetch.
   async function webJson(url, headers) {
     if (window.ppNet) ppNet.check(url, 'songinfo');
@@ -4384,13 +4384,13 @@
     try {
       const sg = await webJson(G + '/songs/' + hit.id + '?text_format=plain', H), d = String((((sg.response || {}).song || {}).description || {}).plain || '').trim();
       if (d && d !== '?') out.push('Genius "About": ' + webClip(d, 1100));
-    } catch (e) { console.warn('genius song', e); }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('genius song', e); }
     try {
       const rf = await webJson(G + '/referents?song_id=' + hit.id + '&text_format=plain&per_page=50', H);
       const ann = ((rf.response || {}).referents || []).map(r => { const a = (r.annotations || [])[0] || {}; return { f: String(r.fragment || '').replace(/\s+/g, ' ').trim(), b: String((a.body || {}).plain || '').trim(), v: a.votes_total || 0 }; })
         .filter(x => x.f && x.b && x.b !== '?').sort((a, b) => b.v - a.v).slice(0, 8);
       if (ann.length) out.push('Genius line notes (written by fans, most-voted first):\n' + ann.map(x => '- "' + webClip(x.f, 90) + '": ' + webClip(x.b, 260)).join('\n'));
-    } catch (e) { console.warn('genius notes', e); }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('genius notes', e); }
     return out.join('\n');
   }
   // Returns the background text for a song ('' if none), looking it up once and keeping it for 60 days.
@@ -4398,7 +4398,7 @@
     if (!t || t.kind === 'video' || t.dbId == null || !window.ppNet || !ppNet.ok('songinfo')) return '';
     const artist = t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist) ? t.artist : '';
     if (!artist) return '';                                                        // a title alone matches too many songs
-    let token = ''; try { token = (localStorage.getItem('ppGeniusToken') || '').trim(); } catch (e) {}
+    let token = ''; try { token = (localStorage.getItem('ppGeniusToken') || '').trim(); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     const had = webGet(t.dbId);
     if (had && !fresh && (had.g || !token)) return had.t || '';
     say && say('Looking the song up online…');
@@ -4417,17 +4417,17 @@
     if (webRunning || !A || !A.tracks || !window.ppNet || !ppNet.ok('songinfo') || !ppNet.ok('songauto')) return;
     webRunning = true;
     try {
-      let token = ''; try { token = (localStorage.getItem('ppGeniusToken') || '').trim(); } catch (e) {}
+      let token = ''; try { token = (localStorage.getItem('ppGeniusToken') || '').trim(); } catch(e){globalThis.ppCaught&&ppCaught(e);}
       const todo = A.tracks().filter(t => t && !t.stem && t.kind !== 'video' && t.dbId != null && t.title && t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist))
         .filter(t => { const e = webGet(t.dbId); return !e || (token && !e.g); });
       for (const t of todo.slice(0, 400)) {
         if (!navigator.onLine || !ppNet.ok('songinfo') || !ppNet.ok('songauto')) break;
         const before = webGet(t.dbId);
-        try { await songWeb(t, null); } catch (e) { console.warn('background song lookup', e); }
+        try { await songWeb(t, null); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('background song lookup', e); }
         if (webGet(t.dbId) === null && !before) break;                    // nothing saved: offline or blocked, try again later
         await new Promise(r => setTimeout(r, 4000));
       }
-    } catch (e) { console.warn('background song lookup', e); }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('background song lookup', e); }
     webRunning = false;
   }
   setTimeout(songWebPrefetch, 45000);
@@ -4445,11 +4445,11 @@
   const CLOSE_MODES = { on: { label: 'On (reads between the lines, about twice as slow, default)' }, off: { label: 'Off (faster, more literal)' } };
   const closeKey = () => { const k = ppvLs('ppvClose'); return CLOSE_MODES[k] ? k : 'on'; };
   const CLOSE_LS = 'ppCloseReadV1';
-  const closeGet = (id, words) => { try { const e = (JSON.parse(localStorage.getItem(CLOSE_LS)) || {})[id]; return e && e.w === words && (e.h || '') === hintGet(id) && (e.b || 0) === ((webGet(id) || {}).t || '').length ? e.n : ''; } catch (e) { return ''; } };
+  const closeGet = (id, words) => { try { const e = (JSON.parse(localStorage.getItem(CLOSE_LS)) || {})[id]; return e && e.w === words && (e.h || '') === hintGet(id) && (e.b || 0) === ((webGet(id) || {}).t || '').length ? e.n : ''; } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; } };
   const closeSet = (id, words, n) => {
     try { const all = JSON.parse(localStorage.getItem(CLOSE_LS)) || {}; delete all[id]; all[id] = { n, w: words, h: hintGet(id), b: ((webGet(id) || {}).t || '').length, ts: Date.now() };
       const ks = Object.keys(all); ks.slice(0, Math.max(0, ks.length - 80)).forEach(k => delete all[k]);   // keep the newest 80 songs
-      localStorage.setItem(CLOSE_LS, JSON.stringify(all)); } catch (e) { console.warn('close-read notes not saved', e); }
+      localStorage.setItem(CLOSE_LS, JSON.stringify(all)); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('close-read notes not saved', e); }
   };
   const CLOSE_SYS = 'You are a sharp close reader of song lyrics, like an English teacher who misses nothing. Read the lyrics and write short private notes, one or two lines per point, numbered as below. ' +
     'Be blunt and specific, and name dark subjects (rape, sexual assault, drugging someone, abuse, murder, suicide, addiction) plainly when the words point to them. ' +
@@ -4525,9 +4525,9 @@
     }
     let head = 'Title: ' + t.title + (who ? '\nArtist: ' + who : '') + '\nType: ' + kind + (feel ? '\nFEEL (audio analysis, a hint only): ' + feel : '') + (hintLine(t.dbId) ? '\n' + hintLine(t.dbId) : '');
     let web = '';
-    if (kind === 'song') { try { web = await songWeb(t, say); } catch (e) { console.warn('song lookup', e); } }
+    if (kind === 'song') { try { web = await songWeb(t, say); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('song lookup', e); } }
     if (web) { web = webClip(web, ctx && ctx < 4096 ? 700 : 1800); sys += ' ' + WEB_USE; head += '\nBACKGROUND FROM THE WEB:\n' + web; }
-    const map = kind === 'song' && t.dbId != null ? (() => { try { return songMap(t.dbId, c); } catch (e) { console.warn('song map', e); return null; } })() : null;
+    const map = kind === 'song' && t.dbId != null ? (() => { try { return songMap(t.dbId, c); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('song map', e); return null; } })() : null;
     if (map && map.duet) head += (feel ? '' : '\nFEEL (audio analysis, a hint only): ') + (feel ? '; ' : '') + 'the voice changes between parts, so there may be two singers';
     let user;
     if (tr.words < 12) {
@@ -4548,7 +4548,7 @@
       }
       let notes = '';
       if (closing && t.dbId != null) {
-        let redo = false; try { redo = !!(sumLoad()[t.dbId]); } catch (e) {}   // asking for a new summary reads the song afresh too
+        let redo = false; try { redo = !!(sumLoad()[t.dbId]); } catch(e){globalThis.ppCaught&&ppCaught(e);}   // asking for a new summary reads the song afresh too
         notes = redo ? '' : closeGet(t.dbId, tr.words);
         if (!notes) { notes = await closeRead(t, user.slice(user.indexOf('\nLyrics') + 1), ask, say, ctx, web); if (notes) closeSet(t.dbId, tr.words, notes); }
       }
@@ -4681,10 +4681,10 @@
     if (sb) sb.addEventListener('click', () => placeWhisper('cap'), true);
     if (eb) eb.addEventListener('click', () => { if (curKind() !== 'video') placeWhisper('ly'); }, true);
     const $ = s => document.querySelector(s), A = () => window.__ppApi, cur = () => { const a = A(); return a && a.tracks()[a.currentIndex()]; };
-    const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
     let isBusy = false;
     const busy = on => { isBusy = on; document.querySelectorAll('#ppv-panel button, .ppv-scope button').forEach(b => { if (!b.dataset.keep && !b.classList.contains('ppv-x')) b.disabled = on; }); };
-    { const bb = $('#ppv-beat'); if (bb) { bb.checked = localStorage.getItem('ppvBeat') === '1'; bb.onchange = () => { try { localStorage.setItem('ppvBeat', bb.checked ? '1' : '0'); } catch (e) {} }; } }
+    { const bb = $('#ppv-beat'); if (bb) { bb.checked = localStorage.getItem('ppvBeat') === '1'; bb.onchange = () => { try { localStorage.setItem('ppvBeat', bb.checked ? '1' : '0'); } catch(e){globalThis.ppCaught&&ppCaught(e);} }; } }
     const deep = $('#ppv-deep'), aeq = $('#ppv-aeq'), ask = $('#ppv-askip'), lib = $('#ppv-lib'), cnt = $('#ppv-count');
     const mo = $('#ppv-moods'); mo.checked = moodsOn(); mo.onchange = () => ls('ppvMoods', mo.checked ? '1' : '0');
     deep.checked = ls('ppvDeep') === '1'; aeq.checked = ls('ppvAutoEq') === '1'; ask.checked = ls('ppvAutoSkip') === '1';
@@ -4723,7 +4723,7 @@
         head.innerHTML = '<b></b><div style="opacity:.7;font-size:11px"></div>';
         head.firstChild.textContent = (t.kind === 'video' ? '🎬 ' : '🎵 ') + (t.artist && !/^(Unknown artist|Video|Stream)$/.test(t.artist) ? t.artist + ' – ' : '') + t.title;
         head.lastChild.textContent = [c.bpm ? c.bpm + ' BPM' : '', c.key || '', c.gp && c.gp[0] ? c.gp[0][0] : '', c.st && c.st[0] ? c.st[0][0].replace(/ \(.*\)$/, '') : '', c.md && c.md[0] ? c.md[0][0] : '', c.v != null ? (c.v >= 50 ? 'vocals' : 'instrumental') : ''].filter(Boolean).join(' · ') || 'tagged';
-        body.style.cssText = 'display:none;white-space:pre-wrap;font-size:12px;margin-top:6px'; body.textContent = fmtStored(c) + (() => { if (t.kind === 'video') return ''; try { const m = songMap(t.dbId, c); return m && m.lyrics ? '\nSong map (lyrics + sound):\n' + songMapRows(m).join('\n') : ''; } catch (e) { return ''; } })();
+        body.style.cssText = 'display:none;white-space:pre-wrap;font-size:12px;margin-top:6px'; body.textContent = fmtStored(c) + (() => { if (t.kind === 'video') return ''; try { const m = songMap(t.dbId, c); return m && m.lyrics ? '\nSong map (lyrics + sound):\n' + songMapRows(m).join('\n') : ''; } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; } })();
         const play = document.createElement('button'); play.className = 'ppv-sec'; play.textContent = 'Play this track'; play.style.display = 'none';
         play.onclick = ev => { ev.stopPropagation(); const i = a.tracks().indexOf(t); if (i >= 0) a.play(i, a.tracks().map((_, k) => k)); };
         row.onclick = () => { const open = body.style.display === 'none'; body.style.display = open ? 'block' : 'none'; play.style.display = open ? 'block' : 'none'; };
@@ -4731,7 +4731,7 @@
       });
       if (rows.length > savedLimit) { const m = document.createElement('button'); m.className = 'ppv-sec'; m.textContent = 'Show more (' + (rows.length - savedLimit) + ' left)'; m.onclick = () => { savedLimit += 100; renderSaved(); }; box.appendChild(m); }
     };
-    const refreshCount = () => { const a = A(); if (!a) return; try { syncSmartLive(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } const tg = loadTags(), n = a.tracks().filter(t => tg[t.dbId]).length; cnt.textContent = n + ' of ' + a.tracks().length + ' tracks tagged'; renderSmart(); try { renderSaved(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    const refreshCount = () => { const a = A(); if (!a) return; try { syncSmartLive(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } const tg = loadTags(), n = a.tracks().filter(t => tg[t.dbId]).length; cnt.textContent = n + ' of ' + a.tracks().length + ' tracks tagged'; renderSmart(); try { renderSaved(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
     function renderSmart() {
       const a = A(), tg = loadTags(), box = $('#ppv-smart'); if (!a) return;
       const ticked = new Set([...box.querySelectorAll('input:checked')].map(i => i.value));
@@ -4740,8 +4740,8 @@
     }
     d1.addEventListener('toggle', () => { if (d1.open) refreshCount(); });
     // remember open/closed across launches; with nothing tagged yet it starts closed, so it does not push the track list down
-    try { const pref = localStorage.getItem('ppvSavedOpen'); if (pref === '0' || (pref == null && !Object.keys(loadTags() || {}).length)) savedEl.open = false; } catch (e) {}
-    savedEl.addEventListener('toggle', () => { try { localStorage.setItem('ppvSavedOpen', savedEl.open ? '1' : '0'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } if (savedEl.open) renderSaved(); }); $('#ppv-sf').onchange = () => { savedLimit = 100; renderSaved(); }; $('#ppv-ss').oninput = () => { savedLimit = 100; renderSaved(); };
+    try { const pref = localStorage.getItem('ppvSavedOpen'); if (pref === '0' || (pref == null && !Object.keys(loadTags() || {}).length)) savedEl.open = false; } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    savedEl.addEventListener('toggle', () => { try { localStorage.setItem('ppvSavedOpen', savedEl.open ? '1' : '0'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } if (savedEl.open) renderSaved(); }); $('#ppv-sf').onchange = () => { savedLimit = 100; renderSaved(); }; $('#ppv-ss').oninput = () => { savedLimit = 100; renderSaved(); };
     $('#ppv-heads').onclick = async () => { await resetHeads(); h.status('Mood models will be downloaded again on the next tagging run.'); };
 
     // single track tagging (replaces the old button behaviour so results are kept)
@@ -4757,7 +4757,7 @@
         const r = await tagTrack(t.url, tagSay(stat), h.LV(), { deep: deep.checked, progress: f => { last = Date.now(); h.prog(f); } });
         const ok = await persistTags(t.dbId, r, aeq.checked);
         h.tagOut.textContent = fmtTags(r) + (ok ? '' : '\n! Could not save the tags (storage is full).'); h.status('Tagged and saved.'); refreshCount();
-      } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); h.status('Error: ' + errText(e)); }
       clearInterval(iv); busy(false);
     };
 
@@ -4787,7 +4787,7 @@
     const runAll = async () => {
       const a = A(); if (!a) return; stopFlag = false; busy(true); stopB.style.display = ''; stopB.disabled = false;
       const lv = h.LV(), cache = lv ? null : {}, list = a.tracks().filter(t => !t.stem); let done = 0, fail = 0, skip = 0;
-      let wl = null; try { if (lv && lv.wake && navigator.wakeLock) wl = await navigator.wakeLock.request('screen'); } catch (e) {}
+      let wl = null; try { if (lv && lv.wake && navigator.wakeLock) wl = await navigator.wakeLock.request('screen'); } catch(e){globalThis.ppCaught&&ppCaught(e);}
       try {
         for (let i = 0; i < list.length && !stopFlag; i++) {
           const t = list[i];
@@ -4797,7 +4797,7 @@
             const r = await tagTrack(t.url, tagSay(s => h.status('(' + (i + 1) + '/' + list.length + ') ' + s)), lv, { deep: deep.checked, cache, progress: f => h.prog((i + f) / list.length) });
             if (!r.emb && !r.genre) throw new Error(r.errors.join('; ') || 'nothing detected');
             await persistTags(t.dbId, r, aeq.checked); done++;
-          } catch (e) { console.warn('tag failed', t.title, e); fail++; }
+          } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('tag failed', t.title, e); fail++; }
           await tick(); await ease(performance.now() - tt0, 0, 'track');
         }
       } finally { if (cache) Object.values(cache).forEach(s => s && s.release && s.release()); wl && wl.release().catch(() => {}); }
@@ -4849,7 +4849,7 @@
     // more for a full listen) or skipped (a short listen counts against it). Kept: the last 60, in 'ppvProf'.
     // From the tags of those songs the profile is: genre mix, tempo, energy, mood and vocals, with recent songs counting most.
     const PROF_KEY = 'ppvProf';
-    const profLoad = () => { try { return JSON.parse(ls(PROF_KEY)) || []; } catch (e) { return []; } };
+    const profLoad = () => { try { return JSON.parse(ls(PROF_KEY)) || []; } catch(e){globalThis.ppCaught&&ppCaught(e); return []; } };
     let profCur = null;
     setInterval(() => {
       const t = cur(), playing = (document.querySelector('#play-btn') || {}).getAttribute && document.querySelector('#play-btn').getAttribute('aria-label') === 'Pause';
@@ -4900,7 +4900,7 @@
     const pairGap = (a, b) => gapTo({ g: (() => { const g = genresOf(a), t2 = Object.values(g).reduce((s, x) => s + x, 0) || 1, o = {}; Object.keys(g).forEach(k => o[k] = g[k] / t2); return o; })(), bpm: a.bpm, e: energyOf(a), v: a.v != null ? a.v : 50 }, b) * 0.85 + keyGap(a.ck, b.ck) * 0.15;
     // the themes that start from what you are listening to
     function profileThemes(tagged, P){
-      const out = [], adv = parseInt(ls('ppvSurpAdv') || '35', 10) / 100, plays = (() => { try { return (JSON.parse(localStorage.getItem('pppSaveV1')) || {}).trackPlays || {}; } catch (e) { return {}; } })();
+      const out = [], adv = parseInt(ls('ppvSurpAdv') || '35', 10) / 100, plays = (() => { try { return (JSON.parse(localStorage.getItem('pppSaveV1')) || {}).trackPlays || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } })();
       const pool = tagged.filter(o => !P.ids.has(String(o.t.dbId))).map(o => ({ ...o, gap: gapTo(P, o.c), e: energyOf(o.c) })).sort((x, y) => x.gap - y.gap);
       if (pool.length < 10) return out;
       // how far from the profile to start, from the adventure slider: the nearest songs, or further out
@@ -4951,11 +4951,11 @@
         const o = tagged[rnd(tagged.length)], order = await similarTo(o.i, 'sound');
         const l = [o.t.dbId].concat(order.map(i => tr[i]).filter(t => t && !t.stem).slice(0, 19).map(t => t.dbId));
         if (l.length >= 8) themes.push({ key: 's:' + o.t.dbId, name: 'More like ' + o.t.title, ids: l });
-      } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       // when you have been listening lately, the surprise starts from that (most of the time)
-      try { const P = profile(tg); if (P && P.n >= 3){ const pt = profileThemes(tagged, P); if (pt.length && Math.random() < 0.85) themes.length = 0; themes.push(...pt); } } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      try { const P = profile(tg); if (P && P.n >= 3){ const pt = profileThemes(tagged, P); if (pt.length && Math.random() < 0.85) themes.length = 0; themes.push(...pt); } } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       if (!themes.length) return null;
-      let recent = []; try { recent = JSON.parse(ls('ppvSurpRecent')) || []; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      let recent = []; try { recent = JSON.parse(ls('ppvSurpRecent')) || []; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       const pool = themes.filter(t => !recent.includes(t.key)), th = (pool.length ? pool : themes)[rnd((pool.length ? pool : themes).length)];
       recent.push(th.key); ls('ppvSurpRecent', JSON.stringify(recent.slice(-10)));
       // Optionally mix in split tracks of the kinds the user ticked, taken from songs already in this playlist (about one in five).
@@ -4966,7 +4966,7 @@
             kinds.includes(((t.title || '').match(/\(([^)]+)\)\s*$/) || [])[1] && (t.title.match(/\(([^)]+)\)\s*$/)[1] || '').toLowerCase().trim()));
           shuf(cand).slice(0, Math.max(1, Math.round(th.ids.length / 5))).forEach(t => th.ids.splice(1 + rnd(th.ids.length), 0, t.dbId));
         }
-      } catch (e) { if (typeof ppCaught === 'function') ppCaught(e); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); }
       return th;
     }
     function toast(pl, n) {
@@ -5012,7 +5012,7 @@
     if (!navigator.getBattery) $('#ppv-bgchl').style.display = 'none';
     $('#ppv-surpnow').onclick = async () => {
       setBg('Assembling a surprise\u2026');
-      try { const pl = await makeSurprise(); setBg(pl ? 'Made ' + pl.name + '.' : 'Tag at least 12 tracks first (stems are skipped).'); } catch (e) { console.error(e); setBg('Error: ' + errText(e)); }
+      try { const pl = await makeSurprise(); setBg(pl ? 'Made ' + pl.name + '.' : 'Tag at least 12 tracks first (stems are skipped).'); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); setBg('Error: ' + errText(e)); }
     };
     let lastInput = Date.now(), bgBusy = false, bgCache = null; const bgFailed = new Set();
     ['pointerdown', 'keydown', 'touchstart', 'wheel', 'mousemove'].forEach(ev => addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true, capture: true }));
@@ -5023,7 +5023,7 @@
       if (ls('ppLiteMode') === '1') return false;                     // Lite: no background AI work at all
       const focus = ls('ppFocusMode') === '1';                         // Focus mode: background AI work waits for the charger and for silence
       if ((ls('ppvBgPlay') !== '1' || focus) && mediaPlaying()) return false;
-      if ((ls('ppvBgChg') === '1' || focus) && navigator.getBattery) { try { const b = await navigator.getBattery(); if (!b.charging) return false; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+      if ((ls('ppvBgChg') === '1' || focus) && navigator.getBattery) { try { const b = await navigator.getBattery(); if (!b.charging) return false; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
       return true;
     }
     const freeBg = () => { if (bgCache) { Object.values(bgCache).forEach(s => s && s.release && s.release()); bgCache = null; } };
@@ -5041,15 +5041,15 @@
           const lv = h.LV(); if (!lv && !bgCache) bgCache = {}; const tb0 = performance.now();
           setBg('Background: tagging ' + t.title + ' (' + list.filter(x => !tg[x.dbId] && !bgFailed.has(x.dbId)).length + ' left)\u2026');
           try { const r = await tagTrack(t.url, () => {}, lv, { deep: deep.checked, cache: lv ? null : bgCache, rest: 0.1 }); if (!r.emb && !r.genre) throw new Error('nothing detected'); await persistTags(t.dbId, r, aeq.checked); }
-          catch (e) { console.warn('background tag failed', t.title, e); bgFailed.add(t.dbId); }
-          try { refreshCount(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+          catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('background tag failed', t.title, e); bgFailed.add(t.dbId); }
+          try { refreshCount(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
           await tick(); await ease(performance.now() - tb0, 0.3, 'bg');   // background work is deliberately gentle
         }
         if (ls('ppvSurp') === '1' && surpDue() && await isAway()) {
           setBg('Background: assembling a surprise\u2026');
           const pl = await makeSurprise(); setBg(pl ? 'Made ' + pl.name + '.' : 'Waiting for more tagged tracks.');
         } else if (bgOn) setBg('Background: nothing left to tag.');
-      } catch (e) { console.warn('background task', e); } finally { bgBusy = false; if (!(await isAway())) freeBg(); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('background task', e); } finally { bgBusy = false; if (!(await isAway())) freeBg(); }
     }
     setInterval(() => { bgTick().catch(e => console.warn(e)); }, 15000);
 
@@ -5062,7 +5062,7 @@
         if (!order.length) throw new Error('Nothing close enough. Tag more tracks, or try "Similar sound".');
         const q = order.slice(0, 30); a.play(q[0], q); h.status('Playing ' + q.length + ' similar tracks.');
         lib.textContent = q.slice(0, 5).map(i => a.tracks()[i].title).join('\n');
-      } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); h.status('Error: ' + errText(e)); }
       busy(false);
     };
     const mediaOf = t => document.getElementById(t.kind === 'video' ? 'video-el' : 'audio');
@@ -5084,7 +5084,7 @@
       });
     });
     $('#ppv-eqall').onclick = () => {
-      const a = A(), tg = loadTags(); let n = 0, eqs = {}; try { eqs = JSON.parse(localStorage.getItem('playerTrackEq')) || {}; } catch (e) {}
+      const a = A(), tg = loadTags(); let n = 0, eqs = {}; try { eqs = JSON.parse(localStorage.getItem('playerTrackEq')) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
       a.tracks().forEach(t => { const c = tg[t.dbId]; if (!c || (eqs[t.dbId] && !c.ae)) return; const name = eqPresetFor(c); if (name && a.setTrackEqPreset(t.dbId, name)) { c.ae = name; n++; } });
       saveTagStore(); h.status('Auto-EQ set on ' + n + ' track' + (n === 1 ? '' : 's') + ' (custom EQ settings were left alone).');
     };
@@ -5117,7 +5117,7 @@
       try {
         const a = A(), t = cur(); if (!t) throw new Error('Play or select a track first.');
         const lyr = window.__ppLyrics;
-        { const m = WH[wsize.value][2]; if (m && m.big && localStorage.getItem('ppvWBig_' + wsize.value) !== '1') { if (!confirm('This model is a ~' + m.big + ' MB download and needs plenty of free memory. Continue?')) { busy(false); return; } try { localStorage.setItem('ppvWBig_' + wsize.value, '1'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } }
+        { const m = WH[wsize.value][2]; if (m && m.big && localStorage.getItem('ppvWBig_' + wsize.value) !== '1') { if (!confirm('This model is a ~' + m.big + ' MB download and needs plenty of free memory. Continue?')) { busy(false); return; } try { localStorage.setItem('ppvWBig_' + wsize.value, '1'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } } }
         if (ls('ppvWClean') === null) wclean.checked = t.kind !== 'video';   // untouched: songs get their vocals separated first, videos do not
         if (t.kind !== 'video' && lyr && lyr.has(t.dbId) && !confirm('This track already has lyrics. Replace them?')) { busy(false); return; }
         document.querySelectorAll('.ppv-bar-wh i').forEach(e => e.style.width = '0');
@@ -5125,14 +5125,14 @@
         if (wtask.value === 'translate' && HYMT[wtr.value] && !(await hyReady(wtr.value)) && !confirm(HYMT[wtr.value].n + ' is a one-time download of about ' + (HYMT[wtr.value].mb / 1000).toFixed(1) + ' GB. Continue?')) { busy(false); return; }
         const cues = await transcribe(t, { size: wsize.value, lang: wlang.disabled ? '' : wlang.value, task: wtask.value, tr: wtr.value, clean: wclean.checked, acc: +$('#ppv-wacc').value, model: h.sel.value, strength: +h.sl.value, lv: h.LV() }, wst);
         if (!cues.length) throw new Error('No speech found.');
-        if (t.kind === 'video' || !lyr) a.setSubtitles(t.dbId, cues, 'Whisper.srt'); else lyr.set(t.dbId, toLrc(cues)); if (t.kind !== 'video' && lyr) { try { a.setSubtitles(t.dbId, cues, 'Whisper.srt'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+        if (t.kind === 'video' || !lyr) a.setSubtitles(t.dbId, cues, 'Whisper.srt'); else lyr.set(t.dbId, toLrc(cues)); if (t.kind !== 'video' && lyr) { try { a.setSubtitles(t.dbId, cues, 'Whisper.srt'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
         lastSrt = { name: t.title, text: toSrt(cues) }; wsrt.style.display = '';
         wout.textContent = cues.length + ' lines added as ' + (t.kind === 'video' ? 'subtitles' : 'synced lyrics and subtitles (tap CC on the disc to show them)') + '.\n' + cues.slice(0, 4).map(c => mmss(c.start) + '  ' + c.text).join('\n');
         { const rp = window.__ppvRep; if (rp && (rp.fixed || rp.unsure)) wout.textContent += '\n' + (rp.fixed ? rp.fixed + ' repeated line' + (rp.fixed === 1 ? '' : 's') + ' made consistent. ' : '') + (rp.unsure ? rp.unsure + ' repeated line' + (rp.unsure === 1 ? ' is' : 's are') + ' still unsure: open the editor, Repeats tab, to choose the right wording.' : ''); }
         if (window.__ppvSaved) wout.textContent += '\nVocals saved to Split tracks, so this song never needs splitting again for lyrics.';
         { const sp = window.__ppPkSpeed; window.__ppPkSpeed = null; if (sp && whPk(wsize.value)) wout.textContent += '\nParakeet ran on the ' + sp.hw + ' at ' + sp.x.toFixed(1) + 'x real time (model loading not counted).'; }
         h.status('Done.');
-      } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); h.status('Error: ' + errText(e)); }
       busy(false);
     };
     // ----- Time the words: adds word timings to the lyrics the song already has, never changes their text -----
@@ -5142,7 +5142,7 @@
         const t = cur(); if (!t) throw new Error('Play or select a track first.');
         const lyr = window.__ppLyrics, raw = t.kind !== 'video' && lyr && lyr.get ? lyr.get(t.dbId) : '';
         if (!raw || !/\[\d{1,3}:\d{1,2}/.test(raw)) throw new Error('This song has no synced lyrics yet. Find or load lyrics first (or use Transcribe). This button only times the words of lyrics the song already has.');
-        let sync = 0; try { sync = +JSON.parse(ls('ppvSongSync') || '{}')[t.dbId] || 0; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        let sync = 0; try { sync = +JSON.parse(ls('ppvSongSync') || '{}')[t.dbId] || 0; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
         const plan = wtLines(raw, sync); if (!plan.lines.length) throw new Error('No lyric lines with words to time.');
         if (ls('ppvWClean') === null) wclean.checked = true;          // untouched: listen to the vocals only
         { const m = WH[wsize.value] && WH[wsize.value][2]; if (m && m.big && ls('ppvWBig_' + wsize.value) !== '1') { if (!confirm('This model is a ~' + m.big + ' MB download and needs plenty of free memory. Continue?')) { busy(false); return; } ls('ppvWBig_' + wsize.value, '1'); } }
@@ -5156,7 +5156,7 @@
         if (!ST_hlOn()) wout.textContent = 'Turn on "Sing-along highlight" in the CC menu (Look and effects) to see it.\n';
         wout.textContent = res.timed + ' of ' + plan.lines.length + ' lines now follow each word. The words themselves were not changed.' + (heard.env && heard.env.own ? ' Backing vocals were timed with the split backing vocals track.' : '') + (res.timed < plan.lines.length ? ' Lines it could not hear clearly keep the estimated timing.' : '') + (wout.textContent ? '\n' + wout.textContent : '');
         h.status('Done.');
-      } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); h.status('Error: ' + errText(e)); }
       busy(false);
     };
     // ----- Clean mode: a copy of the song with the singing muted on each swear word (makeCleanCopy) -----
@@ -5181,11 +5181,11 @@
             r.list.slice(0, 30).map(x => mm(x.s) + '  ' + x.w).join('\n') + (r.list.length > 30 ? '\n\u2026' : '') +
             (clon.checked ? '\nClean mode is on, so this song now plays the clean copy.' : '\nTurn on Clean mode above to play the clean copy.');
           h.status('Done.');
-        } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
+        } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); h.status('Error: ' + errText(e)); }
         busy(false);
       };
     }
-    const ST_hlOn = () => { try { return !!JSON.parse(ls('ppvSongText') || '{}').hl; } catch (e) { return false; } };
+    const ST_hlOn = () => { try { return !!JSON.parse(ls('ppvSongText') || '{}').hl; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } };
     wsrt.onclick = () => {
       if (!lastSrt) return;
       const blob = new Blob([lastSrt.text], { type: 'text/plain' }), name = lastSrt.name.replace(/[\\/:*?"<>|]+/g, '_') + '.srt';
@@ -5194,11 +5194,11 @@
       a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000);
     };
     $('#ppv-wfree').onclick = async () => {
-      try { if (NATIVE) { const ids = PK_FILES.map(f => f[0]).concat(Object.values(WHN).flatMap(k => [k + '_enc', k + '_dec', k + '_encf'])); for (const id of ids) { try { await NP.remove({ id }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } } if (asr) { await asr.dispose(); asr = null; asrId = ''; } const ks = await caches.keys(); for (const k of ks) if (/transformers/i.test(k)) await caches.delete(k); h.status('Whisper download removed.'); } catch (e) { h.status('Error: ' + errText(e)); }
+      try { if (NATIVE) { const ids = PK_FILES.map(f => f[0]).concat(Object.values(WHN).flatMap(k => [k + '_enc', k + '_dec', k + '_encf'])); for (const id of ids) { try { await NP.remove({ id }); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } } } if (asr) { await asr.dispose(); asr = null; asrId = ''; } const ks = await caches.keys(); for (const k of ks) if (/transformers/i.test(k)) await caches.delete(k); h.status('Whisper download removed.'); } catch(e){globalThis.ppCaught&&ppCaught(e); h.status('Error: ' + errText(e)); }
     };
     // ---------- AI summary ----------
     { const ss = $('#ppv-sumstyle'); if (ss) ss.value = sumStyleKey(); } { const cl = $('#ppv-close'); if (cl) cl.value = closeKey(); }
-    { const sl = $('#ppv-sumlen'); sl.value = sumLenKey(); sl.onchange = () => { try { localStorage.setItem('ppvSumLen', sl.value); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }; }
+    { const sl = $('#ppv-sumlen'); sl.value = sumLenKey(); sl.onchange = () => { try { localStorage.setItem('ppvSumLen', sl.value); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }; }
     $('#ppv-lyfix').onclick = () => { const a = window.__ppApi, i = a ? a.currentIndex() : -1; if (i < 0) { h.status('Play or select a track first.'); return; } if (h.mas && h.mas.lyricFix) h.mas.lyricFix(i); };
     $('#ppv-sumtalk').onclick = () => { const a = window.__ppApi, i = a ? a.currentIndex() : -1; if (i < 0) { h.status('Play or select a track first.'); return; } if (h.mas && h.mas.songTalk) h.mas.songTalk(i); };
     { // the per-song "what it's about" note: shows the current track's note, saved when it changes
@@ -5222,7 +5222,7 @@
           if (!ch.ready() && !confirm('The written summary uses the AI brain: a one-time download of about ' + ch.mb() + ' MB. Continue? (Cancel keeps just the sound summary.)')) note = 'No AI brain download, so this is the sound summary only.';
           else { try { const askLive = (msgs, opts, sy) => { let acc = ''; const q = opts && opts.ppQuiet, mw = opts && opts.ppMaxWords;   // private passes (notes, parts) show progress, not text
               return ch.ask(msgs, Object.assign({}, opts, { onText: x => { acc += x; if (q) { (sy || say)(q + ' ' + (acc.match(/\S+/g) || []).length + ' words'); return; } sumout.textContent = ppvWordCut(acc, mw); } }), sy); };
-            ai = await aiSummary(t, c, tr, askLive, say, $('#ppv-sumlen').value, ch.ctx && ch.ctx()); } catch (e) { console.warn(e); note = 'The AI brain could not run: ' + errText(e); } if (!ai && !note) note = tr.words >= 12 ? 'The AI summary came out unusable, so only the sound summary is shown.' : 'No lyrics are saved and the AI brain does not know this song, so only the sound summary is shown. Tap "Transcribe current track" above for a fuller summary.'; }
+            ai = await aiSummary(t, c, tr, askLive, say, $('#ppv-sumlen').value, ch.ctx && ch.ctx()); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn(e); note = 'The AI brain could not run: ' + errText(e); } if (!ai && !note) note = tr.words >= 12 ? 'The AI summary came out unusable, so only the sound summary is shown.' : 'No lyrics are saved and the AI brain does not know this song, so only the sound summary is shown. Tap "Transcribe current track" above for a fuller summary.'; }
         } else note = 'No lyrics or subtitles saved for this track, so this is based on the sound only. Tap "Transcribe current track" above for a fuller summary.';
         const text = [ai, prof.line ? 'Sound: ' + prof.line : ''].filter(Boolean).join('\n\n');
         if (!text) throw new Error('Nothing to summarize yet. Tag the track first.');
@@ -5231,7 +5231,7 @@
         sumout.textContent = text + (note ? '\n\n' + note : '');
         $('#ppv-sumtalk').style.display = 'block';
         h.status('Done.');
-      } catch (e) { console.error(e); h.status('Error: ' + errText(e)); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); h.status('Error: ' + errText(e)); }
       busy(false);
     };
     // ---------- Saved summaries: every summary on this device, any length, to read, copy, download or delete ----------
@@ -5257,7 +5257,7 @@
           body.style.cssText = 'white-space:pre-wrap;max-height:260px;overflow:auto;margin:6px 0;font-size:13px;line-height:1.45;user-select:text'; body.textContent = v.t;
           row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
           row.append(
-            mk('Copy', async () => { try { await navigator.clipboard.writeText(v.t); h.status('Copied.'); } catch (e) { h.status('Could not copy. Press and hold the text to select it.'); } }),
+            mk('Copy', async () => { try { await navigator.clipboard.writeText(v.t); h.status('Copied.'); } catch(e){globalThis.ppCaught&&ppCaught(e); h.status('Could not copy. Press and hold the text to select it.'); } }),
             mk('Download .txt', () => save(safe(nameOf(id)) + ' summary.txt', nameOf(id) + '\n\n' + v.t)),
             mk('Delete', async () => { if (confirm('Delete the saved summary for \u201c' + nameOf(id) + '\u201d?')) { await sumDelete(id); h.status('Summary deleted.'); } }));
           d.append(sm, meta, body, row); bd.appendChild(d);
@@ -5381,7 +5381,7 @@
         try {
           if (t.kind === 'video') { const o = JSON.parse(localStorage.getItem('playerSubtitles') || '{}')[t.dbId]; const c = o && (Array.isArray(o) ? o.map(x => [x.start, x.end, x.text]) : o.c); if (c) rows = c.map(x => ({ s: +x[0], e: +x[1], text: String(x[2]) })); }
           else { const o = JSON.parse(localStorage.getItem('playerLyricsV1') || '{}')[t.dbId]; if (o) { rows = parseLrcText(o); if (!rows.length) rows = plain(String(o)); } if (!rows.length) { const s = JSON.parse(localStorage.getItem('playerSubtitles') || '{}')[t.dbId], c = s && (Array.isArray(s) ? s.map(x => [x.start, x.end, x.text]) : s.c); if (c) rows = c.map(x => ({ s: +x[0], e: +x[1], text: String(x[2]) })); } }
-        } catch (e) {}
+        } catch(e){globalThis.ppCaught&&ppCaught(e);}
         { const am = rpAltsLoad(t.dbId); rows.forEach(r => { let b = null; am.forEach(a => { const d = Math.abs(a[0] - r.s); if (d < 1.0 && (!b || d < b.d)) b = { d, a: a[1] }; }); if (b) r.alts = b.a.slice(); }); }
         savedSnap = JSON.stringify(rows); $e('#e-track').textContent = t.title + ' · ' + (t.kind === 'video' ? 'subtitles' : 'lyrics'); $e('#e-ban').classList.remove('on');
         render(); return true;
@@ -5393,9 +5393,9 @@
         const t = edTrack || cur(); if (!t) { toast('Play or select a track first.'); return false; }
         const cues = toCues(); if (!cues.length) { toast('Nothing to save: add at least one line with text.'); return false; }
         const a = A(), lyr = window.__ppLyrics;
-        if (t.kind === 'video' || !lyr) a.setSubtitles(t.dbId, cues, 'Edited.srt'); else lyr.set(t.dbId, toLrc(cues)); if (t.kind !== 'video' && lyr) { try { a.setSubtitles(t.dbId, cues, 'Edited.srt'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+        if (t.kind === 'video' || !lyr) a.setSubtitles(t.dbId, cues, 'Edited.srt'); else lyr.set(t.dbId, toLrc(cues)); if (t.kind !== 'video' && lyr) { try { a.setSubtitles(t.dbId, cues, 'Edited.srt'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
         lastSrt = { name: t.title, text: toSrt(cues) }; wsrt.style.display = '';
-        edId = t.dbId; savedSnap = JSON.stringify(rows); try { rpAltsSave(t.dbId, rows.map(r => ({ s: r.s, alts: r.alts }))); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } upBar(); toast('Saved ' + cues.length + ' lines as ' + (t.kind === 'video' ? 'subtitles' : 'synced lyrics') + '.'); return true;
+        edId = t.dbId; savedSnap = JSON.stringify(rows); try { rpAltsSave(t.dbId, rows.map(r => ({ s: r.s, alts: r.alts }))); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } upBar(); toast('Saved ' + cues.length + ' lines as ' + (t.kind === 'video' ? 'subtitles' : 'synced lyrics') + '.'); return true;
       };
       const dlFile = ext => {
         const t = edTrack || cur(); if (!t) return; const cues = toCues(); if (!cues.length) { toast('Nothing to download yet.'); return; }
@@ -5501,7 +5501,7 @@
           const items = rows.map((r, i) => ({ s: r.s, e: endOf(i), text: r.text })), gs = await rpFind(items, x); x = null;
           repGroups = gs.map(ix => ({ rows: ix.map(i => rows[i]), pick: null, own: '' }));
           repRender(); const n = repGroups.filter(g => repVariants(g).length > 1).length; toast(n ? n + ' repeated line' + (n === 1 ? ' has' : 's have') + ' different wordings.' : 'Every repeated line already matches.');
-        } catch (e) { console.error(e); toast('Scan failed: ' + errText(e)); }
+        } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); toast('Scan failed: ' + errText(e)); }
         b1.disabled = b2.disabled = false;
       };
       // Several wordings can be right (a chorus that really changes between passes), so they are ticked, not picked.
@@ -5602,7 +5602,7 @@
         w.innerHTML = '<div style=\"font-size:12px;opacity:.75\">Looks the song up on free lyrics sites (LRCLIB, Lyrics.ovh, Textyl). Only the text shown below is sent, and only when Search is tapped. Whatever is picked is checked against the audio before use. The language filter is a guess from the lyrics text.</div><input type=\"text\" id=\"e-nq\"><select id=\"e-nsrc\"><option value=\"all\">All sites</option>' + Object.keys(LY_SRC).map(k => '<option value=\"' + k + '\">' + LY_SRC[k].name + '</option>').join('') + '</select><select id=\"e-nlang\">' + LY_LANGS.map(l => '<option value=\"' + l[0] + '\">' + l[1] + '</option>').join('') + '</select><button id=\"e-nsearch\" class=\"pri\">Search</button><div id=\"e-nres\" style=\"display:flex;flex-direction:column;gap:6px\"></div>';
         w.querySelector('#e-nq').value = q0; const res = w.querySelector('#e-nres');
         const choose = async it => {
-          res.textContent = 'Loading…'; try { await lyEnsure(it); } catch (e) { res.textContent = 'Could not load those lyrics (' + errText(e).slice(0, 80) + ')'; return; }
+          res.textContent = 'Loading…'; try { await lyEnsure(it); } catch(e){globalThis.ppCaught&&ppCaught(e); res.textContent = 'Could not load those lyrics (' + errText(e).slice(0, 80) + ')'; return; }
           const syn = it.syncedLyrics ? parseLrcText(it.syncedLyrics).filter(r => r.text) : [], plain2 = lyricLines(it.plainLyrics || ''), src = srcRows(); res.textContent = '';
           res.appendChild(mkEl('div', '', '<b>' + (it.trackName || '') + '</b><br><small style="opacity:.7">' + (it.artistName || '') + (it.duration ? ' · ' + mmss(it.duration) : '') + '</small>'));
           const add = (label, fn, pri, note) => { const b = mkEl('button', pri ? 'pri' : '', label); b.onclick = () => { closeModal(); fn(); }; res.appendChild(b); if (note) res.appendChild(mkEl('div', 'rnote', note)); };
@@ -5658,7 +5658,7 @@
             const n = out.filter((x, i) => x !== lines[i]).length;
             if (!n) { ts.textContent = 'Nothing came back. Try the other translator.'; running = false; return; }
             mut(() => { src.forEach((r, i) => { if (out[i]) r.text = out[i]; }); }); closeModal(); toast('Translated ' + n + ' lines to ' + lyName(to) + '.');
-          } catch (e) { ts.textContent = 'Could not translate: ' + errText(e).slice(0, 120); }
+          } catch(e){globalThis.ppCaught&&ppCaught(e); ts.textContent = 'Could not translate: ' + errText(e).slice(0, 120); }
           running = false;
         };
         modal('Translate lyrics', w, [{ label: 'Cancel' }, { label: 'Translate', pri: 1, fn: () => { run(); return false; } }]);
@@ -5701,25 +5701,25 @@
             const t = cur();
             if (t && t.convertedFromVideo && vidOn != null) {
               vidOn = on;
-              try { const all = JSON.parse(localStorage.getItem('playerSubtitles') || '{}'), o = all[t.dbId]; if (o && !Array.isArray(o)) { o.on = on ? 1 : 0; localStorage.setItem('playerSubtitles', JSON.stringify(all)); } } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+              try { const all = JSON.parse(localStorage.getItem('playerSubtitles') || '{}'), o = all[t.dbId]; if (o && !Array.isArray(o)) { o.on = on ? 1 : 0; localStorage.setItem('playerSubtitles', JSON.stringify(all)); } } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
             } else ls('ppvAudSub', on ? '1' : '0');
           };
           const loadCues = () => {
             cues = []; off = 0; vidOn = null; const t = cur(); lastId = keyOf(t); if (!t || t.kind === 'video') return;
-            try { const o = JSON.parse(localStorage.getItem('playerSubtitles') || '{}')[t.dbId]; const c = o && (Array.isArray(o) ? o.map(x => [x.start, x.end, x.text]) : o.c); if (c) { cues = c.map(x => ({ s: +x[0], e: +x[1], text: String(x[2]) })).sort((a, b) => a.s - b.s); off = (!Array.isArray(o) && isFinite(+o.o)) ? +o.o : 0; if (t.convertedFromVideo) vidOn = Array.isArray(o) || (o.on !== 0 && o.on !== false); } } catch (e) {}
+            try { const o = JSON.parse(localStorage.getItem('playerSubtitles') || '{}')[t.dbId]; const c = o && (Array.isArray(o) ? o.map(x => [x.start, x.end, x.text]) : o.c); if (c) { cues = c.map(x => ({ s: +x[0], e: +x[1], text: String(x[2]) })).sort((a, b) => a.s - b.s); off = (!Array.isArray(o) && isFinite(+o.o)) ? +o.o : 0; if (t.convertedFromVideo) vidOn = Array.isArray(o) || (o.on !== 0 && o.on !== false); } } catch(e){globalThis.ppCaught&&ppCaught(e);}
             cuePace = stPace(cues);
           };
           const status = () => { $('#ppv-ast').textContent = cues.length ? cues.length + ' lines' + (cues.length ? '' : '') : 'No subtitles for this track yet. Generate them with Whisper below, or load a file.'; $('#ppv-aton').textContent = isOn() ? 'Turn off' : 'Turn on'; $('#ppv-aton').disabled = !cues.length; $('#ppv-arm').disabled = !cues.length; btn.classList.toggle('on', isOn() && cues.length > 0); };
           const ST_DEF = { size: 100, pos: 'below', color: '#ffffff', font: 'default', look: 'outline', bg: 0, bold: 1, caps: 0, fx: 'fade', hl: 0, beat: 0, next: 1, sdh: 0 };
           const ST_FONTS = { default: 'inherit', serif: 'Georgia,serif', mono: "'Courier New',monospace", arial: 'Arial,Helvetica,sans-serif', condensed: "'Arial Narrow',sans-serif-condensed,Arial,sans-serif", impact: "Impact,'Arial Narrow Bold',sans-serif", casual: "'Comic Sans MS','Chalkboard SE',cursive" };
           const ST_LOOKS = { box: { bg: 70 }, outline: { bg: 0 }, cinema: { bg: 0 }, neon: { bg: 0 }, plain: { bg: 0 } };
-          const ST = Object.assign({}, ST_DEF); try { Object.assign(ST, JSON.parse(ls('ppvSongText') || '{}')); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+          const ST = Object.assign({}, ST_DEF); try { Object.assign(ST, JSON.parse(ls('ppvSongText') || '{}')); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
           const wrap = document.createElement('div'); wrap.id = 'ppv-st';
           const lyEl = document.getElementById('lyrics-overlay');
           viz.appendChild(wrap); wrap.appendChild(box); if (lyEl) wrap.appendChild(lyEl);
           sp.className = 'st-l';
           let stSync = 0, stDirty = true, stKey = '', preview = false;
-          const syncMap = () => { try { return JSON.parse(ls('ppvSongSync') || '{}') || {}; } catch (e) { return {}; } };
+          const syncMap = () => { try { return JSON.parse(ls('ppvSongSync') || '{}') || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } };
           window.__ppSongSync = () => stSync;
           const stApply = () => {
             const c = wrap.style, col = ST.color === 'accent' ? 'var(--accent,#6ee7d0)' : ST.color === 'rainbow' ? '#ff6b6b' : ST.color;
@@ -5886,7 +5886,7 @@
             box.style.display = txt && sp.__stT ? 'block' : 'none';
             stMark(sp, n);
             if (lyOn) stMark(lyEl.querySelector('.ly-cur'), now);
-            if (ST.beat) { let lv = -1; try { lv = aud.paused ? 0 : window.__ppBassLevel(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } wrap.style.setProperty('--st-beat', (1 + Math.min(0.14, Math.max(0, lv - 0.02) * 0.7)).toFixed(3)); }
+            if (ST.beat) { let lv = -1; try { lv = aud.paused ? 0 : window.__ppBassLevel(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } wrap.style.setProperty('--st-beat', (1 + Math.min(0.14, Math.max(0, lv - 0.02) * 0.7)).toFixed(3)); }
             if (txt || lyOn) stLayout();
             if (ST.hl && !aud.paused && !stRaf && (txt || lyOn)) stRaf = requestAnimationFrame(stFrame);
           };
@@ -5933,12 +5933,12 @@
           ui.querySelector('#st-col').addEventListener('input', e => { ST.color = e.target.value; stChanged(); });
           new MutationObserver(() => { preview = panel.classList.contains('open'); shown = null; tick(); }).observe(panel, { attributes: true, attributeFilter: ['class'] });
           stApply(); stPaint(); stSyncUi();
-          try { const a = A(); if (a && a.setSubtitles && !a.__ppvW) { const o = a.setSubtitles; a.setSubtitles = function () { const r = o.apply(this, arguments); lastId = null; return r; }; a.__ppvW = 1; } } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+          try { const a = A(); if (a && a.setSubtitles && !a.__ppvW) { const o = a.setSubtitles; a.setSubtitles = function () { const r = o.apply(this, arguments); lastId = null; return r; }; a.__ppvW = 1; } } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
           btn.onclick = () => { loadCues(); status(); placeWhisper('aud'); panel.classList.toggle('open'); };
           $('#ppv-apx').onclick = () => panel.classList.remove('open');
           $('#ppv-aton').onclick = () => { setOn(!isOn()); status(); tick(); };
           // the same words are often saved twice (subtitles and synced lyrics): Remove takes both away
-          $('#ppv-arm').onclick = () => { const t = cur(); if (!t) return; try { const all = JSON.parse(localStorage.getItem('playerSubtitles') || '{}'); delete all[t.dbId]; localStorage.setItem('playerSubtitles', JSON.stringify(all)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } try { const L = window.__ppLyrics; if (L && L.has(t.dbId)) L.set(t.dbId, ''); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } loadCues(); status(); tick(); };
+          $('#ppv-arm').onclick = () => { const t = cur(); if (!t) return; try { const all = JSON.parse(localStorage.getItem('playerSubtitles') || '{}'); delete all[t.dbId]; localStorage.setItem('playerSubtitles', JSON.stringify(all)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } try { const L = window.__ppLyrics; if (L && L.has(t.dbId)) L.set(t.dbId, ''); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } loadCues(); status(); tick(); };
           $('#ppv-ald').onclick = () => $('#ppv-af').click();
           $('#ppv-af').onchange = async e => {
             const f = e.target.files[0]; e.target.value = ''; const t = cur(); if (!f || !t) return;
@@ -5988,7 +5988,7 @@
         const hr = whHost.previousElementSibling; if (hr && hr.tagName === 'HR') hr.style.display = on('lyrics') ? '' : 'none';   // the divider the captions menu got
         const sf = $('#ppv-sf'), vo = sf && sf.querySelector('option[value="video"]'), vid = on('savedvid');
         if (vo) { vo.hidden = !vid; vo.disabled = !vid; if (!vid && sf.value === 'video') sf.value = 'all'; }
-        try { renderSaved(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        try { renderSaved(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       }
       const setF = (f, v) => {
         if (f.key) ls(f.key, v ? '1' : '0');
@@ -6005,7 +6005,7 @@
       FEATS.forEach(f => { box.querySelector('#ppv-fs-' + f.id).onchange = e => { setF(f, e.target.checked); syncBoxes(); }; });
       box.querySelector('#ppv-fs-all').onchange = e => {
         if (!e.target.checked) { const snap = {}; FEATS.forEach(f => { snap[f.id] = isOn(f); }); if (Object.values(snap).some(Boolean)) ls('ppvSmartSnap', JSON.stringify(snap)); FEATS.forEach(f => setF(f, false)); }
-        else { let snap = null; try { snap = JSON.parse(ls('ppvSmartSnap')); } catch(er){ if (typeof ppCaught === "function") ppCaught(er); } if (snap && !Object.values(snap).some(Boolean)) snap = null; FEATS.forEach(f => setF(f, snap ? !!snap[f.id] : f.def === 1)); }
+        else { let snap = null; try { snap = JSON.parse(ls('ppvSmartSnap')); } catch(er){globalThis.ppCaught&&ppCaught(er); if (typeof ppCaught === "function") ppCaught(er); } if (snap && !Object.values(snap).some(Boolean)) snap = null; FEATS.forEach(f => setF(f, snap ? !!snap[f.id] : f.def === 1)); }
         syncBoxes();
       };
       // keep these in step when the same switch is changed in its own panel
@@ -6052,8 +6052,8 @@
   // task finishes while the panel is closed. Can be switched off with the "Show Bloopy" checkbox.
   function mascot(panel) {
     let uid = 0, mood = 'idle', key = '', tmr = null, ftmr = null, greeted = false;
-    const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-    const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    const lsGet = k => { try { return localStorage.getItem(k); } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
     let on = lsGet('ppvMascot') !== '0';
     const bubblesOn = () => lsGet('ppvBlBubbles') === '1';             // speech bubbles that pop up over the app (off by default)
     const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -6405,7 +6405,7 @@
       fl.style.display = 'flex'; clearTimeout(ftmr); ftmr = setTimeout(() => { fl.style.display = 'none'; }, 6000);
     }
     function react(text) {
-      try { jobEnd(text); } catch (e) { console.error(e); }
+      try { jobEnd(text); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); }
       if (!on) return; text = String(text || '');
       let m = 'work', k = 'gen', lines = L.gen;
       if (/^Error|failed/i.test(text)) { m = 'err'; k = 'err'; lines = L.err; }
@@ -6422,7 +6422,7 @@
         else if (panel.style.display === 'block' && key !== 'panel') { key = 'panel'; set('idle', blLine('panel', L.panel)); }
         return;
       }
-      try { blEquip(blPropOfJob(k) || (m === 'err' ? 'phone' : null)); } catch (e) { console.error(e); }
+      try { blEquip(blPropOfJob(k) || (m === 'err' ? 'phone' : null)); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); }
       if (k === key) return;                                       // same phase, keep the current animation going
       key = k;
       if (m === 'work') { set('work', blLine(k, lines)); return; }
@@ -6467,7 +6467,7 @@
         const k = localStorage.getItem('ppvChatModel');
         if (CHAT_MODELS[k]) return k;
         return localStorage.getItem('ppvChatDl') === '1' ? 'smol135' : 'qwen05';
-      } catch (e) { return 'qwen05'; }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); return 'qwen05'; }
     };
     const webId = k => (CHAT_MODELS[k].lm ? CHAT_MODELS.qwen05 : CHAT_MODELS[k]).id;   // the browser cannot run .litertlm, so it uses Qwen instead
     let CHAT_MODEL = webId(chatKey());
@@ -6517,7 +6517,7 @@
     setAiOnly(aiOnly);
     const cm = m => { cball.className = 'ppv-ball m-' + m; blFace(cball, m); };
     const scrollDown = () => { clist.scrollTop = clist.scrollHeight; };
-    const add = (who, text) => { const d = document.createElement('div'); d.className = 'ch-m ' + who; d.textContent = text; clist.appendChild(d); scrollDown(); if (who === 'bot') { blReact(text); if (!aiOnly) blFollowUp(d, text); try { vSpeak(text); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } return d; };
+    const add = (who, text) => { const d = document.createElement('div'); d.className = 'ch-m ' + who; d.textContent = text; clist.appendChild(d); scrollDown(); if (who === 'bot') { blReact(text); if (!aiOnly) blFollowUp(d, text); try { vSpeak(text); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } } return d; };
     const actions = btns => { const d = document.createElement('div'); d.className = 'ch-a'; btns.forEach(([t, fn]) => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { fn(b, d); }; d.appendChild(b); }); clist.appendChild(d); scrollDown(); return d; };
     // ---------- Copy button on every chat message ----------
     // Replies are streamed by setting textContent, which would wipe a button put in by hand, so one observer keeps a small
@@ -6530,8 +6530,8 @@
       const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
         TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>';
       const copyText = async txt => {
-        try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(txt); return true; } } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-        try { const ta = document.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch (e) { return false; }
+        try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(txt); return true; } } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
+        try { const ta = document.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; }
       };
       const dress = d => {
         if (!d.classList || !d.classList.contains('ch-m') || d.classList.contains('lf-box') || d.querySelector(':scope > .ch-cp')) return;
@@ -6562,7 +6562,7 @@
     const vCat = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
     const vDot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
     const vHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h >>> 0; };
-    const tfLoad = async () => { if (!tfMod) tfMod = await import(TF_URL); try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } return tfMod; };
+    const tfLoad = async () => { if (!tfMod) tfMod = await import(TF_URL); try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } return tfMod; };
     const dlSay = (say, what) => p => { if (say && p && p.status === 'progress' && p.file) say('Downloading ' + what + ' ' + Math.round(p.progress || 0) + '%'); };
     // Ask once before a big download (same pattern as the chat brain). Returns true when it asked, so the caller stops and waits for the answer.
     const dlAsk = (flag, msg, go) => { if (lsGet(flag) === '1') return false; add('bot', msg); actions([['Download', (b, d) => { d.remove(); lsSet(flag, '1'); go(); }], ['Not now', (b, d) => d.remove()]]); return true; };
@@ -6586,9 +6586,9 @@
             await PE.load({ id: 'minilm_q8' });
             await PE.loadVocab({ id: 'minilm_tok' });
             const fe = async texts => { const r = await PE.embed({ texts, maxLen: 128 }); return { dims: [r.count, r.dim], data: await fromB64(r.data) }; };   // already mean-pooled and normalized natively
-            fe.dispose = async () => { try { await PE.unload(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+            fe.dispose = async () => { try { await PE.unload(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
             return fe;
-          } catch (e) { console.warn('fully native MiniLM unavailable, trying the older route', e); }
+          } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('fully native MiniLM unavailable, trying the older route', e); }
         }
         const tf = await tfLoad();
         // Older route: the model runs natively but the tokenizer stays in JS. Any failure falls back to the web pipeline below.
@@ -6605,16 +6605,16 @@
               for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
               return { dims: [r.count, r.dim], data: new Float32Array(u8.buffer) };   // already mean-pooled and normalized natively
             };
-            fe.dispose = async () => { try { await PE.unload(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+            fe.dispose = async () => { try { await PE.unload(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
             return fe;
-          } catch (e) { console.warn('native MiniLM unavailable, using the web version', e); }
+          } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('native MiniLM unavailable, using the web version', e); }
         }
         return tf.pipeline('feature-extraction', MINI_ID, { dtype: 'q8', device: 'wasm', progress_callback: dlSay(say, 'MiniLM') });
       })();
       miniP.catch(() => { miniP = null; });
       return miniP;
     }
-    async function freeMini() { clearTimeout(miniT); const p = miniP; miniP = null; if (p) { try { const fe = await p; await fe.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } }
+    async function freeMini() { clearTimeout(miniT); const p = miniP; miniP = null; if (p) { try { const fe = await p; await fe.dispose(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } } }
     async function mEmbed(texts, say) {
       const fe = await getMini(say), out = [];
       for (let i = 0; i < texts.length; i += 16) {
@@ -6630,24 +6630,24 @@
       if (semCmd) return semCmd;
       const items = []; S_CAT.forEach(([cmd, safe, ph]) => ph.forEach(t => items.push({ cmd, safe, t })));
       const sig = vHash(items.map(x => x.t).join('|'));
-      let c = null; try { c = await idbGet('mini_cmd'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      let c = null; try { c = await idbGet('mini_cmd'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       if (c && c.sig === sig && c.v && c.v.length === items.length) { items.forEach((x, i) => { x.v = c.v[i]; }); return (semCmd = items); }
       const vs = await mEmbed(items.map(x => x.t), say); items.forEach((x, i) => { x.v = vs[i]; });
-      try { await idbPut('mini_cmd', { sig, v: vs }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      try { await idbPut('mini_cmd', { sig, v: vs }); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       return (semCmd = items);
     }
     // One short text per song: title, artist, tag words and the start of any lyrics. Re-embedded only when that text changes.
     const trackText = t => (t.title + '. ' + (t.artist || '') + '. ' + (window.__ppTagText ? window.__ppTagText(t.dbId) : '')).replace(/\s+/g, ' ').slice(0, 600);
     async function semTracks(say) {
       const A = window.__ppApi, tr = A.tracks(), want = [];
-      if (!semIdx) { try { semIdx = (await idbGet('mini_trk')) || {}; } catch (e) { semIdx = {}; } }
+      if (!semIdx) { try { semIdx = (await idbGet('mini_trk')) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); semIdx = {}; } }
       tr.forEach(t => { if (t.stem) return; const x = trackText(t), h = vHash(x); if (!semIdx[t.dbId] || semIdx[t.dbId].h !== h) want.push({ id: t.dbId, x, h }); });
       for (let i = 0; i < want.length; i += 48) {
         const part = want.slice(i, i + 48), vs = await mEmbed(part.map(w => w.x), null);
         part.forEach((w, k) => { semIdx[w.id] = { h: w.h, v: vs[k] }; });
         say && say('Learning songs\u2026 ' + Math.min(want.length, i + 48) + ' of ' + want.length);
       }
-      if (want.length) { try { await idbPut('mini_trk', semIdx); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+      if (want.length) { try { await idbPut('mini_trk', semIdx); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
       return tr.map((t, i) => !t.stem && semIdx[t.dbId] ? { i, v: semIdx[t.dbId].v } : null).filter(Boolean);
     }
     const MUSICWORD = /\b(song|songs|music|track|tracks|tune|tunes|playlist|vibe|mood|feel|feels|feeling|something|anything|play|listen|put on|about)\b/i;
@@ -6683,7 +6683,7 @@
           add('bot', '\u2713 Made \u201c' + pl.name + '\u201d with ' + take.length + ' tracks.');
         }]]);
         return true;
-      } catch (e) { console.error(e); note.textContent = 'Smart understanding failed: ' + e.message; return true; }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); note.textContent = 'Smart understanding failed: ' + e.message; return true; }
       finally { semBusy = false; }
     }
 
@@ -6691,7 +6691,7 @@
     let kP = null, kT = 0, kLoaded = false, spkId = 0, spkCtx = null, spkSrc = null, voiceAsked = false;
     // Native option (app only): the phone's own text-to-speech reads the reply, so nothing is downloaded. A failure drops back to Kokoro for the session.
     let vNatFailed = false, natTalk = false;
-    const natTts = () => { try { return NATIVE ? window.Capacitor.Plugins.PPSpeech : null; } catch (e) { return null; } };
+    const natTts = () => { try { return NATIVE ? window.Capacitor.Plugins.PPSpeech : null; } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } };
     const voiceNat = () => !vNatFailed && vFlag('ppvVoiceNat') && !!natTts();
     async function speakNative(id, sents) {
       const P = natTts(); vDuck(true); natTalk = true; vSpeaking = true;
@@ -6709,7 +6709,7 @@
       kP.catch(() => { kP = null; kLoaded = false; });
       return kP;
     }
-    async function freeVoice() { clearTimeout(kT); const p = kP; kP = null; kLoaded = false; if (p) { try { const t = await p; await t.model.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } }
+    async function freeVoice() { clearTimeout(kT); const p = kP; kP = null; kLoaded = false; if (p) { try { const t = await p; await t.model.dispose(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } } }
     const SKIPSPEAK = /^(?:\u2026|\.\.\.|\(Reading that as|Downloading|Loading|Listening|Transcribing|Thinking on the|Starting the model)/;
     // Calm, not bubbly: exclamation marks become full stops, and only the first few sentences are read out.
     function speechSentences(s, full) {
@@ -6731,14 +6731,14 @@
     async function speakRun(id, sents) {
       if (voiceNat()) {
         try { await speakNative(id, sents); return; }
-        catch (e) {
+        catch(e){globalThis.ppCaught&&ppCaught(e);
           console.warn('native voice failed, using Kokoro', e); vNatFailed = true; if (id !== spkId) return;
           if (lsGet('ppvVoiceDl') !== '1') { add('bot', 'The phone\u2019s own voice did not work here, so I will use my downloaded voice instead.'); spkId++; vSpeak(sents.join(' '), true); return; }
         }
       }
       let note = null; if (!kLoaded) note = add('bot', 'Loading my voice\u2026');
       let tts; try { tts = await getTts(note ? m => { note.textContent = m; } : null); }
-      catch (e) { if (note) note.textContent = 'My voice would not load: ' + e.message; return; }
+      catch(e){globalThis.ppCaught&&ppCaught(e); if (note) note.textContent = 'My voice would not load: ' + e.message; return; }
       kLoaded = true; if (note) note.remove();
       if (id !== spkId) return;
       const gen = s => tts.generate(s, { voice: voiceWho(), speed: VOICE.speed });
@@ -6759,18 +6759,18 @@
           spkSrc = src; vSpeaking = true;
           src.onended = () => { if (spkSrc === src) spkSrc = null; vSpeaking = false; wwHold = Date.now() + 700; res(); };
           src.start();
-        } catch (e) { vSpeaking = false; res(); }
+        } catch(e){globalThis.ppCaught&&ppCaught(e); vSpeaking = false; res(); }
       });
     }
-    function stopAudio() { if (natTalk) { natTalk = false; try { natTts().stop().catch(() => {}); } catch (e) {} } const s = spkSrc; spkSrc = null; if (s) { try { s.onended = null; s.stop(); } catch (e) {} } vSpeaking = false; }
+    function stopAudio() { if (natTalk) { natTalk = false; try { natTts().stop().catch(() => {}); } catch(e){globalThis.ppCaught&&ppCaught(e);} } const s = spkSrc; spkSrc = null; if (s) { try { s.onended = null; s.stop(); } catch(e){globalThis.ppCaught&&ppCaught(e);} } vSpeaking = false; }
     function stopSpeak() { spkId++; stopAudio(); vDuck(false); }
     function vDuck(on) {                                                                          // music dips while he talks or listens
       try {
         if (on && !duckSave) { duckSave = []; document.querySelectorAll('audio,video').forEach(m => { if (!m.paused) { duckSave.push([m, m.volume]); m.volume = m.volume * 0.25; } }); if (!duckSave.length) duckSave = null; }
         else if (!on && duckSave) { duckSave.forEach(([m, v]) => { m.volume = v; }); duckSave = null; }
-      } catch (e) {}
+      } catch(e){globalThis.ppCaught&&ppCaught(e);}
     }
-    function vPrime() { try { const C = window.AudioContext || window.webkitAudioContext; if (!speakOn() || !C) return; if (!spkCtx) spkCtx = new C(); if (spkCtx.state === 'suspended') spkCtx.resume(); } catch (e) {} }   // browsers want audio started from a tap
+    function vPrime() { try { const C = window.AudioContext || window.webkitAudioContext; if (!speakOn() || !C) return; if (!spkCtx) spkCtx = new C(); if (spkCtx.state === 'suspended') spkCtx.resume(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }   // browsers want audio started from a tap
     function vTyped() { voiceTurn = false; vPrime(); stopSpeak(); }
 
     // ---- Moonshine: Bloopy listens ----
@@ -6780,7 +6780,7 @@
       earsP = (async () => {
         const tf = await tfLoad(); say && say('Loading my ears\u2026');
         try { return await tf.pipeline('automatic-speech-recognition', MOON_ID, { dtype: 'q8', device: 'wasm', progress_callback: dlSay(say, 'my ears') }); }
-        catch (e) { return tf.pipeline('automatic-speech-recognition', MOON_ID, { device: 'wasm', progress_callback: dlSay(say, 'my ears') }); }
+        catch(e){globalThis.ppCaught&&ppCaught(e); return tf.pipeline('automatic-speech-recognition', MOON_ID, { device: 'wasm', progress_callback: dlSay(say, 'my ears') }); }
       })();
       earsP.catch(() => { earsP = null; });
       return earsP;
@@ -6791,18 +6791,18 @@
     const earsNat = () => !!NATIVE && !eNatFailed && vFlag('ppvEarsNat');
     async function earsNative(pcm, say) {
       let size = 'tiny_en';
-      try { if ((await NP.exists({ id: 'wh_base_en_enc' })).ready && (await NP.exists({ id: 'wh_base_en_dec' })).ready) size = 'base_en'; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      try { if ((await NP.exists({ id: 'wh_base_en_enc' })).ready && (await NP.exists({ id: 'wh_base_en_dec' })).ready) size = 'base_en'; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       const raw = await whisperNative(pcm, [[0, pcm.length / 16000]], { size, lang: 'english', task: 'transcribe', quick: true }, m => { if (say) say(/^Transcribing/.test(m) ? 'Transcribing\u2026' : m); });
       clearTimeout(earsNT); earsNT = setTimeout(() => { if (!heavyBusy()) NP.whisperUnload().catch(() => {}); }, 120000);   // give the memory back, unless a subtitle job is using the engine
       return raw.map(r => r.text).join(' ');
     }
     async function hear(pcm, say) {
-      if (earsNat()) { try { return await earsNative(pcm, say); } catch (e) { console.warn('native listening failed, using Moonshine', e); eNatFailed = true; } }
+      if (earsNat()) { try { return await earsNative(pcm, say); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('native listening failed, using Moonshine', e); eNatFailed = true; } }
       const out = await (await getEars(say))(pcm);
       clearTimeout(earsT); earsT = setTimeout(freeEars, 120000);
       return String(out && out.text || '');
     }
-    async function freeEars() { clearTimeout(earsT); const p = earsP; earsP = null; if (p) { try { const a = await p; await a.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } }
+    async function freeEars() { clearTimeout(earsT); const p = earsP; earsP = null; if (p) { try { const a = await p; await a.dispose(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } } }
     // One shared microphone: the wake word and the recorder both read its 16 kHz frames. It closes as soon as nobody needs it.
     const mic = { ctx: null, stream: null, node: null, src: null, subs: new Set(), users: 0, opening: null };
     function vResampler(inRate) {
@@ -6819,17 +6819,17 @@
       if (mic.opening) return mic.opening;
       mic.opening = (async () => {
         const s = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-        const C = window.AudioContext || window.webkitAudioContext; let ctx; try { ctx = new C({ sampleRate: 16000 }); } catch (e) { ctx = new C(); }
-        if (ctx.state === 'suspended') { try { await ctx.resume(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+        const C = window.AudioContext || window.webkitAudioContext; let ctx; try { ctx = new C({ sampleRate: 16000 }); } catch(e){globalThis.ppCaught&&ppCaught(e); ctx = new C(); }
+        if (ctx.state === 'suspended') { try { await ctx.resume(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
         const src = ctx.createMediaStreamSource(s), node = ctx.createScriptProcessor(4096, 1, 1), mute = ctx.createGain(), rs = vResampler(ctx.sampleRate); mute.gain.value = 0;
-        node.onaudioprocess = e => { const f = rs(e.inputBuffer.getChannelData(0)); if (f.length) mic.subs.forEach(fn => { try { fn(f); } catch (er) { console.error(er); } }); };
+        node.onaudioprocess = e => { const f = rs(e.inputBuffer.getChannelData(0)); if (f.length) mic.subs.forEach(fn => { try { fn(f); } catch(er){globalThis.ppCaught&&ppCaught(er); console.error(er); } }); };
         src.connect(node); node.connect(mute); mute.connect(ctx.destination);
         Object.assign(mic, { ctx, stream: s, node, src });
       })().finally(() => { mic.opening = null; });
       return mic.opening;
     }
-    async function micAcquire() { mic.users++; try { await micOpen(); } catch (e) { mic.users--; throw e; } }
-    function micRelease() { if (--mic.users > 0) return; mic.users = 0; try { mic.node && (mic.node.onaudioprocess = null); mic.stream && mic.stream.getTracks().forEach(t => t.stop()); mic.ctx && mic.ctx.close(); } catch (e) {} mic.ctx = mic.stream = mic.node = mic.src = null; mic.subs.clear(); }
+    async function micAcquire() { mic.users++; try { await micOpen(); } catch(e){globalThis.ppCaught&&ppCaught(e); mic.users--; throw e; } }
+    function micRelease() { if (--mic.users > 0) return; mic.users = 0; try { mic.node && (mic.node.onaudioprocess = null); mic.stream && mic.stream.getTracks().forEach(t => t.stop()); mic.ctx && mic.ctx.close(); } catch(e){globalThis.ppCaught&&ppCaught(e);} mic.ctx = mic.stream = mic.node = mic.src = null; mic.subs.clear(); }
     ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { if (mic.ctx && mic.ctx.state === 'suspended') mic.ctx.resume(); }, { passive: true }));
     // Records one spoken sentence: starts at the first loud frame, stops after about a second of quiet. skip = frames to ignore first (the wake phrase tail).
     function recordUtterance(skip) {
@@ -6876,7 +6876,7 @@
           text = (await hear(pcm, m => { note.textContent = m; })).trim().replace(/^(?:hey[, ]+)?(?:jarvis|computer|bloopy?|blue ?p)[,.!?]*\s*/i, '');
         }
         if (!/[a-z0-9]{2}/i.test(text) || /^(?:you|thank you|thanks for watching|bye)[.!]*$/i.test(text)) { note.textContent = pcm ? 'I did not catch that.' : 'I did not hear anything.'; text = ''; }
-      } catch (e) {
+      } catch(e){globalThis.ppCaught&&ppCaught(e);
         console.error(e); text = '';
         note.textContent = /NotAllowed|Permission|denied/i.test(String(e && (e.name + ' ' + e.message))) ? 'I need microphone permission to listen.' : 'Listening failed: ' + e.message;
       } finally { if (held) micRelease(); dictating = false; vDuck(false); micBtn(false); cm('idle'); }
@@ -6895,7 +6895,7 @@
       await ensure('ww_mel', 'melspectrogram.onnx', true); await ensure('ww_emb', 'embedding_model.onnx', true);
       if (await have('ww_bloop')) return ['ww_bloop', 0.5, 'Hey Bloopy'];
       if (Date.now() - (+lsGet('ppvWakeMiss') || 0) > 6048e5) {                                    // your own hey_bloop.onnx in HF_BASE, checked at most once a week
-        try { if (NATIVE) await nativeFetch('ww_bloop', 'hey_bloop.onnx', () => {}); else await fetchPart('ww_bloop', 'hey_bloop.onnx', null, true); return ['ww_bloop', 0.5, 'Hey Bloopy']; } catch (e) { lsSet('ppvWakeMiss', String(Date.now())); }
+        try { if (NATIVE) await nativeFetch('ww_bloop', 'hey_bloop.onnx', () => {}); else await fetchPart('ww_bloop', 'hey_bloop.onnx', null, true); return ['ww_bloop', 0.5, 'Hey Bloopy']; } catch(e){globalThis.ppCaught&&ppCaught(e); lsSet('ppvWakeMiss', String(Date.now())); }
       }
       await ensure('ww_jarvis', 'hey_jarvis.onnx', true); return ['ww_jarvis', 0.45, 'Hey Jarvis'];
     }
@@ -6913,7 +6913,7 @@
     }
     function wakeStop() {
       const w = wk; if (!w) return; wk = null; mic.subs.delete(wakeSub);
-      [w.mel, w.emb, w.head].forEach(s => { try { s.release && s.release(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }); micRelease();
+      [w.mel, w.emb, w.head].forEach(s => { try { s.release && s.release(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }); micRelease();
     }
     function wakeSub(f) {
       const w = wk; if (!w) return;
@@ -6943,7 +6943,7 @@
             if (w.hits >= 2 && Date.now() > w.cool) { w.cool = Date.now() + 3500; w.hits = 0; dictate(true); }
           }
         }
-      } catch (e) { console.error(e); if (wk === w) { wakeStop(); lsSet('ppvWake', '0'); add('bot', 'The wake word stopped: ' + e.message); } }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); if (wk === w) { wakeStop(); lsSet('ppvWake', '0'); add('bot', 'The wake word stopped: ' + e.message); } }
       finally { w.busy = false; }
     }
     // openWakeWord, streaming: 1280 new samples -> 8 mel frames -> 1 embedding (96 numbers) -> the last 16 embeddings -> a score.
@@ -6981,9 +6981,9 @@
       stopSpeak(); dictStop = true; if (wk) wakeStop();
       await freeVoice(); await freeEars(); await freeMini();
       ['ppvMiniDl', 'ppvVoiceDl', 'ppvEarsDl', 'ppvWake'].forEach(k => lsSet(k, '0')); voiceAsked = false; semAsked = false;
-      for (const k of ['ww_mel', 'ww_emb', 'ww_bloop', 'ww_jarvis', 'mini_cmd', 'mini_trk']) { try { await idbDel(k); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+      for (const k of ['ww_mel', 'ww_emb', 'ww_bloop', 'ww_jarvis', 'mini_cmd', 'mini_trk']) { try { await idbDel(k); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
       semIdx = null; semCmd = null;
-      try { for (const k of await caches.keys()) { if (k === 'kokoro-voices') await caches.delete(k); else if (/transformers/i.test(k)) { const c = await caches.open(k); for (const r of await c.keys()) if (/MiniLM|moonshine|Kokoro/i.test(r.url)) await c.delete(r); } } } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      try { for (const k of await caches.keys()) { if (k === 'kokoro-voices') await caches.delete(k); else if (/transformers/i.test(k)) { const c = await caches.open(k); for (const r of await c.keys()) if (/MiniLM|moonshine|Kokoro/i.test(r.url)) await c.delete(r); } } } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     }
     const ppVoiceApi = {
       get: k => vFlag(k), set: vSet, free: vFree, list: VOICES, who: voiceWho, when: voiceWhen,
@@ -7033,10 +7033,10 @@
           const row = hit[1].map(([label, cmd]) => [label, (b, row) => { row.remove(); send(cmd, true); }]);
           row.push(['Not now', (b, row) => row.remove()]);
           actions(row);
-        } catch (e) { console.error(e); }
+        } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); }
       }, 80);
     }
-    const setChatOn = v => { chatOn = !!v; lsSet('ppvChat', chatOn ? '1' : '0'); cfab.style.display = chatOn ? 'block' : 'none'; if (!chatOn) cbox.style.display = 'none'; try { vSync(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    const setChatOn = v => { chatOn = !!v; lsSet('ppvChat', chatOn ? '1' : '0'); cfab.style.display = chatOn ? 'block' : 'none'; if (!chatOn) cbox.style.display = 'none'; try { vSync(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
     cfab.style.display = chatOn ? 'block' : 'none';
     cfab.onclick = () => {
       if (Date.now() < blSuppress) return;
@@ -7048,7 +7048,7 @@
       if (a.dataset.a === 'x') cbox.style.display = 'none';
       else if (a.dataset.a === 'aionly') { setAiOnly(!aiOnly); add('bot', aiOnly ? (brainOn() ? 'AI only is on. I will not jump in on keywords or commands. Everything goes to the AI. Switch it off to use commands like play something chill.' : 'AI only is on, but my AI brain is switched off in the settings, so I will keep using the normal helper until you turn the brain on.') : 'AI only is off. Commands and quick replies are back.'); }
       else if (a.dataset.a === 'music') { setMusicMode(!musicMode); add('bot', musicMode ? 'Music mode on. Ask me about your songs, artists and playlists, and I will stick to those.' : 'Music mode off. We can chat about anything again.'); }
-      else if (a.dataset.a === 'clear') { clist.textContent = ''; hist = []; try { clearTimeout(blTr && blTr.timer); } catch (e) {} blTr = null; }
+      else if (a.dataset.a === 'clear') { clist.textContent = ''; hist = []; try { clearTimeout(blTr && blTr.timer); } catch(e){globalThis.ppCaught&&ppCaught(e);} blTr = null; }
       else if (a.dataset.a === 'send') { const v = cin.value; cin.value = ''; vTyped(); send(v); }
       else if (a.dataset.a === 'mic') { vPrime(); dictate(); }
     });
@@ -7111,7 +7111,7 @@
     }
     // ---------- Bloopy's personality: he has favorites, picked from YOUR library and remembered ----------
     const realTr = () => { const A = window.__ppApi; return A ? A.tracks().filter(x => !x.stem) : []; };
-    const favState = () => { try { return JSON.parse(lsGet('ppvFav')) || {}; } catch (e) { return {}; } };
+    const favState = () => { try { return JSON.parse(lsGet('ppvFav')) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } };
     const favSave = o => lsSet('ppvFav', JSON.stringify(o));
     const hashN = str => { let h = 0; for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
     function favSong() { const tr = realTr(); if (!tr.length) return null; const st = favState(); let t = tr.find(x => x.dbId === st.song); if (!t) { t = tr[Math.floor(Math.random() * tr.length)]; st.song = t.dbId; favSave(st); } return t; }
@@ -7193,7 +7193,7 @@
       if (!(await NP.exists({ id: llmId() })).ready) await nativeFetch(llmId(), llmUrl(), say);
       await NP.llmLoad({ id: llmId() }); say('Thinking on the CPU\u2026');
       const eos = [];                                                  // end-of-turn ids for the chosen model
-      for (const t of CHAT_MODELS[chatKey()].eos) { try { const e = tok.encode(t, { add_special_tokens: false }); if (e && e.length === 1) eos.push(Number(e[0])); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); } }
+      for (const t of CHAT_MODELS[chatKey()].eos) { try { const e = tok.encode(t, { add_special_tokens: false }); if (e && e.length === 1) eos.push(Number(e[0])); } catch(x){globalThis.ppCaught&&ppCaught(x); if (typeof ppCaught === "function") ppCaught(x); } }
       if (!eos.length) eos.push(0, 2);
       const g = async (msgs, opts) => {
         opts = opts || {};
@@ -7212,7 +7212,7 @@
         return [{ generated_text: msgs.concat([{ role: 'assistant', content: text }]) }];
       };
       g.tokenizer = tok;
-      g.dispose = async () => { try { await NP.llmUnload(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+      g.dispose = async () => { try { await NP.llmUnload(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
       return g;
     }
     // Android app, LiteRT-LM: plain text goes in, text streams back. No tokenizer or token ids on this side.
@@ -7244,7 +7244,7 @@
         return [{ generated_text: msgs.concat([{ role: 'assistant', content: text }]) }];
       };
       g.lm = true;
-      g.dispose = async () => { try { await NP.lmUnload(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+      g.dispose = async () => { try { await NP.lmUnload(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
       return g;
     }
     async function ensureModel(say) {
@@ -7252,31 +7252,31 @@
       genP = (async () => {
         say('Loading my brain\u2026');
         if (NATIVE && !llmNativeFailed) {                                // native models don't need the web AI library at all
-          if (CHAT_MODELS[chatKey()].lm) { try { gen = await nativeLm(say); lsSet('ppvChatDl', '1'); return gen; } catch (e) { console.warn('Native chat model failed, using the web version', e); llmNativeFailed = true; say('Native brain unavailable, using the web version\u2026'); } }
+          if (CHAT_MODELS[chatKey()].lm) { try { gen = await nativeLm(say); lsSet('ppvChatDl', '1'); return gen; } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Native chat model failed, using the web version', e); llmNativeFailed = true; say('Native brain unavailable, using the web version\u2026'); } }
         }
         if (!tfMod) tfMod = await import(TF_URL);
         if (NATIVE && !llmNativeFailed && !CHAT_MODELS[chatKey()].lm) {
           try { gen = await nativeBrain(say); lsSet('ppvChatDl', '1'); return gen; }
-          catch (e) { console.warn('Native chat model failed, using the web version', e); llmNativeFailed = true; say('Native brain unavailable, using the web version…'); }
+          catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Native chat model failed, using the web version', e); llmNativeFailed = true; say('Native brain unavailable, using the web version…'); }
         }
         const gpuOn = lsGet('ppvChatGpu') === '1' && navigator.gpu;
-        try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // fewer threads = less RAM
+        try { tfMod.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 2) : 1; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }   // fewer threads = less RAM
         const pcb = p => { if (p && p.status === 'progress' && p.file) say('Downloading ' + p.file.split('/').pop() + ' ' + Math.round(p.progress || 0) + '%'); };
         try { gen = await tfMod.pipeline('text-generation', CHAT_MODEL, { dtype: gpuOn ? 'fp16' : 'q8', device: gpuOn ? 'webgpu' : 'wasm', progress_callback: pcb }); }   // q4 is too lossy for a 135M model: it prints garbage
         catch (e) { if (!gpuOn) throw e; gen = await tfMod.pipeline('text-generation', CHAT_MODEL, { dtype: 'q8', device: 'wasm', progress_callback: pcb }); }
         { const pipe = gen; gen = new Proxy(pipe, { apply: (f, th, a) => { const o = Object.assign({}, a[1] || {}); delete o.ppStop; delete o.ppMaxWords; delete o.ppQuiet; return f.call(th, a[0], o); } }); }   // the app's own options are for the native engines only
         lsSet('ppvChatDl', '1');
-        try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // ask the browser not to evict the downloaded model files
+        try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }   // ask the browser not to evict the downloaded model files
         return gen;
       })();
       try { return await genP; } finally { genP = null; }
     }
     // Take the language model out of RAM (it stays on disk and reloads later without asking).
-    async function unloadModel() { clearTimeout(idleT); if (gen) { const g = gen; gen = null; try { await g.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } }
+    async function unloadModel() { clearTimeout(idleT); if (gen) { const g = gen; gen = null; try { await g.dispose(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } } }
     window.__ppvChatFree = () => (chatBusy ? Promise.resolve() : unloadModel());   // the translators free the chat model's memory first (never mid-reply)
     // How long the model may sit idle in RAM. Reloading a big model takes many seconds, so phones with plenty of RAM keep it
     // around for 15 minutes; heavy jobs (split, lyrics, tagging) still free it first.
-    const bigRam = () => { try { return (navigator.deviceMemory || 0) >= 8; } catch (e) { return false; } };
+    const bigRam = () => { try { return (navigator.deviceMemory || 0) >= 8; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } };
     const keepMs = () => bigRam() ? 900000 : 60000;
     // Warm start: tapping the chat box starts loading an already-downloaded model in the background, so it is
     // (nearly) ready by the time the message is sent. Never downloads, never runs during a heavy job.
@@ -7289,7 +7289,7 @@
           try {
             if (NATIVE && CHAT_MODELS[chatKey()].lm && !(await NP.exists({ id: CHAT_MODELS[chatKey()].lid })).ready) return;
             await ensureModel(() => {}); if (!chatBusy) idleUnload();
-          } catch (e) { console.warn('chat warm-up failed', e); }
+          } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('chat warm-up failed', e); }
         })();
       }, 400);
     });
@@ -7322,7 +7322,7 @@
       const job = { kind, what, msg: null, after }; pendingJob = job; chatBusy = true; cm('work');
       add('bot', "\u2713 On it. I'll message you here when it's done.");
       try { job.msg = await signoff(job); await unloadModel(); }
-      catch (e) { console.error(e); }
+      catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); }
       chatBusy = false; cm('idle');
       if (pendingJob !== job) return;
       if (!start()) { pendingJob = null; add('bot', "I couldn't start that. Another job may be running."); return; }
@@ -7336,7 +7336,7 @@
       else return;
       pendingJob = null; add('bot', msg.trim());
       if (cbox.style.display !== 'flex') cfab.dataset.unread = '1';
-      if (j.after && /^(Done|Tagged and saved)/.test(text)) { try { j.after(); } catch (e) { console.error(e); } }   // e.g. build the playlist that was waiting for tags
+      if (j.after && /^(Done|Tagged and saved)/.test(text)) { try { j.after(); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); } }   // e.g. build the playlist that was waiting for tags
     }
     const askYN = (q, yes, no, yl, nl) => { if (blChain) blPaused = true; add('bot', q); actions([[yl || 'Yes', (b, d) => { d.remove(); yes(); blResume(); }], [nl || 'No', (b, d) => { d.remove(); if (no) no(); else add('bot', 'Okay, never mind.'); blResume(); }]]); };
     const tagStats = () => { const A = window.__ppApi, tg = loadTags(), real = A ? A.tracks().filter(t => !t.stem) : [], tagged = real.filter(t => tg[t.dbId]); return { A, tg, real, tagged, left: real.length - tagged.length }; };
@@ -7384,8 +7384,8 @@
       actions([['Turn on chat AI', (b, d) => { d.remove(); setBrain(true); dlOk = true; send(text, true); }], ['No thanks', (b, d) => d.remove()]]);
     }
     async function freeChat() {
-      if (gen) { try { await gen.dispose(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } gen = null; }
-      if (NATIVE) { for (const m of Object.values(CHAT_MODELS)) { try { await NP.remove({ id: m.lid }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } } }
+      if (gen) { try { await gen.dispose(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } gen = null; }
+      if (NATIVE) { for (const m of Object.values(CHAT_MODELS)) { try { await NP.remove({ id: m.lid }); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } } }
       lsSet('ppvChatDl', '0');
       const ks = await caches.keys();
       for (const k of ks) if (/transformers/i.test(k)) { const c = await caches.open(k); for (const r of await c.keys()) if (/SmolLM2|Qwen2\.5-0\.5B|Llama-3\.2-1B/i.test(r.url)) await c.delete(r); }
@@ -7399,7 +7399,7 @@
         if (!window.caches || !(await caches.has('transformers-cache'))) return false;
         const want = 'huggingface.co/' + webId(k) + '/resolve/', c = await caches.open('transformers-cache');
         return (await c.keys()).some(r => r.url.includes(want) && /\.onnx(\?|$)/.test(r.url));
-      } catch (e) { return false; }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); return false; }
     }
     // ppvChatDl says "the chosen chat model is downloaded". Song Talk, translation, Lyric Fix and the warm start go by it, so keep it
     // true to what is really on the phone (a model can also be installed or removed from Settings, Downloads).
@@ -7412,7 +7412,7 @@
     async function setChatModel(k) {
       if (!CHAT_MODELS[k]) return;
       if (lsGet('ppvBrain') == null && brainOn()) lsSet('ppvBrain', '1');   // the brain was on only because a model was downloaded: picking another keeps it on
-      try { localStorage.setItem('ppvChatModel', k); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      try { localStorage.setItem('ppvChatModel', k); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       CHAT_MODEL = webId(k); llmNativeFailed = false; dlOk = false;
       await unloadModel();
       lsSet('ppvChatDl', '0');
@@ -7577,7 +7577,7 @@
         live.textContent = '\ud83d\udcdd ' + label + '\n\n' + text; scrollDown();
         if (!kept) add('bot', blTone('I could not save that summary on this device (storage is full or blocked). Copy it now if you want to keep it.'));
         actions([['\ud83d\udcac Talk about it', (b, d) => { d.remove(); startSongTalk(i); }]]);
-      } catch (e) { console.warn(e); try { live.remove(); } catch (x) {} add('bot', blTone('I could not write it: ' + errText(e))); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn(e); try { live.remove(); } catch(x){globalThis.ppCaught&&ppCaught(x);} add('bot', blTone('I could not write it: ' + errText(e))); }
       finally { sumBusy = false; holdModel = false; idleUnload(); }
     }
     // ---------- Song Talk: an in-depth conversation about one song (literal meaning, metaphors, composition) ----------
@@ -7598,9 +7598,9 @@
       if (c.v != null) L.push(c.v >= 50 ? 'Has vocals' : 'Mostly instrumental');
       if (c.fv != null) L.push('Vocals from ' + mmssT(c.fv) + ' to ' + mmssT(c.lv));
       if (c.d) L.push('Length: ' + mmssT(c.d));
-      try { const m = songMap(t.dbId, c); if (m) L.push('Song map (where the song changes and what changes in the music, from the lyrics and the sound):\n' + songMapRows(m).join('\n') + (m.duet ? '\n  (the voice changes between parts: maybe two singers)' : '')); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      try { const m = songMap(t.dbId, c); if (m) L.push('Song map (where the song changes and what changes in the music, from the lyrics and the sound):\n' + songMapRows(m).join('\n') + (m.duet ? '\n  (the voice changes between parts: maybe two singers)' : '')); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       // Structure from the timed lyrics: lines that come back are the chorus / hook.
-      let cues = []; try { const e = (JSON.parse(localStorage.getItem('playerSubtitles')) || {})[t.dbId]; if (e && e.c) cues = e.c.map(q => [+q[0], String(q[2] || '').trim()]).filter(q => q[1]); } catch (x) {}
+      let cues = []; try { const e = (JSON.parse(localStorage.getItem('playerSubtitles')) || {})[t.dbId]; if (e && e.c) cues = e.c.map(q => [+q[0], String(q[2] || '').trim()]).filter(q => q[1]); } catch(x){globalThis.ppCaught&&ppCaught(x);}
       if (cues.length >= 6) {
         const nz = q => q.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), cnt = new Map();
         cues.forEach(([at, q]) => { const k = nz(q); if (k.length < 6) return; const o = cnt.get(k) || { q, n: 0, at: [] }; o.n++; o.at.push(at); cnt.set(k, o); });
@@ -7653,7 +7653,7 @@
         for (const q of tr.lines) { if (n + q.length + 3 > chars) break; ly.push(q); n += q.length + 3; }
         if (ly.length) out += '\nLyrics' + (ly.length < tr.lines.length ? ' (the start)' : '') + ': ' + ly.join(' / ');
       }
-      if (!sum && !tr.lines.length) { let tg = ''; try { tg = tagLine(x); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } out += '\n(No lyrics or summary are saved for this song' + (tg ? '; its sound: ' + tg : '') + '. Say that you have not read its words.)'; }
+      if (!sum && !tr.lines.length) { let tg = ''; try { tg = tagLine(x); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } out += '\n(No lyrics or summary are saved for this song' + (tg ? '; its sound: ' + tg : '') + '. Say that you have not read its words.)'; }
       return out;
     }
     // Several songs inside one token budget. The most recently asked-for songs get the room; the rest are only named.
@@ -7668,8 +7668,8 @@
     function ctxWanted(st, text) {
       const tr = window.__ppApi.tracks(), t = st.t, low = String(text).toLowerCase(), list = [], push = x => { if (x && !x.stem && x.dbId !== t.dbId && !list.includes(x)) list.push(x); };
       let note = '';
-      try { blNamed(text).forEach(i => push(tr[i])); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-      (String(text).match(/["“][^"“”]{2,60}["”]/g) || []).forEach(q => { try { const i = blFindSong(q); if (i >= 0) push(tr[i]); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } });
+      try { blNamed(text).forEach(i => push(tr[i])); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
+      (String(text).match(/["“][^"“”]{2,60}["”]/g) || []).forEach(q => { try { const i = blFindSong(q); if (i >= 0) push(tr[i]); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } });
       const al = ctxAlbum(t), at = al.findIndex(x => x.dbId === t.dbId);
       if (al.length > 1 && at >= 0) {
         const closing = /\b(closing|final|last) (song|track) (on|of|in|from)\b|\bcloser\b/.test(low);
@@ -7702,7 +7702,7 @@
         if (nums.length && nums.every(n => n === 0)) return [];
         const pick = [...new Set(nums.filter(n => n >= 1 && n <= c.length))].slice(0, 3).map(n => c[n - 1]);
         if (pick.length) return pick;
-      } catch (e) { console.warn('song context plan failed', e); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('song context plan failed', e); }
       return c.slice(0, 2);                                                   // no usable answer: the two closest songs
     }
     function ctxAttach(st, list) {
@@ -7764,7 +7764,7 @@
       const artist = t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist) ? t.artist : '';
       songTalk = { t, idx: i, title: t.title, artist, hist: [], ctx: [], note: '', row: null };
       const st = songTalk;
-      cbox.style.display = 'flex'; try { blAnchor(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      cbox.style.display = 'flex'; try { blAnchor(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       stBar = document.createElement('div');
       stBar.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #2e2f36;font-size:12px;background:#22232a';
       const lab = document.createElement('span'); lab.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
@@ -7773,9 +7773,9 @@
       stBar.append(lab, x); cbox.insertBefore(stBar, clist);
       st.row = document.createElement('div'); st.row.className = 'ch-chips'; st.row.style.borderBottom = '1px solid #2e2f36'; cbox.insertBefore(st.row, clist);
       // A sister part ("Pt. 2", "Reprise") obviously belongs with this song, so it is read from the start.
-      let sib = []; try { sib = ctxSiblings(t).filter(ctxHas).slice(0, 2); st.ctx = sib.map(x => x.dbId); } catch (e) { console.warn(e); }
+      let sib = []; try { sib = ctxSiblings(t).filter(ctxHas).slice(0, 2); st.ctx = sib.map(x => x.dbId); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn(e); }
       ctxChips(st);
-      let albumN = 0; try { const al = ctxAlbum(t); albumN = ctxCandidates(t).filter(x => al.includes(x)).length; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      let albumN = 0; try { const al = ctxAlbum(t); albumN = ctxCandidates(t).filter(x => al.includes(x)).length; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       cin.placeholder = 'Ask about ' + t.title + '\u2026';
       const tr = getTranscript(t.dbId);
       add('bot', blTone('Let\'s talk about ' + t.title + (artist ? ' by ' + artist : '') + '. Ask me anything: what it literally says, what the images stand for, or how the music is built.' +
@@ -7809,10 +7809,10 @@
           const w = ctxWanted(st, text); let got = w.list; st.note = w.note;
           if (!got.length && w.hint) got = await ctxPlan(g, st, text, x => { el.textContent = x; });
           if (got.length && songTalk === st) { ctxAttach(st, got.slice().reverse()); el.textContent = 'Reading ' + got.map(x => x.title).join(', ') + '\u2026'; }
-        } catch (e) { console.warn('song context failed', e); }
+        } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('song context failed', e); }
         if (st.notes == null) {                                          // close-reading notes: saved ones, else one careful first read now
           st.notes = '';
-          try { st.web = webClip(await songWeb(st.t, x => { el.textContent = x; }), ctx < 4096 ? 600 : 1500); } catch (e) { console.warn('song lookup', e); st.web = ''; }
+          try { st.web = webClip(await songWeb(st.t, x => { el.textContent = x; }), ctx < 4096 ? 600 : 1500); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('song lookup', e); st.web = ''; }
           try {
             const tr = getTranscript(st.t.dbId);
             if (closeKey() === 'on' && tr.words >= 12 && ctx >= 2000) {
@@ -7824,7 +7824,7 @@
                 if (st.notes) closeSet(st.t.dbId, tr.words, st.notes);
               }
             }
-          } catch (e) { console.warn('close reading failed', e); st.notes = ''; }
+          } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('close reading failed', e); st.notes = ''; }
           if (songTalk !== st) return;
           el.textContent = '\u2026';
         }
@@ -7843,11 +7843,11 @@
           r = await gen(m2);
         }
         r = finishSentence(sumUnpreach(r));
-        try { const tc = loadTags()[st.t.dbId] || {}; r = fixNums(r, tc.bpm ? [tc.bpm] : [], { src: fit.msgs.map(x => x.content).join('\n'), dur: tc.d || 0 }); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        try { const tc = loadTags()[st.t.dbId] || {}; r = fixNums(r, tc.bpm ? [tc.bpm] : [], { src: fit.msgs.map(x => x.content).join('\n'), dur: tc.d || 0 }); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
         if (!looksOk(r)) { el.textContent = 'Sorry, that came out garbled. Ask me again?'; return; }
-        el.textContent = r; scrollDown(); try { vSpeak(r); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        el.textContent = r; scrollDown(); try { vSpeak(r); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
         if (songTalk === st) { st.hist.push(uMsg, { role: 'assistant', content: r }); st.hist = st.hist.slice(-12); }
-      } catch (e) { console.error(e); el.textContent = 'Oops, my brain would not load: ' + errText(e); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); el.textContent = 'Oops, my brain would not load: ' + errText(e); }
       finally { chatBusy = false; holdModel = false; cm('greet'); setTimeout(() => cm('idle'), 1300); idleUnload(); }
     }
     // ---------- Lyric Fix: the AI proofreads automatic lyrics, you approve each change ----------
@@ -7859,8 +7859,8 @@
     const LF_TAG = /^(\s*(?:\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]\s*)*)(.*)$/;
     function lfLoad(t) {
       let e = null, lyr = '';
-      try { e = (JSON.parse(localStorage.getItem('playerSubtitles')) || {})[t.dbId] || null; } catch (x) {}
-      try { lyr = (JSON.parse(localStorage.getItem('playerLyricsV1')) || {})[t.dbId] || ''; } catch (x) {}
+      try { e = (JSON.parse(localStorage.getItem('playerSubtitles')) || {})[t.dbId] || null; } catch(x){globalThis.ppCaught&&ppCaught(x);}
+      try { lyr = (JSON.parse(localStorage.getItem('playerLyricsV1')) || {})[t.dbId] || ''; } catch(x){globalThis.ppCaught&&ppCaught(x);}
       const raw = e ? (Array.isArray(e) ? e.map(q => [q.start, q.end, q.text]) : (e.c || [])) : [];
       if (raw.length) {
         const off = e && !Array.isArray(e) && isFinite(+e.o) ? +e.o : 0;                   // fold the offset into the times so nothing shifts
@@ -8057,7 +8057,7 @@
             let body = ''; for (let k = 0; k < N && body.length < lim; k++) body += T[k] + '\n';
             const o = await g([{ role: 'system', content: 'These are automatic lyrics and some words are wrong. In ONE short sentence, say what the song is about and its mood. Do not quote lines.' }, { role: 'user', content: 'Song: ' + who + '\n' + body }], { max_new_tokens: 70, do_sample: false, temperature: 0, top_k: 1, repetition_penalty: 1.05 });
             let tr = o && o[0] && o[0].generated_text; tr = Array.isArray(tr) ? (tr[tr.length - 1] || {}).content : tr; F.theme = String(tr || '').replace(/\s+/g, ' ').trim().slice(0, 240);
-          } catch (e) { console.warn('lyric fix theme failed', e); }
+          } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('lyric fix theme failed', e); }
         }
         for (let s0 = 0; s0 < N && lyFix === F; s0 += CH) {
           const s1 = Math.min(N, s0 + CH);
@@ -8067,7 +8067,7 @@
             T.slice(s0, s1).map((q, k) => (s0 + k + 1) + '| ' + q).join('\n') + (dec ? (() => { const h = []; for (let k = s0; k < s1; k++) if (sus.has(k)) h.push((k + 1) + '| ' + sus.get(k).join(', ')); return h.length ? '\nWords that look out of place (check these first):\n' + h.join('\n') : ''; })() : '') + (ctxA ? '\nLines just after (context only): ' + ctxA : '');
           let r = '';
           try { const o = await g([{ role: 'system', content: dec ? LF_SYS3 : deep ? LF_SYS2 : LF_SYS }, { role: 'user', content: user }], { max_new_tokens: 420, do_sample: false, temperature: 0, top_k: 1, repetition_penalty: 1.05 }); r = o && o[0] && o[0].generated_text; r = Array.isArray(r) ? (r[r.length - 1] || {}).content : r; }
-          catch (e) { console.warn('lyric fix chunk failed', e); continue; }
+          catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('lyric fix chunk failed', e); continue; }
           if (/^\s*none\s*$/i.test(String(r))) continue;
           // Guard against rewrites: a fix must still look like the line it replaces.
           const sug = lfParse(r, s0 + 1, s1).filter(([n, tx]) => dec ? lfDecGuard(T[n - 1], tx) : lfGuard(T[n - 1], tx, deep)).map(([n, tx]) => { let why = deep ? 'sounds similar, fits the song better' : ''; if (dec) { const d = lfDiff(T[n - 1], tx); if (d.os && d.ns) why = 'heard \u201c' + d.a.slice(d.os[0], d.os[1] + 1).join(' ') + '\u201d, probably \u201c' + d.b.slice(d.ns[0], d.ns[1] + 1).join(' ') + '\u201d'; } return [n, tx, why]; });
@@ -8076,7 +8076,7 @@
         status.textContent = found ? (dec ? 'Done decoding: ' : 'Done reading: ') + found + ' suggestion' + (found === 1 ? '' : 's') + ' above.' : 'Done reading. I did not find anything I am sure is wrong.';
         if (!dec) { const btns = []; if (!deep) btns.push(['\ud83d\udd0e Look harder (finds more, may be less sure)', (b, d) => { d.remove(); lfAiPass(true); }]); btns.push(['\ud83e\udde9 Decode odd words and names', (b, d) => { d.remove(); lfAiPass('decode'); }]); actions(btns); }
         add('bot', blTone('You can also tell me: \u201cline 12 should be \u2026\u201d, \u201creplace Carly with Charlie\u201d, \u201cshow the lyrics\u201d, or ask about any line. Say \u201cdone\u201d when you are finished.'));
-      } catch (e) { console.error(e); status.textContent = 'Oops, my brain would not load: ' + errText(e); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); status.textContent = 'Oops, my brain would not load: ' + errText(e); }
       finally { F.busy = false; chatBusy = false; holdModel = false; cm('idle'); idleUnload(); scrollDown(); }
     }
     function endLyFix(msg) {
@@ -8089,7 +8089,7 @@
       const A = window.__ppApi, t = A.tracks()[i]; if (!t) return;
       if (typeof songTalk !== 'undefined' && songTalk) endSongTalk(false);
       if (lyFix) endLyFix(false);
-      cbox.style.display = 'flex'; try { blAnchor(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      cbox.style.display = 'flex'; try { blAnchor(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       const data = lfLoad(t);
       if (!data) { add('bot', blTone('There are no lyrics or subtitles saved for ' + t.title + ' yet. Transcribe it first (Lyrics & subtitles), or let auto-lyrics find them, then ask me again.')); return; }
       const artist = t.artist && !/^(unknown artist|video|stream)$/i.test(t.artist) ? t.artist : '';
@@ -8147,7 +8147,7 @@
         el.textContent = talk || (sug.length ? 'Here is what I would change:' : 'I am not sure. Tell me what you hear and I will fix it.');
         if (sug.length) lfSuggest(sug.map(([n, tx]) => [n, tx, '']));
         F.hist.push({ role: 'user', content: text }, { role: 'assistant', content: r }); F.hist = F.hist.slice(-8);
-      } catch (e) { console.error(e); el.textContent = 'Oops, my brain would not load: ' + errText(e); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); el.textContent = 'Oops, my brain would not load: ' + errText(e); }
       finally { chatBusy = false; holdModel = false; cm('idle'); idleUnload(); scrollDown(); }
     }
     function agent(raw, skip) { holdModel = false; const hit = agentCore(raw, skip); if (hit && !chatBusy && !holdModel && !bigRam()) unloadModel(); return hit; }   // big-RAM phones keep it warm (idleUnload frees it later)
@@ -8520,7 +8520,7 @@
         shuffleIn(r); r = r.slice(0, 30); A.play(r[0], r); return done('Playing ' + label + '.');
       }
       // ---- Press Play Portfolio (the listening stats). Read-only: Bloopy reads the Portfolio's own saved stats and can open it. ----
-      const PF = () => { try { if (window.PPPortfolioApi && window.PPPortfolioApi.flush) window.PPPortfolioApi.flush(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } try { return JSON.parse(localStorage.getItem('pppSaveV1')) || null; } catch (e) { return null; } };
+      const PF = () => { try { if (window.PPPortfolioApi && window.PPPortfolioApi.flush) window.PPPortfolioApi.flush(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } try { return JSON.parse(localStorage.getItem('pppSaveV1')) || null; } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } };
       const dur2 = ms => { const mn = Math.round(ms / 60000); return mn < 1 ? 'under a minute' : mn < 60 ? mn + ' min' : Math.floor(mn / 60) + ' h ' + (mn % 60) + ' min'; };
       const topN = (o, n, f) => Object.entries(o || {}).map(([k, v]) => [k, f ? f(v) : v]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, n);
       const NOPF = 'The Portfolio has no listening data yet. Play some music first.';
@@ -8717,7 +8717,7 @@
     const smartSt = { last: null, at: 0, snap: null, noRoute: '', get pu() { return null; }, set pu(v) { if (v) uPush(v); } };
     const sRec = (snap, cmd) => {
       smartSt.snap = snap; smartSt.last = cmd; smartSt.at = Date.now();
-      let ui = []; try { const A = window.__ppApi; if (snap && A && snap.idx === A.currentIndex()) ui = uiDiff(snap.ui, uiNow()); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }   // a track change reloads many controls by itself, so skip those
+      let ui = []; try { const A = window.__ppApi; if (snap && A && snap.idx === A.currentIndex()) ui = uiDiff(snap.ui, uiNow()); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }   // a track change reloads many controls by itself, so skip those
       uPush({ media: true, snap, ui, cmd });
     };
     const HELP_SMART = '\n\u2022 \u201cundo\u201d, \u201cagain\u201d, \u201ca bit more\u201d, \u201cmuch quieter\u201d, \u201cvolume up 15\u201d\n\u2022 several at once: \u201cplay something chill and turn it down a bit\u201d\n\u2022 goals: \u201cbedtime\u201d, \u201cgym time\u201d, \u201cstudy mode\u201d, \u201cparty mode\u201d\n\u2022 questions: \u201cis it paused\u201d, \u201cwhat\u2019s the volume\u201d, \u201cis shuffle on\u201d\n\u2022 \u201cmake a playlist for me\u201d, \u201csomething new\u201d, \u201cforgotten favorites\u201d, \u201cplaylist like <song>\u201d\n\u2022 \u201cmake a chill playlist with <song> without <artist>\u201d, \u201cadd <song> to <playlist>\u201d, \u201cremove the slow songs from <playlist>\u201d\n\u2022 typos are fine, and if I am unsure I will ask \u201cdid you mean\u2026\u201d';
@@ -8775,7 +8775,7 @@
           const out = sUndoMedia(u.snap), st = uiRestore(u.ui); if (st.length) out.push('put ' + st.length + ' setting' + (st.length > 1 ? 's' : '') + ' back');
           if (out.length) return 'Undid that: ' + out.join(', ') + '.'; continue;
         }
-        try { u.undo(); } catch (e) { console.error(e); return 'I could not undo that: ' + e.message; }
+        try { u.undo(); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); return 'I could not undo that: ' + e.message; }
         return u.label;
       }
       return null;
@@ -8799,7 +8799,7 @@
       if (intro) sSay(intro);
       for (const c of steps) {
         const sb = $id('shuffle-btn'); if (c === 'shuffle on' && sb && sb.classList.contains('toggled')) continue;
-        let ok = false; try { ok = agent(c, true); } catch (e) { console.error(e); return sSay('Oops, that step did not work: ' + e.message); }
+        let ok = false; try { ok = agent(c, true); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); return sSay('Oops, that step did not work: ' + e.message); }
         if (!ok) return sSay('I could not do \u201c' + c + '\u201d.');
       }
       return true;
@@ -8921,7 +8921,7 @@
         if (k === 'speed') return fin(agent(dir > 0 ? 'faster' : 'slower', true), dir > 0 ? 'faster' : 'slower');
         return fin(agent((dir > 0 ? 'skip forward ' : 'rewind ') + (amt === 25 ? 30 : amt === 5 ? 5 : 10) + ' seconds', true), dir > 0 ? 'skip forward' : 'rewind');
       }
-      try { if (sPlaylistCmd(t)) return true; } catch (e) { console.error(e); return sSay('Oops, that playlist request did not work: ' + e.message); }
+      try { if (sPlaylistCmd(t)) return true; } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); return sSay('Oops, that playlist request did not work: ' + e.message); }
       if (t.length < 70) { const sc = S_SCENES.find(x => x[0].test(t)); if (sc) return fin(sChain(sc[1], sc[2]), t); }
       if (!noSplit) { const parts = sSplit(t); if (parts) { blRunChain(parts); if (!S_Q.test(t)) { sRec(before, t); } return true; } }
       if (agent(raw)) { if (!S_Q.test(t)) { sRec(before, t); } return true; }
@@ -8940,7 +8940,7 @@
     const sNrm = x => String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     const sReal = () => { const tr = window.__ppApi.tracks(); return tr.map((x, i) => i).filter(i => !tr[i].stem); };
     let sPFmemo = { at: 0, v: {} };
-    const sPF = () => { if (Date.now() - sPFmemo.at < 2000) return sPFmemo.v; try { if (window.PPPortfolioApi && window.PPPortfolioApi.flush) window.PPPortfolioApi.flush(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } let v = {}; try { v = (JSON.parse(localStorage.getItem('pppSaveV1')) || {}).trackPlays || {}; } catch (e) {} sPFmemo = { at: Date.now(), v }; return v; };
+    const sPF = () => { if (Date.now() - sPFmemo.at < 2000) return sPFmemo.v; try { if (window.PPPortfolioApi && window.PPPortfolioApi.flush) window.PPPortfolioApi.flush(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } let v = {}; try { v = (JSON.parse(localStorage.getItem('pppSaveV1')) || {}).trackPlays || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);} sPFmemo = { at: Date.now(), v }; return v; };
     function sTaste() {   // what you actually listen to: top tracks weighted by plays, time listened and recency
       const A = window.__ppApi, tr = A.tracks(), pf = sPF(), now = Date.now(), idx = new Map(tr.map((t, i) => [String(t.dbId), i])), count = new Map(), last = new Map(), an = [];
       Object.entries(pf).forEach(([id, p]) => {
@@ -9080,7 +9080,7 @@
       const forced = [...new Set((sp.kind === 'similar' ? sp.seeds : []).concat(inc))].filter(i => !exSet.has(i)).slice(0, size), fs = new Set(forced), cand = pool.filter(i => !fs.has(i));
       if (!cand.length && !forced.length) throw new Error('Nothing in your library fits that. Tagging more tracks helps me match moods and styles.');
       const seeds = sp.kind === 'similar' ? sp.seeds : sp.kind === 'custom' ? inc : taste.anchors.map(a => a[0]), wts = sp.kind === 'similar' || sp.kind === 'custom' ? null : taste.anchors.map(a => a[1]);
-      let emb = null; if (seeds.length && sp.kind !== 'redisc') { try { emb = await sEmbScores(seeds, wts); } catch (e) { console.warn(e); } }
+      let emb = null; if (seeds.length && sp.kind !== 'redisc') { try { emb = await sEmbScores(seeds, wts); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn(e); } }
       if (sp.kind === 'similar' && !emb && sp.seeds.every(i => !F.get(i))) throw new Error('Tag \u201c' + (sp.seeds.length ? tr[sp.seeds[0]].title : 'that song') + '\u201d first, so I can tell what it sounds like.');
       let lo = 9, hi = -9; if (emb) cand.forEach(i => { const e = emb.get(i); if (e != null) { if (e < lo) lo = e; if (e > hi) hi = e; } }); const span = (hi - lo) || 1, R = new Map(), nPlay = i => taste.count.get(i) || 0;
       cand.forEach(i => {
@@ -9174,11 +9174,11 @@
     // were removed by you, or are stale, then refills from your taste. "Your Pattern" is driven by what you play next to what:
     // a small co-listening matrix learned from your own play history (videos included), blended with sound similarity.
     // Songs you add yourself are never touched. Switch off with the "Auto mixes" checkbox in the Library tab.
-    const lvLs = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    const lvLs = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
     const lvOn = () => lvLs('ppvLiveMix') !== '0' && !window.ppSaver;   // Lite and Focus: auto mixes stop changing playlists on their own
     const LV_DAY = 864e5;
     let lvS = null, lvCur = null, lvBusy = false, lvLast = 0, lvTimer = null, lvTagVer = -1;
-    const lvState = () => { if (lvS) return lvS; try { lvS = JSON.parse(lvLs('ppvLiveV1')) || {}; } catch (e) { lvS = {}; } lvS.seq = lvS.seq || []; lvS.co = lvS.co || {}; lvS.sk = lvS.sk || {}; lvS.meta = lvS.meta || {}; lvS.dk = lvS.dk || Date.now(); lvS.blocked = lvS.blocked || {}; return lvS; };
+    const lvState = () => { if (lvS) return lvS; try { lvS = JSON.parse(lvLs('ppvLiveV1')) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); lvS = {}; } lvS.seq = lvS.seq || []; lvS.co = lvS.co || {}; lvS.sk = lvS.sk || {}; lvS.meta = lvS.meta || {}; lvS.dk = lvS.dk || Date.now(); lvS.blocked = lvS.blocked || {}; return lvS; };
     const lvSave = () => lvLs('ppvLiveV1', JSON.stringify(lvS));
     function lvBump(a, b, w) {
       const co = lvState().co, row = co[a] || (co[a] = {}); row[b] = (row[b] || 0) + w;
@@ -9221,7 +9221,7 @@
       const cs = new Map();   // co-listening: how often each song showed up next to what you played lately
       anchors.forEach((w, a) => { const row = s.co[String(tr[a].dbId)]; if (!row) return; const tot = Object.values(row).reduce((x, y) => x + y, 0) || 1; Object.entries(row).forEach(([b, v]) => { const j = idx.get(b); if (j != null) cs.set(j, (cs.get(j) || 0) + w * v / tot); }); });
       let cmax = 0; cs.forEach(v => { if (v > cmax) cmax = v; });
-      const ids = [...anchors.keys()], wts = ids.map(i => anchors.get(i)); let emb = null; try { emb = await sEmbScores(ids, wts); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      const ids = [...anchors.keys()], wts = ids.map(i => anchors.get(i)); let emb = null; try { emb = await sEmbScores(ids, wts); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       let lo = 9, hi = -9; if (emb) emb.forEach(e => { if (e < lo) lo = e; if (e > hi) hi = e; }); const span = (hi - lo) || 1;
       const F = new Map(real.map(i => [i, sFeat(tg[tr[i].dbId])])), now = Date.now(), R = new Map();
       const tagS = i => { let a = 0, b = 0; ids.forEach((sd, k) => { a += wts[k] * sFSim(F.get(i), F.get(sd)); b += wts[k]; }); return b ? a / b : 0; };
@@ -9257,7 +9257,7 @@
       const banned = new Set(removedNow); Object.keys(meta.block).forEach(id => { if (byId.has(id)) banned.add(byId.get(id)); });
       Object.keys(s.blocked).forEach(id => { if (byId.has(id)) banned.add(byId.get(id)); });   // manual blocks
       const dset = new Set(drop), kept = new Set(members.filter(i => !dset.has(String(tr[i].dbId)))), need = mx.size - kept.size;
-      let adds = []; if (need > 0) { try { adds = await mx.pick(need, banned, kept, mx.size); } catch (e) { console.info('live mix', mx.key, e.message); } }
+      let adds = []; if (need > 0) { try { adds = await mx.pick(need, banned, kept, mx.size); } catch(e){globalThis.ppCaught&&ppCaught(e); console.info('live mix', mx.key, e.message); } }
       if (!drop.length && !adds.length) return;
       if (!pl) { if (!adds.length) return; pl = A.createPlaylist(mx.name); }
       pl.auto = 'live'; pl.liveKey = mx.key;
@@ -9271,7 +9271,7 @@
       const A = window.__ppApi; if (lvBusy || !lvOn() || !A || !A.tracks || !A.playlists) return;
       if (!force && Date.now() - lvLast < 120000) return;
       lvBusy = true;
-      try { lvEnd(); lvDecay(); for (const mx of LV_MIXES) { try { await lvSync(mx); } catch (e) { console.warn('live mix', mx.key, e); } } lvLast = Date.now(); lvSave(); } finally { lvBusy = false; }
+      try { lvEnd(); lvDecay(); for (const mx of LV_MIXES) { try { await lvSync(mx); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('live mix', mx.key, e); } } lvLast = Date.now(); lvSave(); } finally { lvBusy = false; }
     }
     const lvBlock = (ids, on) => { const s = lvState(); [].concat(ids).forEach(id => { if (on) s.blocked[String(id)] = Date.now(); else delete s.blocked[String(id)]; }); lvSave(); lvRefresh(true).catch(() => {}); };
     window.__ppLiveMixes = { refresh: () => lvRefresh(true), block: id => lvBlock(id, true), unblock: id => lvBlock(id, false), blocked: () => Object.keys(lvState().blocked) };
@@ -9329,7 +9329,7 @@
     const blSay = s => { add('bot', blTone(s)); return true; };
     const blDone = s => blSay('\u2713 ' + s);
     const blCtx = { id: null };                                      // the song you last asked about, so "why is it in..." works
-    const blSave = () => { try { if (window.PPPortfolioApi && window.PPPortfolioApi.flush) window.PPPortfolioApi.flush(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } try { return JSON.parse(localStorage.getItem('pppSaveV1')) || {}; } catch (e) { return {}; } };
+    const blSave = () => { try { if (window.PPPortfolioApi && window.PPPortfolioApi.flush) window.PPPortfolioApi.flush(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } try { return JSON.parse(localStorage.getItem('pppSaveV1')) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } };
     const blDayKey = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
     const blMin = ms => { const mn = Math.round(ms / 60000); return mn < 1 ? 'under a minute' : mn < 60 ? mn + ' min' : Math.floor(mn / 60) + ' h ' + (mn % 60) + ' min'; };
     const blPls = () => window.__ppApi.playlists().filter(p => !p.stemOf);
@@ -9395,8 +9395,8 @@
       return blSay(pls.length ? pls.slice(0, 8).map(p => blWhyPl(i, p)).join('\n') : '\u201c' + tr[i].title + '\u201d is not in any playlist.');
     }
     // ---- commands you teach him: stored on this device only, checked before everything else ----
-    const blTaughtGet = () => { try { const v = JSON.parse(localStorage.getItem('ppvBloopTaught')); return Array.isArray(v) ? v.filter(e => e && e.p && e.c) : []; } catch (e) { return []; } };
-    const blTaughtSet = v => { try { localStorage.setItem('ppvBloopTaught', JSON.stringify(v.slice(-40))); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    const blTaughtGet = () => { try { const v = JSON.parse(localStorage.getItem('ppvBloopTaught')); return Array.isArray(v) ? v.filter(e => e && e.p && e.c) : []; } catch(e){globalThis.ppCaught&&ppCaught(e); return []; } };
+    const blTaughtSet = v => { try { localStorage.setItem('ppvBloopTaught', JSON.stringify(v.slice(-40))); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
     const blNormPhrase = s => String(s).toLowerCase().replace(/^["\u201c\u201d'\s]+|["\u201c\u201d'\s]+$/g, '').replace(/[?!.]+$/, '').replace(/\s+/g, ' ').trim();
     // "*" in a phrase is a slot: "play * vibes" matches "play happy vibes", and "*" in the command is filled with that word
     function blAlias(text) {
@@ -9705,8 +9705,8 @@
     blDragCss.textContent = '@keyframes blStrain{0%,100%{transform:scale(1.1,.9)}50%{transform:scale(.9,1.1)}}@keyframes blSnap{0%{transform:scale(1.25,.75)}40%{transform:scale(.85,1.15)}70%{transform:scale(1.05,.95)}100%{transform:scale(1)}}#ppv-cfab.bl-strain{animation:blStrain .16s ease-in-out infinite}#ppv-cfab.bl-snap{animation:blSnap .45s ease-out}#ppv-chat.bl-strain .ch-h{box-shadow:0 0 0 2px #7c5cff inset}#ppv-cfab,#ppv-chat .ch-h{touch-action:none;cursor:grab}#ppv-cfab.bl-strain,#ppv-chat.bl-strain .ch-h{cursor:grabbing}';
     document.head.appendChild(blDragCss);
     let blSuppress = 0, blAnchoring = false;                                              // a drag must not also count as a tap on the ball
-    const blPosGet = k => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch (e) { return null; } };
-    const blPosSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    const blPosGet = k => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } };
+    const blPosSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
     const blClamp = (x, y, w, h) => ({ x: Math.max(4, Math.min(innerWidth - w - 4, x)), y: Math.max(4, Math.min(innerHeight - h - 4, y)) });
     function blMove(el, x, y) { const r = el.getBoundingClientRect(), c = blClamp(x, y, r.width, r.height); el.style.left = c.x + 'px'; el.style.top = c.y + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto'; return c; }
     function blPlace(el, key) { const p = blPosGet(key); if (p) blMove(el, p.x, p.y); }
@@ -9830,7 +9830,7 @@
       blShow();
     }
     // The outfit he keeps on: the whole list, saved.
-    function blWear(list) { blOutfit = blFit(list); lsSet('ppvOutfit', blOutfit.join(',')); blShow(); try { if (lcPaint) lcPaint(); } catch (e) {} }
+    function blWear(list) { blOutfit = blFit(list); lsSet('ppvOutfit', blOutfit.join(',')); blShow(); try { if (lcPaint) lcPaint(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
     const blWearing = k => blOutfit.includes(k);
     setTimeout(blShow, 0);
     // ---------- Recommended actions: up to five things to try, chosen from what is happening right now (not the full list). ----------
@@ -9860,7 +9860,7 @@
     const BL_SKIN_DEFAULT = /^(?:default|normal|original|plain|regular|reset|none|usual|bloopy|bloop)$/;
     function blSkinSet(k) {
       new Set([...document.querySelectorAll('.ppv-ball'), ...blBalls]).forEach(b => { if (k) b.dataset.skin = k; else delete b.dataset.skin; });
-      lsSet('ppvSkin', k || ''); try { if (lcPaint) lcPaint(); } catch (e) {}
+      lsSet('ppvSkin', k || ''); try { if (lcPaint) lcPaint(); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     }
     // "skin cat", "become a pumpkin", "look like the earth", "default skin", "skins" (list)
     function blSkinCmd(t) {
@@ -10014,7 +10014,7 @@
       try {
         for (let i = 0; i < parts.length; i++) {
           let ok = false;
-          try { ok = smart(parts[i], false, true); } catch (e) { console.error(e); add('bot', 'Oops, that did not work: ' + e.message); ok = true; }
+          try { ok = smart(parts[i], false, true); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); add('bot', 'Oops, that did not work: ' + e.message); ok = true; }
           if (!ok) { add('bot', 'I did not understand \u201c' + parts[i] + '\u201d, so I skipped it.'); continue; }
           if (blPaused) { blPaused = false; blQueue = parts.slice(i + 1); return; }
         }
@@ -10206,7 +10206,7 @@
       if (!cin.value && lcSug.childNodes.length) lcSug.textContent = '';
       const where = lcWhere(), ci = A.currentIndex(), t = ci >= 0 ? A.tracks()[ci] : null, tg = loadTags(), S = tagStats(), tr = A.tracks();
       const hasMix = k => A.playlists().some(p => p.liveKey === k && tr.some(x => (x.playlistIds || []).includes(p.id)));
-      if (t && lcLyr.id !== t.dbId) { let has = false; try { const o = JSON.parse(localStorage.getItem('playerLyricsV1')) || {}; has = !!o[t.dbId]; } catch (e) {} lcLyr = { id: t.dbId, v: has }; }
+      if (t && lcLyr.id !== t.dbId) { let has = false; try { const o = JSON.parse(localStorage.getItem('playerLyricsV1')) || {}; has = !!o[t.dbId]; } catch(e){globalThis.ppCaught&&ppCaught(e);} lcLyr = { id: t.dbId, v: has }; }
       const c = [], P = (label, act, w, ctx) => c.push([label, act, w + (ctx && ctx.includes(where) ? 30 : 0)]);
       // big features
       P('\u2795 Make a playlist', guidePl, 80, ['playlist', 'library']);
@@ -10249,7 +10249,7 @@
         '@media (prefers-reduced-motion:reduce){#ppv-chat .bl-wd-g button{transition:none;animation:none}}';
       document.head.appendChild(st); }
     // the preview: one more Bloopy that dresses like the others
-    function lcPreview() { if (!lcPrev) { lcPrev = ball(); lcPrev.setAttribute('aria-label', 'Bloopy, wearing your picks'); blBalls.add(lcPrev); try { blDeco(lcPrev); } catch (e) {} blShow(); } return lcPrev; }
+    function lcPreview() { if (!lcPrev) { lcPrev = ball(); lcPrev.setAttribute('aria-label', 'Bloopy, wearing your picks'); blBalls.add(lcPrev); try { blDeco(lcPrev); } catch(e){globalThis.ppCaught&&ppCaught(e);} blShow(); } return lcPrev; }
     const lcHop = () => { const b = lcPreview(); b.classList.remove('bl-eq'); void b.offsetWidth; b.classList.add('bl-eq'); setTimeout(() => b.classList.remove('bl-eq'), 600); blFace(b, 'greet'); clearTimeout(lcHop.t); lcHop.t = setTimeout(() => blFace(b, 'idle'), 1400); };
     // a random outfit: maybe a hat, maybe something on his face, maybe something in his hands
     function lcShuffle() {
@@ -10386,7 +10386,7 @@
         if (e.button > 0 || blFlying) return; sx = e.clientX; sy = e.clientY; clearTimeout(t);
         window.addEventListener('pointermove', mv, { passive: true }); window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop);
         t = setTimeout(() => {
-          petting = true; blSuppress = Date.now() + 60000; b.classList.add('bl-pet'); blFace(b, 'greet'); try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+          petting = true; blSuppress = Date.now() + 60000; b.classList.add('bl-pet'); blFace(b, 'greet'); try { navigator.vibrate && navigator.vibrate(12); } catch(e){globalThis.ppCaught&&ppCaught(e);}
           blFx(b, '♥'); hearts = setInterval(() => blFx(b, '♥'), 380);
           blSpeak(blFresh(blPool('pet', BL_PET)), 'greet', true);
         }, 450);
@@ -10420,7 +10420,7 @@
         let hit = false;
         if (x < 4) { x = 4; vx = Math.abs(vx) * .62; hit = true; } else if (x > maxX) { x = maxX; vx = -Math.abs(vx) * .62; hit = true; }
         if (y < 4) { y = 4; vy = Math.abs(vy) * .62; hit = true; } else if (y > maxY) { y = maxY; vy = -Math.abs(vy) * .62; hit = true; }
-        if (hit) { blHits++; blClassPulse(cball, 'bl-wall', 230); try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} }
+        if (hit) { blHits++; blClassPulse(cball, 'bl-wall', 230); try { navigator.vibrate && navigator.vibrate(8); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
         const f = Math.pow(.9965, dt); vx *= f; vy *= f;
         blSpinA += vx * dt * 2.2; if (svg) svg.style.transform = 'rotate(' + blSpinA.toFixed(1) + 'deg)';
         cfab.style.left = x + 'px'; cfab.style.top = y + 'px'; cfab.style.right = 'auto'; cfab.style.bottom = 'auto';
@@ -10445,7 +10445,7 @@
     setInterval(() => {
       if (document.hidden) return;
       const A = window.__ppApi, play = blPlaying();
-      let bpm = 0; if (play && A) { try { const i = A.currentIndex(), t = i >= 0 ? A.tracks()[i] : null, c = t ? loadTags()[t.dbId] : null; bpm = c && +c.bpm || 0; } catch (e) {} }
+      let bpm = 0; if (play && A) { try { const i = A.currentIndex(), t = i >= 0 ? A.tracks()[i] : null, c = t ? loadTags()[t.dbId] : null; bpm = c && +c.bpm || 0; } catch(e){globalThis.ppCaught&&ppCaught(e);} }
       let beat = 60 / (bpm || 116); while (beat < .36) beat *= 2; while (beat > .9) beat /= 2;           // keep it a comfortable bounce
       blAll().forEach(b => { b.classList.toggle('bl-dance', play); b.classList.toggle('bl-sway', play && !!bpm && bpm < 95); b.style.setProperty('--bl-beat', beat.toFixed(3) + 's'); });
       if (play && ++blBeatN % 3 === 0 && Math.random() < .5) blFx(blSeen(cball) ? cball : pb, pick(['♪', '♫']), '#c9b8ff');
@@ -10462,7 +10462,7 @@
         try {
           const b = blSeen(cball) ? cball : blSeen(pb) ? pb : null;
           if (b && !document.hidden && !blFlying && !blPlaying() && Date.now() - blLastTouch > 8000 && b.classList.contains('m-idle') && !b.classList.contains('bl-pet') && !blCalm()) pick(BL_FIDGET)(b);
-        } catch (e) { console.error(e); }
+        } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); }
         fidget();
       }, 18000 + Math.random() * 24000);
     })();
@@ -10968,12 +10968,12 @@
         const c = loadTags()[t.dbId], tl = c ? tagLine(t) : '';
         return ' NOW PLAYING (' + (t.kind === 'video' ? 'video' : 'song') + '): ' + t.title + (t.artist && !/^(Unknown artist|Video|Stream)$/i.test(t.artist) ? ' by ' + t.artist : '') +
           (tl ? ', ' + tl : ', not tagged yet') + '. You already know only this about it, so never invent more.';
-      } catch (e) { return ''; }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; }
     };
     // Who Bloopy is, always in the prompt so the model answers "who are you / what are you / can you hear this" truthfully and in character.
     const selfCtx = () => {
-      let m = '', fs = '', fa = ''; try { m = CHAT_MODELS[chatKey()].label.replace(/\s*\(.*$/, ''); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-      try { const f = favSong(); if (f) fs = songLine(f); fa = favArtist() || ''; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      let m = '', fs = '', fa = ''; try { m = CHAT_MODELS[chatKey()].label.replace(/\s*\(.*$/, ''); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
+      try { const f = favSong(); if (f) fs = songLine(f); fa = favArtist() || ''; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       return ' WHO YOU ARE: your name is Bloopy (also Bloop). You are a small AI assistant that lives inside this music player and appears as a bouncy ball. You run on this device' + (m ? ' using the ' + m + ' language model' : '') + ' after a one-time download, so what the user says stays on their phone. You are not ChatGPT, Claude, Siri or a person, and you have no body, ears or phone number.' +
         ' You cannot hear the music. You only know a song\'s title, artist and the tags this app made for it. If you are unsure of a fact, say so once, briefly, then still give your best answer. Do not put yourself down or keep saying you are small or limited.' +
         ' You are a real chat buddy, not only a music helper: happily talk about anything the user brings up, such as games, films, shows, books, science, space, animals, sport, food, school, hobbies, ideas or their day. Never say you can only talk about music or the player, and never steer them back to music unless they ask.' +
@@ -11021,7 +11021,7 @@
         return ' MUSIC LIBRARY (real data from the user\'s player): ' + tr.length + ' songs, ' + S.tagged.length + ' tagged.' + (art.length ? ' Top artists: ' + top(art, 4) + '.' : '') +
           (gn.length ? ' Top genres: ' + top(gn, 4) + '.' : '') + (md.length ? ' Top moods: ' + top(md, 4) + '.' : '') +
           (pls.length ? ' Playlists: ' + pls.slice(0, 6).map(p => p.name + ' (' + inPl(p) + ')').join(', ') + '.' : ' No playlists yet.');
-      } catch (e) { return ''; }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; }
     };
     const topicsCtx = () => { const t = favTopics(); return t ? ' THE USER\'S FAVOURITE TOPICS: ' + t + '. You love chatting about these with them, know them well, and can bring one up now and then when there is a natural opening.' : ''; };
     const chatSys = (text, found, compact) => {
@@ -11036,8 +11036,8 @@
     // free-form JSON tool calls they do not). Results are real data from the player and go into the final prompt.
     const lkIdx = (arg, text) => {                                        // which track does the message mean: named in the arg, named in the text, else the current one
       const A = window.__ppApi; let i = -1;
-      if (arg) { try { i = blFindSong(arg); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
-      if (i < 0) { try { const n = blNamed(text); if (n && n.length) i = n[0]; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+      if (arg) { try { i = blFindSong(arg); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
+      if (i < 0) { try { const n = blNamed(text); if (n && n.length) i = n[0]; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
       return i >= 0 ? i : (A.currentIndex() >= 0 ? A.currentIndex() : -1);
     };
     const lkLine = t => songLine(t) + (tagLine(t) ? ' (' + tagLine(t) + ')' : ' (not tagged yet)');
@@ -11048,7 +11048,7 @@
     function lkAct(cmd) {
       if (!agentOn()) return 'ACTION NOT DONE: the user switched off Bloopy doing things in the app (assistant setting), so just tell them what to type';
       const before = clist.children.length; let ok = false;
-      try { ok = smart(cmd); } catch (e) { console.error(e); return 'ACTION FAILED (' + cmd + '): ' + e.message; }
+      try { ok = smart(cmd); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); return 'ACTION FAILED (' + cmd + '): ' + e.message; }
       const nodes = Array.from(clist.children).slice(before), say = nodes.filter(n => n.classList.contains('bot')).map(n => n.textContent.trim()).filter(Boolean).join(' ');
       if (nodes.some(n => n.classList.contains('ch-a'))) return 'ACTION NEEDS A CHOICE (' + cmd + '): the app is showing the user buttons to pick from, so say nothing more than one short line';
       nodes.forEach(n => n.remove());
@@ -11059,7 +11059,7 @@
       2: { name: 'find_song', what: 'your library', run: (arg, text) => {
         const A = window.__ppApi, tr = A.tracks(), q = blNrm(arg || ''), ids = sReal(), hit = [];
         if (q) ids.forEach(i => { if (blNrm(tr[i].title).includes(q) || blNrm(tr[i].artist || '').includes(q)) hit.push(i); });
-        if (!hit.length) { try { (blNamed(text) || []).forEach(i => hit.push(i)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+        if (!hit.length) { try { (blNamed(text) || []).forEach(i => hit.push(i)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
         return hit.length ? hit.slice(0, 5).map(i => lkLine(tr[i])).join('; ') + (hit.length > 5 ? '; and ' + (hit.length - 5) + ' more' : '') : 'no matching track in the library'; } },
       3: { name: 'song_info', what: 'the song details', run: (arg, text) => { const A = window.__ppApi, i = lkIdx(arg, text); return i < 0 ? 'no song found and nothing is playing' : lkLine(A.tracks()[i]); } },
       4: { name: 'lyrics', what: 'the lyrics', run: (arg, text) => {
@@ -11073,7 +11073,7 @@
         const r = findVibe(ws, /\b(or|either)\b/i.test(text)).slice(0, 6);
         return r.length ? ws.join(' ') + ' songs: ' + r.map(i => lkLine(tr[i])).join('; ') : 'no tagged songs are ' + ws.join(' '); } },
       6: { name: 'top_played', what: 'your listening stats', run: (arg, text) => {
-        let d = null; try { if (window.PPPortfolioApi && window.PPPortfolioApi.flush) window.PPPortfolioApi.flush(); d = JSON.parse(localStorage.getItem('pppSaveV1')); } catch (e) {}
+        let d = null; try { if (window.PPPortfolioApi && window.PPPortfolioApi.flush) window.PPPortfolioApi.flush(); d = JSON.parse(localStorage.getItem('pppSaveV1')); } catch(e){globalThis.ppCaught&&ppCaught(e);}
         if (!d) return 'no listening stats saved yet';
         const top = (o, n, f) => Object.entries(o || {}).map(([k, v]) => [k, f ? f(v) : v]).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, n);
         if (/artist/i.test((arg || '') + ' ' + text)) { const x = d.x || {}, a = top(x.artistPlays, 3); return a.length ? 'top artists by plays: ' + a.map(e => e[0] + ' (' + e[1] + ')').join(', ') : 'no artist stats yet'; }
@@ -11095,8 +11095,8 @@
       // What songs mean and how they connect: saved summaries and lyrics of the named songs, the current one, or its album (same reader as Song Talk).
       15: { name: 'song_meaning', what: 'the summaries and lyrics', cap: () => ctxOf() >= 4096 ? 2400 : 700, run: (arg, text) => {
         const A = window.__ppApi, tr = A.tracks(), list = [], push = x => { if (x && !x.stem && !list.includes(x)) list.push(x); }, both = (arg || '') + ' ' + text;
-        String(arg || '').split(/\s*(?:,|;|&|\band\b|\bvs\.?|\bversus\b)\s*/i).forEach(a => { a = a.replace(/\b(?:the )?album\b/i, '').trim(); if (a.length < 2) return; try { const i = blFindSong(a); if (i >= 0) push(tr[i]); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } });
-        try { blNamed(text).forEach(i => push(tr[i])); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+        String(arg || '').split(/\s*(?:,|;|&|\band\b|\bvs\.?|\bversus\b)\s*/i).forEach(a => { a = a.replace(/\b(?:the )?album\b/i, '').trim(); if (a.length < 2) return; try { const i = blFindSong(a); if (i >= 0) push(tr[i]); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } });
+        try { blNamed(text).forEach(i => push(tr[i])); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
         const cur = A.currentIndex() >= 0 ? tr[A.currentIndex()] : null;
         if (cur && (!list.length || /\b(this|current|playing)\b/i.test(text))) { const k = list.indexOf(cur); if (k >= 0) list.splice(k, 1); list.unshift(cur); }
         if (!list.length) return 'no song found and nothing is playing';
@@ -11115,13 +11115,13 @@
       // Queue requests ("add jazz to my queue", "make a queue of X by Y", "play Hello next") -> the queue command, as typed
       if (/^(?:(?:make|create|build|start|give me|set up)(?: me)? (?:a |my |the )?(?:new )?queue (?:of|with|from|for|full of)|(?:replace|fill) (?:my |the )?queue with) |^(?:add|put|throw|stick|queue) .+ (?:to|in|into|on|onto|at the end of) (?:my |the )?(?:queue|up next)|^queue (?!up\b)|^(?:play|queue|add|put) .+ (?:next|after this(?: one| song)?)$/.test(low.replace(/^(?:(?:hey|ok(?:ay)?|bloopy|please|can you|could you|would you|will you)[ ,]+)+/, '').replace(/[.!?]+$/, ''))) { plans.push({ id: 16, arg: t.replace(/^(?:(?:hey|ok(?:ay)?|bloopy|please|can you|could you|would you|will you)[ ,]+)+/i, '').replace(/[.!?]+$/, '').slice(0, 160) }); return plans; }
       // Asking for music ("play ...", "get me some upbeat swing from X", "I want to hear ...") -> really play it, so the AI never pretends.
-      { let pq = ''; try { const ip = interpret(t); if (ip && !ip.q && /^play /.test(ip.cmd)) pq = ip.cmd.slice(5); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      { let pq = ''; try { const ip = interpret(t); if (ip && !ip.q && /^play /.test(ip.cmd)) pq = ip.cmd.slice(5); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
         if (!pq) { const pm = low.replace(/[.!?]+$/, '').match(/^(?:(?:hey|ok(?:ay)?|bloopy|please|can you|could you|would you|will you)[ ,]+)*(?:play|put on|queue(?: up)?|start playing)\s+(.+)$/); if (pm) pq = pm[1]; }
         const nx = pq.match(/^(?:the )?(next|previous|last)(?: one| song| track)?$/); if (nx) { plans.push({ id: 11, arg: nx[1] === 'next' ? 'next' : 'previous' }); return plans; }
         if (/^(?:it|this|that)(?: one| song| track)?(?: again)?$/.test(pq)) pq = '';
         if (pq) { plans.push({ id: 10, arg: pq.trim().slice(0, 80) }); return plans; } }
       // Meaning and links between songs: the saved summary plus lyrics, for the songs named, the current one, or its album.
-      { let nm = 0; try { nm = (blNamed(t) || []).length; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      { let nm = 0; try { nm = (blNamed(t) || []).length; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
         const here = /\b(this|that|it|current|playing) ?(song|track|one|album)?\b/.test(low), mean = /\b(about|mean(s|t|ing)?|story|theme|message|summar\w+|interpret\w*|explain)\b/.test(low), link = /\b(relate[sd]?|related|connect\w*|compar\w+|sequel|prequel|differen\w+|in common|versus|vs|fit(s)? (in|into)|same story)\b/.test(low), alb = /\b(albums?|ep|lp|mixtape|soundtrack)\b/.test(low);
         if (/\bwhat('?s| is| was) (this|it|the) (song|track|one) about\b/.test(low) || (mean && nm >= 1 && !/\blyrics?\b/.test(low)) || (link && (nm >= 2 || (nm >= 1 && here))) || (alb && (mean || link) && (here || nm >= 1))) add(15, alb ? 'album' : ''); }
       if (/\b(lyrics?|words to|what (are|were) they (saying|singing))\b/.test(low)) add(4, after(/\blyrics (?:of |for )(.+)$/i));
@@ -11129,9 +11129,9 @@
       if (/\bplaylists?\b/.test(low) && !plans.some(p => p.id === 9)) add(8, after(/\b(?:in|on|from|of|called|named) (?:my |the )?(.{2,40}?) playlist\b/i) || after(/\bplaylist (?:called|named) (.+)$/i));
       if (/\b(most played|listen(ed)? (to )?(the )?most|top (songs?|tracks?|artists?)|favou?rite (songs?|tracks?|artists?)|play counts?|how (often|many times)|play history|my stats)\b/.test(low)) add(6, /artist/.test(low) ? 'artist' : 'song');
       if (/\bhow many (songs?|tracks?|videos?|playlists?|are tagged|have been tagged)\b|\b(library|collection) (size|stats)\b|\bhow big is (my|the) (library|collection)\b/.test(low)) add(7, '');
-      try { const ws = vibeWordsOf(t); if (ws.length && /\b(songs?|tracks?|music|tunes|anything|something|some|any|got|have|find|show|which|playlist|want|need|hear|listen)\b/.test(low)) add(5, ws.join(' ')); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      try { const ws = vibeWordsOf(t); if (ws.length && /\b(songs?|tracks?|music|tunes|anything|something|some|any|got|have|find|show|which|playlist|want|need|hear|listen)\b/.test(low)) add(5, ws.join(' ')); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       if (/\b(do i have|have i got|got any|is there|are there|find|search( for)?|look(ing)? for)\b/.test(low) && !plans.some(p => p.id === 7)) add(2, after(/\b(?:by|from|called|named) (.+)$/i) || after(/\b(?:do i have|have i got|got any|find|search for|look for) (?:any |some |a |the |songs? |tracks? )*(?:by |called |named )?(.+)$/i));
-      if (/\b(tempo|bpm|key|genre|mood|how fast|who (sings|sang|is the artist|made)|tell me about|info(rmation)? (on|about))\b/.test(low) && (/\b(this|that|it|current|playing)\b/.test(low) || (() => { try { return (blNamed(t) || []).length > 0; } catch (e) { return false; } })())) add(3, '');
+      if (/\b(tempo|bpm|key|genre|mood|how fast|who (sings|sang|is the artist|made)|tell me about|info(rmation)? (on|about))\b/.test(low) && (/\b(this|that|it|current|playing)\b/.test(low) || (() => { try { return (blNamed(t) || []).length > 0; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } })())) add(3, '');
       return plans;
     };
     const LK_MENU = 'You decide whether a music player assistant must look something up or do something in the player before replying. Reply with ONLY a number, or a number, a colon and a short search text. Menu:\n' +
@@ -11143,12 +11143,12 @@
     async function lookup(g, text, status) {
       const done = [], seen = new Set();
       // 1) Plain keyword rules: no AI call, nothing to wait for.
-      let kw = []; try { kw = lkKeywords(text) || []; } catch (e) { console.warn('keyword lookup failed', e); }
+      let kw = []; try { kw = lkKeywords(text) || []; } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('keyword lookup failed', e); }
       for (const p of kw.slice(0, 2)) {
         const tool = LK[p.id]; if (!tool) continue;
         const key = p.id + '|' + String(p.arg || '').toLowerCase(); if (seen.has(key)) continue; seen.add(key);
         status('Looking up ' + tool.what + '\u2026');
-        let out = ''; try { out = String(tool.run(p.arg, text) || ''); } catch (e) { console.warn('lookup tool failed', e); out = 'the lookup failed'; }
+        let out = ''; try { out = String(tool.run(p.arg, text) || ''); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('lookup tool failed', e); out = 'the lookup failed'; }
         done.push({ tool: tool.name + (p.arg ? '(' + p.arg + ')' : ''), out: out.slice(0, tool.cap ? tool.cap() : 600) });
       }
       if (done.length || !LK_TOPIC.test(text)) return done.map(d => d.tool + ': ' + d.out).join('\n');
@@ -11159,11 +11159,11 @@
           const ask = text + (done.length ? '\n[Already looked up: ' + done.map(d => d.tool + ' -> ' + d.out).join(' | ').slice(0, 300) + '. Reply 0 unless something else is still needed.]' : '');
           const o = await g([{ role: 'system', content: LK_MENU }, { role: 'user', content: ask }], { max_new_tokens: 24, do_sample: false, temperature: 0, top_k: 1, repetition_penalty: 1 });
           let r = o && o[0] && o[0].generated_text; r = Array.isArray(r) ? (r[r.length - 1] || {}).content : r; plan = lkParse(r);
-        } catch (e) { console.warn('lookup plan failed', e); }
+        } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('lookup plan failed', e); }
         if (!plan || !plan.id || !LK[plan.id]) break;
         const key = plan.id + '|' + plan.arg.toLowerCase(); if (seen.has(key)) break; seen.add(key);
         const tool = LK[plan.id]; status('Looking up ' + tool.what + '\u2026');
-        let out = ''; try { out = String(tool.run(plan.arg, text) || ''); } catch (e) { console.warn('lookup tool failed', e); out = 'the lookup failed'; }
+        let out = ''; try { out = String(tool.run(plan.arg, text) || ''); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('lookup tool failed', e); out = 'the lookup failed'; }
         done.push({ tool: tool.name + (plan.arg ? '(' + plan.arg + ')' : ''), out: out.slice(0, tool.cap ? tool.cap() : 600) });
       }
       return done.map(d => d.tool + ': ' + d.out).join('\n');
@@ -11173,32 +11173,32 @@
       blLastSent = text.toLowerCase();
       const direct = aiOnly && brainOn();                              // AI only: no keyword rules, commands or scripted replies
       if (!noEcho) add('me', text);
-      if (!direct) { try { blEquip(blPropFor(text)); } catch (e) { console.error(e); } }
+      if (!direct) { try { blEquip(blPropFor(text)); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); } }
       if (CRISIS.test(text)) { clearTimeout(blTr && blTr.timer); blTr = null; add('bot', CRISIS_MSG); return; }
       if (lyFix) {
         if (/^(?:done|end|exit|quit|finish(?:ed)?|that'?s all|that is all|save|save it|stop)[.!]*$/i.test(text)) { endLyFix(); return; }
-        if (agentOn() && text.split(/\s+/).length <= 5 && /^(?:pause|play|resume|next|skip|previous|prev|louder|quieter|volume|mute|unmute|rewind|forward|go back|repeat|faster|slower)\b/i.test(text)) { let hit = false; try { hit = smart(text); } catch (e) { console.error(e); } if (hit) return; }
+        if (agentOn() && text.split(/\s+/).length <= 5 && /^(?:pause|play|resume|next|skip|previous|prev|louder|quieter|volume|mute|unmute|rewind|forward|go back|repeat|faster|slower)\b/i.test(text)) { let hit = false; try { hit = smart(text); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); } if (hit) return; }
         await lfChat(text); return;
       }
       if (songTalk) {
         if (/^(?:done|end|exit|quit|stop talking|end (?:the )?(?:chat|talk)|that'?s all|that is all|bye|thanks,? that'?s all)[.!]*$/i.test(text)) { endSongTalk(); return; }
         // short player commands still run ("pause", "next", "louder", "rewind 10 seconds"); everything else is about the song
-        if (agentOn() && text.split(/\s+/).length <= 5 && /^(?:pause|play|resume|stop|next|skip|previous|prev|louder|quieter|volume|mute|unmute|rewind|forward|go back|repeat|shuffle|faster|slower)\b/i.test(text)) { let hit = false; try { hit = smart(text); } catch (e) { console.error(e); } if (hit) return; }
+        if (agentOn() && text.split(/\s+/).length <= 5 && /^(?:pause|play|resume|stop|next|skip|previous|prev|louder|quieter|volume|mute|unmute|rewind|forward|go back|repeat|shuffle|faster|slower)\b/i.test(text)) { let hit = false; try { hit = smart(text); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); } if (hit) return; }
         if (!brainOn() || (!gen && lsGet('ppvChatDl') !== '1')) { add('bot', 'Song Talk needs my AI brain. Turn it on in the assistant settings and download it first.'); return; }
         await songTalkReply(text); return;
       }
-      if (!noEcho && blTr) { try { if (blTreeText(text)) return; } catch (e) { console.error(e); blTr = null; } }
-      if (!blTr && !direct) { try { if (blTreeEntry(text)) return; } catch (e) { console.error(e); blTr = null; } }
-      if (!direct) try { if (roleplay(text)) return; } catch (e) { console.error(e); }
-      if (!direct) try { if (blNamedTalk(text)) return; } catch (e) { console.error(e); }
+      if (!noEcho && blTr) { try { if (blTreeText(text)) return; } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); blTr = null; } }
+      if (!blTr && !direct) { try { if (blTreeEntry(text)) return; } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); blTr = null; } }
+      if (!direct) try { if (roleplay(text)) return; } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); }
+      if (!direct) try { if (blNamedTalk(text)) return; } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); }
       { const tm = !direct && text.match(/^(?:my )?fav(?:ou?rite)? (?:topics?|subjects?|things? to talk about) (?:is|are)\s+(.{2,180}?)[.!]*$/i);
         if (tm) { const old = favTopics(), add1 = tm[1].trim(); setFavTopics(old && !old.toLowerCase().includes(add1.toLowerCase()) ? old + ', ' + add1 : old || add1); add('bot', 'Ooh, noted! I love talking about ' + add1 + '. Ask me anything!'); return; } }
-      if (agentOn() && !direct) { let hit = false; try { hit = smart(text); } catch (e) { console.error(e); hit = true; add('bot', 'Oops, that did not work: ' + e.message); } if (hit) return; }
-      if (!direct) try { if (tagTalk(text)) return; } catch (e) { console.error(e); }
-      if (!direct) try { if (blTalk(text)) return; } catch (e) { console.error(e); }
+      if (agentOn() && !direct) { let hit = false; try { hit = smart(text); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); hit = true; add('bot', 'Oops, that did not work: ' + e.message); } if (hit) return; }
+      if (!direct) try { if (tagTalk(text)) return; } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); }
+      if (!direct) try { if (blTalk(text)) return; } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); }
       const f = !direct && FAQ.find(x => x[0].test(text)); if (f) { const r = f[1]; add('bot', typeof r === 'function' ? r() : Array.isArray(r) ? pick(r) : r); return; }
-      if (agentOn() && !direct) { try { if (routeIntent(text)) return; } catch (e) { console.error(e); } }
-      if (agentOn() && !direct) { try { if (await semRoute(text)) return; } catch (e) { console.error(e); } }
+      if (agentOn() && !direct) { try { if (routeIntent(text)) return; } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); } }
+      if (agentOn() && !direct) { try { if (await semRoute(text)) return; } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); } }
       if (!brainOn()) { fallbackReply(text); return; }
       if (heavyBusy()) { add('bot', "I'm busy with a heavy job (split, lyrics or tagging), so I'm staying out of memory until it's done. Commands still work, and I can chat after."); return; }
       if (!gen && !dlOk && lsGet('ppvChatDl') !== '1') {
@@ -11224,14 +11224,14 @@
         r = String(r || acc).trim().replace(/\s+\n/g, '\n') || "Hmm, I lost my words. Try again?";
         const prevBot = (hist.filter(m => m.role === 'assistant').pop() || {}).content, nz = z => String(z || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
         if (prevBot && looksOk(r) && nz(r) === nz(prevBot)) {
-          try { const o2 = await g(msgs, Object.assign({}, opts, { streamer: undefined, temperature: 1.0, repetition_penalty: 1.3 })); let r2 = o2 && o2[0] && o2[0].generated_text; r2 = Array.isArray(r2) ? (r2[r2.length - 1] || {}).content : r2; if (r2 && looksOk(String(r2)) && nz(r2) !== nz(prevBot)) r = String(r2).trim(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+          try { const o2 = await g(msgs, Object.assign({}, opts, { streamer: undefined, temperature: 1.0, repetition_penalty: 1.3 })); let r2 = o2 && o2[0] && o2[0].generated_text; r2 = Array.isArray(r2) ? (r2[r2.length - 1] || {}).content : r2; if (r2 && looksOk(String(r2)) && nz(r2) !== nz(prevBot)) r = String(r2).trim(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
         }
         if (!looksOk(r)) { el.textContent = "Sorry, that came out as gibberish. Try again, or tap Clear."; return void (chatBusy = false); }   // never feed garbage back into the history
         r = finishSentence(r);
-        try { const A = window.__ppApi, tg = loadTags(), cu = A && A.currentIndex() >= 0 ? A.tracks()[A.currentIndex()] : null; r = fixNums(r, cu && tg[cu.dbId] && tg[cu.dbId].bpm ? [tg[cu.dbId].bpm] : Object.values(tg).map(x => x && x.bpm).filter(Boolean)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
-        el.textContent = r; try { vSpeak(r); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } hist.push({ role: 'user', content: text }, { role: 'assistant', content: r }); hist = memN() ? hist.slice(-2 * memN()) : [];
+        try { const A = window.__ppApi, tg = loadTags(), cu = A && A.currentIndex() >= 0 ? A.tracks()[A.currentIndex()] : null; r = fixNums(r, cu && tg[cu.dbId] && tg[cu.dbId].bpm ? [tg[cu.dbId].bpm] : Object.values(tg).map(x => x && x.bpm).filter(Boolean)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
+        el.textContent = r; try { vSpeak(r); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } hist.push({ role: 'user', content: text }, { role: 'assistant', content: r }); hist = memN() ? hist.slice(-2 * memN()) : [];
         if (!direct) moodChip(text);
-      } catch (e) { console.error(e); dlOk = false; el.textContent = "Oops, my brain would not load: " + e.message; }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); dlOk = false; el.textContent = "Oops, my brain would not load: " + e.message; }
       chatBusy = false; scrollDown(); cm('greet'); setTimeout(() => cm('idle'), 1300);
       idleUnload();   // hand the RAM back when idle (later on big-RAM phones, so the next message doesn't wait for a reload)
     }
@@ -11319,11 +11319,11 @@
     {
       const hs = document.createElement('style'); hs.textContent = 'html.bl-nohead .bl-top,html.bl-nohead #ppv-mrow{display:none!important}'; document.head.appendChild(hs);
       const hc = p.querySelector('#ppv-hdr'), apply = () => document.documentElement.classList.toggle('bl-nohead', !hc.checked);
-      try { hc.checked = localStorage.getItem('ppvBlHeaders') === '1'; } catch (e) {}
-      apply(); hc.onchange = () => { try { localStorage.setItem('ppvBlHeaders', hc.checked ? '1' : '0'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } apply(); };
+      try { hc.checked = localStorage.getItem('ppvBlHeaders') === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e);}
+      apply(); hc.onchange = () => { try { localStorage.setItem('ppvBlHeaders', hc.checked ? '1' : '0'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } apply(); };
     }
-    const bc = p.querySelector('#ppv-bub'); try { bc.checked = localStorage.getItem('ppvBlBubbles') === '1'; } catch (e) {}
-    bc.onchange = () => { try { localStorage.setItem('ppvBlBubbles', bc.checked ? '1' : '0'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } if (!bc.checked) { const f = document.getElementById('ppv-mfloat'), r = document.getElementById('bl-react'); f && (f.style.display = 'none'); r && r.classList.remove('show'); } };
+    const bc = p.querySelector('#ppv-bub'); try { bc.checked = localStorage.getItem('ppvBlBubbles') === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    bc.onchange = () => { try { localStorage.setItem('ppvBlBubbles', bc.checked ? '1' : '0'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } if (!bc.checked) { const f = document.getElementById('ppv-mfloat'), r = document.getElementById('bl-react'); f && (f.style.display = 'none'); r && r.classList.remove('show'); } };
     p.insertAdjacentHTML('beforeend', '<div class="ppv-bl-set"><label class="ppv-c" style="display:block;margin-top:8px"><input type="checkbox" id="ppv-chat-on"> Bloopy assistant (does things in the app, no AI download)</label>' +
       '<div class="ppv-note">Adds a Bloopy button. He can play music by mood, make mood and smart playlists, tag, split, get lyrics and control the player (volume, seek, speed, EQ, repeat\u2026). That all runs from the tagger and fixed rules, so it needs no chat AI.</div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-brain-on"> Chat brain: talk about anything with a tiny AI (optional, one-time download)</label>' +
@@ -11393,14 +11393,14 @@
       const ms = p.querySelector('#ppv-mem'), mv = p.querySelector('#ppv-mem-val'), memTxt = n => n === 0 ? 'none' : n + (n === 1 ? ' exchange' : ' exchanges');
       ms.value = mas.chat.memory.get(); mv.textContent = memTxt(+ms.value);
       ms.oninput = () => { const n = mas.chat.memory.set(ms.value); mv.textContent = memTxt(n); };
-      const ag = p.querySelector('#ppv-agent-on'); try { ag.checked = localStorage.getItem('ppvAgent') !== '0'; } catch (e) { ag.checked = true; }
-      ag.onchange = () => { try { localStorage.setItem('ppvAgent', ag.checked ? '1' : '0'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
-      if (navigator.gpu) cl.style.display = 'block'; try { cg.checked = localStorage.getItem('ppvChatGpu') === '1'; } catch (e) {}
+      const ag = p.querySelector('#ppv-agent-on'); try { ag.checked = localStorage.getItem('ppvAgent') !== '0'; } catch(e){globalThis.ppCaught&&ppCaught(e); ag.checked = true; }
+      ag.onchange = () => { try { localStorage.setItem('ppvAgent', ag.checked ? '1' : '0'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
+      if (navigator.gpu) cl.style.display = 'block'; try { cg.checked = localStorage.getItem('ppvChatGpu') === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e);}
       { const lg = p.querySelector('#ppv-lmgpu'), ll = p.querySelector('#ppv-lmgpul');
-        if (NATIVE && lg && ll) { ll.style.display = 'block'; try { lg.checked = localStorage.getItem('ppvLmGpu') !== '0'; } catch (e) { lg.checked = true; }
-          lg.onchange = () => { try { localStorage.setItem('ppvLmGpu', lg.checked ? '1' : '0'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }; } }
-      cg.onchange = () => { try { localStorage.setItem('ppvChatGpu', cg.checked ? '1' : '0'); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
-      p.querySelector('#ppv-chatfree').onclick = async () => { try { await mas.chat.free(); status('Chat download removed.'); markOn(); } catch (e) { status('Error: ' + errText(e)); } }; }
+        if (NATIVE && lg && ll) { ll.style.display = 'block'; try { lg.checked = localStorage.getItem('ppvLmGpu') !== '0'; } catch(e){globalThis.ppCaught&&ppCaught(e); lg.checked = true; }
+          lg.onchange = () => { try { localStorage.setItem('ppvLmGpu', lg.checked ? '1' : '0'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }; } }
+      cg.onchange = () => { try { localStorage.setItem('ppvChatGpu', cg.checked ? '1' : '0'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
+      p.querySelector('#ppv-chatfree').onclick = async () => { try { await mas.chat.free(); status('Chat download removed.'); markOn(); } catch(e){globalThis.ppCaught&&ppCaught(e); status('Error: ' + errText(e)); } }; }
     p.insertAdjacentHTML('beforeend', '<div class="ppv-bl-set"><div style="margin-top:10px"><b>Bloopy voice and listening</b></div>' +
       '<label class="ppv-c" style="display:block"><input type="checkbox" id="ppv-mini-on"> Smarter understanding (MiniLM, ~25 MB download)</label>' +
       '<div class="ppv-note">Loose wording finds the right command, and songs can be requested by meaning, like something for a rainy drive. Needs the assistant on.</div>' +
@@ -11428,7 +11428,7 @@
       const who = g('ppv-voice-who'), when = g('ppv-voice-when');
       who.innerHTML = V.list.map(([k, n]) => '<option value="' + k + '">' + n + '</option>').join(''); who.value = V.who(); when.value = V.when();
       who.onchange = () => V.setWho(who.value); when.onchange = () => V.setWhen(when.value);
-      g('ppv-voicefree').onclick = async () => { try { await V.free(); sync(); status('Voice downloads removed.'); } catch (e) { status('Error: ' + errText(e)); } };
+      g('ppv-voicefree').onclick = async () => { try { await V.free(); sync(); status('Voice downloads removed.'); } catch(e){globalThis.ppCaught&&ppCaught(e); status('Error: ' + errText(e)); } };
       sync(); }
     // Smaller split tracks stays in Custom, above Speed-ups, where the owner asked for it (Dec 19).
     // Keep the pill attached: if it's ever detached (or was never in the page), put it back in the quick bar
@@ -11451,8 +11451,8 @@
     let whyOpen = false;
     const copyText = async (txt, btn) => {
       let ok = false;
-      try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
-        try { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e2) { }
+      try { await navigator.clipboard.writeText(txt); ok = true; } catch(e){globalThis.ppCaught&&ppCaught(e);
+        try { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch(e2){globalThis.ppCaught&&ppCaught(e2); }
       }
       btn.textContent = ok ? 'Copied' : 'Press and hold the text to copy it';
       setTimeout(() => { btn.textContent = 'Copy'; }, 1800);
@@ -11481,14 +11481,14 @@
       d.style.display = whyOpen ? '' : 'none';
       if (dt.textContent !== why) dt.textContent = why;   // only when it changes: keeps a selection alive
     };
-    const status = t => { paint(st, t); document.querySelectorAll('.ppv-stx').forEach(e => paint(e, t)); if (/^(Done|Error)/.test(t)) holdUntil = Date.now() + 5000; mas.react(t); }, ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } };
+    const status = t => { paint(st, t); document.querySelectorAll('.ppv-stx').forEach(e => paint(e, t)); if (/^(Done|Error)/.test(t)) holdUntil = Date.now() + 5000; mas.react(t); }, ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
     const nnc = $('#ppv-nnc'); if (NATIVE) { $('#ppv-nn').style.display = 'block'; nnc.checked = ls('ppvNnapi') !== '0'; nnc.onchange = () => { ls('ppvNnapi', nnc.checked ? '1' : '0'); syncTn(); }; }
     const tnc = $('#ppv-tnc'), rtc = $('#ppv-rtc'), w8c = $('#ppv-w8c'), syncTn = () => { $('#ppv-tn').style.opacity = nnc.checked ? 1 : .4; tnc.disabled = !nnc.checked; $('#ppv-rt').style.opacity = nnc.checked ? 1 : .4; rtc.disabled = !nnc.checked; $('#ppv-w8').style.opacity = nnc.checked ? 1 : .4; w8c.disabled = !nnc.checked; };
     if (NATIVE) { $('#ppv-tn').style.display = 'block'; tnc.checked = ls('ppvTune') === '1'; tnc.onchange = () => ls('ppvTune', tnc.checked ? '1' : '0'); syncTn(); }
     if (NATIVE) {   // turning it on also forgets what was remembered so far (native verdicts and the page's own CPU marks)
       $('#ppv-rt').style.display = 'block'; rtc.checked = ls('ppvRetry') === '1';
       $('#ppv-w8').style.display = 'block'; w8c.checked = ls('ppvW8') === '1'; w8c.onchange = () => ls('ppvW8', w8c.checked ? '1' : '0');   // off by default: the original 16-bit file
-      rtc.onchange = () => { ls('ppvRetry', rtc.checked ? '1' : '0'); if (rtc.checked) { try { NP.clearTune(); Object.keys(localStorage).filter(k => /^ppvAccel2?_/.test(k) || k === 'ppvCpuOnly').forEach(k => localStorage.removeItem(k)); cpuOnly.clear(); } catch (e) { if (typeof ppCaught === 'function') ppCaught(e); } } };
+      rtc.onchange = () => { ls('ppvRetry', rtc.checked ? '1' : '0'); if (rtc.checked) { try { NP.clearTune(); Object.keys(localStorage).filter(k => /^ppvAccel2?_/.test(k) || k === 'ppvCpuOnly').forEach(k => localStorage.removeItem(k)); cpuOnly.clear(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); } } };
       syncTn();
     }
     if (NATIVE && NP && NP.lastNpuFail) {   // the last NPU error, saved when it happened: still readable and copyable after a crash
@@ -11514,7 +11514,7 @@
       const st = $('#ppv-surpst'); st.checked = ls('ppvSurpStems') === '1'; st.onchange = () => ls('ppvSurpStems', st.checked ? '1' : '0');
       const kb = [...document.querySelectorAll('.ppv-sk')], cur = (ls('ppvSurpKinds') || 'instrumental,vocals').split(',');
       kb.forEach(c => { c.checked = cur.includes(c.value); c.onchange = () => ls('ppvSurpKinds', kb.filter(x => x.checked).map(x => x.value).join(',') || '-'); });
-      setTimeout(() => { try { window.__ppApi.syncSplitPlaylist(); } catch (e) {} }, 4000); }
+      setTimeout(() => { try { window.__ppApi.syncSplitPlaylist(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }, 4000); }
     const mkpl = $('#ppv-mkpl'), pltab = $('#ppv-pltab');
     const syncPl = () => { pltab.disabled = !mkpl.checked; $('#ppv-tabl').style.opacity = mkpl.checked ? 1 : .5; };
     mkpl.checked = ls('ppvMkPl') === '1'; pltab.checked = ls('ppvPlTab') === '1'; syncPl();
@@ -11543,7 +11543,7 @@
     const picked = () => [...p.querySelectorAll('#ppv-stems input:checked')].map(i => i.value);
     // ---- Custom stems: tracks the person builds by picking which separated stems go into them (several per split). Each is mixed
     // from those stems and saved as an extra track, besides the stems ticked above. Saved per model (the stems differ between models).
-    const custLoad = id => { try { const a = JSON.parse(ls('ppvCustomStems_' + id) || '[]'); return Array.isArray(a) ? a.filter(c => c && c.name && Array.isArray(c.parts)) : []; } catch (e) { return []; } };
+    const custLoad = id => { try { const a = JSON.parse(ls('ppvCustomStems_' + id) || '[]'); return Array.isArray(a) ? a.filter(c => c && c.name && Array.isArray(c.parts)) : []; } catch(e){globalThis.ppCaught&&ppCaught(e); return []; } };
     const custSave = (id, a) => ls('ppvCustomStems_' + id, JSON.stringify(a));
     const custActive = id => { const names = stemNames(id); return custLoad(id).filter(c => c.on !== false).map(c => ({ name: c.name, parts: c.parts.filter(n => names.includes(n)) })).filter(c => c.parts.length); };
     const cs = { name: '', parts: [] };
@@ -11646,7 +11646,7 @@
               ls('ppvMegaInst', megaPicked().concat(k).join(','));
               status(megaName(k) + ' downloaded. Tick it below to split it out.'); holdUntil = Date.now() + 4000;
             }
-          } catch (e) { status('Error: ' + errText(e)); holdUntil = Date.now() + 8000; }
+          } catch(e){globalThis.ppCaught&&ppCaught(e); status('Error: ' + errText(e)); holdUntil = Date.now() + 8000; }
           megaBusy = false;
           refresh();
         });
@@ -11720,7 +11720,7 @@
       splitting = true; heavyJob = true; go.disabled = true; go.style.display = 'none'; bar.style.width = '0'; let wl = null;
       if (NATIVE) NP.keepAlive({ on: true }).catch(() => {});
       try {
-        if (LV() && LV().wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch (e) {} }
+        if (LV() && LV().wake && navigator.wakeLock) { try { wl = await navigator.wakeLock.request('screen'); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
         const id = sel.value, want = picked(), cust = custActive(id), engWant = [...new Set(want.concat(...cust.map(c => c.parts)))];
         if (!t) throw new Error('Play or select a track first.');
         if (!engWant.length) throw new Error(id === 'mega' && !megaPicked().length ? 'Download at least one instrument in the Mega list first.' : 'Tick at least one stem.');
@@ -11733,12 +11733,12 @@
         const skeptic = async j => {
           let cues = null, label = 'Whisper Base';
           try {
-            let pk = false; try { pk = NATIVE && (await NP.exists({ id: PK_FILES[0][0] })).ready && (await NP.exists({ id: PK_FILES[1][0] })).ready; } catch (e) {}
+            let pk = false; try { pk = NATIVE && (await NP.exists({ id: PK_FILES[0][0] })).ready && (await NP.exists({ id: PK_FILES[1][0] })).ready; } catch(e){globalThis.ppCaught&&ppCaught(e);}
             if (pk) label = 'Parakeet';
             status('Listening for clear words (' + label + ')…');
             cues = await transcribeRun(t, { size: pk ? 'parakeet' : 'base_en', lang: '', task: 'transcribe', clean: true, acc: 0, strength: +sl.value, lv: LV(), x: j.x16 }, status);
-          } catch (e) { console.warn('word check failed', e); j.note = ((j.note || '') + ' The word check could not run (' + errText(e) + ').').trim(); }
-          finally { if (asr) { try { await asr.dispose(); } catch (e) {} asr = null; asrId = ''; } }
+          } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('word check failed', e); j.note = ((j.note || '') + ' The word check could not run (' + errText(e) + ').').trim(); }
+          finally { if (asr) { try { await asr.dispose(); } catch(e){globalThis.ppCaught&&ppCaught(e);} asr = null; asrId = ''; } }
           if (!cues) return;
           const JUNK = /^(thank you|thanks for watching|thanks|you|bye|okay|oh|ah|mm+|hmm+|la+|ooh+|woo+)\W*$/i, spans = [];
           for (const c of cues) {
@@ -11768,8 +11768,8 @@
           const x32 = await decodeMono(url, 32000);
           let inst = null;
           try { for (const u of rest || []) { const y = await decodeMono(u, 32000); if (!inst) inst = y; else for (let i = 0, n = Math.min(inst.length, y.length); i < n; i++) inst[i] += y[i]; } }
-          catch (e) { console.warn('level judge: could not read the other stems', e); inst = null; }
-          let lyr = null; try { let tg = null; try { tg = loadTags()[t.dbId]; } catch (e) {} const ls1 = subtitleSpans(t.dbId, 3, x32.length / 32000, tg); if (ls1 && ls1.spans) lyr = ls1.spans; } catch (e) {}
+          catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('level judge: could not read the other stems', e); inst = null; }
+          let lyr = null; try { let tg = null; try { tg = loadTags()[t.dbId]; } catch(e){globalThis.ppCaught&&ppCaught(e);} const ls1 = subtitleSpans(t.dbId, 3, x32.length / 32000, tg); if (ls1 && ls1.spans) lyr = ls1.spans; } catch(e){globalThis.ppCaught&&ppCaught(e);}
           const j = await judgeStem(x32, status, LV(), { inst, lyr });
           await skeptic(j);
           const ref = { cut: [], left: j.unsure, note: j.note ? ' ' + j.note : '' }; let kept = [];   // unsure parts go straight to you (transcriber referees were too slow)
@@ -11793,7 +11793,7 @@
           const toUrl = e => URL.createObjectURL(e.blob || encode(e).blob);
           const vu = toUrl(res.Vocals); let spans = null;
           const ru = (res.Instrumental ? ['Instrumental'] : Object.keys(res).filter(n => n !== 'Vocals')).map(n => toUrl(res[n]));
-          try { spans = await judge(vu, ru); } catch (e) { console.warn('vocal check failed', e); maskNote = ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
+          try { spans = await judge(vu, ru); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('vocal check failed', e); maskNote = ' Vocal check failed (' + errText(e) + '), so the stems were left as they came out.'; }
           ru.forEach(u => URL.revokeObjectURL(u));
           const m = spans ? makeMask(spans, 3) : null;
           const V = await decode(vu); URL.revokeObjectURL(vu);
@@ -11805,7 +11805,7 @@
         const custDone = [];
         if (cust.length) {
           status('Making custom stems…'); await tick();
-          for (const c of cust) { try { res[c.name] = await custMix(c, res); custDone.push(c.name); } catch (e) { console.warn('custom stem failed', e); maskNote += ' Custom stem ' + c.name + ' failed (' + errText(e) + ').'; } }
+          for (const c of cust) { try { res[c.name] = await custMix(c, res); custDone.push(c.name); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('custom stem failed', e); maskNote += ' Custom stem ' + c.name + ' failed (' + errText(e) + ').'; } }
           for (const n of engWant) if (!want.includes(n)) delete res[n];   // only needed for the custom stems
         }
         const outW = want.concat(custDone);
@@ -11819,7 +11819,7 @@
         for (const n of outW) { if (res[n]) { enc0[n] = res[n].blob ? res[n] : encode(res[n]); delete res[n]; } }
         let keepN = outW.filter(n => enc0[n]);
         if (skipSil.checked && keepN.length > 1) {
-          for (const n of keepN) { try { if (await stemSilent(enc0[n].blob)) silent.push(n); } catch (e) { console.warn('silence check failed', e); } }
+          for (const n of keepN) { try { if (await stemSilent(enc0[n].blob)) silent.push(n); } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('silence check failed', e); } }
           if (silent.length < keepN.length) { keepN = keepN.filter(n => !silent.includes(n)); silent.forEach(n => delete enc0[n]); }
           else silent.length = 0;
         }
@@ -11839,7 +11839,7 @@
           if (vid.checked && (t.kind === 'video' || t.convertedFromVideo)) {   // a song turned into audio with To MP3 still holds its video
             muxing = true;
             try { blob = await muxVideo(t.url, e.blob, f => status('Adding video to ' + n + '… ' + Math.round(f * 100) + '%')); ext = blob.type.includes('mp4') ? 'mp4' : 'webm'; }
-            catch (err) { console.error(err); vidFail++; blob = e.blob; ext = e.ext; }
+            catch(err){globalThis.ppCaught&&ppCaught(err); console.error(err); vidFail++; blob = e.blob; ext = e.ext; }
           }
           files.push(new File([blob], t.title + ' (' + n + ').' + ext, { type: blob.type }));
         }
@@ -11853,19 +11853,19 @@
             if (unp.test(keepN[k])) continue;
             const u = URL.createObjectURL(files[k]);
             try { const r = await basicPitch(u, status, 'Finding the notes in ' + keepN[k]); if (r.notes.length) parts.push({ name: keepN[k], notes: r.notes }); }
-            catch (e) { console.warn('Basic Pitch failed on', keepN[k], e); }
+            catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Basic Pitch failed on', keepN[k], e); }
             finally { URL.revokeObjectURL(u); }
           }
           if (parts.length) {
             const nm = t.title.replace(/[\\/:*?"<>|]+/g, '_') + ' (notes).mid', mb = midiFile(parts);
             try { if (window.ppSaveBlob) await window.ppSaveBlob(mb, nm); else { const a = document.createElement('a'); a.href = URL.createObjectURL(mb); a.download = nm; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
               midiNote = ' Notes saved as ' + nm + '.'; }
-            catch (e) { console.warn('saving the MIDI failed', e); midiNote = ' Saving the MIDI failed (' + errText(e) + ').'; }
+            catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('saving the MIDI failed', e); midiNote = ' Saving the MIDI failed (' + errText(e) + ').'; }
           } else midiNote = ' No notes found for MIDI.';
         }
         addSplit(files, { srcId: t.dbId, srcTitle: t.title, makePlaylist: mkpl.checked, showInTab: mkpl.checked && pltab.checked });
         status('Done. Added ' + files.length + ' split track' + (files.length > 1 ? 's' : '') + ' to Split tracks' + (mkpl.checked ? ' + a playlist.' : '.') + (window.__ppLastSep || '') + maskNote + midiNote + (silent.length ? ' Not saved, silent: ' + silent.join(', ') + '.' : '') + (vidFail ? ' ' + vidFail + ' stem' + (vidFail > 1 ? 's' : '') + ' saved as audio only (video failed).' : ''));
-      } catch (e) { console.error(e); status('Error: ' + errText(e)); if (window.ppToast) window.ppToast('Splitting failed: ' + errText(e)); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); status('Error: ' + errText(e)); if (window.ppToast) window.ppToast('Splitting failed: ' + errText(e)); }
       if (NATIVE) NP.keepAlive({ on: false }).catch(() => {});
       wl && wl.release().catch(() => {});
       splitting = false; heavyJob = false; go.disabled = false; go.style.display = ''; refresh();
@@ -11897,7 +11897,7 @@
       '.ppv-rv .rv-foot .rv-done{margin-left:auto!important;border:0!important;background:var(--accent,#6ee7d0)!important;color:#06231d!important;padding:0 22px!important}';
     function reviewClips(clips, x, nJ, cutMsg) {
       return new Promise(done => {
-        const pauseSong = () => { try { const A = window.__ppApi; A && A.pause && A.pause(); } catch (e) {} };
+        const pauseSong = () => { try { const A = window.__ppApi; A && A.pause && A.pause(); } catch(e){globalThis.ppCaught&&ppCaught(e);} };
         pauseSong();   // the song would play over the clips
         if (!document.getElementById('ppv-rv-css')) { const c = document.createElement('style'); c.id = 'ppv-rv-css'; c.textContent = RV_CSS; document.head.appendChild(c); }
         const fmt = s0 => Math.floor(s0 / 60) + ':' + String(Math.floor(s0 % 60)).padStart(2, '0');
@@ -11908,7 +11908,7 @@
         const box = document.createElement('div'); box.className = 'ppv-rv';
         let ctx = null, src = null, playing = -1, t0 = 0, off = 0, raf = 0;
         const PAD = 0.3;
-        const stop = () => { try { src && src.stop(); } catch (e) {} src = null; playing = -1; cancelAnimationFrame(raf); draw(); };
+        const stop = () => { try { src && src.stop(); } catch(e){globalThis.ppCaught&&ppCaught(e);} src = null; playing = -1; cancelAnimationFrame(raf); draw(); };
         const tickHead = () => {
           if (playing < 0 || !ctx) return;
           const k = C[playing], at = ctx.currentTime - t0 + off - PAD, i = Math.floor(at / k.B);
@@ -11929,7 +11929,7 @@
           ctx.resume && ctx.resume(); t0 = ctx.currentTime; src.start(); playing = i; draw(); tickHead();
         };
         const finish = () => {
-          stop(); try { ctx && ctx.close(); } catch (e) {} box.remove();
+          stop(); try { ctx && ctx.close(); } catch(e){globalThis.ppCaught&&ppCaught(e);} box.remove();
           const out = [];
           C.forEach(k => { for (let i = 0; i < k.n;) { if (!k.keep[i]) { i++; continue; } let j = i; while (j < k.n && k.keep[j]) j++; out.push([k.c.a + i * k.B, k.c.a + j * k.B]); i = j; } });
           done(out);
@@ -11972,7 +11972,7 @@
     }
     go.onclick = () => { const A = window.__ppApi; return splitTrack(A && A.tracks()[A.currentIndex()]); };
     window.__ppSplitTrack = t => splitTrack(t);
-    try { smartUI(p, { mas, status, LV, sel, sl, prog: f => { document.querySelectorAll('.ppv-bar-tag i').forEach(e => { e.style.width = (f * 100) + '%'; }); } }); } catch (e) { console.error(e); }
+    try { smartUI(p, { mas, status, LV, sel, sl, prog: f => { document.querySelectorAll('.ppv-bar-tag i').forEach(e => { e.style.width = (f * 100) + '%'; }); } }); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); }
     refresh();
   }
   // ================= Settings, Downloads: everything the app has downloaded, in one place =================
@@ -11984,7 +11984,7 @@
     const listEl = box.querySelector('#dl-installed'), availEl = box.querySelector('#dl-available'), sumEl = box.querySelector('#dl-summary');
     const TC = 'transformers-cache';
     const TR = () => window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.PPTranslate;
-    const LANG = (() => { try { return new Intl.DisplayNames(['en'], { type: 'language' }); } catch (e) { return null; } })();
+    const LANG = (() => { try { return new Intl.DisplayNames(['en'], { type: 'language' }); } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } })();
     const mb = b => b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b >= 1048576 ? Math.round(b / 1048576) + ' MB' : b > 0 ? Math.max(1, Math.round(b / 1024)) + ' KB' : '';
     const short = s => String(s || '').replace(/\s*\([^)]*\)\s*$/, '');
     const chat = () => window.__ppvChatModels || {};
@@ -12021,7 +12021,7 @@
             const g = groupOf(id);
             add(part ? { key: 'part', name: 'Unfinished downloads', kind: 'File' } : g, { where: part || qnn ? 'raw' : 'native', id, name: n, bytes: f.bytes });
           }
-        } catch (e) { console.warn('listModels failed', e); }
+        } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('listModels failed', e); }
       }
       try {                                                            // this page's own model store (every model in a browser; small extras in the app)
         const db = await idb();
@@ -12032,7 +12032,7 @@
             add(k === 'tg_manifest' ? groupOf('tg_') : groupOf(k), { where: 'idb', id: k, bytes }); c.continue(); };
           q.onerror = () => res();
         });
-      } catch (e) { console.warn('model store scan failed', e); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('model store scan failed', e); }
       try {                                                            // transformers.js downloads (chat in a browser, voice, embeddings, web Whisper)
         if (window.caches && (await caches.has(TC))) {
           const c = await caches.open(TC);
@@ -12045,12 +12045,12 @@
             add({ key: 'tc:' + repo, name, kind: 'AI' }, { where: 'cache', url: req.url, bytes });
           }
         }
-      } catch (e) { console.warn('cache scan failed', e); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('cache scan failed', e); }
       if (NATIVE && TR() && TR().listPacks) {
         try { for (const l of (await TR().listPacks()).packs || []) add({ key: 'tr:' + l, name: 'Translation: ' + ((LANG && LANG.of(l)) || l), kind: 'Language pack' }, { where: 'lang', id: l, bytes: 0 }); }
-        catch (e) { console.warn('listPacks failed', e); }
+        catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('listPacks failed', e); }
       }
-      if (free == null) { try { const est = navigator.storage && await navigator.storage.estimate(); if (est) free = est.quota - est.usage; } catch (e) {} }
+      if (free == null) { try { const est = navigator.storage && await navigator.storage.estimate(); if (est) free = est.quota - est.usage; } catch(e){globalThis.ppCaught&&ppCaught(e);} }
       return { groups: [...groups.values()].sort((a, b) => b.bytes - a.bytes), free };
     }
 
@@ -12062,9 +12062,9 @@
           else if (it.where === 'idb') await idbDel(it.id);
           else if (it.where === 'cache') await (await caches.open(TC)).delete(it.url);
           else if (it.where === 'lang') await TR().deletePack({ lang: it.id });
-        } catch (e) { console.warn('remove failed', it, e); }
+        } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('remove failed', it, e); }
       }
-      if (g.key === 'tag') { try { await resetHeads(); } catch (e) {} }
+      if (g.key === 'tag') { try { await resetHeads(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
     }
 
     // ---------- what can be installed ----------
@@ -12077,7 +12077,7 @@
       }
       if (NATIVE) {
         for (const s of Object.keys(WH)) {
-          if (WH[s][2] && WH[s][2].pk) out.push({ key: 'pk', name: 'Lyrics and subtitles: Parakeet', size: '~650 MB', installed: has('pk'), install: async st => { await pkFiles(st); try { await pkVocab(); } catch (e) {} } });
+          if (WH[s][2] && WH[s][2].pk) out.push({ key: 'pk', name: 'Lyrics and subtitles: Parakeet', size: '~650 MB', installed: has('pk'), install: async st => { await pkFiles(st); try { await pkVocab(); } catch(e){globalThis.ppCaught&&ppCaught(e);} } });
           else out.push({ key: 'wh:' + s, name: 'Lyrics and subtitles: Whisper ' + short(WH[s][1]), size: (/\(~?([^,)]*)/.exec(WH[s][1]) || [])[1] || '',
             installed: has('wh:' + s), install: st => whNativeFiles(s, st, false) });
         }
@@ -12088,7 +12088,7 @@
         }
       }
       out.push({ key: 'tag', name: 'Auto-tagging (genre, mood, instruments)', size: '~60 MB', installed: has('tag'), install: async st => {
-        for (const k of Object.keys(TAG_FILES)) { try { await ensureTagFile(k, st, true); } catch (e) { if (k !== 'tg_hgenre' && k !== 'tg_effstyle') throw e; } }
+        for (const k of Object.keys(TAG_FILES)) { try { await ensureTagFile(k, st, true); } catch(e){globalThis.ppCaught&&ppCaught(e); if (k !== 'tg_hgenre' && k !== 'tg_effstyle') throw e; } }
         await loadHeads(st, true);
       } });
       return out;
@@ -12153,7 +12153,7 @@
         const c = (availEl._cat || []).find(x => x.key === key); if (!c) return;
         busy = true; box.querySelectorAll('[data-dl]').forEach(x => x.disabled = true); say('Starting…');
         try { await c.install(t => say(String(t))); say('Installed.'); }
-        catch (err) { say('Install failed: ' + errText(err)); busy = false; box.querySelectorAll('[data-dl]').forEach(x => x.disabled = false); return; }
+        catch(err){globalThis.ppCaught&&ppCaught(err); say('Install failed: ' + errText(err)); busy = false; box.querySelectorAll('[data-dl]').forEach(x => x.disabled = false); return; }
         busy = false; render();
       }
     });
@@ -12465,7 +12465,7 @@
       try {                                                             // Basic Pitch first (bass: E1 to G4); the signal maths if it fails
         const o = await bpRun(x, status, 'Finding the ' + kind + ' notes'), notes = bpNotes(o, kind === 'bass' ? 28 : null, kind === 'bass' ? 68 : null);
         if (notes.length) { x = null; return { notes, dur }; }
-      } catch (e) { console.warn('Basic Pitch failed, using the signal maths', e); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Basic Pitch failed, using the signal maths', e); }
       const notes = await pitchedNotes(x, kind);
       x = null;
       return { notes, dur };
@@ -12483,7 +12483,7 @@
   };
 
   window.PPVocals = { tagParts: true, basicPitch, midiFile, muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
-  const boot = () => { try { ui(); } catch (e) { console.error(e); } };
+  const boot = () => { try { ui(); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); } };
   if (typeof document !== 'undefined' && document.body) boot();
   else if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', boot);
 })();
