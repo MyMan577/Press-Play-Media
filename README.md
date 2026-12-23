@@ -20,7 +20,7 @@ It started as one small HTML file. It has since grown into a full media player w
 - Trim and export clips
 
 **Making it yours**
-- Audio visualizers and several player layouts
+- Audio visualizers and several player layouts, plus My player: a layout you build yourself, with every control and widget where you want it
 - Backgrounds, fonts, a quick bar you can arrange, keyboard shortcuts and touch gestures
 
 **Extras**
