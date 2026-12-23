@@ -186,7 +186,7 @@ function describe(so, s, e, sp, inf, ear){
   f.loud = ld; f.quiet = -ld; f.rise = B.clamp((db10(mean(a.slice(half))) - db10(mean(a.slice(0, half)))) / 4, -1.5, 2.5); f.peak = B.clamp((db10(hi) - db10(r) - 3) / 2, -1.5, 2.5);
   f.hits = B.clamp(((ws.length || on.length) - 3.5) / 1.5, -1.5, 2); f.rep = tk.length > 1 ? B.clamp((1 - new Set(tk).size / tk.length) * 3.6 - .4, -.4, 2.2) : -.3; f.fast = B.clamp(((inf.bpm || 112) - 112) / 28, -1.5, 2) + (ws.length ? B.clamp(ws.length / (e - s) - 2.5, -1, 1) * .4 : 0);
   var ca = ear ? inf.a * .3 + ear.a * .7 + ld * .05 : inf.a + ld * .14, cv = ear ? inf.v * .3 + ear.v * .7 : inf.v;
-  return { f:f, pick:pick, text:sp ? sp.text : '', key:so.t.dbId + '|' + s.toFixed(1), hits:h, type:B.typeOf(ca, cv), ts:ts.map(function(x){ return +x.toFixed(2); }), pk:+(pk * HOP).toFixed(2), s:s, e:e, ear:ear, here:here.ins, hv:here.sing };
+  return { f:f, pick:pick, text:sp ? sp.text : '', key:so.t.dbId + '|' + s.toFixed(1), hits:h, st:inf.st, type:B.typeOf(ca, cv), ts:ts.map(function(x){ return +x.toFixed(2); }), pk:+(pk * HOP).toFixed(2), s:s, e:e, ear:ear, here:here.ins, hv:here.sing };
 }
 // The clip, heard by the app's own models: the tagger (instruments, singing, moods, themes) and Sound Search (42 emotions). Whichever are
 // on the phone. The clip is looped to about 12 seconds, since the tagger works in two-second steps.
@@ -293,11 +293,11 @@ async function longer(s){
 // ---------------- what a move is, in words ----------------
 // Moves have no names of their own: the player's line is the name, and this says what it does.
 function descr(mv){ var q = M[mv.id], n = mv.at ? mv.at.length : 0, s = q.d; if (n && q.sh && B.WHENT[q.t]) s = s.replace(' ' + B.WHENT[q.t], ''); if (n && q.c !== 'X' && !q.sh) s = s.replace(/^(Several|One) (quick |big )?hits?[^.]*\.\s*/, ''); return s + (mv.tw ? ' ' + B.fxText(B.TWIST[mv.tw]) + '.' : '') + (q.all && q.c !== 'X' ? ' Hits both when two are out.' : ''); }
-function pow(mv){ return mv.p ? Math.round(mv.p * (1 + .15 * (mv.up || 0))) : 0; }
+function pow(mv){ var p = M[mv.id] ? M[mv.id].p : mv.p; return p ? Math.round(p * (1 + .15 * (mv.up || 0))) : 0; }
 // how hard it hits, as a bar: a number would only mean something next to the others
 function bar(mv){ var p = pow(mv); return p ? '<span class="pw" role="img" aria-label="Power ' + p + '"><i style="width:' + B.clamp(p / 1.8, 8, 100) + '%"></i></span>' : ''; }
 function sound2(q){ return q.c === 'L' ? 'Loud' : q.c === 'S' ? 'Smooth' : 'Trick'; }
-function facts(mv, left){ var q = M[mv.id]; if (q.x === 'turn') return ''; return sound2(q) + ', ' + (mv.a ? mv.a + '% to land' : 'never misses') + (q.sh ? '' : ', ' + (left != null ? left + ' of ' : '') + q.u + ' uses'); }
+function facts(mv, left){ var q = M[mv.id]; if (q.x === 'turn') return ''; return sound2(q) + ', ' + (q.a ? q.a + '% to land' : 'never misses') + (q.sh ? '' : ', ' + (left != null ? left + ' of ' : '') + q.u + ' uses'); }
 function plain(mv){ var k = mv.look || mv.ins && mv.ins[0] || 'voc'; k = k === 'voc' ? 'Voice' : B.WHY[k].charAt(0).toUpperCase() + B.WHY[k].slice(1); return k + ', ' + mmss(mv.s); }
 // every clip a song has; its Showtime as it is set now; and its other half, when that is what the Showtime is
 function all(id){ var b = S.b[id]; return b ? b.mv.concat(b.show ? [b.show] : [], b.two ? [b.two.turn].concat(b.two.mv) : []) : []; }
@@ -381,7 +381,7 @@ function moves(){
   $('mvn').textContent = me.t.title;
   $('mlist').innerHTML = '<p class="sub">The three with a star start the tour. The rest are earned on the way.</p>' + b.mv.map(function(mv, i){ return moveCard(mv, i, '<button class="st' + (L.indexOf(i) >= 0 ? ' on' : '') + '" data-star="' + i + '" aria-label="Start with this move">\u2605</button>'); }).join('') +
     (b.two ? '<div class="seg"><button data-tf="0"' + (b.tf ? '' : ' class="on"') + '>Showtime</button><button data-tf="1"' + (b.tf ? ' class="on"' : '') + '>Two-Faced</button></div>' : '') +
-    (b.tf && b.two ? moveCard(b.two.turn, 'turn') + b.two.mv.map(function(mv, i){ return moveCard(mv, 'f' + i); }).join('') : (b.show ? moveCard(b.show, 'show') : '<button class="shot" data-a="show"><b>' + (can ? 'Make its Showtime' : 'Unlock its Showtime') + '</b><span>One huge move, once a fight, when the hype is full.</span><u>' + (b.sh ? 'Unlocked' : !S.free ? 'Your first one is free' : pts == null ? 'Needs a newer Press Play' : PRICE + ' points. You have ' + pts + '.') + '</u></button>') + (b.two ? '' : twoCard(me, pts))) + '<div class="stw" style="--t:' + B.TYPE[b.tf && b.two ? b.two.type : me.type].c + '">' + types(b.tf && b.two ? b.two.type : me.type) + statBars(me.st) + '</div>'; arts($('mlist'));
+    (b.tf && b.two ? moveCard(b.two.turn, 'turn') + b.two.mv.map(function(mv, i){ return moveCard(mv, 'f' + i); }).join('') : (b.show ? moveCard(b.show, 'show') : '<button class="shot" data-a="show"><b>' + (can ? 'Make its Showtime' : 'Unlock its Showtime') + '</b><span>One huge move, once a fight, when the hype is full.</span><u>' + (b.sh ? 'Unlocked' : !S.free ? 'Your first one is free' : pts == null ? 'Needs a newer Press Play' : PRICE + ' points. You have ' + pts + '.') + '</u></button>') + (b.two ? '' : twoCard(me, pts))) + '<div class="stw" style="--t:' + B.TYPE[b.tf && b.two ? b.two.type : me.type].c + '">' + types(b.tf && b.two ? b.two.type : me.type) + statBars(B.geared(me.st, b.tf && b.two ? b.two.mv : b.mv)) + '</div>'; arts($('mlist'));
 }
 function twoCard(me, pts){ var ok = half(me).ok; return '<button class="shot two2" data-a="two">' + cover(me.id, 'half') + '<span><b>Two-Faced</b>Swap its Showtime for a switch into its other half, with a new type and five stronger moves.<u>' + (PPHub.has('two' + me.id) ? 'Unlocked' : pts == null ? 'Needs a newer Press Play' : (ok ? 'This song has two sides: ' : '') + TWO[ok ? 1 : 0] + ' points') + '</u></span></button>'; }
 $('mlist').addEventListener('click', function(e){
@@ -506,7 +506,7 @@ function looker(mv){
   var st = E.fx = { mv:mv, col:col, stage:new BeatFx.Stage(c, at, function(g){ at().forEach(function(p, i){ g.fillStyle = i ? '#4b3f38' : col; g.beginPath(); g.roundRect(p.x - p.w / 2 - 3, p.y - p.w / 2 - 3, p.w + 6, p.w + 6, 10); g.fill(); if (!i && im.complete && im.naturalWidth) g.drawImage(im, p.x - p.w / 2, p.y - p.w / 2, p.w, p.w); }); }) };
   im.onload = function(){ st.stage.wake(); }; if (u) im.src = u; st.stage.wake();
 }
-function aims(mv){ var q = M[mv.id]; return q && (q.c !== 'X' || q.fx.some(function(e){ return e.st || e.dn; }) || /^(leech|encore|mute|poison)$/.test(q.x || '')); }   // does it do something to the other side?
+function aims(mv){ var q = M[mv.id]; return q && (q.c !== 'X' || q.fx.some(function(e){ return e.st || e.dn; }) || /^(leech|encore|mute|poison|taunt|even)$/.test(q.x || '')); }   // does it do something to the other side?
 function lookGo(){ var x = E.fx; if (!x) return; x.stage.clear(true); x.stage.play({ from:0, kind:x.mv.look, col:x.col, t0:performance.now(), d:.9, hits:aims(x.mv) ? [.5] : [] }); clearTimeout(FXT); FXT = setTimeout(function(){ if (E && E.fx === x) x.stage.burst(aims(x.mv) ? 1 : 0, x.mv.look, x.col, .5); }, 500); }
 function tuned(){
   var T = E.tune, mv = T.mv; if (T.pre === 'own') { delete mv.at; delete mv.how; } else { mv.at = T.at.slice(); mv.how = T.how; }
@@ -641,7 +641,7 @@ function clear(){ S.run.pend = null; save(); }
 function face(c){                                                           // what is on a card: { c: colour, a: song, k: small line, n: title, d: text }
   var run = S.run, b = c.b != null && run.band[c.b], q = c.k === 'up' && b.mv[c.i];
   if (c.k === 'perk') return { c:'#ffd84a', k:'Perk', n:B.PERKS[c.id].n, d:B.PERKS[c.id].d }; if (c.k === 'heal') return { c:'#55d66b', k:'Rest', n:'Heal ' + Math.round(c.f * 100) + '%', d:'For the whole band. Knocked-out songs come back.' };
-  if (c.k === 'up') return { c:B.TYPE[q.ty].c, a:b.id, k:'Upgrade', n:q.name, d:M[q.id].c === 'X' ? 'Goes before other moves.' : q.p ? 'Power ' + pow(q) + ' becomes ' + Math.round(q.p * (1 + .15 * ((q.up || 0) + 1))) + '.' : '15% stronger.' };
+  if (c.k === 'up') return { c:B.TYPE[q.ty].c, a:b.id, k:'Upgrade', n:q.name, d:M[q.id].c === 'X' ? 'Goes before other moves.' : q.p ? 'Power ' + pow(q) + ' becomes ' + Math.round(M[q.id].p * (1 + .15 * ((q.up || 0) + 1))) + '.' : '15% stronger.' };
   return { c:B.TYPE[c.mv.ty].c, a:b.id, k:'New move', n:c.mv.name, d:descr(c.mv) };
 }
 function cardHtml(f, i, foot){ return '<button class="card" style="--c:' + f.c + ';--i:' + i + '" data-c="' + i + '"><span class="flip"><span class="bk"></span><span class="fr">' + (f.a ? cover(f.a) : '<span class="cov pkc">' + (f.k === 'Perk' ? '\u2605' : '+') + '</span>') + '<i>' + esc(f.k) + '</i><b>' + esc(f.n) + '</b><small>' + esc(f.d) + '</small>' + (foot || '') + '</span></span></button>'; }
@@ -715,7 +715,7 @@ function gone(w, how){ var el = $('s' + w); el.classList.add(how || 'out'); $('i
 function say(t, ms){ $('say').textContent = t; return wait(ms || Math.max(700, 340 + t.length * 16)); }
 function hpBar(r){ return '<i style="width:' + r * 100 + '%;background:' + hpc(r) + '"></i>'; }
 function panel(w){
-  var s = G.on[w]; if (!s) return; var hp = G.hp[s.id], tags = s.cond ? '<i class="b">' + B.COND[s.cond] + '</i>' : ''; if (s.v.daze) tags += '<i class="b">Dazed</i>'; if (s.v.rage) tags += '<i class="b">Angry</i>';
+  var s = G.on[w]; if (!s) return; var hp = G.hp[s.id], tags = s.cond ? '<i class="b">' + B.COND[s.cond] + '</i>' : ''; if (s.v.daze) tags += '<i class="b">Dazed</i>'; if (s.v.rage || s.v.taunt) tags += '<i class="b">Angry</i>'; if (s.v.aim) tags += '<i class="g">Wound up</i>'; if (s.v.spike) tags += '<i class="g">Barbed</i>'; if (s.v.bind) tags += '<i class="b">In a loop</i>';
   for (var k in s.b) if (s.b[k]) tags += '<i class="' + (s.b[k] > 0 ? 'g' : 'b') + '">' + B.STAT[k] + ' ' + (s.b[k] > 0 ? '+' : '\u2212') + Math.abs(s.b[k]) + '</i>';
   var p = $('i' + w); p.style.setProperty('--c', B.TYPE[s.type].c); p.innerHTML = '<div class="n"><b class="el">' + esc(s.name) + '</b>' + (w % 2 ? '' : '<span>' + hp + '/' + s.max + '</span>') + '</div><div class="hp">' + hpBar(hp / s.max) + '</div>' + types(s.type) + '<div class="tags">' + tags + '</div>'; $('s' + w).classList.toggle('sleep', s.cond === 'sleep'); $('s' + w).classList.toggle('sub', !!s.v.sub);
 }
