@@ -36,7 +36,7 @@
     if (sh.traded + t.stars > TRADE_CAP){ PP.toast('You can trade ' + Math.max(0, TRADE_CAP - sh.traded) + ' more ⭐ for Points today'); return; }
     if (!PP.spendStars(t.stars)){ PP.toast('You need ' + (t.stars - S.stars) + ' more ⭐ Stars'); return; }
     sh.traded += t.stars; PP.stat('trades', 1); PP.stat('tradedStars', t.stars);
-    try { window.__ppPoints.earn(t.pts, 'Star trade in the Playground', true); } catch(e){}
+    try { window.__ppPoints.earn(t.pts, 'Star trade in the Playground', true); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     PP.save(true); PP.chime(); PP.toast('▶️ Traded ' + t.stars + ' ⭐ for ' + t.pts + ' Press Play Points');
     rerender();
   }
@@ -81,7 +81,7 @@
     if (it.id === 'shards' && shards() === null){ PP.toast('The album is still loading. Try again in a moment.'); return; }
     var cost = price(it);
     if (!PP.spendStars(cost)){ PP.toast('You need ' + (cost - S.stars) + ' more ⭐ Stars'); return; }
-    var msg = null; try { msg = it.give(); } catch(e){}
+    var msg = null; try { msg = it.give(); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     if (msg === null){ S.stars += cost; S.spent -= cost; PP.save(true); PP.toast('That did not work. Your Stars were given back.'); rerender(); return; }
     today().n[id] = bought(id) + 1; PP.stat('shopBuys', 1); PP.save(true); PP.chime();
     if (msg) PP.toast(it.icon + ' ' + it.n + ': ' + msg);

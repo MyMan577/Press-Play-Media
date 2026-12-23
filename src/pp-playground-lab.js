@@ -13,7 +13,7 @@
   /* ------------------------------------------------------------------ shared synth */
   var AC = null, master = null, echoIn = null, noiseBuf = null;
   function audio(){
-    if (AC){ if (AC.state === 'suspended') { try { AC.resume(); } catch(e){} } return AC; }
+    if (AC){ if (AC.state === 'suspended') { try { AC.resume(); } catch(e){globalThis.ppCaught&&ppCaught(e);} } return AC; }
     try {
       var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
       AC = new C(); master = AC.createGain(); master.gain.value = 0.55;
@@ -24,7 +24,7 @@
       echoIn.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(master);
       noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
       var arr = noiseBuf.getChannelData(0); for (var i = 0; i < arr.length; i++) arr[i] = Math.random() * 2 - 1;
-    } catch(e){ AC = null; }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); AC = null; }
     return AC;
   }
   function osc(type, f, t, dur, vol, o){
@@ -242,7 +242,7 @@
     RR.floats.push({ x:(n.lane + 0.5) / 4, y:0.78, t:0, txt: perfect ? 'PERFECT' : 'GOOD', c: perfect ? '#6ee7d0' : '#ffd66e' });
     var f = LEADN[(n.lane * 2 + (RR.combo >> 2)) % 8] * (perfect ? 2 : 1);
     osc('triangle', f, AC.currentTime, 0.16, 0.18, { echo: RR.diff === 'deep' ? 0.4 : 0 });
-    try { if (navigator.vibrate) navigator.vibrate(8); } catch(e){}
+    try { if (navigator.vibrate) navigator.vibrate(8); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
   function rrTap(lane){
     if (!RR || RR.over) return;
@@ -399,7 +399,7 @@
       '<label style="display:flex;align-items:center;gap:10px;font-size:13px"><input type="checkbox" id="pgl-trailopt"' + (NB.trail ? ' checked' : '') + '> Sparkle trail that follows your finger across the whole app</label></div>';
     var cv = el.querySelector('#pgl-neb');
     cv.setAttribute('draggable', 'false'); cv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
-    cv.addEventListener('pointerdown', function(e){ e.preventDefault(); var r = cv.getBoundingClientRect(); nb.down = true; nb.px = nb.lastX = e.clientX - r.left; nb.py = nb.lastY = e.clientY - r.top; try { cv.setPointerCapture(e.pointerId); } catch(x){} });
+    cv.addEventListener('pointerdown', function(e){ e.preventDefault(); var r = cv.getBoundingClientRect(); nb.down = true; nb.px = nb.lastX = e.clientX - r.left; nb.py = nb.lastY = e.clientY - r.top; try { cv.setPointerCapture(e.pointerId); } catch(x){globalThis.ppCaught&&ppCaught(x);} });
     cv.addEventListener('pointermove', function(e){ if (!nb.down) return; var r = cv.getBoundingClientRect(); nb.px = e.clientX - r.left; nb.py = e.clientY - r.top; });
     ['pointerup', 'pointercancel'].forEach(function(t){ cv.addEventListener(t, function(){ nb.down = false; }); });
     cancelAnimationFrame(nb.raf); nb.raf = requestAnimationFrame(nbFrame);

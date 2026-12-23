@@ -17,7 +17,7 @@
     try {
       var all = window.PPVocals && window.PPVocals.loadTags ? window.PPVocals.loadTags() : {};
       return all[t.stemOf] || all[t.dbId] || {};
-    } catch (e) { return {}; }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; }
   }
   // The speed that brings the vocals to the backing's tempo. Double/half tempo counts as the same beat, so the
   // answer is always the smallest change (never more than about 40% either way).
@@ -88,10 +88,10 @@
   function beatOf(t, hint) {                                          // -> Promise<{bpm, phase}>, cached per track
     var key = 'ppBeat2:' + t.dbId + ':' + (hint || 0);
     if (beatMem[key]) return beatMem[key];
-    try { var sv = JSON.parse(localStorage.getItem(key) || 'null'); if (sv && sv.bpm > 0) return (beatMem[key] = Promise.resolve(sv)); } catch (e) {}
+    try { var sv = JSON.parse(localStorage.getItem(key) || 'null'); if (sv && sv.bpm > 0) return (beatMem[key] = Promise.resolve(sv)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     var p = decodeAt(t.url, A_SR, 1).then(function (buf) {
       var r = findBeat(onsetEnvelope(buf), hint), o = { bpm: r.bpm, phase: Math.round(r.phase * 1000) / 1000, conf: Math.round(r.conf * 100) / 100 };
-      try { localStorage.setItem(key, JSON.stringify(o)); } catch (e) {}
+      try { localStorage.setItem(key, JSON.stringify(o)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
       return o;
     });
     beatMem[key] = p; p.catch(function () { delete beatMem[key]; });
@@ -185,7 +185,7 @@
   var keepOn = false;
   function keep(on) {
     if (on === keepOn) return; keepOn = on;
-    try { var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.OnnxSeparator; if (P && P.keepAlive) P.keepAlive({ on: on, mode: 'play' }).catch(function () {}); } catch (e) {}
+    try { var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.OnnxSeparator; if (P && P.keepAlive) P.keepAlive({ on: on, mode: 'play' }).catch(function () {}); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
 
   function isVocals(t) { return !!t.stem && /\(vocals\)\s*$/i.test(t.title || ''); }
@@ -255,7 +255,7 @@
     document.body.appendChild(d);
     back = new Audio(); voc = new Audio();
     back.preload = voc.preload = 'auto';
-    try { voc.preservesPitch = true; } catch (e) {}
+    try { voc.preservesPitch = true; } catch(e){globalThis.ppCaught&&ppCaught(e);}
 
     $('ppm-close').onclick = close;
     $('ppm-voc').onchange = function () { load(true); };
@@ -292,7 +292,7 @@
     back.addEventListener('error', mediaErr('music', back));
     voc.addEventListener('error', mediaErr('vocals', voc));
   }
-  function toast(m) { try { var s = $('toast-stack'); if (!s) return; var e = document.createElement('div'); e.className = 'toast'; e.textContent = m; s.appendChild(e); setTimeout(function () { e.remove(); }, 3500); } catch (x) {} }
+  function toast(m) { try { var s = $('toast-stack'); if (!s) return; var e = document.createElement('div'); e.className = 'toast'; e.textContent = m; s.appendChild(e); setTimeout(function () { e.remove(); }, 3500); } catch(x){globalThis.ppCaught&&ppCaught(x);} }
 
   function byId(id) { var a = API(); return a ? a.tracks().filter(function (t) { return String(t.dbId) === String(id); })[0] : null; }
   function fill() {
@@ -322,7 +322,7 @@
     return ok;
   }
   function pairKey() { return 'ppMashup:' + $('ppm-voc').value + '>' + $('ppm-back').value; }
-  function remember() { try { localStorage.setItem(pairKey(), JSON.stringify({ n: st.nudge, r: st.rate })); } catch (e) {} }
+  function remember() { try { localStorage.setItem(pairKey(), JSON.stringify({ n: st.nudge, r: st.rate })); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
 
   function load(stop) {
     var v = byId($('ppm-voc').value), b = byId($('ppm-back').value);
@@ -332,7 +332,7 @@
     st.bpmV = +tv.bpm || 0; st.bpmB = +tb.bpm || 0;
     st.auto = autoRate(st.bpmV, st.bpmB);
     st.rate = st.auto; st.nudge = 0;
-    try { var sv = JSON.parse(localStorage.getItem(pairKey()) || 'null'); if (sv) { if (isFinite(sv.n)) st.nudge = sv.n; if (sv.r > 0.5 && sv.r < 2) st.rate = sv.r; } } catch (e) {}
+    try { var sv = JSON.parse(localStorage.getItem(pairKey()) || 'null'); if (sv) { if (isFinite(sv.n)) st.nudge = sv.n; if (sv.r > 0.5 && sv.r < 2) st.rate = sv.r; } } catch(e){globalThis.ppCaught&&ppCaught(e);}
     if (back.getAttribute('src') !== b.url) back.src = b.url;
     if (voc.getAttribute('src') !== v.url) voc.src = v.url;
     back.volume = st.bVol; voc.volume = st.vVol;
@@ -360,7 +360,7 @@
     var v = byId($('ppm-voc').value), b = byId($('ppm-back').value);
     if (!v || !b) return;
     var id = ++analyseId, hadSaved = false, info = $('ppm-info');
-    try { hadSaved = !!localStorage.getItem(pairKey()); } catch (e) {}
+    try { hadSaved = !!localStorage.getItem(pairKey()); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     var tv = tagsOf(v), tb = tagsOf(b), src = beatSource(v);
     info.innerHTML = tagInfo + ' <b>Finding the beat\u2026</b>';
     Promise.all([beatOf(src, +tv.bpm || 0), beatOf(b, +tb.bpm || 0)]).then(function (r) {
@@ -401,7 +401,7 @@
     var want = vocTarget(), dur = voc.duration;
     if (want < 0 || (isFinite(dur) && want >= dur)) { if (!voc.paused) voc.pause(); return; }
     var err = voc.currentTime - want;
-    if (hard || Math.abs(err) > 0.12) { try { voc.currentTime = want; } catch (e) {} voc.playbackRate = st.rate; }
+    if (hard || Math.abs(err) > 0.12) { try { voc.currentTime = want; } catch(e){globalThis.ppCaught&&ppCaught(e);} voc.playbackRate = st.rate; }
     else if (Math.abs(err) > 0.02) voc.playbackRate = st.rate * (err > 0 ? 0.97 : 1.03);   // ease back on to the beat without a jump
     else voc.playbackRate = st.rate;
     if (!back.paused && voc.paused) voc.play().catch(function () {});
@@ -416,7 +416,7 @@
     $('ppm-cur').textContent = fmt(back.currentTime);
   }
   function stopMainPlayer() {
-    try { var p = $('play-btn'); if (p && p.classList.contains('is-playing')) p.click(); } catch (e) {}
+    try { var p = $('play-btn'); if (p && p.classList.contains('is-playing')) p.click(); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
   function toggle() {
     if (!back.src) load(false);

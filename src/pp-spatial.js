@@ -18,9 +18,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var SR = 44100;
   var st = { mode: 'ears', side: 'L', sep: 1, what: 'vocals', secs: 8, bars: 8 };
-  try { var sv = JSON.parse(localStorage.getItem('ppSpatial') || 'null'); if (sv) for (var k in st) if (sv[k] != null) st[k] = sv[k]; } catch (e) {}
-  function saveSt() { try { localStorage.setItem('ppSpatial', JSON.stringify(st)); } catch (e) {} }
-  function toast(m) { try { var s = $('toast-stack'); if (!s) return; var e = document.createElement('div'); e.className = 'toast'; e.textContent = m; s.appendChild(e); setTimeout(function () { e.remove(); }, 3500); } catch (x) {} }
+  try { var sv = JSON.parse(localStorage.getItem('ppSpatial') || 'null'); if (sv) for (var k in st) if (sv[k] != null) st[k] = sv[k]; } catch(e){globalThis.ppCaught&&ppCaught(e);}
+  function saveSt() { try { localStorage.setItem('ppSpatial', JSON.stringify(st)); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
+  function toast(m) { try { var s = $('toast-stack'); if (!s) return; var e = document.createElement('div'); e.className = 'toast'; e.textContent = m; s.appendChild(e); setTimeout(function () { e.remove(); }, 3500); } catch(x){globalThis.ppCaught&&ppCaught(x);} }
 
   // ---------- songs and their stems ----------
   function tracks() { var a = API(); return a ? a.tracks() : []; }
@@ -147,7 +147,7 @@
       var sb = ctx.createBuffer(2, n, SR); sb.copyToChannel(still[0], 0); sb.copyToChannel(still[1], 1);
       var s2 = ctx.createBufferSource(); s2.buffer = sb; s2.connect(ctx.destination); s2.start(0);
     }
-    var iv = setInterval(function () { try { if (tick) tick(Math.min(1, ctx.currentTime / dur)); } catch (e) {} }, 300);
+    var iv = setInterval(function () { try { if (tick) tick(Math.min(1, ctx.currentTime / dur)); } catch(e){globalThis.ppCaught&&ppCaught(e);} }, 300);
     return ctx.startRendering().then(function (buf) { clearInterval(iv); return [buf.getChannelData(0), buf.getChannelData(1)]; }, function (e) { clearInterval(iv); throw e; });
   }
   function mono(ch) { var n = ch[0].length, o = new Float32Array(n); for (var i = 0; i < n; i++) o[i] = (ch[0][i] + ch[1][i]) * 0.5; return o; }
@@ -180,7 +180,7 @@
   function beatFor(t) {
     var M = window.PPMashup;
     if (!M || !M._beatOf) return Promise.reject(new Error('the beat finder is not loaded'));
-    var hint = 0; try { var tg = window.PPVocals && window.PPVocals.loadTags ? window.PPVocals.loadTags()[t.dbId] : null; hint = tg && tg.bpm || 0; } catch (e) {}
+    var hint = 0; try { var tg = window.PPVocals && window.PPVocals.loadTags ? window.PPVocals.loadTags()[t.dbId] : null; hint = tg && tg.bpm || 0; } catch(e){globalThis.ppCaught&&ppCaught(e);}
     return M._beatOf(t, hint);
   }
   // Builds the finished left/right for the chosen song and mode. part = null (whole song) or [fromSec, secs] (preview).
@@ -345,8 +345,8 @@
         .catch(function () { $('pps-tempo').textContent = 'Could not read the tempo.'; });
     }
   }
-  function stopPv() { if (pv) { try { pv.stop(); } catch (e) {} pv = null; } var b = $('pps-prev'); if (b) b.textContent = 'Preview 20 s'; }
-  function pauseMain() { try { var p = $('play-btn'); if (p && p.classList.contains('is-playing')) p.click(); } catch (e) {} }
+  function stopPv() { if (pv) { try { pv.stop(); } catch(e){globalThis.ppCaught&&ppCaught(e);} pv = null; } var b = $('pps-prev'); if (b) b.textContent = 'Preview 20 s'; }
+  function pauseMain() { try { var p = $('play-btn'); if (p && p.classList.contains('is-playing')) p.click(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
   function run(fn) {
     if (busy) return;
     busy = true; paint();

@@ -14,7 +14,7 @@
   var Plug = (isAndroid && Cap.Plugins) || {};
   var Player = Plug.PPPlayer, Lib = Plug.PPLibrary, Jobs = Plug.PPJobs;
   var pref = null;
-  try { pref = localStorage.getItem('ppNativeEngine'); } catch (e) {}
+  try { pref = localStorage.getItem('ppNativeEngine'); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   var enabled = !!(isAndroid && Player && Lib) && pref !== 'off';
 
   var N = { available: !!(isAndroid && Player && Lib), enabled: enabled, hooks: {} };
@@ -53,7 +53,7 @@
   // ---------- helpers ----------
   var wrappers = {};            // 'audio' | 'video' -> proxy
   var cur = null;               // state object of the wrapper that currently owns the native player
-  function norm(u) { try { return decodeURIComponent(String(u)); } catch (e) { return String(u); } }
+  function norm(u) { try { return decodeURIComponent(String(u)); } catch(e){globalThis.ppCaught&&ppCaught(e); return String(u); } }
   function sameUri(a, b) { return !!a && !!b && (String(a) === String(b) || norm(a) === norm(b)); }
   function now() { return performance.now(); }
   function emit(S, type, extra) {
@@ -62,7 +62,7 @@
       Object.defineProperty(ev, 'target', { value: S.proxy });   // app code compares e.target with media()
       if (extra) for (var k in extra) ev[k] = extra[k];
       S.raw.dispatchEvent(ev);
-    } catch (e) {}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
   function fakeRanges(S) {
     return { length: 1, start: function () { return 0; }, end: function () { return S.durMs >= 0 ? S.durMs / 1000 : 0; } };
@@ -90,7 +90,7 @@
       }).catch(function () {});
     })();
   }
-  function call(fn) { try { var p = fn(); if (p && p.catch) p.catch(function () {}); return p; } catch (e) { return Promise.resolve(); } }
+  function call(fn) { try { var p = fn(); if (p && p.catch) p.catch(function () {}); return p; } catch(e){globalThis.ppCaught&&ppCaught(e); return Promise.resolve(); } }
 
   // ---------- media-element facade ----------
   // A time skip (double-tap, +10 s button, arrow keys) may land on the nearest key frame up to this far from the target:
@@ -189,12 +189,12 @@
   // Video uses the normal web <video> (MEMC, CSS filters, no transparent WebView) unless the
   // "Native video player (beta)" setting is on (localStorage.ppNativeVideo = 'on'). The native layer is told the
   // same thing at every start, so the two sides can never disagree (that mismatch used to give a black picture).
-  var nativeVideo = false; try { nativeVideo = localStorage.getItem('ppNativeVideo') === 'on'; } catch (e) {}
+  var nativeVideo = false; try { nativeVideo = localStorage.getItem('ppNativeVideo') === 'on'; } catch(e){globalThis.ppCaught&&ppCaught(e);}
   if (enabled && Player && Player.setNativeVideo) call(function () { return Player.setNativeVideo({ on: nativeVideo }); });
   N.nativeVideoSetting = function () { return nativeVideo; };
   // Switching players needs a fresh page (every <video> wrapper is set up at load), so the setting reloads the app.
   N.setNativeVideo = function (on) {
-    try { localStorage.setItem('ppNativeVideo', on ? 'on' : 'off'); } catch (e) {}
+    try { localStorage.setItem('ppNativeVideo', on ? 'on' : 'off'); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     var done = function () { location.reload(); };
     if (!enabled || !Player || !Player.setNativeVideo) return done();
     var p = call(function () { return Player.setNativeVideo({ on: !!on }); });
@@ -362,7 +362,7 @@
     }
     var other = wrappers[S.kind === 'video' ? 'audio' : 'video'];
     if (other) deactivate(other.__pp);
-    if (S.kind === 'audio') { var wv = origGetById('video-el'); if (wv && !wv.__pp) { try { wv.pause(); } catch (e) {} } }
+    if (S.kind === 'audio') { var wv = origGetById('video-el'); if (wv && !wv.__pp) { try { wv.pause(); } catch(e){globalThis.ppCaught&&ppCaught(e);} } }
     var id = ++S.loadId;
     S.active = true; S.track = t; S.uri = null; S.ready = false; S.ended = false; S.playing = false; S.pwr = false;
     S.seeking = false; S.base = 0; S.baseAt = now(); S.durMs = NaN; S.vw = S.vh = 0; S.err = null; S.state = 'idle';
@@ -372,7 +372,7 @@
     S.loading = (async function () {
       var uri;
       try { uri = await ensureLocal(t); }
-      catch (e) {
+      catch(e){globalThis.ppCaught&&ppCaught(e);
         if (id !== S.loadId) return;
         deactivate(S);                                   // couldn't hand it to native: use the web engine
         call(function () { return Player.stop(); });
@@ -615,7 +615,7 @@
       if (s.alarm) return;                               // an alarm is playing its songs (AlarmActivity.kt): not ours to follow
       if (s.uri && S.uri && !sameUri(s.uri, S.uri) && N.hooks.syncTo) N.hooks.syncTo(s.uri);
       else applySnap(S, s);
-    } catch (e) {}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
   };
 
   // ---------- effects ----------
@@ -630,7 +630,7 @@
   };
   function pushFx(force) {
     if (!fxFn || !((cur && cur.active) || fxCompanion)) return;
-    var f; try { f = fxFn(); } catch (e) { return; }
+    var f; try { f = fxFn(); } catch(e){globalThis.ppCaught&&ppCaught(e); return; }
     var j = JSON.stringify(f);
     if (!force && j === fxLast) return;
     fxLast = j; call(function () { return Player.setFx(f); });
@@ -639,7 +639,7 @@
   // whenever the page is visible (sliders can move), or while native playback is running in the background
   // (auto-advance needs the next item queued). Hidden and idle = no timer, so the CPU can sleep.
   var fxTimer = 0;
-  function fxTick() { pushFx(false); try { pollFilter(); } catch (e) {} if (N.hooks.tick) { try { N.hooks.tick(); } catch (e) {} } }
+  function fxTick() { pushFx(false); try { pollFilter(); } catch(e){globalThis.ppCaught&&ppCaught(e);} if (N.hooks.tick) { try { N.hooks.tick(); } catch(e){globalThis.ppCaught&&ppCaught(e);} } }
   function syncFxTimer() {
     if (!fxFn) return;
     var want = !document.hidden || fxCompanion || !!(cur && cur.active && (cur.playing || cur.pwr));
@@ -658,11 +658,11 @@
   // The native player sends the spectrum of the sound that is audible right now (see VizClockSink), taken a little
   // ahead to cover the time the picture needs to reach the screen. vizTrim is the listener's own correction on top.
   var fftF = null, fftT = null, fftRate = 0, smooth = null, vizOn = false, VIZ_LEAD_MS = 45, vizTrim = 0;
-  try { vizTrim = Math.max(-300, Math.min(300, parseInt(localStorage.getItem('ppVizTrim'), 10) || 0)); } catch (e) {}
+  try { vizTrim = Math.max(-300, Math.min(300, parseInt(localStorage.getItem('ppVizTrim'), 10) || 0)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   /** Later (+) or earlier (-) bars, in ms. For speakers and headphones that do not report their own delay. */
   N.setVizTrim = function (ms) {
     vizTrim = Math.max(-300, Math.min(300, +ms || 0));
-    try { localStorage.setItem('ppVizTrim', String(vizTrim)); } catch (e) {}
+    try { localStorage.setItem('ppVizTrim', String(vizTrim)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     call(function () { return Player.setViz({ on: vizOn, leadMs: VIZ_LEAD_MS - vizTrim }); });
   };
   N.vizTrim = function () { return vizTrim; };
@@ -778,7 +778,7 @@
     document.documentElement.classList.toggle('pp-native-video', show);
     if (show !== lastShow) {                                           // let the page stop its own video effects (MEMC canvas)
       lastShow = show;
-      try { window.dispatchEvent(new CustomEvent('pp-native-video', { detail: { on: show } })); } catch (e) {}
+      try { window.dispatchEvent(new CustomEvent('pp-native-video', { detail: { on: show } })); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     }
     var r = { x: 0, y: 0, w: 0, h: 0, visible: false };
     if (show) {
@@ -807,7 +807,11 @@
     }
     // The page is only made see-through while the video box is actually on screen. With the player closed (a video
     // still loaded), the home screen, the custom background and everything else look exactly as normal.
-    markHole(show && r.visible ? S.raw : null);
+    // My player's editor keeps the page solid and shows a copy of the picture (cvStill in pp-widgets-canvas.js): the
+    // video stays where it was, out of sight, until the editor closes.
+    var hold = show && r.visible && !!document.body && document.body.classList.contains('pc-edit');
+    markHole(show && r.visible && !hold ? S.raw : null);
+    if (hold && lastRect && JSON.parse(lastRect).visible) { if (!rectTimer) rectTimer = setInterval(scheduleRect, 300); lastBoxKey = ''; return; }
     var j = JSON.stringify(r), moved = j !== lastRect;
     // Zoom and pan only change the scale and offset inside the same box. Those go to the renderer as they are (every frame
     // while a zoom eases or a finger pans), without the look under the box below: that look restyles the whole page, and
@@ -821,7 +825,7 @@
     // box. A look taken then hides nothing, so it also keeps looking for a while after the box last moved (and after any
     // animation on the page ends): the last look, on the settled page, is the one that counts.
     var t = now();
-    if (show && r.visible) {
+    if (show && r.visible && !hold) {
       if (boxMoved) settleUntil = t + 1500;
       if (boxMoved || !moved) {                                       // a zoom/pan step alone: the look under the box is still right
         var deep = boxMoved || hideAgain > 0 || t < settleUntil;     // the full-screen check is cheap and runs on every poll
@@ -918,7 +922,7 @@
     var S = wrappers.video && wrappers.video.__pp;
     if (!S || !S.active || !S.track || S.track.kind !== 'video') return;
     var scale = 1;
-    try { scale = Math.max(0.5, Math.min(8, (S.vh || 720) / Math.max(1, S.raw.getBoundingClientRect().height))); } catch (e) {}
+    try { scale = Math.max(0.5, Math.min(8, (S.vh || 720) / Math.max(1, S.raw.getBoundingClientRect().height))); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     var flat = [].concat.apply([], (!lastCss || lastCss === 'none') ? [] : buildOps(lastCss, scale));
     var j = JSON.stringify(flat);
     if (!force && j === lastFilterJson) return;
@@ -930,10 +934,10 @@
     var S = wrappers.video && wrappers.video.__pp;
     if (S && S.active && S.track && S.track.kind === 'video') pushFilter(S.raw.style.filter || '', false);
   }
-  N.snapshot = async function () {
-    var r = await Player.snapshot(), bin = atob(r.png), a = new Uint8Array(bin.length);
+  N.snapshot = async function (o) {        // { w }: a small, quick copy at most that wide
+    var r = await Player.snapshot(o || {}), bin = atob(r.png), a = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
-    return new Blob([a], { type: 'image/png' });
+    return new Blob([a], { type: r.type || 'image/png' });
   };
   N._buildOps = buildOps;       // exposed for tests
 
@@ -987,7 +991,7 @@
       var ok = true;
       try {
         return await fn(function (pct, text) { Jobs.update({ id: id, title: title, text: text || '', progress: pct == null ? -1 : Math.round(pct) }); });
-      } catch (e) { ok = false; throw e; }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); ok = false; throw e; }
       finally { Jobs.finish({ id: id, title: title, ok: ok, text: ok ? 'Tap to open' : 'Something went wrong' }); }
     }
   };
@@ -1005,7 +1009,7 @@
     await N.jobs.run('Moving library to device storage', async function (progress) {
       for (; i < todo.length; i++) {
         progress(100 * i / Math.max(1, todo.length), (i + 1) + ' of ' + todo.length + ': ' + (todo[i].title || ''));
-        try { await ensureLocal(todo[i]); } catch (e) {}
+        try { await ensureLocal(todo[i]); } catch(e){globalThis.ppCaught&&ppCaught(e);}
       }
     });
   };
@@ -1022,14 +1026,14 @@
       do {
         handoffAgain = false;
         var r = await Lib.takeWidgetHandoff(), h = {};
-        try { h = JSON.parse((r && r.json) || '{}') || {}; } catch (e) { h = {}; }
+        try { h = JSON.parse((r && r.json) || '{}') || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); h = {}; }
         if (!h.queue && !h.sleep && !h.follow) continue;
-        var s = null; try { s = await Player.getState(); } catch (e) {}
+        var s = null; try { s = await Player.getState(); } catch(e){globalThis.ppCaught&&ppCaught(e);}
         var uri = s && !s.alarm && s.uri ? s.uri : null;
-        try { if (N.hooks.widgetHandoff) N.hooks.widgetHandoff(h, uri); } catch (e) {}
+        try { if (N.hooks.widgetHandoff) N.hooks.widgetHandoff(h, uri); } catch(e){globalThis.ppCaught&&ppCaught(e);}
         if (uri && N.hooks.syncTo) N.hooks.syncTo(uri);
       } while (handoffAgain);
-    } catch (e) {} finally { handoffBusy = false; }
+    } catch(e){globalThis.ppCaught&&ppCaught(e);} finally { handoffBusy = false; }
   };
 
   // ---------- boot ----------
@@ -1040,6 +1044,6 @@
       if (p.entries && p.entries.length && N.hooks.entries) N.hooks.entries(p.entries, 'open');
       if (p.query != null && N.hooks.voiceSearch) N.hooks.voiceSearch(p.query);
       if (p.action && N.hooks.appAction) N.hooks.appAction(p.action);
-    } catch (e) {}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
   };
 })();
