@@ -3,22 +3,26 @@
 (function(root){
 'use strict';
 
-// ---------------- types: a speed and a mood. Each pair beats the next one round the loop. ----------------
-var LOOP = ['ed', 'eb', 'cb', 'cd'];
+// ---------------- types: eight moods, in a ring round the mood map (energy up, brightness to the right) ----------------
+// Each is strong against the two that sit a quarter turn or a bit more ahead of it, and weak to the two as far behind.
+var LOOP = ['ed', 'en', 'eb', 'br', 'cb', 'ca', 'cd', 'dk'];
 var TYPE = {
-  ed: { n:['Energetic', 'Dark'],   c:'#ff4456' }, eb: { n:['Energetic', 'Bright'], c:'#ffae1f' },
-  cb: { n:['Calm', 'Bright'],      c:'#35c98f' }, cd: { n:['Calm', 'Dark'],        c:'#6f86ff' }
+  ed:{ n:'Angry', c:'#ff4456' }, en:{ n:'Hyped', c:'#ff8a2b' }, eb:{ n:'Joyful', c:'#ffc629' }, br:{ n:'Playful', c:'#b9dc3c' },
+  cb:{ n:'Mellow', c:'#35c98f' }, ca:{ n:'Dreamy', c:'#38bfe0' }, cd:{ n:'Blue', c:'#7088ff' }, dk:{ n:'Eerie', c:'#b86cf0' }
 };
-function eff(mv, foe){ var d = (LOOP.indexOf(foe) - LOOP.indexOf(mv) + 4) % 4; return d === 1 ? 1.5 : d === 3 ? 0.7 : 1; }
-function typeOf(a, v){ return (a >= 0.5 ? 'e' : 'c') + (v >= 0.5 ? 'b' : 'd'); }
+function step(a, b){ return (LOOP.indexOf(b) - LOOP.indexOf(a) + 8) % 8; }
+function eff(mv, foe){ var d = step(mv, foe); return d === 2 || d === 3 ? 1.5 : d === 6 || d === 5 ? 0.7 : 1; }
+function near(a, b){ var d = step(a, b); return Math.min(d, 8 - d); }     // how many steps apart round the ring, 0 to 4
+function typeOf(a, v){ return LOOP[Math.round((Math.atan2(a - .5, .5 - v) / Math.PI * 180 - 45) / 45 + 8) % 8]; }
+var LIGHT = { mosh:['ed', 'en', 'eb'], sun:['eb', 'br', 'cb'], candle:['cb', 'ca', 'cd'], black:['cd', 'dk', 'ed'] }, OWN = { ed:'mosh', en:'mosh', eb:'sun', br:'sun', cb:'candle', ca:'candle', cd:'black', dk:'black' };
 
 var STAT = { pow:'Power', grd:'Guard', sol:'Soul', spi:'Spirit', spd:'Speed', acc:'Accuracy' };
 var COND = { burn:'Burned', haunt:'Haunted', sleep:'Asleep', skip:'Skipping' };
 var STAGE = {
-  mosh:  { n:'Mosh Pit',    d:'Energetic moves hit harder', on:'The crowd opens up a mosh pit!',   off:'The mosh pit settles down.' },
-  candle:{ n:'Candlelight', d:'Calm moves hit harder',      on:'Everyone holds up a light.',       off:'The candles burn out.' },
-  black: { n:'Blackout',    d:'Dark moves hit harder, but moves miss more', on:'The lights go out!', off:'The lights come back on.' },
-  sun:   { n:'Golden Hour', d:'Bright moves hit harder and healing is stronger', on:'Golden light fills the stage!', off:'The golden light fades.' }
+  mosh:  { n:'Mosh Pit',    d:'Angry, Hyped and Joyful moves hit harder', on:'The crowd opens up a mosh pit!',   off:'The mosh pit settles down.' },
+  candle:{ n:'Candlelight', d:'Mellow, Dreamy and Blue moves hit harder',      on:'Everyone holds up a light.',       off:'The candles burn out.' },
+  black: { n:'Blackout',    d:'Blue, Eerie and Angry moves hit harder, but moves miss more', on:'The lights go out!', off:'The lights come back on.' },
+  sun:   { n:'Golden Hour', d:'Joyful, Playful and Mellow moves hit harder and healing is stronger', on:'Golden light fills the stage!', off:'The golden light fades.' }
 };
 
 // ---------------- the move pool ----------------
@@ -45,7 +49,7 @@ m('shatter','Shatter','L',75,95,15,'peak',[{dn:'grd',n:1,ch:50}],{peak:1.2,anger
 m('gutpunch','Gut Punch','L',75,100,20,'peak',[],{sad:.8,anger:.8,tense:.4},'Lands critical hits far more often.',{cr:1});
 m('crowdsurf','Crowd Surf','L',100,100,10,'end',[],{joy:1.1,might:.6,loud:.4},'Spends a turn up in the air first, where almost nothing can hit you.',{x:'fly'});
 m('grudge','Comeback','L',55,100,10,'end',[],{sad:.7,anger:.7,tense:.6},'Twice as strong if you were hit this turn. Goes last.',{r:-1,x:'revenge'});
-m('rolling','Rolling Beat','L',35,95,20,'rise',[],{rise:.8,rep:1.2,fast:.6,hits:.4},'Grows stronger each turn you keep using it.',{x:'roll'});
+m('rolling','Rolling Beat','L',50,95,20,'rise',[],{rise:.8,rep:1.2,fast:.6,hits:.4},'Grows stronger each turn you keep using it.',{x:'roll'});
 m('laststand','Last Stand','L',40,100,5,'rise',[],{might:1,tense:.9,rise:.9},'The less HP you have, the harder it hits.',{x:'low'});
 m('facemelt','Face Melter','L',115,95,10,'tick',[{rc:.25}],{loud:1.4,anger:1,peak:.3},'Hits all through the clip. A quarter of the damage comes back at you.');
 m('tempo','Tempo Crush','L',0,100,10,'words',[],{fast:1.6,hits:.8,play:.3},'The faster you are than the enemy, the harder it hits.',{x:'speed'});
@@ -107,16 +111,17 @@ m('encore','Encore!','X',0,95,5,'end',[],{joy:.9,play:.9,rep:.5},'Makes the enem
 m('silence','Cut the Mic','X',0,95,10,'peak',[],{tense:.9,anger:.4,quiet:.6,play:.3},'The enemy can\u2019t use its last move for 2 turns.',{x:'mute'});
 m('wallsound','Wall of Sound','X',0,0,10,'rise',[{wl:'L'}],{loud:1.1,might:1,rise:.3},'Halves loud damage for 5 turns.');
 m('velvet','Velvet Curtain','X',0,0,10,'end',[{wl:'S'}],{tender:.9,dream:.7,calm:.7},'Halves smooth damage for 5 turns.');
-m('moshpit','Mosh Pit','X',0,0,5,'peak',[{sg:'mosh'}],{anger:.8,loud:1,fast:.8},'Energetic moves hit harder for 5 turns.');
-m('candles','Candlelight','X',0,0,5,'end',[{sg:'candle'}],{tender:1,calm:1,quiet:.5},'Calm moves hit harder for 5 turns.');
-m('blackout','Blackout','X',0,0,5,'peak',[{sg:'black'}],{eerie:1.1,anger:.4,sad:.4},'Dark moves hit harder, and everyone misses more, for 5 turns.');
-m('golden','Golden Hour','X',0,0,5,'end',[{sg:'sun'}],{joy:1.2,tender:.5},'Bright moves and healing are stronger for 5 turns.');
+m('moshpit','Mosh Pit','X',0,0,5,'peak',[{sg:'mosh'}],{anger:.8,loud:1,fast:.8},'Angry, Hyped and Joyful moves hit harder for 5 turns.');
+m('candles','Candlelight','X',0,0,5,'end',[{sg:'candle'}],{tender:1,calm:1,quiet:.5},'Mellow, Dreamy and Blue moves hit harder for 5 turns.');
+m('blackout','Blackout','X',0,0,5,'peak',[{sg:'black'}],{eerie:1.1,anger:.4,sad:.4},'Blue, Eerie and Angry moves hit harder, and everyone misses more, for 5 turns.');
+m('golden','Golden Hour','X',0,0,5,'end',[{sg:'sun'}],{joy:1.2,tender:.5},'Joyful, Playful and Mellow moves and healing are stronger for 5 turns.');
 m('reset','Remix','X',0,0,10,'words',[],{play:1,dream:.5,hits:.4},'Wipes everyone\u2019s stat changes.',{x:'haze'});
 m('steal','Sample','X',0,0,10,'words',[],{play:1.2,rep:.5},'Copies the enemy\u2019s stat changes.',{x:'psych'});
 m('bridge','Key Change','X',0,0,10,'rise',[],{rise:1.1,might:.6,play:.4},'Switches to this clip\u2019s type and raises Speed.',{x:'type'});
 // hits that lean on another stat than the usual one. use: the stat it hits with; also 'best' (Power or Soul, the higher) and 'foe' (the enemy's own Power)
-m('bodyweight','Dead Weight','L',80,100,10,'peak',[],{might:.9,calm:.5,loud:.4,bas:1.1},'Hits with your Guard instead of your Power.',{use:'grd'});
-m('halo','Halo','S',80,100,10,'end',[],{calm:1,tender:.5,might:.3,org:1,voc:.4},'Hits with your Spirit instead of your Soul.',{use:'spi'});
+// (these two are no longer taught; songs that learned them keep a plain attack)
+m('bodyweight','Dead Weight','L',80,100,10,'peak',[],{might:.9,calm:.5,loud:.4,bas:1.1},'Simple and dependable.',{old:1});
+m('halo','Halo','S',80,100,10,'end',[],{calm:1,tender:.5,might:.3,org:1,voc:.4},'Simple and dependable.',{old:1});
 m('fastlane','Fast Lane','S',80,100,10,'words',[],{fast:1.5,dream:.5,joy:.3,syn:.8},'Hits with your Speed instead of your Soul.',{use:'spd'});
 m('dragrace','Drag Race','L',80,100,10,'words',[],{fast:1.4,tense:.5,play:.3,drm:.8},'Hits with your Speed instead of your Power.',{use:'spd'});
 m('bestfoot','Best Foot Forward','L',80,100,15,'end',[],{joy:.7,might:.6,play:.4,brs:.7,voc:.4},'Hits with your Power or your Soul, whichever is higher.',{use:'best'});
@@ -130,10 +135,10 @@ m('dice','Wild Card','L',95,100,10,'peak',[],{play:1.3,joy:.4,hits:.4,drm:.6,syn
 m('undertow','Undertow','L',70,100,15,'tick',[{dn:'spd',n:1}],{calm:.5,sad:.6,eerie:.3,bas:1.3},'Hits all through the clip and lowers the enemy\u2019s Speed.');
 m('ironclad','Ironclad','L',65,100,10,'end',[{up:'grd',n:1}],{might:1,tense:.4,loud:.4,gtr:.7,brs:.5},'Raises your Guard.');
 m('bassbite','Bass Bite','L',60,100,10,'tick',[{dr:.5}],{anger:.7,eerie:.6,bas:1.2,gtr:.4},'Drains HP all through the clip and gives you half.');
-m('solo','Solo','L',60,100,10,'rise',[],{might:.6,loud:.6,peak:.5,sad:.3,gtr:1.2,ins:.8},'Every hit is bigger than the last. Far stronger when nobody is left behind you.',{x:'solo'});
+m('solo','Solo','L',75,100,10,'rise',[],{might:.6,loud:.6,peak:.5,sad:.3,gtr:1.2,ins:.8},'Every hit is bigger than the last. Far stronger when nobody is left behind you.',{x:'solo'});
 m('hangback','Hang Back','L',55,100,15,'end',[],{calm:.5,anger:.5,tense:.6,rep:.4,bas:.8},'Twice as strong if the enemy has already moved.',{x:'late'});
 // smooth
-m('crescendo','Crescendo','S',50,100,10,'rise',[],{rise:1.6,might:.6,dream:.4,str:1,ins:.4},'Every hit is bigger than the last. Stronger for each raise your stats have.',{x:'stored'});
+m('crescendo','Crescendo','S',50,100,10,'rise',[],{rise:1.6,might:.6,dream:.4,str:1,ins:.4},'Every hit is bigger than the last. Stronger for each raise your stats have, and each energy you hold on to.',{x:'stored'});
 m('medley','Medley','S',50,100,15,'words',[],{play:.9,joy:.7,rep:.3,hits:.4,pno:.8,voc:.4},'Stronger for each different move you have used before it.',{x:'medley'});
 m('headstart','Head Start','S',60,100,15,'start',[],{fast:1,joy:.6,play:.5,aco:.8,bel:.4},'Twice as strong if you move before the enemy.',{x:'early'});
 m('fullvoice','Full Voice','S',115,100,5,'end',[],{might:.9,joy:.6,loud:.5,voc:1.3},'The more HP you have left, the harder it hits.',{x:'full'});
@@ -144,12 +149,58 @@ m('warmglow','Warm Glow','S',60,100,10,'end',[{up:'spi',n:1}],{tender:1,joy:.6,c
 m('duet','Duet','S',75,100,10,'end',[],{tender:.8,joy:.6,voc:1.1,pno:.4},'Stronger for each song waiting behind you.',{x:'duet'});
 // no damage
 m('fanclub','Fan Club','X',0,0,10,'end',[{up:'grd',n:1},{up:'spi',n:1}],{joy:.6,calm:.6,tender:.6,voc:.7,str:.3},'Raises your Guard and Spirit.');
-m('heckle','Heckle','X',0,100,10,'words',[],{play:1,anger:.7,voc:1,rep:.3},'The enemy can only attack for 3 turns.',{x:'taunt'});
+m('heckle','Heckle','X',0,100,10,'words',[{dn:'grd',n:1}],{play:1,anger:.7,voc:1,rep:.3},'The enemy can only attack for 3 turns, and its Guard goes down.',{x:'taunt'});
 m('windup','Wind Up','X',0,0,10,'rise',[],{rise:1.3,tense:.9,might:.3,drm:.6,syn:.3},'Your next attack can\u2019t miss, and does two and a half times the damage.',{x:'aim'});
 m('barbed','Barbed Wire','X',0,0,8,'end',[],{anger:.8,tense:.7,eerie:.3,gtr:.9},'For 5 turns, anyone who hits you takes a third of it back.',{x:'spike'});
 m('evenout','Even Out','X',0,100,3,'end',[],{sad:.9,calm:.6,tense:.4,str:.6,org:.5},'Adds up your HP and the enemy\u2019s, and splits it between you.',{x:'even'});
 m('longnote','Long Note','X',0,0,5,'end',[],{tender:.7,calm:.8,dream:.6,str:.6,voc:.6},'Heals a lot of your HP at the end of the next turn.',{x:'wish'});
 m('shuffle','Shuffle','X',0,0,15,'words',[],{play:1.1,fast:.4,hits:.5,joy:.3,drm:.4,pno:.4},'Sharply raises one of your stats at random, and another a little.',{x:'shuffle'});
+// ---- moves the playstyles are built round ----
+// fx: cu curses on the enemy, en energy stored, ln a link added to the chain
+// bruiser: hits hard and pays for it
+m('redline','Redline','L',80,100,10,'tick',[],{anger:1.2,loud:1,rise:.4,gtr:1},'Hits harder every time you use it, and hurts you more too.',{x:'redline'});
+m('bloodprice','Blood Price','L',150,100,5,'end',[],{anger:1,might:.9,peak:.5,drm:.8},'Costs a fifth of your HP. Enormous.',{x:'price'});
+m('bareall','Bare It All','S',150,100,5,'end',[],{sad:.8,might:1,tender:.3,voc:1.1},'Costs a fifth of your HP. Enormous.',{x:'price'});
+// wall: takes it and gives it back
+m('brace','Brace','X',0,0,10,'start',[],{calm:.6,might:.7,tense:.5,bas:.9},'Takes half from every hit this turn, and whoever hits you takes some of it back.',{r:4,x:'brace'});
+m('payday','Payday','L',0,100,5,'end',[],{might:.9,anger:.6,tense:.6,org:.6,drm:.4},'Gives back most of the damage you have taken since you last used it.',{x:'bank'});
+m('sentinel','Sentinel','S',70,100,10,'end',[{hl:.1}],{calm:1,might:.6,str:.6,org:.7},'Heals you a little.');
+// haunter: piles things up, then sets them off
+m('hexmark','Hex','X',0,100,10,'words',[{cu:2}],{eerie:1.5,rep:.5,org:.6,voc:.4},'Puts two curses on the enemy. Every curse hurts a little each turn.');
+m('murmur','Murmur','S',55,100,15,'words',[{cu:1}],{eerie:1.1,quiet:1,voc:.8,sad:.3},'Hits, and leaves a curse on the enemy.');
+m('rot','Rot','X',0,100,10,'end',[{cu:1},{dn:'pow',n:1},{dn:'sol',n:1}],{eerie:1,sad:1,bas:.6,str:.4},'Leaves a curse, and lowers the enemy\u2019s Power and Soul.');
+m('pileon','Pile On','X',0,100,10,'rise',[],{eerie:1,tense:.9,rise:.5,syn:.6},'Leaves a curse, and one more for each thing already wrong with the enemy.',{x:'spread'});
+m('reckoning','Reckoning','S',35,100,5,'peak',[],{eerie:1.2,peak:1,sad:.4,org:.6,str:.4},'Sets off everything on the enemy at once: curses, conditions and drains. The more there is, the harder it hits.',{x:'burst'});
+// builder: stores energy, then spends it all
+m('gather','Gather','X',0,0,15,'rise',[{en:3}],{rise:1.6,tense:.6,might:.4,syn:.6},'Stores three energy.');
+m('digin','Dig In','X',0,0,10,'end',[{en:2},{up:'grd',n:1}],{calm:.6,might:.9,rise:.6,bas:.6},'Stores two energy, and raises your Guard.');
+m('stepup','Step Up','L',60,100,15,'words',[{en:1}],{rise:1.2,might:.6,drm:.8,rep:.5},'Hits, and stores an energy.');
+m('swell','Swell','S',60,100,15,'rise',[{en:1}],{rise:1.3,dream:.6,str:.9},'Every hit is bigger than the last. Stores an energy.');
+m('unleash','Unleash','L',45,100,5,'peak',[],{rise:1,might:1.1,peak:1,gtr:.5,drm:.5},'Spends all your energy on one hit. The more you stored, the harder it is.',{x:'unleash'});
+m('outpour','Outpour','S',45,100,5,'end',[],{rise:1,might:.8,sad:.5,voc:.9,str:.4},'Spends all your energy on one hit. The more you stored, the harder it is.',{x:'unleash'});
+m('sip','Sip','X',0,0,5,'tick',[],{calm:.8,rise:.6,tender:.5,syn:.4,pno:.4},'Spends all your energy to heal. The more you stored, the more it heals.',{x:'sip'});
+// speedster: a chain that grows until a heavy hit breaks it
+m('jab','Jab','L',50,100,20,'start',[{ln:1}],{fast:1.4,play:.5,drm:.8},'Goes first and hits with your Speed. Each use adds a link to your chain, and links make chain moves stronger until a heavy hit breaks it.',{r:1,x:'chain',use:'spd'});
+m('flicker','Flicker','S',50,100,20,'start',[{ln:1}],{fast:1.3,joy:.5,syn:.8},'Goes first and hits with your Speed. Each use adds a link to your chain, and links make chain moves stronger until a heavy hit breaks it.',{r:1,x:'chain',use:'spd'});
+m('flurry','Flurry','L',50,95,10,'words',[{ln:2}],{fast:1.1,hits:1.2,anger:.4,drm:.6},'Hits with your Speed. Adds two links to your chain.',{x:'chain',use:'spd'});
+m('lastlap','Last Lap','L',50,100,10,'peak',[],{fast:1.2,peak:1,might:.4,gtr:.5,drm:.4},'Hits with your Speed. Ends your chain, and is much stronger for each link in it.',{x:'endchain',use:'spd'});
+m('sidestep','Sidestep','X',0,0,10,'start',[{ln:1},{up:'spd',n:1}],{fast:1,play:.9,aco:.4,bas:.4},'Attacks at you mostly miss this turn. Adds to your chain and raises your Speed.',{r:3,x:'dodge'});
+// trickster
+m('flipside','Flip Side','X',0,100,10,'peak',[],{play:1.1,eerie:.4,rep:.4,syn:.6},'Turns the enemy\u2019s stat changes upside down, then lowers its Guard and Spirit.',{x:'flip'});
+m('mixup','Mix-Up','X',0,100,5,'words',[{dn:'acc',n:1}],{play:1.3,dream:.4,hits:.4,pno:.6},'Swaps the enemy\u2019s Power with its Guard and its Soul with its Spirit, and lowers its Accuracy.',{x:'mix'});
+m('decoy','Decoy','X',0,0,8,'start',[],{play:1,tense:.8,peak:.4,brs:.6},'If the enemy attacks you this turn, it trips and hits itself instead. Rarely works twice in a row.',{r:4,x:'decoy'});
+m('copycat','Copycat','S',80,100,10,'peak',[],{play:1.2,rep:.8,voc:.6,syn:.4},'Uses the enemy\u2019s last attack against it, only stronger.',{x:'copy'});
+// conductor: everything depends on the light
+m('opencurtain','Open the Curtain','X',0,0,8,'rise',[{up:'sol',n:1}],{dream:1,calm:.7,rise:.5,str:.7,brs:.4},'Sets the stage for your own type, and raises your Soul.',{x:'mystage'});
+m('spotlight','Spotlight','S',60,100,10,'end',[],{dream:1.1,calm:.6,bel:.7,pno:.5},'Stronger while a stage is set. Burns in a mosh pit, heals by candlelight, haunts in the dark, and raises Soul in golden light.',{x:'onstage'});
+m('pyro','Pyrotechnics','L',60,100,10,'peak',[],{dream:.6,might:.7,loud:.6,drm:.6,syn:.5},'Stronger while a stage is set. Raises Power in a mosh pit, cures you by candlelight, dazes in the dark, and blinds in golden light.',{x:'onstage'});
+m('cue','Cue','X',0,0,10,'words',[],{dream:.8,calm:.6,play:.4,ins:.6,pno:.4},'Mosh pit: sharply raises Power. Candles: heals. Dark: curses. Golden light: sharply raises Soul. No stage: sets your own.',{x:'cue'});
+m('grandfinale','Grand Finale','S',65,100,5,'rise',[],{dream:.8,might:.8,rise:.9,str:.8,brs:.4},'Every hit is bigger than the last. Uses up the stage, if one is set, to hit far harder.',{x:'finale'});
+// backup: for the band
+m('passmic','Pass the Mic','X',0,0,5,'end',[],{tender:1,joy:.7,voc:1},'Swaps you out. The next song takes over your raised stats and gets some HP back.',{x:'pass'});
+m('handoff','Handoff','S',60,100,10,'end',[],{joy:.8,tender:.8,aco:.7,brs:.3},'Hits, then swaps you out. The next song takes half damage for 2 turns.',{x:'out'});
+m('liftup','Lift Up','X',0,0,5,'rise',[],{tender:.9,joy:.8,might:.5,voc:.6,str:.3},'Heals the whole band, and fills up some hype.',{x:'lift'});
+m('giftwrap','Gift','X',0,0,5,'end',[{up:'pow',n:1},{up:'sol',n:1}],{joy:1,tender:.6,brs:.6,bel:.4},'Raises your Power and Soul, and leaves the same for the next song that comes in.',{x:'gift'});
 // gtr electric guitar, aco acoustic guitar, pno piano and keys, str strings, brs brass and winds, syn synths, drm drums, bas bass, bel bells
 // and mallets, org organ and accordion; voc singing in front, ins hardly any
 var HEAR = {
@@ -170,7 +221,7 @@ Object.keys(M).forEach(function(id){ var h = HEAR[id]; for (var k in h) M[id].f[
 var WHY = { anger:'angry', joy:'joyful', sad:'sad', tender:'tender', eerie:'eerie', might:'mighty', dream:'dreamy', calm:'calm', tense:'tense', play:'playful', loud:'loud', quiet:'quiet', rise:'building up', peak:'a sudden peak', hits:'lots of beats', rep:'repeating', fast:'fast',
   gtr:'electric guitar', aco:'acoustic guitar', pno:'piano', str:'strings', brs:'brass and winds', syn:'synths', drm:'drums', bas:'bass', bel:'bells', org:'organ', voc:'vocals up front', ins:'no singing' };
 var HUM = { id:'hum', n:'Hum', c:'L', p:40, a:0, u:99, t:'end', fx:[{rc:.25}], f:{}, d:'Out of moves.', r:0 };
-var ALL = Object.keys(M);
+var ALL = Object.keys(M).filter(function(id){ return !M[id].old; });
 
 // ---------------- Showtime: a pool of its own ----------------
 // Unlocked for a song, made like any other move, used once a fight when the hype is full. Never misses, can't be blocked, and does several things.
@@ -185,7 +236,7 @@ function showText(q){
     if (e.st) o.push({ burn:'burns the enemy', haunt:'haunts the enemy', sleep:'puts the enemy to sleep', skip:'makes the enemy skip', daze:'dazes the enemy' }[e.st]);
     if (e.up) up.push(STAT[e.up]), hard = hard || e.n > 1; if (e.dn) dn.push(STAT[e.dn]);
     if (e.fl) o.push('makes the enemy flinch'); if (e.dr) o.push('gives you ' + Math.round(e.dr * 100) + '% of the damage as HP'); if (e.hl) o.push('heals ' + Math.round(e.hl * 100) + '% of your HP'); if (e.rc) o.push('hurts you a little');
-    if (e.sg) o.push({ mosh:'makes Energetic moves stronger', candle:'makes Calm moves stronger', black:'makes Dark moves stronger', sun:'makes Bright moves stronger' }[e.sg] + ' for 5 turns');
+    if (e.sg) o.push({ mosh:'opens a mosh pit', candle:'brings out the candles', black:'cuts the lights', sun:'fills the stage with golden light' }[e.sg] + ' for 5 turns');
     if (e.wl) o.push('halves ' + (e.wl === 'L' ? 'loud' : 'smooth') + ' damage to you for 5 turns'); if (e.end) o.push('lets you survive the next knockout'); if (e.cl) o.push('cures you'); if (e.rs) o.push('wipes the enemy\u2019s raised stats'); if (e.sb) o.push('leaves a stand-in to take hits for you'); if (e.lc) o.push('drains the enemy every turn after');
   });
   var list = function(l){ return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0]; };
@@ -227,7 +278,7 @@ var WILD = [{st:'burn'},{st:'haunt'},{st:'daze'},{up:'pow',n:2},{up:'sol',n:2},{
 // ---------------- Two-Faced: a song that switches into its other half ----------------
 // The switch is its only Showtime. From then on, until the fight ends, it has the other half's type, higher stats and five moves from this pool,
 // which no other song can learn. poison, mercy, mirror, cut, swap and coin are rules of their own (see use()).
-var FACES = [], TURN = 1.26;
+var FACES = [], TURN = 1.32;
 function face(id, c, p, a, u, t, fx, f, d, o){ id = 't_' + id; m(id, id, c, p, a, u, t, fx, f, d, o); M[id].tf = 1; FACES.push(id); }
 face('unmasked','L',90,95,10,'peak',[{dn:'grd',n:2}],{anger:1.5,loud:.9,gtr:.8},'Sharply lowers the enemy\u2019s Guard.');
 face('snap','L',80,100,10,'start',[],{anger:1.3,peak:.8,drm:.7},'Goes first, and lands critical hits far more often.',{r:1,cr:1});
@@ -237,7 +288,7 @@ face('burnbridge','L',135,90,5,'end',[{st:'burn'},{rc:.3}],{anger:1.4,loud:1,gtr
 face('grin','L',90,100,10,'words',[{st:'daze',ch:50}],{joy:1.2,play:.5,eerie:.4,voc:.6},'Often dazes the enemy.');
 face('sugar','L',80,100,10,'words',[{up:'spd',n:1},{up:'pow',n:1,ch:50}],{joy:1.3,fast:1,syn:.6,drm:.5},'Raises your Speed, and often your Power.');
 face('blinding','S',95,95,10,'peak',[{dn:'acc',n:1}],{joy:1.3,peak:.6,brs:.7},'Lowers the enemy\u2019s Accuracy.');
-face('secondsun','S',105,100,5,'rise',[{sg:'sun'}],{joy:1.3,rise:1,brs:.6,syn:.4},'Every hit is bigger than the last. Makes Bright moves and healing stronger for 5 turns.');
+face('secondsun','S',105,100,5,'rise',[{sg:'sun'}],{joy:1.3,rise:1,brs:.6,syn:.4},'Every hit is bigger than the last. Fills the stage with golden light for 5 turns.');
 face('laughlast','L',85,100,10,'end',[],{joy:1.1,play:.6,tense:.3,voc:.7},'Goes last. Twice as strong if you were hit this turn.',{r:-1,x:'revenge'});
 face('hollow','S',85,100,10,'tick',[{dr:.6}],{sad:1.4,quiet:.5,str:1},'Drains HP all through the clip and gives you more than half.');
 face('crocodile','S',85,100,10,'end',[{hl:.12},{dn:'pow',n:1}],{sad:1.2,play:.3,pno:.8,voc:.4},'Heals you a little and lowers the enemy\u2019s Power.');
@@ -253,7 +304,7 @@ face('othervoice','S',90,100,10,'words',[{fl:40},{st:'haunt',ch:40}],{eerie:1.4,
 face('mirrorself','S',90,100,5,'peak',[],{eerie:1.1,tense:.5,syn:.8,ins:.4},'Uses the enemy\u2019s own strongest move against it, only stronger.',{x:'mirror'});
 face('shadowverse','S',75,100,10,'end',[],{eerie:1.3,quiet:.5,org:.8,bas:.4},'Hits now, and again next turn.',{x:'echo'});
 face('behindyou','L',60,100,5,'start',[],{eerie:1.1,peak:.8,drm:.6,str:.4},'Goes first. Twice as strong if the enemy is about to attack.',{r:1,x:'sucker'});
-face('nightshift','X',0,0,5,'end',[{sg:'black'},{up:'sol',n:1},{up:'pow',n:1},{up:'spd',n:1}],{eerie:1.2,dream:.4,bas:.9},'Makes Dark moves stronger for 5 turns, and raises your Power, Soul and Speed.');
+face('nightshift','X',0,0,5,'end',[{sg:'black'},{up:'sol',n:1},{up:'pow',n:1},{up:'spd',n:1}],{eerie:1.2,dream:.4,bas:.9},'Cuts the lights for 5 turns, and raises your Power, Soul and Speed.');
 face('trueform','X',0,0,3,'rise',[{up:'pow',n:1},{up:'sol',n:1},{up:'grd',n:1},{up:'spi',n:1},{up:'spd',n:1}],{might:1.4,rise:.9,brs:.6},'Raises all your stats.');
 face('throne','L',95,95,10,'end',[{rs:1},{dn:'grd',n:1}],{might:1.3,anger:.5,brs:.8},'Wipes the enemy\u2019s raised stats and lowers its Guard.');
 face('overlord','L',105,100,5,'rise',[{wl:'L'}],{might:1.4,loud:.8,org:.6,gtr:.4},'Every hit is bigger than the last. Halves loud damage to you for 5 turns.');
@@ -303,8 +354,9 @@ function split(sc){
 
 // What sort of move it is, in a word or two: this stands where another game would have the move's name.
 function kind(mv){
+  var y = (M[mv.id] || {}).x; if (/^(pass|out)$/.test(y || '')) return 'Swap'; if (y === 'burst' || y === 'unleash' || y === 'finale' || y === 'endchain') return 'Payoff'; if (/^(mystage|cue)$/.test(y || '')) return 'Stage'; if (y === 'chain') return 'Chain'; if (y === 'bank') return 'Counter'; if (y === 'copy') return 'Copy';
   var q = M[mv.id]; if (!q) return 'Weak hit'; if (q.x === 'turn') return 'Two-Faced'; if (q.sh) return 'Showtime'; var has = function(k){ return q.fx.some(function(e){ return e[k]; }); };
-  if (q.c === 'X') return has('sg') ? 'Stage' : has('wl') || has('sb') || /^(protect|sub)$/.test(q.x || '') || q.x === 'spike' ? 'Defence' : has('hl') || /^(rest|wish)$/.test(q.x || '') ? 'Heal' : has('st') || /^(leech|poison)$/.test(q.x || '') ? 'Condition' : has('up') || /^(type|aim|shuffle)$/.test(q.x || '') ? 'Boost' : has('dn') ? 'Weaken' : 'Trick';
+  if (q.c === 'X') return has('sg') ? 'Stage' : has('wl') || has('sb') || /^(protect|sub|spike|brace|decoy|dodge)$/.test(q.x || '') ? 'Defence' : has('hl') || /^(rest|wish|sip|lift)$/.test(q.x || '') ? 'Heal' : has('st') || has('cu') || /^(leech|poison|spread)$/.test(q.x || '') ? 'Condition' : has('en') ? 'Energy' : has('up') || /^(type|aim|shuffle)$/.test(q.x || '') ? 'Boost' : has('dn') ? 'Weaken' : 'Trick';
   if (q.x === 'ko') return 'Long shot'; if (q.x === 'coin') return 'Gamble'; if (q.x === 'mirror') return 'Copy'; if (/^counter/.test(q.x || '')) return 'Counter'; if (q.x === 'future') return 'Delayed hit'; if (/^(fly|solar)$/.test(q.x || '')) return 'Charged hit'; if (q.r > 0) return 'Quick hit'; if (has('dr')) return 'Drain';
   var n = parts(mv, q).length; if (!mv.at && q.t === 'rise') return 'Build-up'; return n > 1 ? 'Multi-hit' : q.p >= 90 ? 'Heavy hit' : 'Hit';
 }
@@ -355,6 +407,44 @@ function geared(st, moves){
   for (var k in st) o[k] = st[k]; if (a > b && st.pow < st.sol || b > a && st.sol < st.pow) { o.pow = st.sol; o.sol = st.pow; } return o;
 }
 
+// ---------------- playstyles ----------------
+// Which one a song has follows from its stats and moods; what it is given to work with follows from that. Each kit is five roles: the first
+// three are what the style can't do without, and a clip learns whatever in a role it sounds most like.
+// w: what makes a song that style (stats as z, the rest are moods). up: the stats it is better at.
+var STYLE = {
+  bruiser:{ n:'Bruiser', d:'Hits hard and pays for it.', w:{ pow:.9, anger:1, might:.3, calm:-.3 }, up:{ pow:.35, hp:.1 },
+    kit:['redline bloodprice bareall headbang meteor facemelt opus storm dropit crowdsurf', 'ignite chainsaw rampage tackle shatter gutpunch dice bestfoot borrowed swarm', 'pump windup allin groove moshpit soulsearch', 'smash finisher stomp laststand uppercut bassbite firstnote bully', 'redline bloodprice bareall fullvoice sunburst acid headbang starfall showstop'] },
+  wall:{ n:'Wall', d:'Takes it, and gives it back.', w:{ grd:.8, spi:.8, hp:.5, might:.2 }, up:{ grd:.05, spi:.05 },
+    kit:['brace barbed', 'ironclad warmglow sentinel heartdrain bassbite undertow', 'payday', 'recover longnote rest evenout', 'wallsound velvet cover fanclub armor meditate shield payback mirrorball'] },
+  haunter:{ n:'Haunter', d:'Piles up curses, then sets them off.', w:{ eerie:1.3, sad:.5, joy:-.3 }, up:{ sol:.2, spi:.15, hp:.1 },
+    kit:['hexmark rot', 'murmur ghostnote lockgroove', 'reckoning', 'pileon curse scorch earworm dizzy scratch', 'icechord acid nightmare lullaby hypno static bully echo prophecy sadsong'] },
+  builder:{ n:'Builder', d:'Stores energy, then spends it all on one hit.', w:{ might:.8, tense:.6, sol:.4, spd:-.4 }, up:{ sol:.15, pow:.15, spi:.15 },
+    kit:['gather digin', 'unleash outpour', 'stepup swell', 'crescendo rolling anthem dreamwave solo medley hangback', 'sip digin fanclub soulsearch meditate velvet wallsound'] },
+  speedster:{ n:'Speedster', d:'Moves first and builds a chain of quick hits.', w:{ spd:1.5, play:.2, joy:.2 }, up:{ spd:.4 },
+    kit:['jab flicker', 'lastlap', 'flurry jab flicker', 'sidestep sprint', 'quickstep headstart sucker firstnote fastlane dragrace tempo frenzy'] },
+  trickster:{ n:'Trickster', d:'Steals, swaps and makes the enemy trip over itself.', w:{ play:1.3, joy:.2, calm:-.2 }, up:{ spd:.15, sol:.2, pow:.1 },
+    kit:['decoy flipside mixup', 'copycat vampire weakspot', 'heckle scratch dizzy fog steal silence encore shuffle', 'hypno static strobe whisper stomp dice showstop perfectpitch', 'glare drag reset bridge cover evenout decoy mixup flipside'] },
+  conductor:{ n:'Conductor', d:'Sets the stage, and plays to it.', w:{ dream:1.1, calm:.7, loud:-.2 }, up:{ sol:.15, spi:.1 },
+    kit:['opencurtain', 'spotlight pyro', 'grandfinale', 'cue lullaby drag longnote velvet', 'dreamwave starfall softlanding sunburst anthem icechord hypno prophecy echo'] },
+  backup:{ n:'Backup', d:'Heals, shields and lifts whoever comes next.', w:{ tender:1.1, joy:.5, hp:.2, anger:-.3 }, up:{ hp:.25, spi:.2, sol:.1 },
+    kit:['liftup giftwrap', 'duet serenade warmglow heartdrain bittersweet', 'handoff passmic', 'recover longnote velvet wallsound fanclub', 'softlanding teardrop fullvoice perfectpitch medley uppercut'] }
+};
+var STYLES = Object.keys(STYLE); STYLES.forEach(function(k){ STYLE[k].kit = STYLE[k].kit.map(function(l){ return l.split(' '); }); });
+// l: [{ st, m }], a whole library. Every style gets some of the songs: one that would take far more than its share gets pickier.
+function styles(l){
+  var sc = l.map(function(s){ return STYLES.map(function(k){ var w = STYLE[k].w, t = 0; for (var x in w) t += w[x] * (KEYS.indexOf(x) >= 0 ? (s.st[x] - 100) / 18 : (s.m[x] || 0)); return t; }); }), n = l.length;
+  STYLES.forEach(function(_, k){ var m = sc.reduce(function(t, x){ return t + x[k]; }, 0) / n, sd = Math.sqrt(sc.reduce(function(t, x){ return t + (x[k] - m) * (x[k] - m); }, 0) / n) || 1; sc.forEach(function(x){ x[k] = (x[k] - m) / sd; }); });
+  var off = STYLES.map(function(){ return 0; }), pick = function(x){ var b = 0; for (var k = 1; k < 8; k++) if (x[k] - off[k] > x[b] - off[b]) b = k; return b; };
+  if (n >= 16) for (var i = 0; i < 40; i++) { var c = STYLES.map(function(){ return 0; }); sc.forEach(function(x){ c[pick(x)]++; }); c.forEach(function(z, k){ off[k] += clamp((z / n - .125) * .8, -.1, .1); }); }
+  return sc.map(function(x){ return STYLES[pick(x)]; });
+}
+function inKit(id, style){ return !!STYLE[style] && STYLE[style].kit.some(function(l){ return l.indexOf(id) >= 0; }); }
+// Moves picked without a playstyle in mind, picked again with one: the old move's own sound stands in for the clip's, so nothing has to be listened to again.
+function refit(mvs, own, st, style, key){
+  var l = mvs.map(function(q){ var f = {}, o = M[q.id] || {}; for (var k in o.f) f[k] = o.f[k] * 1.4; return { f:f, type:q.ty, key:key + '|' + q.s, hits:q.h, st:st, style:style }; });
+  return moveset(l, own).map(function(n){ var q = mvs[n.clip], o = {}; for (var k in q) o[k] = q[k]; ['at', 'how', 'tw', 'up'].forEach(function(k){ delete o[k]; }); o.id = n.id; o.p = n.p; o.a = n.a; if (n.tw) o.tw = n.tw; return o; });
+}
+
 // ---------------- which moves fit a clip ----------------
 // clip: { f:{ every key of WHY }, type, key, pick:{ the moods }, st: the song's stats, when moves should suit them }. Two judges: the tagger scores a move on everything in f (instruments, voice,
 // moods, shape), the mood picker (Sound Search) on the moods it felt, in pick. Without pick the tagger decides alone.
@@ -366,7 +456,7 @@ function judge(clip, f, only, pool){
     return { id:id, s:s / Math.sqrt(w || 1) + (hash(id + '|' + clip.key + (only ? '|p' : '')) - .5) * .7, why:by.slice(0, 3).map(function(z){ return WHY[z[1]]; }) };
   }).sort(function(a, b){ return b.s - a.s; });
   var m = l.reduce(function(t, x){ return t + x.s; }, 0) / l.length, sd = Math.sqrt(l.reduce(function(t, x){ return t + (x.s - m) * (x.s - m); }, 0) / l.length) || 1;
-  l.forEach(function(x){ x.z = (x.s - m) / sd + .9 * suits(M[x.id], clip.st); x.s = x.z; }); l.sort(function(a, b){ return b.z - a.z; }).forEach(function(x, i){ x.at = i; }); return l;
+  l.forEach(function(x){ x.z = (x.s - m) / sd + .9 * suits(M[x.id], clip.st) + (clip.style && inKit(x.id, clip.style) ? 1.1 : 0); x.s = x.z; }); l.sort(function(a, b){ return b.z - a.z; }).forEach(function(x, i){ x.at = i; }); return l;
 }
 // Every move, best fit first: each judge's opinion counts for half. by: who put it forward ('both', 'tag' or 'pick').
 function rank(clip, pool){
@@ -403,7 +493,11 @@ function learnable(clip, n, pool){
 }
 // A whole set from several clips (every foe, and a Beat before you change it): 5 different moves, 3 attacks at least, and one of its own type.
 function moveset(clips, own, pool){
-  var used = {}, X = 0, out = clips.slice(0, 5).map(function(c, i){
+  var used = {}, X = 0, out, S = !pool && clips[0] && STYLE[clips[0].style];
+  if (S) {                                                                 // role by role, whichever clip and move go together best
+    var L = clips.slice(0, 5), Z = L.map(function(c){ var o = {}; rank(c).forEach(function(x){ o[x.id] = x.s; }); return o; }), free = L.map(function(_, i){ return i; }); out = [];
+    S.kit.slice(0, L.length).forEach(function(ids){ var b = null; free.forEach(function(i){ ids.forEach(function(id){ if (!used[id] && (!b || Z[i][id] > b.z)) b = { z:Z[i][id], i:i, id:id }; }); }); if (!b) return; used[b.id] = 1; free.splice(free.indexOf(b.i), 1); var mv = make(b.id, L[b.i]); mv.clip = b.i; out.push(mv); });
+  } else out = clips.slice(0, 5).map(function(c, i){
     var r = rank(c, pool), left = Math.min(5, clips.length) - i, atk = i - X, need = 3 - atk;
     for (var k = 0; k < r.length; k++) {
       var q = M[r[k].id], x = q.c === 'X'; if (used[q.id]) continue;
@@ -420,16 +514,16 @@ function moveset(clips, own, pool){
 // ---------------- stats ----------------
 // p: where the song stands in the library, 0 to 1, for each stat. Every song gets as much as the next, only shared out differently: a point
 // of attack is worth more in a fight than one of defence, so COST makes up for that.
-var KEYS = ['hp', 'pow', 'grd', 'sol', 'spi', 'spd'], COST = [1.1, 1.25, .7, 1.15, .75, 1.05];
-function stats(p){
-  var w = KEYS.map(function(k){ return .62 + .76 * clamp(p[k] == null ? .5 : p[k], 0, 1); }), t = w.reduce(function(a, b, i){ return a + b * COST[i]; }, 0), o = {};
+var KEYS = ['hp', 'pow', 'grd', 'sol', 'spi', 'spd'], COST = [1.12, 1.15, .72, 1.1, .75, 1.05];
+function stats(p, style){
+  var up = STYLE[style] ? STYLE[style].up : {}, w = KEYS.map(function(k){ return .62 + .76 * clamp(p[k] == null ? .5 : p[k], 0, 1) + (up[k] || 0); }), t = w.reduce(function(a, b, i){ return a + b * COST[i]; }, 0), o = {};
   KEYS.forEach(function(k, i){ o[k] = Math.round(600 * w[i] / t); });
   return o;
 }
 // { id, name, type, st, moves, crit, show (its Showtime), face ({ type, mv }: the other half of a Two-Faced song, whose show is 'turn'), pk (the tour's perks), at (HP to start with, 0 to 1) }
 function buddy(o){
   o.st = geared(o.st, o.moves); var hp = Math.round((o.st.hp * 2.2 + 30) * (o.pk && o.pk.bighp ? 1.15 : 1));
-  var b = { id:o.id, name:o.name, type:o.type, own:o.type, st:o.st, max:hp, hp:o.at == null ? hp : o.at <= 0 ? 0 : Math.max(1, Math.round(hp * Math.min(1, o.at))), crit:o.crit || 0, cond:null, turns:0, pos:null, pk:o.pk || {},
+  var b = { id:o.id, name:o.name, style:o.style || null, type:o.type, own:o.type, st:o.st, max:hp, hp:o.at == null ? hp : o.at <= 0 ? 0 : Math.max(1, Math.round(hp * Math.min(1, o.at))), crit:o.crit || 0, cond:null, turns:0, pos:null, pk:o.pk || {},
     b:{ pow:0, grd:0, sol:0, spi:0, spd:0, acc:0 }, v:{}, moves:o.moves.map(function(q, i){ var c = {}; for (var k in q) c[k] = q[k]; c.p = M[q.id].p; c.a = M[q.id].a; c.left = M[q.id].u; c.k = i; return c; }), shows:o.show ? o.pk && o.pk.twice && o.show.id !== 'turn' ? 2 : 1 : 0, show:null, face:null };
   if (o.show) { b.show = {}; for (var k in o.show) b.show[k] = o.show[k]; b.show.k = b.moves.length; b.show.p = M[o.show.id].p; b.show.a = M[o.show.id].a; }
   if (o.show && o.face) b.face = { type:o.face.type, moves:o.face.mv.map(function(q, i){ var c = {}; for (var k in q) c[k] = q[k]; c.p = M[q.id].p; c.a = M[q.id].a; c.left = M[q.id].u; c.k = b.moves.length + 1 + i; return c; }) }; return b;
@@ -440,12 +534,12 @@ function buddy(o){
 // turn({ place: { m: a move's number or 'show', t: the place it aims at } | { sw: a song of the band } | { cat: a place to catch } }) works out a whole
 // turn and returns what happened, in order. The page plays that back.
 // o: { out:[how many each side sends out], wild: can be caught, grit: how hard to catch, 1 is normal }
-var DMG = +(typeof process !== 'undefined' && process.env.DMG) || 20;
+var DMG = +(typeof process !== 'undefined' && process.env.DMG) || 22;
 function Battle(mine, theirs, rnd, o){
   o = o || {}; this.team = [mine, theirs]; this.s = [null, null, null, null]; this.rnd = rnd || Math.random; this.wild = !!o.wild; this.grit = o.grit || 1; this.stage = null; this.left = 0; this.n = 0; this.over = null; this.caught = null; this.ev = []; this.acted = {}; this.plan = [];
-  this.hype = [mine[0].pk.hype ? 40 : 0, 0]; var me = this; this.out = (o.out || [1, 1]).slice();
+  this.hype = [mine[0].pk.hype ? 40 : 0, 0]; this.gift = [0, 0]; var me = this; this.out = (o.out || [1, 1]).slice();
   [0, 1].forEach(function(d){ me.bench(d).slice(0, me.out[d]).forEach(function(f, k){ me.put(d + 2 * k, f); }); });
-  [1, 0].forEach(function(d){ var f = me.s[d]; if (f && f.pk.stage) { me.stage = { ed:'mosh', eb:'sun', cb:'candle', cd:'black' }[f.type]; me.left = 5; } });
+  [1, 0].forEach(function(d){ var f = me.s[d]; if (f && f.pk.stage) { me.stage = OWN[f.type]; me.left = 5; } });
 }
 var BP = Battle.prototype;
 BP.put = function(w, f){ this.s[w] = f; f.pos = w; f.v = {}; f.type = f.own; for (var k in f.b) f.b[k] = 0; f.seen = f.seen || {}; };
@@ -457,6 +551,7 @@ BP.pal = function(w){ var k = this.live(w % 2).filter(function(x){ return x !== 
 BP.aim = function(w, t){ var l = this.foes(w); return l.indexOf(t) >= 0 ? t : l.length ? l[0] : null; };
 BP.roll = function(p){ return this.rnd() * 100 < p; };
 BP.stat = function(s, k){
+  if (s.v.mix) k = { pow:'grd', grd:'pow', sol:'spi', spi:'sol' }[k] || k;
   var n = s.b[k], v = s.st[k] * (n >= 0 ? (3 + n) / 3 : 3 / (3 - n));
   if (k === 'spd' && s.cond === 'skip') v *= .5;
   if (k === 'pow' && s.cond === 'burn') v *= .5;
@@ -483,7 +578,7 @@ BP.hold = function(s, d){                                                  // wh
 };
 BP.hurt = function(s, d, why){ d = this.hold(s, Math.min(s.hp, Math.max(1, Math.round(d)))); if (!d) return; s.hp -= d; this.log({ t:'hurt', w:s.pos, d:d, hp:s.hp, why:why }); };
 BP.heal = function(s, f, quiet){
-  if (this.stage === 'sun') f *= 1.33;
+  if (this.stage === 'sun') f *= 1.33; if (f >= .09) { f *= Math.max(.35, 1 - .2 * (s.mended || 0)); s.mended = (s.mended || 0) + 1; }      // big heals do less each time, so a fight can't go on for good
   var d = Math.min(s.max - s.hp, Math.max(1, Math.round(s.max * f))); if (d <= 0) { if (!quiet) this.msg(s.name + ' is already at full HP.'); return; }
   s.hp += d; this.log({ t:'heal', w:s.pos, d:d, hp:s.hp });
 };
@@ -500,6 +595,9 @@ BP.afflict = function(s, st, sure){
   s.cond = st; s.turns = st === 'sleep' ? this.roll(75) ? 2 : 1 : 0; this.log({ t:'cond', w:s.pos });
   this.msg(s.name + ({ burn:' got burned!', haunt:' is being haunted!', sleep:' fell asleep!', skip:' started skipping!' })[st]);
 };
+BP.curse = function(f, n){ var o = f.v.curse || 0; f.v.curse = Math.min(6, o + n); if (f.v.curse === o) return this.msg(f.name + ' can\u2019t be cursed any more.'); this.log({ t:'cond', w:f.pos }); this.msg(f.name + (n > 1 ? ' is cursed again and again!' : ' is cursed!')); };
+// takes the song at w off for the next one, without costing a turn; give(next) is what it leaves behind
+BP.relay = function(w, give){ var f = this.next(w); if (!f || f.wait) return false; this.enter(w, f, true); give(f); return true; };
 BP.wake = function(s){ s.cond = null; s.v.awake = this.n + 3; this.log({ t:'cond', w:s.pos }); };
 BP.power = function(s, f, mv, q){
   var p = (mv.p != null ? mv.p : q.p) * (1 + .15 * (mv.up || 0)), hit = s.v.hit;
@@ -512,24 +610,33 @@ BP.power = function(s, f, mv, q){
   if (q.x === 'facade' && (s.cond || s.v.daze)) p *= 2;
   if (q.x === 'mercy') p *= 1 + 1.3 * (1 - f.hp / f.max);
   if (q.x === 'coin') p *= 3;
+  var up = 1 + .15 * (mv.up || 0);
+  if (q.x === 'redline') p *= 1 + .3 * Math.min(4, s.v.red || 0);
+  if (q.x === 'burst') p += 32 * this.wrongs(f) * up;
+  if (q.x === 'unleash') p += 47 * (s.v.nrg || 0) * up;
+  if (q.x === 'chain') p *= 1 + .25 * Math.min(6, s.v.chain || 0);
+  if (q.x === 'endchain') p += 32 * Math.min(6, s.v.chain || 0) * up;
+  if (q.x === 'onstage' && this.stage) p *= 1.35; if (q.x === 'finale' && this.stage) p *= 1.8;
   if (q.x === 'brine' && f.hp <= f.max / 2) p *= 2;
   if (q.x === 'early' && !this.after(s, f) || q.x === 'late' && this.after(s, f)) p *= 2;
   if (q.x === 'full') p *= .4 + .6 * s.hp / s.max;
   if (q.x === 'solo' && !this.pal(s.pos) && !this.bench(s.pos % 2).length) p *= 1.4;
   if (q.x === 'duet') p *= 1 + .2 * Math.min(3, this.bench(s.pos % 2).length);
-  if (q.x === 'stored') { var up = 0; for (var k in s.b) up += Math.max(0, s.b[k]); p += 20 * Math.min(6, up); }
+  if (q.x === 'stored') { var up = 0; for (var k in s.b) up += Math.max(0, s.b[k]); p += 20 * Math.min(6, up + (s.v.nrg || 0)); }
   if (q.x === 'medley') { var did = 0; for (var z in s.v.used) if (z !== mv.id) did++; p += 20 * Math.min(4, did); }
   if (q.x === 'dream') p *= f.cond === 'sleep' ? 2 : 1;
-  if (/^counter/.test(q.x || '')) p = 45;
+  if (/^counter/.test(q.x || '')) p = 45; if (q.x === 'bank') p = 30;
   if (q.x === 'roll') p *= Math.pow(1.6, Math.min(3, s.v.roll || 0));
   return p;
 };
-BP.best = function(f, mv){ var b = f.moves.filter(function(z){ return M[z.id].p && z.p; }).sort(function(x, y){ return y.p - x.p; })[0]; return b ? { mv:{ p:b.p * 1.15, ty:b.ty, up:mv.up }, q:{ id:b.id, c:M[b.id].c, p:b.p, t:'peak', fx:[] } } : null; };
+BP.wrongs = function(f){ var v = f.v; return (v.curse || 0) + (f.cond ? 1.5 : 0) + (v.daze ? 1 : 0) + (v.leech ? 1 : 0) + (v.bind ? 1 : 0) + (v.poison ? 1 : 0); };   // everything that is wrong with it, for what sets that off
+BP.link = function(s, n){ s.v.chain = clamp((s.v.chain || 0) + n, 0, 6); };
+BP.best = function(f, mv, last){ if (last && f.v.lastHit) { var h = f.v.lastHit; return { mv:{ p:M[h.id].p * 1.25, ty:h.ty, up:mv.up }, q:{ id:h.id, c:M[h.id].c, p:M[h.id].p, t:'peak', fx:[] } }; } var b = f.moves.filter(function(z){ return M[z.id].p && z.p; }).sort(function(x, y){ return y.p - x.p; })[0]; return b ? { mv:{ p:b.p * 1.15, ty:b.ty, up:mv.up }, q:{ id:b.id, c:M[b.id].c, p:b.p, t:'peak', fx:[] } } : null; };
 BP.after = function(s, f){ return this.busy ? !!this.acted[f.pos] : this.stat(s, 'spd') < this.stat(f, 'spd'); };       // has the other one moved already? Between turns: will it?
 BP.first = function(f){ var p = this.plan[f.pos]; return !this.acted[f.pos] && !!p && !!p.mv && !p.tired && this.def(p.mv).c !== 'X'; };   // is it about to attack?
 // without luck when avg is set (the foe weighs its moves with it)
 BP.damage = function(s, f, mv, q, avg){
-  if (q.x === 'cut') return { d:Math.max(1, f.hp * .4), e:1 }; if (q.x === 'mirror') { var z = this.best(f, mv); if (z) { mv = z.mv; q = z.q; } }
+  if (q.x === 'cut') return { d:Math.max(1, f.hp * .4), e:1 }; if (q.x === 'mirror' || q.x === 'copy') { var z = this.best(f, mv, q.x === 'copy'); if (z) { mv = z.mv; q = z.q; } }
   var L = q.c === 'L', p = this.power(s, f, mv, q); if (!p) return { d:0, e:1 };
   var ty = q.id === 'hum' ? null : mv.ty, e = ty ? eff(ty, f.type) : 1;
   var cr = q.x === 'sure' || !avg && (this.roll((q.cr ? 25 : 5) + s.crit) || !!(s.pk.opener && !s.opened));
@@ -537,9 +644,9 @@ BP.damage = function(s, f, mv, q, avg){
   if (cr) { A = Math.max(A, by.st[ak] * (ak === 'pow' && by.cond === 'burn' ? .5 : 1)); D = Math.min(D, f.st[dk]); }
   var d = DMG * p * A / D / 50 + 2;
   d *= e * (ty === s.type ? 1.25 : 1) * (cr ? 1.5 : 1);
-  var g = this.stage; if (g && ty) { if (g === 'mosh' && ty[0] === 'e' || g === 'candle' && ty[0] === 'c' || g === 'black' && ty[1] === 'd' || g === 'sun' && ty[1] === 'b') d *= 1.5; }
+  if (this.long > 6) d *= 1 + .2 * (this.long - 6); var g = this.stage; if (g && ty) { if (LIGHT[g].indexOf(ty) >= 0) d *= 1.4; }
   if (!cr && !thru && f.v['wall' + q.c]) d *= .5; if (f.v.safe === .5 && !thru) d *= .5; if (s.v.rage) d *= 1.25; if (s.v.aim && !q.sh) d *= 2.5; if (q.x === 'dice' && !avg) d *= [.4, .7, 1, 1.3, 1.6][Math.floor(this.rnd() * 5)];
-  var k = s.pk; if (k[L ? 'loud' : 'smooth']) d *= 1.15; if (k.multi && parts(mv, q).length > 1) d *= 1.2; if (k.cond && (f.cond || f.v.daze)) d *= 1.25; if (k.low && s.hp < s.max / 3) d *= 1.35; if (k.strong && e > 1) d *= 1.2; if (f.pk.guard) d *= .88;
+  var k = s.pk; if (k[L ? 'loud' : 'smooth']) d *= 1.15; if (k.multi && parts(mv, q).length > 1) d *= 1.2; if (k.cond && (f.cond || f.v.daze)) d *= 1.25; if (k.low && s.hp < s.max / 3) d *= 1.35; if (k.strong && e > 1) d *= 1.2; if (f.pk.guard) d *= .88; if (f.v.brace) d *= .5;
   if (!avg) d *= .87 + .13 * this.rnd();
   return { d:Math.max(1, d), e:e, cr:cr };
 };
@@ -569,6 +676,7 @@ BP.strike = function(s, f, r, q, mv){
     this.log(e);
   }
   this.cheer(s.pos, 85 * all / f.max + (r.e > 1 ? 6 : 0)); this.cheer(f.pos, 105 * all / f.max);
+  if (all) { f.v.bank = (f.v.bank || 0) + all; if (f.v.chain && all >= f.max * .4) { delete f.v.chain; f.v.snap = 1; } }
   if (all) f.v.hit = { d:(f.v.hit ? f.v.hit.d : 0) + all, by:s };
   return all;
 };
@@ -589,23 +697,26 @@ BP.use = function(s, act){
   var w = s.pos, v = s.v, me = this, mv = act.mv, q = this.def(mv); if (!this.ready(s, act)) return;
   var T = this.aim(w, act.t), f = T == null ? null : this.s[T], cont = !!v.charge || !!v.ramp; if (!f) return;
   if (!cont && mv.left != null) mv.left--; if (!cont && q.x === 'fake' && v.did) { this.log({ t:'use', w:w, mv:mv, tm:q.t, to:[T], ok:false }); this.log({ t:'end', w:w }); return this.msg('Too late for that.'); } v.did = 1;
-  if (!q.sh) v.last = mv.id; if (q.x !== 'roll') v.roll = 0; if (q.x !== 'protect') v.guardN = 0; if (mv.k != null) s.seen[mv.k] = 1;
+  if (!q.sh) v.last = mv.id; if (q.x !== 'roll') v.roll = 0; if (!/^(protect|brace|decoy|dodge)$/.test(q.x || '')) v.guardN = 0; if (mv.k != null) s.seen[mv.k] = 1;
   var big = !!q.sh; if (big) { this.hype[w % 2] = 0; s.shows--; }
   if ((q.x === 'fly' || q.x === 'solar') && !v.charge && !(q.x === 'solar' && this.stage === 'sun')) {
     v.charge = { mv:mv, t:T, up:q.x === 'fly' }; this.log({ t:'charge', w:w, mv:mv, up:q.x === 'fly' });
     return this.msg(s.name + (q.x === 'fly' ? ' dives into the crowd and rides up high!' : ' is gathering light...'));
   }
   if (v.charge) { delete v.charge; this.log({ t:'charge', w:w, off:1 }); }
+  if (q.x === 'price' && s.hp > 1) this.hurt(s, Math.min(s.hp - 1, s.max / 5), 'recoil');
   var many = q.all && this.foes(w).length > 1, to = many ? this.foes(w) : [T], use = { t:'use', w:w, mv:mv, tm:q.t, to:to, ok:true, big:big }; this.log(use);
   // the end of two attacks in a row, landed or not: dazed, and sure to lose the next turn to it
   var worn = function(){ delete v.ramp; if (v.daze) v.daze = Math.max(v.daze, 2); else v.daze = 2; v.worn = 1; me.log({ t:'cond', w:w }); me.msg(s.name + ' wore itself out and is dazed.'); };
   var fail = function(txt){ use.ok = false; me.log({ t:'end', w:w }); me.msg(txt || 'But nothing happened.'); if (q.x === 'rampage' && v.ramp) worn(); if (q.x === 'roll') v.roll = 0; };
   if (/^counter/.test(q.x || '') && v.hit && v.hit.by.pos != null && v.hit.by.hp > 0) { f = v.hit.by; T = f.pos; use.to = to = [T]; }
-  var aims = q.c !== 'X' || q.fx.some(function(e){ return e.st || e.dn; }) || /^(leech|encore|mute|poison|taunt|even)$/.test(q.x || '');
+  var aims = q.c !== 'X' || q.fx.some(function(e){ return e.st || e.dn || e.cu; }) || /^(leech|encore|mute|poison|taunt|even|spread|flip|mix)$/.test(q.x || '');
   if (aims && q.x !== 'future' && !big) {
     if (!many && f.v.safe === 1 && q.x !== 'pierce') return fail(f.name + ' blocked it!');
+    if (!many && f.v.trick && q.c !== 'X') { delete f.v.trick; fail(s.name + ' fell for it and hit itself!'); var own = this.damage(s, s, { ty:null, p:mv.p, up:mv.up }, { id:'hum', c:q.c, p:q.p || 60, fx:[], t:'end' }, true).d; return this.hurt(s, clamp(own, s.max * .15, s.max * .4), 'daze'); }
     if (!many && f.v.charge && f.v.charge.up) return fail(f.name + ' is up in the air!');
     var ac = v.aim && q.c !== 'X' ? 0 : mv.a != null ? mv.a : q.a;
+    if (!many && f.v.dodge && q.c !== 'X' && !v.aim) ac = (ac || 100) * .35;
     if (ac) { var n = s.b.acc; ac *= (n >= 0 ? (3 + n) / 3 : 3 / (3 - n)) * (this.stage === 'black' ? .85 : 1); if (!this.roll(ac)) return fail('It missed!'); }
   }
   var dealt = 0, r = null, had = !!f.v.sub, first = !this.acted[T], combo = false;
@@ -617,7 +728,7 @@ BP.use = function(s, act){
   if (q.c !== 'X') {
     to.forEach(function(x){
       var g = me.s[x]; if (many && (g.v.safe === 1 || g.v.charge && g.v.charge.up)) return; var one;
-      if (q.x === 'ko') one = { d:g.hp, e:1 }; else { one = me.damage(s, g, mv, q); if (/^counter/.test(q.x || '') && v.hit) one.d = Math.max(one.d, v.hit.d * 1.15 * (1 + .15 * (mv.up || 0))); }
+      if (q.x === 'ko') one = { d:g.hp, e:1 }; else { one = me.damage(s, g, mv, q); if (/^counter/.test(q.x || '') && v.hit) one.d = Math.max(one.d, v.hit.d * 1.15 * (1 + .15 * (mv.up || 0))); if (q.x === 'bank') { one.d = Math.max(one.d, (v.bank || 0) * .55 * (1 + .15 * (mv.up || 0))); v.bank = 0; } }
       if (many) one.d *= .75; if (v.with === x) { one.d *= 1.2; combo = true; }
       dealt += me.strike(s, g, one, q, mv); if (!r || one.e > r.e) r = one;
     });
@@ -628,17 +739,21 @@ BP.use = function(s, act){
     var pal = this.pal(w); if (pal && dealt) pal.v.with = T;                  // the partner's hit on the same song becomes a combo
   } else this.log({ t:'end', w:w });
 
+  if (q.c !== 'X' && !q.sh && q.p && mv.id !== 'hum') v.lastHit = { id:mv.id, ty:mv.ty };
+  if (f.v.snap) { delete f.v.snap; this.msg(f.name + '\u2019s chain broke!'); }
+  if (dealt && f.v.brace && s.hp > 0) { this.hurt(s, dealt * .5, 'thorns'); this.msg(s.name + ' ran into a wall.'); }
   if (dealt) { s.opened = 1; if (s.pk.leech) this.heal(s, dealt * .12 / s.max, true); if (f.pk.thorns && s.hp > 0) this.hurt(s, dealt * .2, 'thorns'); if (f.v.spike && s.hp > 0) { this.hurt(s, dealt / 3, 'thorns'); this.msg(s.name + ' got cut on the barbed wire.'); } }
   (v.used = v.used || {})[mv.id] = 1;
   // what follows
   var fx = (q.x === 'wild' ? WILD.map(function(e){ return [me.rnd(), e]; }).sort(function(a, b){ return a[0] - b[0]; }).slice(0, 3).map(function(x){ return x[1]; }) : q.fx).concat(mv.tw && TWIST[mv.tw] ? [TWIST[mv.tw]] : []), with2 = this.pal(w);
   fx.forEach(function(e){
     if (e.ch && !me.roll(e.ch * (s.pk.luck ? 2 : 1))) return;
-    if (e.st || e.dn || e.fl || e.rs || e.lc) {
+    if (e.st || e.dn || e.fl || e.rs || e.lc || e.cu) {
       if (f.hp <= 0) return;
       if (had) { if (q.c === 'X') me.msg('The stand-in took it.'); return; }
       if (e.rs) { for (var z in f.b) f.b[z] = Math.min(0, f.b[z]); me.log({ t:'stat', w:T }); return me.msg(f.name + '\u2019s raised stats are gone.'); }
       if (e.lc) { if (!f.v.leech) { f.v.leech = 1; me.msg('It\u2019s stuck in ' + f.name + '\u2019s head!'); } return; }
+      if (e.cu) return me.curse(f, e.cu);
       if (e.st) me.afflict(f, e.st, q.c === 'X'); else if (e.dn) me.boost(f, e.dn, -e.n); else if (first && me.roll(e.fl)) f.v.flinch = 1;
       return;
     }
@@ -647,6 +762,8 @@ BP.use = function(s, act){
     if (e.end) { v.endure = 1; me.msg(s.name + ' won\u2019t go down easily.'); }
     if (e.cl && (s.cond || v.daze)) { s.cond = null; delete v.daze; me.log({ t:'cond', w:w }); me.msg(s.name + ' shook everything off.'); }
     if (e.sb && !v.sub) { v.sub = Math.floor(s.max / 5); me.log({ t:'sub', w:w }); me.msg('A stand-in takes the stage for ' + s.name + '.'); }
+    if (e.en) { v.nrg = Math.min(6, (v.nrg || 0) + e.en); me.log({ t:'cond', w:w }); me.msg(s.name + ' stores energy.'); }
+    if (e.ln) me.link(s, e.ln);
     if (e.up) me.boost(s, e.up, e.n);
     if (e.sdn) me.boost(s, e.sdn, -e.n);
     if (e.hl) { me.heal(s, e.hl, q.c !== 'X'); if (with2 && q.c === 'X') me.heal(with2, e.hl / 2, true); }
@@ -675,10 +792,37 @@ BP.use = function(s, act){
     }
     case 'poison': if (had) this.msg('The stand-in took it.'); else if (f.v.poison) this.msg('It has already swallowed that one.'); else { this.heal(f, .06, true); f.v.poison = { n:4, by:s }; this.msg('So sweet. ' + f.name + ' doesn\u2019t notice a thing.'); } break;
     case 'turn': if (s.face && !s.turned) {
-      s.turned = 1; s.type = s.own = s.face.type; s.moves = s.face.moves; var t = {}; KEYS.forEach(function(k){ t[k] = k === 'hp' ? s.st.hp : Math.round(s.st[k] * TURN); }); s.st = geared(t, s.moves); s.cond = null;
-      ['daze', 'mute', 'encore', 'ramp', 'charge', 'tired', 'last', 'roll', 'leech', 'poison'].forEach(function(k){ delete v[k]; }); for (var z2 in s.b) s.b[z2] = Math.max(0, s.b[z2]);
+      s.turned = 1; s.style = null; s.type = s.own = s.face.type; s.moves = s.face.moves; var t = {}; KEYS.forEach(function(k){ t[k] = k === 'hp' ? s.st.hp : Math.round(s.st[k] * TURN); }); s.st = geared(t, s.moves); s.cond = null;
+      ['daze', 'curse', 'mix', 'mute', 'encore', 'ramp', 'charge', 'tired', 'last', 'roll', 'leech', 'poison'].forEach(function(k){ delete v[k]; }); for (var z2 in s.b) s.b[z2] = Math.max(0, s.b[z2]);
       this.log({ t:'turn', w:w, ty:s.type }); this.msg(s.name + ' shows its other face!'); this.heal(s, .25, true);
     } break;
+    case 'redline': if (dealt) { this.hurt(s, Math.max(1, dealt * (.12 + .08 * Math.min(4, v.red || 0))), 'recoil'); v.red = (v.red || 0) + 1; } break;
+    case 'brace': if (v.guardN) this.msg('It can\u2019t brace twice in a row.'); else { v.brace = 1; this.msg(s.name + ' braces itself.'); } v.guardN = (v.guardN || 0) + 1; break;
+    case 'decoy': if (!v.guardN || this.roll(30)) { v.trick = 1; this.msg(s.name + ' sets up a decoy.'); } else this.msg('Nobody falls for that twice.'); v.guardN = (v.guardN || 0) + 1; break;
+    case 'dodge': if (v.guardN) this.msg('It can\u2019t dodge twice in a row.'); else { v.dodge = 1; this.msg(s.name + ' is hard to pin down.'); } v.guardN = (v.guardN || 0) + 1; break;
+    case 'spread': if (had) this.msg('The stand-in took it.'); else this.curse(f, 1 + Math.floor((f.cond ? 1 : 0) + (f.v.daze ? 1 : 0) + (f.v.leech ? 1 : 0) + (f.v.bind ? 1 : 0) + (f.v.curse ? 1 : 0))); break;
+    case 'burst': if (had || !this.wrongs(f)) break; ['curse', 'daze', 'worn', 'leech', 'bind', 'poison'].forEach(function(k){ delete f.v[k]; }); if (f.cond && f.hp > 0) { if (f.cond === 'sleep') this.wake(f); else f.cond = null; } this.log({ t:'cond', w:T }); this.msg('Everything went off at once!'); break;
+    case 'unleash': if (v.nrg) { v.nrg = 0; this.log({ t:'cond', w:w }); } break;
+    case 'sip': if (!v.nrg) this.msg('There is no energy to use.'); else { var nr = v.nrg; v.nrg = 0; this.log({ t:'cond', w:w }); this.heal(s, .1 * nr); } break;
+    case 'endchain': delete v.chain; this.log({ t:'cond', w:w }); break;
+    case 'flip': if (had) this.msg('The stand-in took it.'); else { var fl = false; for (var b0 in f.b) if (f.b[b0]) { f.b[b0] = -f.b[b0]; fl = true; } if (fl) { this.log({ t:'stat', w:T }); this.msg(f.name + '\u2019s stat changes were turned upside down!'); } this.boost(f, 'grd', -1); this.boost(f, 'spi', -1); } break;
+    case 'mix': if (had) this.msg('The stand-in took it.'); else { f.v.mix = f.v.mix ? 0 : 1; this.log({ t:'cond', w:T }); this.msg(f.name + (f.v.mix ? '\u2019s stats got mixed up!' : '\u2019s stats are back where they were.')); } break;
+    case 'mystage': case 'cue': case 'finale': case 'onstage': {
+      var g0 = this.stage, set = function(g){ me.stage = g; me.left = 5; me.log({ t:'stage', g:g }); if (g) me.msg(STAGE[g].on); };
+      if (q.x === 'finale') { if (g0) { this.msg(STAGE[g0].off); this.stage = null; this.left = 0; this.log({ t:'stage', g:null }); } break; }
+      if (q.x === 'mystage' || q.x === 'cue' && !g0) { if (g0 === OWN[s.own]) this.left = 5; else set(OWN[s.own]); break; }
+      if (!g0) break; var foe = f.hp > 0 && !had, cure = function(){ if (s.cond || v.daze) { s.cond = null; delete v.daze; me.log({ t:'cond', w:w }); me.msg(s.name + ' shook everything off.'); } };
+      if (q.x === 'cue') { if (g0 === 'mosh') this.boost(s, 'pow', 2); if (g0 === 'candle') this.heal(s, .28); if (g0 === 'black' && foe) this.curse(f, 2); if (g0 === 'sun') this.boost(s, 'sol', 2); break; }
+      if (!dealt) break;
+      if (mv.id === 'pyro') { if (g0 === 'mosh') this.boost(s, 'pow', 1); if (g0 === 'candle') cure(); if (g0 === 'black' && foe) this.afflict(f, 'daze'); if (g0 === 'sun' && foe) this.boost(f, 'acc', -1); }
+      else { if (g0 === 'mosh' && foe) this.afflict(f, 'burn'); if (g0 === 'candle') this.heal(s, .12, true); if (g0 === 'black' && foe) this.afflict(f, 'haunt'); if (g0 === 'sun') this.boost(s, 'sol', 1); }
+      break;
+    }
+    case 'pass': { var keep = {}, any = 0; for (var b1 in s.b) if (s.b[b1] > 0) { keep[b1] = s.b[b1]; any = 1; }
+      if (!this.relay(w, function(n){ me.heal(n, .2, true); if (any) { for (var k in keep) n.b[k] = keep[k]; me.log({ t:'stat', w:w }); me.msg(n.name + ' takes over the raised stats.'); } })) { this.msg('Nobody is waiting, so it sings on.'); this.heal(s, .25); } break; }
+    case 'out': if (dealt && s.hp > 0) this.relay(w, function(n){ n.v.wallL = n.v.wallS = 3; me.msg(n.name + ' comes in behind a wall of sound.'); }); break;
+    case 'lift': { var own2 = this.team[w % 2]; this.heal(s, own2.length > 1 ? .2 : .25, true); own2.forEach(function(n){ if (n !== s && n.hp > 0 && !n.wait) { var up3 = Math.min(n.max - n.hp, Math.round(n.max * .12)); if (n.pos != null) me.heal(n, .12, true); else if (up3 > 0) n.hp += up3; } }); this.cheer(w, 25); this.msg('The whole band feels better.'); break; }
+    case 'gift': this.gift[w % 2] = 1; if (this.bench(w % 2).length) this.msg('Something is waiting for the next song.'); break;
     case 'bind': if (dealt && !had && f.hp > 0 && !f.v.bind) { f.v.bind = 3; this.msg(f.name + ' is caught in the loop!'); } break;
     case 'taunt': if (had) this.msg('The stand-in took it.'); else if (f.v.taunt || f.v.notaunt >= this.n) this.msg('But ' + f.name + ' won\u2019t fall for it.'); else { f.v.taunt = { n:3 }; this.msg(f.name + ' is too angry to do anything but attack!'); } break;
     case 'aim': if (v.aim) this.msg('It\u2019s already wound up.'); else { v.aim = 1; this.msg(s.name + ' is winding up for something big...'); } break;
@@ -688,7 +832,7 @@ BP.use = function(s, act){
     case 'shuffle': { var sh = ['pow', 'grd', 'sol', 'spi', 'spd'], a1 = sh.splice(Math.floor(this.rnd() * 5), 1)[0]; this.boost(s, a1, 2); this.boost(s, sh[Math.floor(this.rnd() * 4)], 1); break; }
     case 'haze': [0, 1, 2, 3].forEach(function(x){ var z = me.s[x]; if (z) for (var k in z.b) z.b[k] = 0; }); this.log({ t:'stat', w:0 }); this.msg('All stat changes were wiped.'); break;
     case 'psych': { for (var k in f.b) s.b[k] = f.b[k]; this.log({ t:'stat', w:w }); this.msg(s.name + ' copied the enemy\u2019s stat changes.'); break; }
-    case 'type': s.type = mv.ty; this.log({ t:'type', w:w, ty:mv.ty }); this.msg(s.name + ' is now ' + TYPE[mv.ty].n.join(' and ') + '!'); this.boost(s, 'spd', 1); break;
+    case 'type': s.type = mv.ty; this.log({ t:'type', w:w, ty:mv.ty }); this.msg(s.name + ' is now ' + TYPE[mv.ty].n + '!'); this.boost(s, 'spd', 1); break;
   }
   if (r && f.hp > 0 && f.cond === 'sleep' && dealt && q.x !== 'dream' && this.roll(35)) f.turns = 0;    // a hit can shake it awake
 };
@@ -699,7 +843,7 @@ BP.fall = function(){
   if (this.over == null) [0, 1].forEach(function(d){ if (me.over == null && !me.team[d].some(function(f){ return f.hp > 0; })) me.over = 1 - d; });
   return this.over != null;
 };
-BP.enter = function(w, f, back){ if (this.s[w]) { this.log({ t:'out', w:w }); this.off(w); } this.put(w, f); this.log({ t:'in', w:w, f:f, hp:f.hp, back:!!back }); };
+BP.enter = function(w, f, back){ var me = this; if (this.s[w]) { this.log({ t:'out', w:w }); this.off(w); } this.put(w, f); if (!back) this.long = 0; this.log({ t:'in', w:w, f:f, hp:f.hp, back:!!back }); if (this.gift[w % 2]) { this.gift[w % 2] = 0; ['pow', 'sol'].forEach(function(k){ me.boost(f, k, 1); }); } };
 // Catching: a song on its own that is worn down. The lower its HP the better, and a condition helps.
 BP.catchable = function(w){ var f = this.s[w]; return this.wild && this.over == null && w % 2 === 1 && !!f && f.hp > 0 && this.live(1).length === 1 && !this.bench(1).length; };
 BP.odds = function(w){ var f = this.s[w], h = f.hp / f.max; return clamp((.08 + .82 * Math.pow(1 - h, 1.25)) * (f.cond === 'sleep' ? 1.5 : f.cond || f.v.daze ? 1.25 : 1) / this.grit, .04, .95); };
@@ -713,8 +857,8 @@ BP.turn = function(acts){
   this.busy = 1; try { return this.play(acts); } finally { this.busy = 0; }
 };
 BP.play = function(acts){
-  this.ev = []; if (this.over != null) return this.ev; this.n++; this.acted = {}; var me = this, P = this.plan = [], who = [];
-  [0, 1, 2, 3].forEach(function(w){ var s = me.s[w]; if (!s) return; ['flinch', 'safe', 'hit', 'with'].forEach(function(k){ delete s.v[k]; }); who.push(w); P[w] = me.act(w, acts[w]); });
+  this.ev = []; if (this.over != null) return this.ev; this.n++; this.long = (this.long || 0) + 1; if (this.long === 7) this.msg('The crowd is getting restless. Every hit lands harder from here on!'); this.acted = {}; var me = this, P = this.plan = [], who = [];
+  [0, 1, 2, 3].forEach(function(w){ var s = me.s[w]; if (!s) return; ['flinch', 'safe', 'hit', 'with', 'brace', 'trick', 'dodge'].forEach(function(k){ delete s.v[k]; }); who.push(w); P[w] = me.act(w, acts[w]); });
   if (P[0] && P[2] && P[0].sw && P[0].sw === P[2].sw) P[2] = { mv:{ id:'hum', h:3 } };
   if (P[1] && P[3] && P[1].sw && P[1].sw === P[3].sw) P[3] = { mv:{ id:'hum', h:3 } };
   if (P[0] && P[2] && P[0].cat != null && P[2].cat != null) P[2] = { mv:{ id:'hum', h:3 } };
@@ -743,6 +887,7 @@ BP.play = function(acts){
     if (s.hp > 0 && s.cond === 'haunt') { s.turns++; this.hurt(s, s.max * Math.min(5, s.turns) / 36, 'haunt'); this.msg('Something is haunting ' + s.name + '.'); }
     if (s.hp > 0 && v.leech) { var h0 = s.hp; this.hurt(s, s.max / 32, 'leech'); this.msg('It\u2019s still stuck in ' + s.name + '\u2019s head.'); if (o && o.hp > 0 && o.hp < o.max) this.heal(o, (h0 - s.hp) / o.max, true); }
     if (s.hp > 0 && v.poison) { var h1 = s.hp, by = v.poison.by; this.hurt(s, s.max / 11, 'poison'); this.msg('Something sweet turns sour inside ' + s.name + '.'); if (by.hp > 0 && by.pos != null && by.hp < by.max) this.heal(by, (h1 - s.hp) / by.max * .6, true); if (--v.poison.n <= 0) delete v.poison; }
+    if (s.hp > 0 && v.curse) { this.hurt(s, s.max * v.curse / 36, 'haunt'); this.msg('The curse eats away at ' + s.name + '.'); }
     if (s.hp > 0 && v.bind) { this.hurt(s, s.max / 12, 'bind'); this.msg(s.name + ' is stuck in the loop.'); if (--v.bind <= 0) delete v.bind; }
     if (s.hp > 0 && v.wish && --v.wish <= 0) { delete v.wish; this.msg('The long note comes home.'); this.heal(s, .42, true); }
     if (this.fall()) return this.ev; if (!s.hp) continue; if (v.spike && --v.spike <= 0) { delete v.spike; this.msg(s.name + '\u2019s barbed wire falls off.'); }
@@ -772,16 +917,20 @@ BP.choose = function(w, skill, swap){
   var sc = o.map(function(c){
     var mv = c[0] === 'show' ? s.show : s.moves[c[0]], f = me.s[c[1]], q = M[mv.id], a = (mv.a || 100) / 100, x = 0, d, his = f.hp / f.max;
     if (q.c !== 'X') {
-      if (q.x === 'ko') return .3; if (/^counter/.test(q.x || '')) return .35;
+      if (q.x === 'ko') return .3; if (/^counter/.test(q.x || '')) return .35; if (q.x === 'bank') { d = Math.min(1.15, (s.v.bank || 0) * .55 / f.hp); return d + (d >= 1 ? .5 : 0) - (d < .25 ? .1 : 0); }
       d = me.damage(s, f, mv, q, true).d / f.hp; if (q.x === 'revenge') d *= 1.6; if (q.x === 'coin') d *= .6; x = Math.min(1.15, d) * a; if (d >= 1) x += .5 * a + (q.r > 0 ? .3 : 0); if (q.all && foes.length > 1) x *= 1.5;
       if (q.x === 'fly' || q.x === 'solar' && me.stage !== 'sun' || q.x === 'recharge') x *= .65;
+      if (q.x === 'unleash' && d < 1) x *= (s.v.nrg || 0) >= 3 ? 1.1 : .4; if (q.x === 'burst' && d < 1) x *= me.wrongs(f) >= 3 ? 1 : .35;
+      if (q.x === 'endchain' && d < 1) x *= (s.v.chain || 0) >= 3 ? 1 : .4; if (q.x === 'chain') x += .1; if (q.x === 'finale' && d < 1) x *= me.stage && me.left < 4 ? 1.1 : .55;
+      if (q.x === 'price') x *= life < .3 ? .2 : .8; if (q.x === 'redline' && life < .3) x *= .7; if (q.x === 'out') x += me.bench(w % 2).length ? .12 : 0;
       if (q.x === 'future') x = f.v.future ? 0 : x * .7;
-      q.fx.forEach(function(e){ if (e.dr) x += (1 - life) * .25; if (e.rc && life < .25) x *= .6; if (e.st && !f.cond) x += .06; });
+      q.fx.forEach(function(e){ if (e.dr) x += (1 - life) * .25; if (e.rc && life < .25) x *= .6; if (e.st && !f.cond) x += .06; if (e.cu) x += .1 * his; if (e.en) x += (s.v.nrg || 0) < 4 ? .13 * life : 0; });
       return x;
     }
     q.fx.forEach(function(e){
       if (e.st) x += e.st === 'daze' ? (f.v.daze ? 0 : .3) : f.cond || f.v.sub ? 0 : ({ sleep:.45, haunt:.4, burn:.32, skip:.32 })[e.st] * (.4 + his * .6);
       if (e.up) x += s.b[e.up] >= 2 ? .02 : (e.up === 'spd' ? .07 : .14) * e.n * life;
+      if (e.cu) x += (f.v.curse || 0) >= 4 || f.v.sub ? .02 : .2 * e.cu * (.3 + his * .7); if (e.en) x += (s.v.nrg || 0) >= 5 ? 0 : .15 * e.en * (.4 + .6 * life); if (e.ln) x += .06;
       if (e.dn) x += f.b[e.dn] <= -2 ? .02 : .1 * e.n * his;
       if (e.hl) x += life < .7 ? (1 - life) * .8 : 0;
       if (e.sb) x += s.v.sub ? 0 : .22; if (e.end) x += life < .5 ? .15 : 0;
@@ -798,7 +947,13 @@ BP.choose = function(w, skill, swap){
     if (q.x === 'haze') { for (var k in f.b) x += (f.b[k] - s.b[k]) * .1; x = Math.max(0, x); }
     if (q.x === 'psych') { for (var z in f.b) x += Math.max(0, f.b[z] - s.b[z]) * .14; }
     if (q.x === 'type') x = s.type === mv.ty ? .05 : .15;
-    if (q.x === 'taunt') x = f.v.taunt || f.v.notaunt >= me.n || f.v.sub ? 0 : f.moves.filter(function(z){ return s.seen && M[z.id].c === 'X'; }).length * .1 * his;
+    if (q.x === 'taunt') x = f.v.taunt || f.v.notaunt >= me.n || f.v.sub ? 0 : f.moves.filter(function(z){ return s.seen && M[z.id].c === 'X'; }).length * .1 * his + .1 * his;
+    var bench = me.bench(w % 2).length;
+    if (q.x === 'brace') x = s.v.guardN ? .01 : .28; if (q.x === 'decoy') x = s.v.guardN ? .05 : .38; if (q.x === 'dodge') x += s.v.guardN ? 0 : .2;
+    if (q.x === 'spread') x = f.v.sub ? 0 : .12 * (1 + me.wrongs(f)) * his; if (q.x === 'sip') x = life < .6 ? .11 * (s.v.nrg || 0) : 0;
+    if (q.x === 'flip') { x = .16; for (var k1 in f.b) x += Math.max(0, f.b[k1]) * .14; } if (q.x === 'mix') x = f.v.mix ? 0 : .1 + clamp((Math.max(f.st.pow, f.st.sol) - Math.min(f.st.grd, f.st.spi)) / 120, 0, .4);
+    if (q.x === 'mystage') x = me.stage === OWN[s.own] ? .1 : .38 * life; if (q.x === 'cue') x = !me.stage ? .3 : me.stage === 'candle' ? life < .7 ? (1 - life) * .8 : 0 : .28;
+    if (q.x === 'pass') { var ups = 0; for (var k2 in s.b) ups += Math.max(0, s.b[k2]); x = bench ? .1 + .1 * ups + (life < .35 ? .15 : 0) : (1 - life) * .4; } if (q.x === 'lift') x = (1 - life) * .5 + (bench ? .1 : 0); if (q.x === 'gift' && s.b.sol < 2) x += bench ? .06 : 0;
     if (q.x === 'aim') x = s.v.aim ? 0 : .34 * life; if (q.x === 'spike') x = s.v.spike ? 0 : .3 * life; if (q.x === 'shuffle') x = .24 * life;
     if (q.x === 'even') x = f.v.sub ? 0 : Math.max(0, (f.hp - s.hp) / 2 / s.max + (f.hp - s.hp) / 2 / f.max); if (q.x === 'wish') x = s.v.wish || life > .75 ? 0 : .3;
     return x * a;
@@ -807,7 +962,7 @@ BP.choose = function(w, skill, swap){
   var r = this.rnd() * t; for (k = 0; k < sc.length; k++) { r -= sc[k]; if (r <= 0) break; } var c = o[Math.min(k, o.length - 1)]; return { m:c[0], t:c[1] };
 };
 
-var API = { SHOWS:SHOWS, FACES:FACES, split:split, PERKS:PERKS, perked:perked, kind:kind, parts:parts, HOW:HOW, MAXHITS:MAXHITS, M:M, HUM:HUM, ALL:ALL, TYPE:TYPE, LOOP:LOOP, STAT:STAT, COND:COND, STAGE:STAGE, TWIST:TWIST, MOODS:MOODS, KEYS:KEYS, eff:eff, typeOf:typeOf, fxText:fxText, hash:hash, clamp:clamp, WHY:WHY,
+var API = { SHOWS:SHOWS, FACES:FACES, split:split, PERKS:PERKS, perked:perked, kind:kind, parts:parts, HOW:HOW, MAXHITS:MAXHITS, M:M, HUM:HUM, ALL:ALL, TYPE:TYPE, LOOP:LOOP, near:near, OWN:OWN, LIGHT:LIGHT, STYLE:STYLE, STYLES:STYLES, styles:styles, inKit:inKit, refit:refit, STAT:STAT, COND:COND, STAGE:STAGE, TWIST:TWIST, MOODS:MOODS, KEYS:KEYS, eff:eff, typeOf:typeOf, fxText:fxText, hash:hash, clamp:clamp, WHY:WHY,
   WHENT:WHENT, rank:rank, make:make, learnable:learnable, moveset:moveset, stats:stats, suits:suits, geared:geared, uses:uses, buddy:buddy, Battle:Battle };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Beats = API;
 })(this);

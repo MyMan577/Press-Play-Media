@@ -1,5 +1,5 @@
-/* Beat Buddies: the place a battle happens in. One scene per song type, drawn on a canvas behind the two covers: a rock stage (Energetic Dark),
-   a festival at sunset (Energetic Bright), a park (Calm Bright) and a rooftop at night (Calm Dark). The crowd bobs to the foe's tempo and
+/* Beat Buddies: the place a battle happens in. A scene for each song type, drawn on a canvas behind the two covers: a rock stage (Angry),
+   a festival at sunset (Joyful), a park (Mellow) and a rooftop at night (Blue). The crowd bobs to the foe's tempo and
    jumps at hits, a spotlight follows whoever is playing its clip, and the four stage moves change the light. */
 (function(){
 'use strict';
@@ -7,7 +7,12 @@ var LOOK = {
   ed:{ sky:['#12040a', '#4a0c1a', '#8f1c2a'], floor:['#4a1620', '#1a080d'], line:'#ff6a70', crowd:['#2a0a12', '#170509'], beam:['#ff3b4e', '#ff9a3c'], bit:'#ff8a4a' },
   eb:{ sky:['#3b1b5c', '#c8486a', '#ffb457'], floor:['#b8702c', '#5a2f18'], line:'#ffd98a', crowd:['#5a2440', '#3a162c'], beam:['#ffd76a', '#ff7ab0'], bit:'#fff' },
   cb:{ sky:['#4aa9cf', '#9adbd6', '#e8f4c4'], floor:['#5fb36a', '#23633f'], line:'#d8f5b0', crowd:['#2f7552', '#235c40'], beam:['#fff7c0', '#c8ffe0'], bit:'#ffd3e4' },
-  cd:{ sky:['#070a20', '#1a2258', '#46458f'], floor:['#323a78', '#10142f'], line:'#8f9cff', crowd:['#151a40', '#0c102a'], beam:['#7f93ff', '#c07fff'], bit:'#cfd8ff' }
+  cd:{ sky:['#070a20', '#1a2258', '#46458f'], floor:['#323a78', '#10142f'], line:'#8f9cff', crowd:['#151a40', '#0c102a'], beam:['#7f93ff', '#c07fff'], bit:'#cfd8ff' },
+  // these four stand in one of the places above, in their own light. b: which
+  en:{ b:'ed', sky:['#1a0730', '#6a1470', '#ff7a2e'], floor:['#6a2a4a', '#220a20'], line:'#ffb04a', crowd:['#3a1030', '#1e081c'], beam:['#ff8a2b', '#ff3fa0'], bit:'#ffd23f' },
+  br:{ b:'eb', sky:['#2f9fe0', '#8fdcf0', '#eaf7b0'], floor:['#7fbf4a', '#35702f'], line:'#f3ffb0', crowd:['#3f7a3a', '#2b5a2c'], beam:['#fff27a', '#8ff0c0'], bit:'#fff' },
+  ca:{ b:'cd', sky:['#06283a', '#0f6a80', '#8fdcd8'], floor:['#1f6a7a', '#0a2a38'], line:'#8ff0f5', crowd:['#0f4050', '#092a36'], beam:['#7ff0ff', '#b0a0ff'], bit:'#d8ffff' },
+  dk:{ b:'cd', sky:['#0a0412', '#2c1040', '#5a2a5e'], floor:['#3a1f4a', '#120818'], line:'#c98aff', crowd:['#1c0c28', '#0f0618'], beam:['#b86cf0', '#5affa0'], bit:'#b8ffcf' }
 };
 var CONF = ['#ff4f6d', '#ffd23f', '#3ecf8e', '#5aa9ff', '#c77dff'], still = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
 var S = null;
@@ -78,7 +83,7 @@ function frame(ms){
 }
 function redraw(){ if (S && still) frame(0); }
 window.BeatScene = {
-  start:function(el, o){ this.stop(); S = { el:el, els:o.els || ['s0', 's1', 's2', 's3'], type:o.type, look:LOOK[o.type], bpm:Math.max(60, Math.min(180, o.bpm || 100)), seed:(o.seed >>> 0) || 7, col:o.col, g:null, on:null, jump:0, flash:0 }; if (S.bpm > 130) S.bpm /= 2; if (measure()) { if (still) frame(0); else S.raf = requestAnimationFrame(frame); } else S.raf = requestAnimationFrame(frame); },
+  start:function(el, o){ this.stop(); S = { el:el, els:o.els || ['s0', 's1', 's2', 's3'], type:LOOK[o.type].b || o.type, look:LOOK[o.type], bpm:Math.max(60, Math.min(180, o.bpm || 100)), seed:(o.seed >>> 0) || 7, col:o.col, g:null, on:null, jump:0, flash:0 }; if (S.bpm > 130) S.bpm /= 2; if (measure()) { if (still) frame(0); else S.raf = requestAnimationFrame(frame); } else S.raf = requestAnimationFrame(frame); },
   stop:function(){ if (S) cancelAnimationFrame(S.raf); S = null; },
   stage:function(g){ if (S) { S.g = g || null; redraw(); } },
   mood:function(t){ if (S && S.type !== t && S.w) { S.type = t; S.look = LOOK[t]; paint(); redraw(); } },   // the whole place changes with a Two-Faced song

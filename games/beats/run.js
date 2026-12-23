@@ -19,7 +19,7 @@ function shuffle(a, r){ a = a.slice(); for (var i = a.length - 1; i > 0; i--) { 
 function start(o, r){
   var bag = [], next = function(){ if (!bag.length) bag = shuffle(o.songs, r); return bag.pop(); }, map = [], T = TOURS[o.tour], ev = shuffle(PL.OUT, r);
   var crew = function(n){                                                   // a rival's songs lean one way: loud, calm, dark or bright
-    var a = next(), k = r() < .5 ? 0 : 1, L = [a.id], like = shuffle(o.songs.filter(function(s){ return s.type[k] === a.type[k] && s.id !== a.id; }), r), any = shuffle(o.songs, r);
+    var a = next(), L = [a.id], like = shuffle(o.songs.filter(function(s){ return B.near(s.type, a.type) < 2 && s.id !== a.id; }), r), any = shuffle(o.songs, r);
     while (L.length < n) { var s = (r() < .75 && like.length ? like : any).pop() || like.pop(); if (!s) { L.push(next().id); continue; } if (L.indexOf(s.id) < 0) L.push(s.id); else if (o.songs.length <= L.length) L.push(s.id); } return L;
   };
   for (var y = 0; y < ROWS; y++) {
