@@ -4529,13 +4529,13 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
     font-size:10px; color:var(--text-dim);
     margin-top:5px;
   }
-  #latency-dropdown button.full-row{
+  #latency-dropdown button.full-row, #viz-trim-test{
     display:block; width:100%; text-align:center;
     margin-top:9px; padding:7px 8px;
     background:none; border:1px solid var(--line); color:var(--text);
     font-size:11px; border-radius:calc(6px*var(--ui-round,1)); cursor:pointer;
   }
-  #latency-dropdown button.full-row:hover{ border-color:var(--accent-dim); color:var(--accent); background:var(--g-1d1e23,#1d1e23); }
+  #latency-dropdown button.full-row:hover, #viz-trim-test:hover{ border-color:var(--accent-dim); color:var(--accent); background:var(--g-1d1e23,#1d1e23); }
   .latency-preset-row{
     display:flex; align-items:center; gap:6px;
     margin-top:9px;
@@ -6443,6 +6443,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
                   <p class="tool-dropdown-label viz-gap"><span>Timing</span><span id="viz-trim-value">Automatic</span></p>
                   <input type="range" id="viz-trim" min="-300" max="300" value="0" step="10">
                   <p class="viz-status">Right if the bars run early, left if late.</p>
+                  <button type="button" class="full-row viz-gap" id="viz-trim-test">Not sure? Test the timing</button>
                 </div>
                 <p class="tool-dropdown-label viz-gap"><span>Vibrate on the kick</span></p>
                 <div class="pp-seg" id="viz-haptic-seg">
@@ -21730,6 +21731,10 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   const LT_EARLY = 300, LT_LATE = 700;   // a tap is matched to the beep from LT_EARLY ms after it to LT_LATE ms before it
   const ltEl = document.getElementById('lat-tester');
   const ltScale = document.getElementById('lt-scale');
+  const VIZ_SCREEN_MS = 25;          // a frame drawn now is seen about this much later
+  let ltViz = false;                 // opened from the visualizer's Timing: sets that, not Latency
+  const ltGet = () => ltViz ? PPNative.vizTrim() : subtitleLatencyMs;
+  const ltHeld = () => ltViz ? PPNative.vizTrim() + Math.max(0, effLatencyMs()) : subtitleLatencyMs;   // the whole delay the picture gets
   let ltT0 = 0, ltNextBeat = 0, ltTimer = null, ltRaf = null, ltTab = 'measure', ltTaps = [], ltWasPlaying = false, ltOpenNow = false;
 
   function ltBeep(at, accent){
@@ -21817,6 +21822,11 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   }
 
   function ltSetLatency(v){
+    if (ltViz){
+      PPNative.setVizTrim(Math.max(-300, Math.min(300, Math.round(v / 10) * 10)));
+      if (window.__ppVizTrimPaint) __ppVizTrimPaint();
+      ltPaintTune(); return;
+    }
     v = Math.max(-2000, Math.min(2000, Math.round(v / 10) * 10));
     subtitleLatencyMs = v;
     latencySlider.value = v;
@@ -21827,15 +21837,15 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     ltPaintTune();
   }
   function ltPaintTune(){
-    document.getElementById('lt-cur').textContent = Math.round(subtitleLatencyMs) + ' ms';
-    document.getElementById('lt-slider').value = subtitleLatencyMs;
+    document.getElementById('lt-cur').textContent = Math.round(ltGet()) + ' ms';
+    document.getElementById('lt-slider').value = ltGet();
   }
   // Fine-tune picture: the beat as a video would show it, i.e. held back by the setting.
   function ltFrame(){
     ltRaf = requestAnimationFrame(ltFrame);
     if (ltTab !== 'tune') return;
     const P = LT_PERIOD * 1000;
-    let u = (performance.now() - subtitleLatencyMs - ltCtxToPerf(ltT0)) % P; if (u < 0) u += P;
+    let u = (performance.now() + VIZ_SCREEN_MS - ltHeld() - ltCtxToPerf(ltT0)) % P; if (u < 0) u += P;
     document.getElementById('lt-flash').classList.toggle('on', u < 90);
     const track = document.getElementById('lt-track');
     const p = ((u / P) + 0.75) % 1;   // reaches the line (75%) exactly on the held-back beat
@@ -21848,9 +21858,17 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     document.getElementById('lt-tune').hidden = t !== 'tune';
     if (t === 'measure') ltPaintResult(); else ltPaintTune();
   }
-  async function ltOpen(){
+  const LT_TITLE = document.getElementById('lt-title').textContent, LT_TUNE = document.querySelector('#lt-tune .lt-hint').textContent;
+  async function ltOpen(forViz){
     if (ltOpenNow) return;
     ltOpenNow = true;
+    ltViz = forViz === true;
+    document.getElementById('lt-title').textContent = ltViz ? 'Visualizer timing' : LT_TITLE;
+    document.querySelector('#lt-tune .lt-hint').textContent = ltViz ? 'Change it until the flash and the ball hitting the line land exactly on the beep. The visualizer uses the same timing.' : LT_TUNE;
+    const sl = document.getElementById('lt-slider'), ends = document.querySelectorAll('#lt-tune .lt-range-labels span');
+    sl.min = ltViz ? -300 : -500; sl.max = ltViz ? 300 : 1000;
+    ends[0].textContent = '\u2212' + (-sl.min); ends[2].textContent = '+' + sl.max + ' ms';
+    if (ltViz){ ltTaps = []; ltTab = 'measure'; }
     ltWasPlaying = !!isPlaying;
     if (ltWasPlaying) togglePlay();
     latencyDropdown.classList.remove('open');
@@ -21872,6 +21890,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (ltWasPlaying && !isPlaying) togglePlay();
   }
   document.getElementById('latency-tester-btn').addEventListener('click', (e) => { e.stopPropagation(); ltOpen(); });
+  { const b = document.getElementById('viz-trim-test'); if (b) b.addEventListener('click', (e) => { e.stopPropagation(); ltOpen(true); }); }
   document.getElementById('lt-close').addEventListener('click', ltClose);
   ltEl.addEventListener('click', (e) => { if (e.target === ltEl) ltClose(); });
   document.addEventListener('keydown', (e) => { if (ltOpenNow && e.key === 'Escape'){ e.stopPropagation(); ltClose(); } }, true);
@@ -21883,10 +21902,10 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   document.getElementById('lt-reset').addEventListener('click', () => { ltTaps = []; ltPaintResult(); });
   document.getElementById('lt-use').addEventListener('click', () => {
     const st = ltStats(); if (!st) return;
-    ltSetLatency(st.med);
+    ltSetLatency(ltViz ? st.med - Math.max(0, effLatencyMs()) : st.med);
     ltShowTab('tune');
   });
-  ltEl.querySelectorAll('[data-lt-step]').forEach(b => b.addEventListener('click', () => ltSetLatency(subtitleLatencyMs + parseInt(b.dataset.ltStep, 10))));
+  ltEl.querySelectorAll('[data-lt-step]').forEach(b => b.addEventListener('click', () => ltSetLatency(ltGet() + parseInt(b.dataset.ltStep, 10))));
   const ltSlider = document.getElementById('lt-slider');
   ltSlider.addEventListener('input', () => ltSetLatency(parseFloat(ltSlider.value) || 0));
   window.addEventListener('resize', () => { if (ltOpenNow && ltTab === 'measure') ltDrawScale(); });
@@ -22181,9 +22200,19 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     // late). Only wired in while in use, so it costs nothing at 0.
     const audioDelay = ctx.createDelay(2.0);
     audioDelay.delayTime.value = 0;
+    // The analyser hears the sound before the speaker does (outputLatency, long over Bluetooth), so in a browser the
+    // visualizer reads a second one that is held back by it (vizTapTime). The native player times its own spectrum.
+    let vizAnalyser = analyser, vizHold = null;
+    if (!PPNative.enabled){
+      vizHold = ctx.createDelay(3.0);
+      vizAnalyser = ctx.createAnalyser();
+      vizAnalyser.fftSize = analyser.fftSize; vizAnalyser.smoothingTimeConstant = 0;
+      vizAnalyser.minDecibels = analyser.minDecibels; vizAnalyser.maxDecibels = analyser.maxDecibels;
+      analyser.connect(vizHold); vizHold.connect(vizAnalyser);
+    }
 
     graphs[kind] = {
-      analyser, dataArray, source, filters, masterGain, trackGain, filtersConnected: null,
+      analyser, vizAnalyser, vizHold, dataArray, source, filters, masterGain, trackGain, filtersConnected: null,
       subsonicFilter, bassFilter, bassPeak, filterLP, filterHP, distortion, bitcrusher, lastDistortionAmount: distortionAmount,
       exciterBandpass, exciterShaper, exciterHighpass, exciterGain, lastExciterAmount: -1,
       convolver, wetDampLP, wetDampHP, reverbDryGain, reverbWetGain, outGain, limiter, boostSat,
@@ -22195,6 +22224,13 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     rewireFxChain(graphs[kind]);
     applyAudioDelay(graphs[kind]);
     return graphs[kind];
+  }
+
+  PPNative.vizLateFn = () => Math.max(0, effLatencyMs());   // sound that arrives late: the bars wait for it too
+  function vizTapTime(g){
+    if (!g.vizHold) return;
+    const ctx = g.vizHold.context, sec = Math.min(3, Math.max(0, (ctx.outputLatency || ctx.baseLatency || 0) - VIZ_SCREEN_MS / 1000 + Math.max(0, effLatencyMs()) / 1000));
+    if (Math.abs(sec - g.vizHold.delayTime.value) > 0.005) g.vizHold.delayTime.value = sec;   // (small wobbles of the reading are left alone)
   }
 
   // Wires source -> filters... -> trackGain when the EQ is on, or
@@ -22704,10 +22740,11 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     });
     paint();
     window.__ppVizPaint = paint;
-    // Timing: only the native player can be shifted (the page's own analyser is already exactly on the sound).
+    // Timing: only the native player can be shifted (the page's own is timed by vizTapTime).
     const trimRow = document.getElementById('viz-trim-row'), trim = document.getElementById('viz-trim'), trimVal = document.getElementById('viz-trim-value');
     if (trimRow && PPNative.enabled && PPNative.vizTrim){
       const show = (v) => { trimVal.textContent = v === 0 ? 'Automatic' : (v > 0 ? v + ' ms later' : -v + ' ms earlier'); };
+      window.__ppVizTrimPaint = () => { trim.value = PPNative.vizTrim(); show(PPNative.vizTrim()); };   // the timing test changed it
       trimRow.style.display = '';
       trim.value = PPNative.vizTrim(); show(PPNative.vizTrim());
       trim.addEventListener('input', () => { const v = parseInt(trim.value, 10) || 0; show(v); PPNative.setVizTrim(v); });
@@ -22823,7 +22860,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     let raw = null;
     if (vizLive){
       const g = currentGraph();
-      g.analyser.getByteFrequencyData(g.dataArray);
+      vizTapTime(g);
+      g.vizAnalyser.getByteFrequencyData(g.dataArray);
       raw = g.dataArray;
       // The native player's spectrum is at the song's own sample rate, not the page's: with the wrong one every
       // bar sat about 8% off its pitch on 44.1 kHz songs, and songs at different rates looked different.
@@ -23346,7 +23384,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (vs.forId !== t.dbId){ vs.forId = t.dbId; vs.curves = null; vs.status = 'none'; if (!vs.busy) vsLoad(t); }
     else if (!vs.curves && !vs.busy && vs.status === 'none' && vsStemsOf(t).length) vsLoad(t);   // split while playing
     if (!vs.curves) return null;
-    let time = 0; try { time = media().currentTime || 0; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
+    let time = 0; try { time = media().currentTime || 0; if (PPNative.vizAim) time += PPNative.vizAim() / 1000; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     const C = vs.curves.curves, f = time * vs.curves.fps, i = Math.floor(f), fr = f - i;
     const at = (a) => { if (!a || i < 0 || i >= a.length - 1) return 0; return (a[i] * (1 - fr) + a[i + 1] * fr) / 255; };
     const raw = { vocals: at(C.vocals), drums: at(C.drums), kick: at(C.kick), bass: at(C.bass), other: at(C.other) };
@@ -23397,7 +23435,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     vizWavPrev.set(vizWav);
     if (live && g){
       if (!vizWavBuf || vizWavBuf.length !== g.analyser.fftSize) vizWavBuf = new Uint8Array(g.analyser.fftSize);
-      g.analyser.getByteTimeDomainData(vizWavBuf);
+      g.vizAnalyser.getByteTimeDomainData(vizWavBuf);
       const n = vizWavBuf.length; let pk = 0;
       for (let i = 0; i < 1024; i++){ const x = (vizWavBuf[Math.floor(i * n / 1024)] - 128) / 128; vizWav[i] = x; if (Math.abs(x) > pk) pk = Math.abs(x); }
       vizWavPeak += (pk - vizWavPeak) * (pk > vizWavPeak ? 0.2 : 0.02);
