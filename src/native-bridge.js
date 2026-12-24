@@ -586,7 +586,7 @@
       if (N.hooks.command) N.hooks.command(c.name, c);
     });
     Player.addListener('fft', function (e) {
-      fftF = dec(e.f); fftT = dec(e.t); if (e.sr > 0) fftRate = e.sr;
+      fftF = dec(e.f); fftT = e.t ? dec(e.t) : null; if (e.sr > 0) fftRate = e.sr;
     });
     Player.addListener('memc', function (m) { N.memcStatus = m; if (N.hooks.memcStatus) N.hooks.memcStatus(m); });
     Player.addListener('pip', function (e) {
@@ -672,7 +672,7 @@
   N.setVizTrim = function (ms) {
     vizTrim = Math.max(-300, Math.min(300, +ms || 0));
     try { localStorage.setItem('ppVizTrim', String(vizTrim)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
-    call(function () { return Player.setViz({ on: vizOn, leadMs: VIZ_LEAD_MS - vizTrim }); });
+    call(function () { return Player.setViz({ on: vizOn, wave: waveOn, leadMs: VIZ_LEAD_MS - vizTrim }); });
   };
   N.vizTrim = function () { return vizTrim; };
   /** Sample rate of the spectrum being fed to the analyser (0 while the analyser reads the page's own audio). */
@@ -680,16 +680,17 @@
   /** The song plays and its spectrum was asked for, but the first one has not come yet. */
   N.vizWaiting = function () { return !!(cur && cur.active && cur.playing && !fftF); };
   function dec(s) { var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
-  var readAt = -1e9;                                       // when something last asked for the spectrum
+  var readAt = -1e9, waveAt = -1e9, waveOn = false;        // when something last asked for the spectrum, and for the sound's shape (sent only then: most styles never read it)
   function syncViz() {
     // Only while something reads it (the player's visualizer, a widget, haptics): on Home or in the Library the phone
     // used to work out the spectrum 60 times a second and hand it over for nobody.
     // a video's sound feeds the bars too while a Visualizer widget is on screen (it stamps __ppVizWant), else only songs do
     var t = now(), wid = (window.__ppVizWant || 0) > t - 1500;
     var want = !!(cur && cur.active && (cur.kind === 'audio' || wid) && cur.playing && !document.hidden && readAt > t - 1500);
-    if (want === vizOn) return; vizOn = want;
+    var wave = want && waveAt > t - 1500;
+    if (want === vizOn && wave === waveOn) return; vizOn = want; waveOn = wave;
     if (!want) fftF = fftT = null;                         // old levels must not show when it starts again
-    call(function () { return Player.setViz({ on: want, leadMs: VIZ_LEAD_MS - vizTrim }); });
+    call(function () { return Player.setViz({ on: want, wave: wave, leadMs: VIZ_LEAD_MS - vizTrim }); });
   }
   setInterval(syncViz, 1000);   // a Visualizer widget can appear or go away over a playing video
   N.decorateAnalyser = function (an) {
@@ -706,7 +707,7 @@
       }
     };
     an.getByteTimeDomainData = function (arr) {
-      readAt = now(); if (!vizOn) syncViz();
+      readAt = waveAt = now(); if (!vizOn || !waveOn) syncViz();
       if (!(cur && cur.active && cur.playing && fftT)) return ot(arr);
       for (var i = 0; i < arr.length; i++) arr[i] = fftT[Math.min(fftT.length - 1, Math.floor(i * fftT.length / arr.length))];
     };
