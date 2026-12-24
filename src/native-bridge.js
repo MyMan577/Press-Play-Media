@@ -616,7 +616,10 @@
       if (N.hooks.command) N.hooks.command(c.name, c);
     });
     Player.addListener('fft', function (e) {
-      fftF = dec(e.f); fftT = e.t ? dec(e.t) : null; if (e.sr > 0) fftRate = e.sr;
+      var at = e.at > 0 ? now() + (e.at - Date.now()) : now();       // when this sound is heard, on the page's clock
+      while (fftQ.length && fftQ[fftQ.length - 1].at >= at) fftQ.pop();   // a seek: what was waiting is not going to be heard
+      fftQ.push({ f: e.f, t: e.t, at: at }); if (fftQ.length > 60) fftQ.shift();
+      if (e.sr > 0) fftRate = e.sr;
     });
     Player.addListener('phone', function (d) { if (N.hooks.phone) N.hooks.phone(d); });
     Player.addListener('memc', function (m) { N.memcStatus = m; if (N.hooks.memcStatus) N.hooks.memcStatus(m); });
@@ -695,15 +698,27 @@
   N.setFxProvider = function (fn) { fxFn = fn; syncFxTimer(); fxClose(); };
 
   // ---------- visualizer ----------
-  // The native player sends the spectrum of the sound that is audible right now (see VizClockSink), taken a little
-  // ahead to cover the time the picture needs to reach the screen. vizTrim is the listener's own correction on top.
-  var fftF = null, fftT = null, fftRate = 0, smooth = null, vizOn = false, VIZ_LEAD_MS = 45, vizTrim = 0;
+  // The native player sends each spectrum ahead of time (VIZ_AHEAD), with the moment its sound is heard (VizClockSink).
+  // It waits in fftQ and is drawn when that moment comes. VIZ_AIM: a frame drawn now is seen about 25 ms later, less the
+  // 10 ms a hit shows early in the spectrum (it looks at 23 ms of sound around its moment). It used to be a fixed 45 ms
+  // head start for everything, more than a fast screen needs, so the bars ran early.
+  // vizTrim is the listener's own correction, and N.vizLateFn the Latency setting (sound that arrives late).
+  var fftQ = [], fftF = null, fftT = null, fftRate = 0, smooth = null, vizOn = false, VIZ_AHEAD = 120, VIZ_AIM = 15, vizTrim = 0, leadSent = VIZ_AHEAD;
   try { vizTrim = Math.max(-300, Math.min(300, parseInt(localStorage.getItem('ppVizTrim'), 10) || 0)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+  function vizLate() { var l = 0; try { l = N.vizLateFn ? +N.vizLateFn() || 0 : 0; } catch(e){globalThis.ppCaught&&ppCaught(e);} return vizTrim + Math.max(0, l); }
+  function sendViz() { leadSent = VIZ_AHEAD - vizLate(); call(function () { return Player.setViz({ on: vizOn, wave: waveOn, leadMs: leadSent }); }); }
+  /** How far from the playback position the picture drawn now should be, in ms (for levels read by position: stems). */
+  N.vizAim = function () { return cur && cur.active ? VIZ_AIM - vizLate() : 0; };
+  function fftDue() {                                      // moves on to the newest spectrum whose moment has come
+    var due = now() + VIZ_AIM - vizLate(), e = null;
+    while (fftQ.length && fftQ[0].at <= due) e = fftQ.shift();
+    if (e) { fftF = dec(e.f); fftT = e.t ? dec(e.t) : null; }
+  }
   /** Later (+) or earlier (-) bars, in ms. For speakers and headphones that do not report their own delay. */
   N.setVizTrim = function (ms) {
     vizTrim = Math.max(-300, Math.min(300, +ms || 0));
     try { localStorage.setItem('ppVizTrim', String(vizTrim)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
-    call(function () { return Player.setViz({ on: vizOn, wave: waveOn, leadMs: VIZ_LEAD_MS - vizTrim }); });
+    sendViz();
   };
   N.vizTrim = function () { return vizTrim; };
   /** Sample rate of the spectrum being fed to the analyser (0 while the analyser reads the page's own audio). */
@@ -719,15 +734,15 @@
     var t = now(), wid = (window.__ppVizWant || 0) > t - 1500;
     var want = !!(cur && cur.active && (cur.kind === 'audio' || wid) && cur.playing && !document.hidden && readAt > t - 1500);
     var wave = want && waveAt > t - 1500;
-    if (want === vizOn && wave === waveOn) return; vizOn = want; waveOn = wave;
-    if (!want) fftF = fftT = null;                         // old levels must not show when it starts again
-    call(function () { return Player.setViz({ on: want, wave: wave, leadMs: VIZ_LEAD_MS - vizTrim }); });
+    if (want === vizOn && wave === waveOn && (!want || leadSent === VIZ_AHEAD - vizLate())) return; vizOn = want; waveOn = wave;
+    if (!want) { fftF = fftT = null; fftQ = []; }          // old levels must not show when it starts again
+    sendViz();
   }
   setInterval(syncViz, 1000);   // a Visualizer widget can appear or go away over a playing video
   N.decorateAnalyser = function (an) {
     var of = an.getByteFrequencyData.bind(an), ot = an.getByteTimeDomainData.bind(an);
     an.getByteFrequencyData = function (arr) {
-      readAt = now(); if (!vizOn) syncViz();
+      readAt = now(); if (!vizOn) syncViz(); fftDue();
       if (!(cur && cur.active && cur.playing && fftF)) return of(arr);
       var sm = an.smoothingTimeConstant == null ? 0.8 : an.smoothingTimeConstant;
       if (!smooth || smooth.length !== fftF.length) smooth = new Float32Array(fftF.length);
@@ -738,7 +753,7 @@
       }
     };
     an.getByteTimeDomainData = function (arr) {
-      readAt = waveAt = now(); if (!vizOn || !waveOn) syncViz();
+      readAt = waveAt = now(); if (!vizOn || !waveOn) syncViz(); fftDue();
       if (!(cur && cur.active && cur.playing && fftT)) return ot(arr);
       for (var i = 0; i < arr.length; i++) arr[i] = fftT[Math.min(fftT.length - 1, Math.floor(i * fftT.length / arr.length))];
     };
