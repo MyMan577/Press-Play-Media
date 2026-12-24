@@ -25879,9 +25879,9 @@ function resolveCollisions(axis, dt) {
     const fileInput = document.getElementById('progressFileInput');
     const statusEl  = document.getElementById('saveStatusMsg');
 
-    function setStatus(msg, colour) {
+    function setStatus(msg, color) {
       if (!statusEl) return;
-      statusEl.style.color = colour || 'var(--muted)';
+      statusEl.style.color = color || 'var(--muted)';
       statusEl.textContent = msg;
       if (msg) setTimeout(() => { if (statusEl.textContent === msg) statusEl.textContent = ''; }, 3500);
     }

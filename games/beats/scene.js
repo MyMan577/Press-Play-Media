@@ -88,7 +88,7 @@ window.BeatScene = {
   stage:function(g){ if (S) { S.g = g || null; redraw(); } },
   mood:function(t){ if (S && S.type !== t && S.w) { S.type = t; S.look = LOOK[t]; paint(); redraw(); } },   // the whole place changes with a Two-Faced song
   place:function(){ if (S) { measure(); redraw(); } },                       // someone came on stage or left it
-  colour:function(w, c){ if (S) { S.col[w] = c; redraw(); } },
+  color:function(w, c){ if (S) { S.col[w] = c; redraw(); } },
   sing:function(w){ if (S) { S.on = w; redraw(); } },
   hit:function(k){ if (S && !still) { S.jump = Math.min(1, S.jump + .35 + k); S.flash = Math.min(1, .4 + k * 2); } }
 };

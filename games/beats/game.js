@@ -718,7 +718,7 @@ async function clipsFor(b, bufs){
   bufs[b.id] = await clipsOf(s.t, want);
 }
 function edge(el, on){ var c = el.firstChild, n = parseInt(getComputedStyle(el).getPropertyValue('--c').trim().slice(1), 16); if (on) c.style.setProperty('--c', '#' + (0xffffff - n).toString(16).padStart(6, '0')); else c.style.removeProperty('--c'); }   // the cover of a switched song is inverted, frame and all
-function enter(w, f, hp){ var s = info(f.id), el = $('s' + w); G.on[w] = f; G.hp[f.id] = hp == null ? f.hp : hp; el.className = 'side in' + (f.turned ? ' two' : ''); el.style.setProperty('--c', B.TYPE[f.type].c); edge(el, f.turned); el.style.setProperty('--bt', (60 / (s && s.bpm || 100)).toFixed(3) + 's'); setArt(el.firstChild, s && s.t); $('i' + w).className = 'info'; panel(w); BeatScene.colour(w, B.TYPE[f.type].c); BeatScene.place(); void el.offsetWidth; el.classList.remove('in'); }
+function enter(w, f, hp){ var s = info(f.id), el = $('s' + w); G.on[w] = f; G.hp[f.id] = hp == null ? f.hp : hp; el.className = 'side in' + (f.turned ? ' two' : ''); el.style.setProperty('--c', B.TYPE[f.type].c); edge(el, f.turned); el.style.setProperty('--bt', (60 / (s && s.bpm || 100)).toFixed(3) + 's'); setArt(el.firstChild, s && s.t); $('i' + w).className = 'info'; panel(w); BeatScene.color(w, B.TYPE[f.type].c); BeatScene.place(); void el.offsetWidth; el.classList.remove('in'); }
 function gone(w, how){ var el = $('s' + w); el.classList.add(how || 'out'); $('i' + w).classList.add('off'); setTimeout(function(){ if (G && !G.on[w]) { el.className = 'side off'; BeatScene.place(); } }, 420); G.on[w] = null; }
 function say(t, ms){ $('say').textContent = t; return wait(ms || Math.max(700, 340 + t.length * 16)); }
 function hpBar(r){ return '<i style="width:' + r * 100 + '%;background:' + hpc(r) + '"></i>'; }
@@ -816,8 +816,8 @@ async function act(evs){
     else if (e.t === 'clip') { var b2 = (G.bufs[e.id] || [])[e.mv.k]; if (b2) { sound(b2); await wait((e.mv.e - e.mv.s) * 1000); } }
     else if (e.t === 'hurt') { setHp(e.w, e.hp); again($('s' + e.w), 'hitv'); pop(e.w, e.d); await wait(300); }
     else if (e.t === 'heal') { setHp(e.w, e.hp); pop(e.w, '+' + e.d, 'up'); await wait(320); }
-    else if (e.t === 'cond' || e.t === 'stat' || e.t === 'type') [0, 1, 2, 3].forEach(function(w){ var s = G.on[w]; if (!s) return; panel(w); $('s' + w).style.setProperty('--c', B.TYPE[s.type].c); BeatScene.colour(w, B.TYPE[s.type].c); });
-    else if (e.t === 'turn') { var tw = $('s' + e.w), tc = B.TYPE[e.ty].c; again(tw, 'spin'); buzz([20, 30, 60]); await wait(260); tw.classList.add('two'); tw.style.setProperty('--c', tc); edge(tw, true); BeatScene.colour(e.w, tc); BeatScene.mood(e.ty); BeatScene.hit(.6); panel(e.w); await wait(420); tw.classList.remove('spin'); if (e.w % 2 === 0) ev('two'); }
+    else if (e.t === 'cond' || e.t === 'stat' || e.t === 'type') [0, 1, 2, 3].forEach(function(w){ var s = G.on[w]; if (!s) return; panel(w); $('s' + w).style.setProperty('--c', B.TYPE[s.type].c); BeatScene.color(w, B.TYPE[s.type].c); });
+    else if (e.t === 'turn') { var tw = $('s' + e.w), tc = B.TYPE[e.ty].c; again(tw, 'spin'); buzz([20, 30, 60]); await wait(260); tw.classList.add('two'); tw.style.setProperty('--c', tc); edge(tw, true); BeatScene.color(e.w, tc); BeatScene.mood(e.ty); BeatScene.hit(.6); panel(e.w); await wait(420); tw.classList.remove('spin'); if (e.w % 2 === 0) ev('two'); }
     else if (e.t === 'stage') BeatScene.stage(e.g);
     else if (e.t === 'charge') $('s' + e.w).classList.toggle('up', !e.off && !!e.up);
     else if (e.t === 'sub') $('s' + e.w).classList.add('sub');

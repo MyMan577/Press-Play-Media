@@ -41,6 +41,9 @@
     N.sameUri = function () { return false; };
     N.canNative = function () { return false; };
     N.expectAdvance = function () {};
+    N.tookOver = function () { return false; };
+    N.phone = function () { return Promise.resolve(null); };
+    N.adopt = function () { return Promise.resolve(false); };
     N.crossfade = function () { return Promise.resolve(false); };
     N.setAB = function () { return false; };
     N.cancelCrossfade = function () {};
@@ -217,7 +220,24 @@
   }
   N.raw = function (el) { return (el && el.__raw) || el; };
   N.sameUri = sameUri;
-  var expect = null;
+  var expect = null, taking = false;
+  // Did the player already have this song, well into it, when the page took it on? (Then it keeps its place.)
+  N.tookOver = function (el) { return !!(el && el.__pp && el.__pp.active && el.__pp.tookOver); };
+  // This page has just started, but the phone's player may still be playing from before (the app was closed, or the page
+  // was reloaded). The page shows that song and carries on from where it is, without touching the sound (hooks.adopt).
+  N.adopt = async function () {
+    if (!enabled || !Player || !Player.adopt) return false;
+    try {
+      var r = await Player.adopt();
+      if (!r || !r.uri || r.alarm || (cur && cur.active) || !N.hooks.adopt) return false;
+      return !!N.hooks.adopt(r, function () {
+        expect = r.uri; taking = true;
+        setTimeout(function () { if (expect === r.uri) expect = null; taking = false; }, 4000);
+      });
+    } catch(e){globalThis.ppCaught&&ppCaught(e); taking = false; return false; }
+  };
+  // What the sound goes to right now (headphones, a speaker, a car, by name) and the battery. Changes come as hooks.phone.
+  N.phone = function () { return enabled && Player && Player.phone ? Player.phone().catch(function () { return null; }) : Promise.resolve(null); };
   N.expectAdvance = function (uri) {
     expect = uri; setTimeout(function () { if (expect === uri) expect = null; }, 4000);
     if (cur && cur.active) { cur.advancedUri = uri; cur.adopting = true; }
@@ -364,7 +384,7 @@
     if (other) deactivate(other.__pp);
     if (S.kind === 'audio') { var wv = origGetById('video-el'); if (wv && !wv.__pp) { try { wv.pause(); } catch(e){globalThis.ppCaught&&ppCaught(e);} } }
     var id = ++S.loadId;
-    S.active = true; S.track = t; S.uri = null; S.ready = false; S.ended = false; S.playing = false; S.pwr = false;
+    S.active = true; S.track = t; S.uri = null; S.tookOver = false; S.ready = false; S.ended = false; S.playing = false; S.pwr = false;
     S.seeking = false; S.base = 0; S.baseAt = now(); S.durMs = NaN; S.vw = S.vh = 0; S.err = null; S.state = 'idle';
     cur = S;
     emit(S, 'loadstart');
@@ -382,10 +402,20 @@
       if (id !== S.loadId) return;
       S.uri = uri;
       if ((S.advancedUri && sameUri(S.advancedUri, uri)) || (expect && sameUri(expect, uri))) {  // native already moved on to this item by itself
-        S.advancedUri = null; S.adopting = false; expect = null;
+        var taken = !!(expect && sameUri(expect, uri)), first = taking;
+        S.advancedUri = null; S.adopting = false; expect = null; taking = false;
         var snap = await Player.getState();
         if (id !== S.loadId) return;
+        S.tookOver = taken || snap.posMs > 2000;         // it is well into the song: the place saved for it must not pull it back
+        if (first) S.localAt = -1e9;                      // nobody pressed anything yet: what the player says is right
         applySnap(S, snap, true);
+        if (first) {                                     // a page that just started: the player gets this page's settings
+          call(function () { return Player.setLoop({ loop: S.loop }); });
+          call(function () { return Player.setVolume({ volume: S.muted ? 0 : S.vol }); });
+          call(function () { return Player.setRate({ rate: S.rate, preservePitch: S.preservePitch, pitch: S.pitch }); });
+          pushFx(true); syncViz(); scheduleRect();
+          if (S.kind === 'video') { lastFilterJson = ''; pushFilter(S.raw.style.filter || '', true); }
+        }
         return;
       }
       S.adopting = false; S.advancedUri = null;
@@ -588,6 +618,7 @@
     Player.addListener('fft', function (e) {
       fftF = dec(e.f); fftT = e.t ? dec(e.t) : null; if (e.sr > 0) fftRate = e.sr;
     });
+    Player.addListener('phone', function (d) { if (N.hooks.phone) N.hooks.phone(d); });
     Player.addListener('memc', function (m) { N.memcStatus = m; if (N.hooks.memcStatus) N.hooks.memcStatus(m); });
     Player.addListener('pip', function (e) {
       document.documentElement.classList.toggle('pp-pip', !!e.on);
