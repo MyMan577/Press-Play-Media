@@ -5896,8 +5896,10 @@
           };
           // 60 ms keeps the words in step while a song plays. Paused, nothing moves, so it checks only every ~0.5 s,
           // and with the screen off (music playing in the background) there is nothing to draw at all.
+          // The same slow look with the player page closed (the words are on it), or when the song has no words at all.
           let tickN = 0;
-          setInterval(() => { if (document.hidden) return; if (aud.paused && !preview && (++tickN % 8)) return; tick(); }, 60);
+          const stFar = () => { const b = document.body; return (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) || (!preview && !cues.length && !(lyEl && lyEl.classList.contains('show'))); };
+          setInterval(() => { if (document.hidden) return; if (((aud.paused && !preview) || stFar()) && (++tickN % 8)) return; tick(); }, 60);
           window.addEventListener('resize', () => { stKey = ''; });
           // ----- the controls -----
           const ui = panel.querySelector('#ppv-stui');
@@ -9206,10 +9208,11 @@
       }
       lvSave();
     }
+    const lvEls = [document.getElementsByTagName('audio'), document.getElementsByTagName('video')];   // kept up to date by the browser: no search of the page every time
     function lvPoll() {
       const A = window.__ppApi; if (!A || !A.tracks || !lvOn()) return;
       const tr = A.tracks(), i = A.currentIndex(), t = i >= 0 ? tr[i] : null, id = t && !t.stem ? String(t.dbId) : null;
-      const m = [...document.querySelectorAll('audio,video')].find(x => !x.paused && !x.ended);
+      const m = [...lvEls[0], ...lvEls[1]].find(x => !x.paused && !x.ended);
       if (lvCur && m && id === lvCur.id && m.duration > 0) { lvCur.frac = Math.max(lvCur.frac, m.currentTime / m.duration); lvCur.secs = Math.max(lvCur.secs, m.currentTime); }
       if ((lvCur ? lvCur.id : null) !== id) { lvEnd(); lvCur = id ? { id, frac: 0, secs: 0 } : null; lvKick(8000); }
       if (tagVer !== lvTagVer) { lvTagVer = tagVer; lvKick(30000); }
@@ -9685,6 +9688,8 @@
       ['sum', /background tagging/i, 'bgtag', 'Background tagging: I tag songs while the app is idle, so smart playlists get sharper over time.'],
       ['sum', /smart features/i, 'smart', 'Smart features: I build playlists from your tags and listening. Ask me for an idea.']
     ];
+    // the places they go are in Settings, the menus and the player: nothing to look for on the other pages
+    const blTopSeen = () => { const b = document.body; return !b.classList.contains('player-layout') || b.hasAttribute('data-pl-player') || !/^(home|library|playlists)$/.test(b.dataset.plView || ''); };
     function blTopRows() {
       BL_TOP.forEach(([kind, where, key, line]) => {
         let found = [];
@@ -9703,7 +9708,7 @@
       });
     }
     document.querySelectorAll('.bl-mark,.bl-dot').forEach(e => e.remove());
-    blTopRows(); setInterval(() => { if (!document.hidden) blTopRows(); }, 2000);   // scans the whole page: never while the screen is off
+    blTopRows(); setInterval(() => { if (!document.hidden && blTopSeen()) blTopRows(); }, 2000);   // scans the whole page: never while the screen is off
     // ---------- Draggable Bloopy: drag the floating ball or the chat box anywhere on screen. Bloopy strains while you pull him and springs back when you let go. ----------
     const blDragCss = document.createElement('style');
     blDragCss.textContent = '@keyframes blStrain{0%,100%{transform:scale(1.1,.9)}50%{transform:scale(.9,1.1)}}@keyframes blSnap{0%{transform:scale(1.25,.75)}40%{transform:scale(.85,1.15)}70%{transform:scale(1.05,.95)}100%{transform:scale(1)}}#ppv-cfab.bl-strain{animation:blStrain .16s ease-in-out infinite}#ppv-cfab.bl-snap{animation:blSnap .45s ease-out}#ppv-chat.bl-strain .ch-h{box-shadow:0 0 0 2px #7c5cff inset}#ppv-cfab,#ppv-chat .ch-h{touch-action:none;cursor:grab}#ppv-cfab.bl-strain,#ppv-chat.bl-strain .ch-h{cursor:grabbing}';

@@ -2960,6 +2960,9 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
     transition: transform .4s ease;
   }
   #art-ring.playing{ animation:none; }
+  /* The cover thumps with the beat: it stays one ready-made picture that is only scaled. Without this it was drawn again
+     at every step of the scale, which was most of the player's drawing work. */
+  body.player-layout[data-pl-player]:not(.pl-video) #art-ring{ will-change:transform; }
   #art-img{
     width:100%; height:100%;
     object-fit:cover;
@@ -19858,7 +19861,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (!audioCtx || audioCtx.__ppHooked) return;
     audioCtx.__ppHooked = true;
     audioCtx.addEventListener('statechange', () => {
-      if (isPlaying && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+      if (isPlaying && audioCtx.state !== 'running' && !ctxCanRest()) audioCtx.resume().catch(() => {});
     });
   }
   ppEvery(hookCtxState, 1000);
@@ -19982,7 +19985,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     // audio keeps playing but reverts to its un-boosted level. Resume it
     // immediately whenever the tab comes back, and again whenever it goes
     // hidden (some browsers suspend a beat later rather than instantly).
-    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioCtx && audioCtx.state === 'suspended' && !ctxCanRest()) audioCtx.resume();
   });
 
   // Some browsers suspend the AudioContext some time after backgrounding
@@ -20027,7 +20030,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     bgKeepAlive(!!(isPlaying && currentIndex !== -1 && !(window.PPNative && window.PPNative.active && window.PPNative.active() && !bgAudioActive)));
     const now = Date.now();
     if (now < wdMuteUntil) return;
-    if ((isPlaying || cutterExporting) && audioCtx && audioCtx.state !== 'running' && now >= ctxNextAt){
+    if ((isPlaying || cutterExporting) && audioCtx && audioCtx.state !== 'running' && now >= ctxNextAt && !ctxCanRest()){
       audioCtx.resume().then(() => { ctxFails = 0; }).catch(() => {});
       ctxFails++;
       ctxNextAt = now + Math.min(30000, 1000 * Math.pow(2, ctxFails));
@@ -20546,7 +20549,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     } else back();
     setABLabel();
   }
-  setInterval(() => { if (isPlaying && abLoop.a != null && abLoop.b != null && currentIndex !== -1){ try { abTick(media()); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } } }, 25);
+  // The quick clock (25 ms) runs only while a loop is set and playing; without one it used to wake the app 40 times a second.
+  let abFast = 0;
+  function abWatch(){
+    const want = isPlaying && abLoop.a != null && abLoop.b != null && currentIndex !== -1;
+    if (want && !abFast) abFast = setInterval(() => { abWatch(); if (abFast){ try { abTick(media()); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } } }, 25);
+    else if (!want && abFast){ clearInterval(abFast); abFast = 0; }
+  }
+  setInterval(abWatch, 250);
 
   // ---------- Sleep timer ----------
   // Minutes (quick picks or any number), a clock time, the end of this track or after a few tracks, with an optional
@@ -21469,9 +21479,28 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       ensureBitcrusherWorklet(audioCtx);
     }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioCtx.state === 'suspended' && !ctxCanRest()) audioCtx.resume();
     return audioCtx;
   }
+  // On Android the phone's own player makes the sound (and its effects), so the page's audio graph has nothing to do.
+  // Left running it still worked through every effect, silently, hundreds of times a second for as long as the app was
+  // open, and kept a second sound output open. It now sleeps until the page itself plays something: a web video, the
+  // background sound of one, the cutter or the latency tester.
+  function ctxCanRest(){
+    try {
+      if (!(window.PPNative && PPNative.enabled && PPNative.active())) return false;
+      return !(bgAudioActive || audioLeadActive || ltOpenNow || cutterExporting || cutterModalOverlay.classList.contains('open') || !PPNative.raw(videoEl).paused || !PPNative.raw(audioEl).paused);
+    } catch(e){globalThis.ppCaught&&ppCaught(e); return false; }   // something it asks about is not set up yet
+  }
+  let ctxResting = false;
+  function ctxRestCheck(){
+    if (!audioCtx) return;
+    const rest = ctxCanRest();
+    if (rest && audioCtx.state === 'running'){ ctxResting = true; audioCtx.suspend().catch(() => {}); }
+    else if (!rest && ctxResting){ ctxResting = false; if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {}); }
+  }
+  ppEvery(ctxRestCheck, 2000);
+  document.addEventListener('play', () => { if (ctxResting) ctxRestCheck(); }, true);   // a web player starting needs it now
 
   // Once a media element is wired into the Web Audio graph via
   // createMediaElementSource(), its actual audio output depends on the
@@ -21485,7 +21514,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // Actually awaiting resume() before play() avoids that race.
   async function resumeAudioCtx(){
     const ctx = ensureAudioCtx();
-    if (ctx.state === 'suspended'){
+    if (ctx.state === 'suspended' && !ctxCanRest()){
+      ctxResting = false;
       try { await ctx.resume(); } catch(e){globalThis.ppCaught&&ppCaught(e); /* ignore, play() will surface any real problem */ }
     }
     return ctx;
@@ -22514,11 +22544,20 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     return vizRgb;
   }
   function vizSetDiscScale(s){
-    const v = s > 1.0005 ? s.toFixed(4) : '';
+    // steps of 0.001: under half a dot of the screen at the cover's edge
+    const v = s > 1.0005 ? s.toFixed(3) : '';
     if (v === vizScaleSet) return;
     vizScaleSet = v;
-    try { artRing.style.scale = v; } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    // A held animation moved to its place, instead of a style: nothing that watches the page's styles wakes up for it,
+    // and the cover keeps the picture it was drawn with (redrawing it at every size was most of the work here).
+    try {
+      clearTimeout(vizScaleOff);
+      if (!v){ if (vizScaleAn){ vizScaleAn.currentTime = 0; vizScaleOff = setTimeout(() => { if (vizScaleAn){ vizScaleAn.cancel(); vizScaleAn = null; } }, 3000); } return; }
+      if (!vizScaleAn){ vizScaleAn = artRing.animate([{ scale: '1' }, { scale: '1.1' }], { duration: 1000, fill: 'both' }); vizScaleAn.pause(); }
+      vizScaleAn.currentTime = (+v - 1) * 10000;
+    } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
   }
+  let vizScaleAn = null, vizScaleOff = 0;
 
   // Not drawn while the canvas is off screen (sidebar full screen, app in the background): offsetParent is
   // null whenever an ancestor is display:none.
@@ -22536,16 +22575,23 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // (pp-layout-viz.js), with the chosen style, Spin, and when the last beat landed (a rAF time). Read only, never changed.
   window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, video: vizVideo, spin: vizSpinOn, beatAt: vizBeatAt });
   let vizLast = 0, vizIdle = false, vizEverLive = false;
+  // While there is nothing to draw it only looks again every 100 ms (250 ms with the app in the background), without
+  // asking for a frame: each frame asked for makes the whole page check itself for changes.
+  function vizNeeds(){
+    const live = audioCtx && isPlaying && currentIndex !== -1, shown = vizIsVisible();
+    const hapticOnly = !shown && live && !document.hidden && (hapticBass > 0 || (window.__ppVizWant || 0) > performance.now() - 700);
+    return !((!shown && !hapticOnly) || (vizIdle && !live));
+  }
+  function vizWait(){ setTimeout(() => { if (vizNeeds()) requestAnimationFrame(drawViz); else vizWait(); }, document.hidden ? 250 : 100); }
   function drawViz(ts){
     const vizLive = audioCtx && isPlaying && currentIndex !== -1;
-    // Not visible, or paused with the bars already settled: check back in 250 ms instead of every frame.
     const vizShown = vizIsVisible();
     // Haptics follow the kick anywhere in the app, so the analysis keeps running (without drawing) while the
     // ring is off screen, as long as the app itself is on screen.
     // A Visualiser widget (pp-widgets.js) on Home or a page wants the levels too: it stamps __ppVizWant while it is on screen.
     const widgetWants = (window.__ppVizWant || 0) > performance.now() - 700;
     const hapticOnly = !vizShown && (hapticBass > 0 || widgetWants) && vizLive && !document.hidden;
-    if ((!vizShown && !hapticOnly) || (vizIdle && !vizLive)){ vizLast = 0; setTimeout(() => requestAnimationFrame(drawViz), document.hidden ? 250 : 100); return; }
+    if ((!vizShown && !hapticOnly) || (vizIdle && !vizLive)){ vizLast = 0; vizWait(); return; }
     requestAnimationFrame(drawViz);
     // 60 fps: smooth falls and peaks without paying for 120. Lite and Focus draw at 30 (the motion is time-based, so it moves the same).
     // A layout's own visualizer (pp-layout-viz.js) is on screen though this canvas is not: full rate for it too.
@@ -22604,7 +22650,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       }
       vizLevel[k] += (target - vizLevel[k]) * (target > vizLevel[k] ? kRise : kFall);
     }
-    vizRangeT = raw ? vizRangeT + dt : 0;
+    vizRangeT = raw && !(PPNative.vizWaiting && PPNative.vizWaiting()) ? vizRangeT + dt : 0;   // from the first real spectrum on
 
     // --- stems (if this song was split) and the beat (tracked and predicted, see 17b) ---
     const stems = vizStemsNow(dt);
@@ -23847,33 +23893,75 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // Rests on the start (1.2 s), slides to the end at an even ~70 px/s, rests there (1 s), fades out, comes back at
   // the start and fades in. (It was 26 px/s with 2 s and 1.5 s rests: a long title took far too long to read.)
   // A tap on the player's title or artist shows both in full at once (below).
+  // Each part of that is its own short animation, with a plain timer for the rests, and only for titles that can be
+  // seen: one endless animation kept the whole app drawing 60 to 120 frames a second, during the rests, behind the
+  // player, and even for rows that had long left the page.
   const marqueeCalm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const MQ_FADE = 260;
+  var mqAll = new Set(), mqSeen = null;                   // var: the list can be drawn before this line is reached
+  function mqShown(m){                                    // on screen, and not behind the player page or in a hidden box
+    if (!m.near || document.hidden || !m.box.isConnected) return false;
+    if (document.body.hasAttribute('data-pl-player') && document.body.classList.contains('player-layout') && m.box.closest('#sidebar, #pl-home, #pl-mini')) return false;
+    return m.box.checkVisibility ? m.box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true;
+  }
+  function mqAnim(m, kf, ms, next){
+    const old = m.an, a = m.an = m.tr.animate(kf, { duration: ms, fill: 'both' });
+    if (old) old.cancel();
+    a.onfinish = () => { if (m.an === a) mqPart(m, next); };
+  }
+  function mqWait(m, ms, next){ clearTimeout(m.t); m.t = setTimeout(() => { m.t = 0; mqPart(m, next); }, ms); }
+  function mqPart(m, part){
+    m.part = part;
+    if (!m.go) return;
+    const at0 = 'translateX(0)', end = 'translateX(-' + m.dist + 'px)';
+    try {
+      if (part === 0){ if (m.an){ m.an.cancel(); m.an = null; } mqWait(m, 1200, 1); }
+      else if (part === 1) mqAnim(m, [{ transform: at0, easing: 'cubic-bezier(.45,0,.55,1)' }, { transform: end }], Math.max(900, m.dist / 70 * 1000), 2);
+      else if (part === 2) mqWait(m, 1000, 3);
+      else if (part === 3) mqAnim(m, [{ transform: end, opacity: 1 }, { transform: end, opacity: 0 }], MQ_FADE, 4);
+      else mqAnim(m, [{ transform: at0, opacity: 0 }, { transform: at0, opacity: 1 }], MQ_FADE, 0);
+    } catch(e){globalThis.ppCaught&&ppCaught(e); mqStop(m); }
+  }
+  function mqSync(m){
+    if (!m.box.isConnected && m.wasIn){ mqStop(m); return; }   // its row left the page
+    if (m.box.isConnected) m.wasIn = true;
+    const go = mqShown(m);
+    if (go === m.go) return;
+    m.go = go;
+    if (!go){ clearTimeout(m.t); m.t = 0; if (m.an && m.an.playState === 'running') m.an.pause(); }
+    else if (m.an && m.an.playState === 'paused') m.an.play();
+    else mqPart(m, m.part);
+  }
+  function mqStop(m){
+    clearTimeout(m.t); m.go = false; mqAll.delete(m); if (mqSeen) mqSeen.unobserve(m.box);
+    if (m.an){ m.an.cancel(); m.an = null; }
+    if (m.tr.__mq === m) m.tr.__mq = null;
+  }
+  let mqDue = 0;
+  function mqSyncAll(){ if (!mqDue) mqDue = setTimeout(() => { mqDue = 0; mqAll.forEach(mqSync); }, 60); }
+  function mqStart(box, tr, dist, key){
+    if (!mqSeen && 'IntersectionObserver' in window){
+      mqSeen = new IntersectionObserver(es => es.forEach(e => { const m = e.target.__mqOf; if (m){ m.near = e.isIntersecting; mqSync(m); } }));
+      document.addEventListener('visibilitychange', mqSyncAll);
+      new MutationObserver(mqSyncAll).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-pl-player', 'data-pl-view'] });
+      setInterval(() => { if (!document.hidden && mqAll.size) mqAll.forEach(mqSync); }, 2000);   // boxes shown or hidden in other ways
+    }
+    const m = { box, tr, dist, key, part: 0, go: false, near: !mqSeen, an: null, t: 0, wasIn: false };
+    tr.__mq = box.__mqOf = m; mqAll.add(m);
+    if (mqSeen) mqSeen.observe(box); else mqSync(m);
+  }
   function applyMarquee(container, overflow){
     const track = container.querySelector('.marquee-track');
     if (overflow > 2 && track && !(marqueeCalm && marqueeCalm.matches)){
       const distance = Math.round(overflow + 4), key = distance + '|' + track.textContent;
       container.classList.add('marquee-active');
-      if (track.__mq && track.__mqKey === key && track.__mq.playState !== 'idle') return;   // same title: keep its place
-      if (track.__mq) track.__mq.cancel();
-      const hold0 = 1200, move = Math.max(900, distance / 70 * 1000), hold1 = 1000, fade = 260;
-      const total = hold0 + move + hold1 + fade * 2;
-      let t = 0; const at = (ms) => (t += ms) / total;
-      const end = 'translateX(-' + distance + 'px)';
-      try {
-        track.__mq = track.animate([
-          { offset: 0, transform: 'translateX(0)', opacity: 1 },
-          { offset: at(hold0), transform: 'translateX(0)', opacity: 1, easing: 'cubic-bezier(.45,0,.55,1)' },
-          { offset: at(move), transform: end, opacity: 1 },
-          { offset: at(hold1), transform: end, opacity: 1 },
-          { offset: at(fade), transform: end, opacity: 0 },
-          { offset: t / total, transform: 'translateX(0)', opacity: 0 },
-          { offset: 1, transform: 'translateX(0)', opacity: 1 }
-        ], { duration: total, iterations: Infinity });
-        track.__mqKey = key;
-      } catch(e){globalThis.ppCaught&&ppCaught(e); track.__mq = null; }
+      if (track.__mq && track.__mq.key === key) return;   // same title: keep its place
+      if (container.__mqOf) mqStop(container.__mqOf);
+      mqStart(container, track, distance, key);
     } else {
       container.classList.remove('marquee-active');
-      if (track && track.__mq){ track.__mq.cancel(); track.__mq = null; }
+      if (container.__mqOf) mqStop(container.__mqOf);
+      container.__mqOf = null;
     }
   }
 
@@ -25161,6 +25249,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     clearPlaylistThumb: id => clearPlaylistThumb(id),
     editPlaylists: (ids, done) => openBatchPlaylistMenu(ids, done),   // batch playlist editing (Playlists page > Select)
     currentIndex: () => currentIndex,
+    media: () => media(),   // the player that has the song (its clock)
     shufflePlaylist: id => shufflePlaylistOrder(id),
     makeShuffledPlaylist: id => makeShuffledPlaylist(id || null),
     playShuffled: id => playShuffledOnce(id || null),
@@ -25933,6 +26022,20 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     lastListenTickTs = now;
   }
 
+  // The times and the filled part of the seek bar, only while the player page is on screen (each change restyles that
+  // page, four times a second, seen or not). Opening the page puts them right at once.
+  function playerSeen(){ const b = document.body; return !document.hidden && (!b.classList.contains('player-layout') || b.hasAttribute('data-pl-player')); }
+  function showTime(m){
+    if (!playerSeen()) return;
+    const a = fmtTime(m.currentTime), d = fmtTime(m.duration);
+    if (curTimeEl.textContent !== a) curTimeEl.textContent = a;
+    if (durTimeEl.textContent !== d) durTimeEl.textContent = d;
+    updateSeekFill();
+  }
+  function showTimeNow(){ try { const m = media(); if (currentIndex !== -1 && m && isFinite(m.duration)) showTime(m); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
+  new MutationObserver(showTimeNow).observe(document.body, { attributes: true, attributeFilter: ['data-pl-player'] });
+  document.addEventListener('visibilitychange', showTimeNow);
+
   let lastPositionSaveTs = 0;
   let lastTickPos = 0;
   function onTimeUpdate(e){
@@ -25945,11 +26048,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       window.PPXpApi.recordCompletion(m.duration);
     }
     lastTickPos = m.currentTime;
-    if (m.duration > 0) seek.max = m.duration;
+    if (m.duration > 0 && +seek.max !== m.duration) seek.max = m.duration;
     if (!(window.ppSeekDrag && window.ppSeekDrag.on)) seek.value = m.currentTime;
-    curTimeEl.textContent = fmtTime(m.currentTime);
-    durTimeEl.textContent = fmtTime(m.duration);
-    updateSeekFill();
+    showTime(m);
     if (abLoop.a != null && abLoop.b != null) abTick(m);
     if (m === videoEl) renderSubtitleFrame();
     trackListenTick(m);
@@ -35556,7 +35657,7 @@ async function ppMp4Chapters(blob){
   const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
   const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
   const ACTION_CLASSES = ['track-remove','track-pl-btn','track-edit-btn','track-thumb-btn','track-convert-btn','track-revert-btn','track-drag-handle'];
-  let view = 'home', on = false, timer = null;
+  let view = 'home', on = false;
 
   const resize = () => requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
 
@@ -35594,11 +35695,33 @@ async function ppMp4Chapters(blob){
     miniArt.classList.toggle('has-art', !!src);
     if (src && miniArtImg.getAttribute('src') !== src) miniArtImg.src = src;
   }
-  function syncProgress(){
+  // The progress line moves in steps too small to see (under one dot of the screen), and only while the mini player is
+  // on screen. It used to glide all the time, which made every screen redraw at full rate for as long as music played.
+  let progAt = -1, progT = 0;
+  function progNow(){
     const max = parseFloat(seek.max) || 100;
-    // scaleX instead of width: the bar's glide then runs on the GPU, not as a layout of the page every frame
-    if (mini.parentNode && body.dataset.mini === 'bubble') mini.style.setProperty('--mp', Math.max(0, Math.min(1, (parseFloat(seek.value) || 0) / max)).toFixed(3));   // the ring round the bubble
-    miniFill.style.transform = 'scaleX(' + Math.max(0, Math.min(1, (parseFloat(seek.value) || 0) / max)).toFixed(4) + ')';
+    let v = parseFloat(seek.value) || 0;
+    if (!(window.ppSeekDrag && window.ppSeekDrag.on)) try { const A = window.__ppApi, el = A && A.media && A.currentIndex() >= 0 ? A.media() : null, t = el ? el.currentTime : NaN; if (isFinite(t) && Math.abs(t - v) < 1.5) v = t; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
+    return Math.max(0, Math.min(1, v / max));
+  }
+  function syncProgress(){
+    if (body.hasAttribute('data-pl-player') && on) return;       // covered by the player page
+    const p = progNow();
+    if (Math.abs(p - progAt) < 0.00005) return;
+    // scaleX instead of width: no layout of the page
+    miniFill.style.transition = progAt >= 0 && Math.abs(p - progAt) > 0.012 ? '' : 'none';   // a seek or a new song still glides there
+    progAt = p;
+    if (mini.parentNode && body.dataset.mini === 'bubble') mini.style.setProperty('--mp', p.toFixed(3));   // the ring round the bubble
+    miniFill.style.transform = 'scaleX(' + p.toFixed(5) + ')';
+  }
+  // the next step comes when the line has moved by one dot of the screen (at most 10 times a second, at least twice)
+  function progLoop(){
+    clearTimeout(progT);
+    if (!on) return;
+    syncProgress();
+    const moving = !document.hidden && !body.hasAttribute('data-pl-player') && playBtn.getAttribute('aria-label') === 'Pause';
+    const dots = (mini.clientWidth || 360) * (window.devicePixelRatio || 1), secs = parseFloat(seek.max) || 100;
+    progT = setTimeout(progLoop, moving ? Math.max(100, Math.min(500, secs / dots * 1000)) : 500);
   }
 
   // ----- Browse screens (Library / Settings) -----
@@ -35627,6 +35750,7 @@ async function ppMp4Chapters(blob){
   function hidePlayer(){
     if (!body.hasAttribute('data-pl-player')) return;
     body.removeAttribute('data-pl-player');
+    if (on) progLoop();
     body.classList.remove('pl-ui-show');
     clearTimeout(uiTimer);
     resize();
@@ -35664,12 +35788,12 @@ async function ppMp4Chapters(blob){
       syncMini(); syncProgress();
       syncVideoMode();
       setView(view);
-      if (!timer) timer = setInterval(syncProgress, 500);
+      progLoop();
     } else {
       hidePlayer();
       delete body.dataset.plView;
       syncHomeBg();
-      clearInterval(timer); timer = null;
+      clearTimeout(progT);
     }
     resize();
   }
@@ -48262,9 +48386,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 
   // ---------- the cover of what is playing, behind any widget ----------
   // "Behind it: Cover art" in Every widget: the cover, blurred (or not) and darkened, changing with the song.
-  var coverNow = null;
+  var coverNow = null, covered = document.getElementsByClassName('pw-bx-cover');   // a list the browser keeps up to date
   function coverSync(){
-    if (!document.querySelector('.pw-bx-cover')) return;
+    if (!covered.length) return;
     var st = liveState(), s = st.has ? thumbOf(st.t) : null;
     if (s === coverNow) return; coverNow = s;
     document.body.style.setProperty('--pw-cover', s ? 'url("' + String(s).replace(/"/g, '%22') + '")' : 'none');
