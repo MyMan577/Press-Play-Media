@@ -711,6 +711,11 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   // time, which stopped the app over and over while a list came into view. Here the browser opens the file and shrinks
   // it in the background, two at a time, and only the 96 px copy is looked at on the page.
   var BARS = 1;   // raise it when findBars changes, so saved answers are worked out again
+  // Four pictures are looked up at a time (most were looked at on an earlier day: the file is only read and its saved
+  // answer found), and still only two are opened at a time to be looked at, as a full-size cover takes a lot of memory.
+  var opens = 0, openWait = [];
+  function opening(){ if (opens < 2){ opens++; return Promise.resolve(); } return new Promise(function(r){ openWait.push(r); }); }
+  function opened(){ var n = openWait.shift(); if (n) n(); else opens--; }
   var looks = [], looking = 0, looked = new Map(), idleFns = [];
   function askTrim(img, box){
     var src = img.currentSrc || img.src, q = looked.get(src);
@@ -718,15 +723,39 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     looked.set(src, new Set([box])); looks.push([src, img]); nextLook();
   }
   function nextLook(){
-    while (looking < 2 && looks.length){ looking++; look.apply(null, looks.shift()).then(function(){ looking--; nextLook(); }); }
+    while (looking < 4 && looks.length){ looking++; look.apply(null, looks.shift()).then(function(){ looking--; nextLook(); }); }
     if (!looking && !looks.length) idleFns.splice(0).forEach(function(f){ f(); });
+    if (shownWait) shownCheck();
+  }
+  // The loading screen waits only for the pictures on the first screen (settled(true)), and those are looked at first.
+  // It used to wait for every picture asked for, some fifty with Home's rows, most of them out of sight; those are
+  // shaped a moment later, still out of sight.
+  var shownWait = null;
+  function onScreen(src){
+    var b = looked.get(src); if (!b) return false;
+    var vw = innerWidth, vh = innerHeight, hit = false;
+    b.forEach(function(box){ if (hit || !box.isConnected) return; var r = box.getBoundingClientRect(); hit = r.width > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw; });
+    return hit;
+  }
+  function shownCheck(){
+    if (!shownWait) return;
+    if (shownWait.srcs.some(function(src){ return looked.has(src); })) return;   // a picture on the first screen is still being looked at
+    var f = shownWait.done; shownWait = null; f();
+  }
+  function settleShown(done){
+    var srcs = [], first = [], rest = [];
+    looks.forEach(function(l){ if (onScreen(l[0])){ srcs.push(l[0]); first.push(l); } else rest.push(l); });
+    looked.forEach(function(b, src){ if (srcs.indexOf(src) < 0 && !looks.some(function(l){ return l[0] === src; }) && onScreen(src)) srcs.push(src); });   // already being looked at
+    looks = first.concat(rest);
+    shownWait = { srcs: srcs, done: done }; shownCheck();
   }
   async function look(src, img){
     if (!trims.has(src)) try {
       var c = await PPCovers.open(src), res = PPCovers.bars(c.key, BARS);   // found on an earlier day (pp-covers.js)
       if (res === undefined){
+        await opening();
         var W = img.naturalWidth, H = img.naturalHeight, k = 96 / Math.max(W, H), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
-        var small = await createImageBitmap(c.file, { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' });
+        var small; try { small = await createImageBitmap(c.file, { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' }); } finally { opened(); }
         if (!tc) tc = document.createElement('canvas');
         tc.width = w; tc.height = h;
         var g = tc.getContext('2d', { willReadFrequently: true }); g.drawImage(small, 0, 0); small.close();
@@ -947,7 +976,7 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   }
   function boot(){ apply(); start(); wire(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  // settled(): resolves once every picture asked for so far has been looked at and its box shaped (the loading screen waits for it)
+  // settled(): resolves once every picture asked for so far has been looked at and its box shaped; settled(true): only those on screen (the loading screen waits for that)
   // A list was given another cover size: the boxes are measured again as if new.
   function forget(sel){
     document.querySelectorAll(sel).forEach(function(b){
@@ -961,7 +990,9 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   function libLook(){ var d = document.body.dataset, s = (d.lslThumb || '') + '|' + (d.lslView || ''); if (libSig !== null && s !== libSig) forget('#playlist .track-thumb'); libSig = s; }
   document.addEventListener('DOMContentLoaded', libLook); window.addEventListener('ppstudio', libLook);   // this file runs before the page's body is there
   window.PPThumbs = { forget: forget, refresh: function(){ scan(document.body); },
-    settled: function(){ return new Promise(function(r){ setTimeout(function(){ if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; }, bars: findBars };
+    settled: function(shown){ return new Promise(function(r){ setTimeout(function(){
+      if (shown === true) settleShown(function(){ setTimeout(r, 50); });   // only what is on the first screen
+      else if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; }, bars: findBars };
 })();
 </script>
 <script id="pp-gl2d">
@@ -37187,13 +37218,16 @@ async function ppMp4Chapters(blob){
     const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), r = sec % 60;
     return h ? h + ':' + String(m).padStart(2,'0') + ':' + String(r).padStart(2,'0') : m + ':' + String(r).padStart(2,'0');
   };
+  // the same as toLocaleDateString(), with one formatter kept: making one for each card added about 25 ms to every
+  // drawing of Home on a slowed test computer
+  let dayFmt = null;
   const relTime = ts => {
     const d = (Date.now() - ts) / 1000;
     if (d < 60) return 'Just now';
     if (d < 3600) return Math.floor(d / 60) + ' min ago';
     if (d < 86400) return Math.floor(d / 3600) + ' h ago';
     if (d < 86400 * 30) return Math.floor(d / 86400) + ' d ago';
-    return new Date(ts).toLocaleDateString();
+    try { return (dayFmt = dayFmt || new Intl.DateTimeFormat()).format(new Date(ts)); } catch(e){globalThis.ppCaught&&ppCaught(e); return new Date(ts).toLocaleDateString(); }
   };
   const IC_PH = '<svg class="ph-ph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><polygon points="10 9 16 12 10 15 10 9" fill="currentColor"/></svg>';
   const IC_PH_AUDIO = '<svg class="ph-ph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
@@ -41362,7 +41396,7 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
     return coversShown();
   }).then(function(){
     // their boxes take the pictures' shapes (pp-thumbs.js), which is worked out in the background
-    if (window.PPThumbs && PPThumbs.settled) return Promise.race([PPThumbs.settled(), new Promise(function(r){ setTimeout(r, 2500); })]);
+    if (window.PPThumbs && PPThumbs.settled) return Promise.race([PPThumbs.settled(true), new Promise(function(r){ setTimeout(r, 2500); })]);
   }).then(function(){ mark('covers'); return quiet(); })
     .then(function(){ mark('calm'); afterFrames(function(){ finish('ready'); }); },
           function(){ finish('failed'); });
