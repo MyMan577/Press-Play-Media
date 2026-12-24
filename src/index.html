@@ -25777,6 +25777,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // Small bridge for the media-player layout (Home screen).
   window.__ppApi = {
     tracks: () => tracks,
+    // PressPod's tools (pp-pod-tools.js): change one tag, take a song out of the library
+    editTrack: (i, key, value) => {
+      const t = tracks[i], v = String(value || '').trim(); if (!t || (!v && (key === 'title' || key === 'artist'))) return false;
+      t[key] = v; saveLibraryMeta(); renderPlaylist();
+      if (i === currentIndex){ npTitleTrack.textContent = t.title; npArtist.textContent = t.artist; document.title = `${t.title} · Player`; updateMediaSession(); }
+      return true;
+    },
+    removeTrack: i => { if (tracks[i]) removeTrack(i); },
     // Home's Folders and New widgets: where each file sits, and what waits in New on this phone
     trackFolder: t => ppTrackFolder(t),
     // The Library as it is set right now, for PressPod. key null: its list, or its groups when it is browsed by album, artist...;
@@ -29659,6 +29667,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // Banner shown when an export finishes. Same look and slide-in as the mode banners (Lite style).
   // If the page is hidden at that moment it waits until you're back, so it isn't missed.
   function showExportBanner(title, sub, kind){
+    if (window.ppPodOn && ppPodOn()) return void showToast(title + (kind === 'err' && sub ? ': ' + sub : ''));   // PressPod shows it on its own screen
     if (!document.getElementById('pp-export-banner-style')){
       const st = document.createElement('style');
       st.id = 'pp-export-banner-style';
@@ -31841,6 +31850,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     list.push({ t: at, label: 'Bookmark ' + (list.length + 1) });
     list.sort((a, b) => a.t - b.t);
     bmPut(t, list); ppRenderBookmarks(); ppToast('Bookmarked ' + fmtTime(at));
+  });
+
+  // The playing song's bookmarks and chapters, for PressPod. markSet: a new name, or null to take it out.
+  Object.assign(window.__ppApi, {
+    marks: () => { const t = tracks[currentIndex]; return t ? bmGet(t) : []; },
+    markAdd: () => { ppRenderBookmarks(); ppEl('bm-add').click(); },   // (drawn first: the button is off until then)
+    markSet: (i, name) => { const t = tracks[currentIndex], l = t ? bmGet(t) : []; if (!l[i]) return; if (name == null) l.splice(i, 1); else l[i].label = String(name).trim().slice(0, 60) || l[i].label; bmPut(t, l); ppRenderBookmarks(); },
+    chapters: () => { const t = tracks[currentIndex]; return (t && t.chapters) || []; }
   });
 
   // ----- Chapters (MP4 chpl atom, ID3v2 CHAP frames) -----
@@ -38185,7 +38202,7 @@ async function ppMp4Chapters(blob){
         status(e && e.limited ? 'Could not check: GitHub is limiting checks from this network right now. Try again in an hour.'
                               : 'Could not check: ' + ((e && e.message) || 'no connection') + '.');
       })
-      .then(function(){ busy = false; });
+      .then(function(){ busy = false; try { window.dispatchEvent(new Event('ppupdate')); } catch(e){globalThis.ppCaught&&ppCaught(e);} });
   }
 
   var tg = $('update-check-toggle');
@@ -38201,6 +38218,8 @@ async function ppMp4Chapters(blob){
   status('');
   if (enabled() && Date.now() - (+get('ppUpdateAt') || 0) > 24 * 3600 * 1000) setTimeout(function(){ check(false); }, 9000);
   window.__ppCheckUpdate = check;
+  // For PressPod's Updates screen: what is known now, and the same two buttons
+  window.PPUpdate = { state:function(){ return { now:build ? name(build) : '', found:found ? name(found.n, found.v) : '', busy:busy, msg:lastMsg || '' }; }, check:function(){ check(true); }, get:download };
 })();
 </script>
 <script id="pp-addons">
@@ -63721,7 +63740,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
 
   // ---------- the lists ----------
   var LISTS = {
-    main:function(){ return [go('Home', 'home'), libraryRow(), go('Music', 'music'), go('Videos', 'videos'), go('Search', 'letters'), go('Sound', 'sound')].concat(EXT.rows ? EXT.rows() : [], [go('Add music', 'add'), go('Settings', 'settings'),
+    main:function(){ return [updateRow(), go('Home', 'home'), libraryRow(), go('Music', 'music'), go('Videos', 'videos'), go('Search', 'letters'), go('Sound', 'sound')].concat(EXT.rows ? EXT.rows() : [], [go('Add music', 'add'), go('Settings', 'settings'),
       { name:'Shuffle songs', side:'', act:function(){ var q = all('audio').slice(); if (!q.length) return say('No songs yet'); for (var i = q.length - 1; i > 0; i--){ var r = Math.floor(Math.random() * (i + 1)), x = q[i]; q[i] = q[r]; q[r] = x; } start(q[0], q); } }], song() ? [go('Now playing', 'now')] : []); },
     home:function(){ return (song() ? [{ name:'Continue', side:clock(time().t), act:function(){ push(song().kind === 'video' ? 'video' : 'now'); } }] : []).concat([go('Recently played', 'recent'), go('Recently added', 'newest'), go('Most played', 'most'), go('Liked songs', 'pl', likedId() || '-')]); },
     recent:function(){ var at = {}; T().forEach(function(t, i){ at[t.dbId] = i; }); return songs((H.history ? H.history() : []).map(function(h){ return at[h.id]; }).filter(function(i){ return i != null; })); },
@@ -63768,8 +63787,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     info:function(){ var x = T()[target] || {}, p = count(plays()[x.dbId]), r = function(n, v){ return v ? { name:n, side:String(v).slice(0, 22), act:function(){ say(String(v)); } } : null; };
       return [r('Title', x.title), r('Artist', x.artist), r('Album', x.album), r('Length', x.duration ? clock(x.duration) : target === cur() ? clock(time().d) : ''), r('Plays', p), r('Type', (x.ext || String(x.fileName || '').split('.').pop() || '').toUpperCase()), r('Picture', x.height ? x.width + ' x ' + x.height : ''), r('Genre', x.genre), r('Year', x.year), r('Folder', A.trackFolder ? A.trackFolder(x) : '')]; },
     loop:function(){ return [{ name:'Start here', side:text('ab-a-time'), act:function(){ click('ab-set-a'); } }, { name:'End here', side:text('ab-b-time'), act:function(){ click('ab-set-b'); } }, { name:'Clear the loop', side:'', act:function(){ click('ab-clear'); } }]; },
-    sound:function(){ var s = [go('Equalizer', 'mix', 'eq'), go('EQ presets', 'presets'), go('DJ effects', 'mix', 'fx'), dial('Volume boost', 'boost'), dial('Speed', 'speed'), dial('Pitch', 'pitch'), dial('Sleep timer', 'sleep')];
-      s.push({ name:'Stop after song', side:A.w.sleep().mode === 'track' ? 'On' : 'Off', act:function(){ if (A.w.sleep().mode === 'track') A.w.sleepOff(); else A.w.sleepEnd(); } }, go('Visualizer', 'viz')); return s; },
+    sound:function(){ var s = [go('Equalizer', 'mix', 'eq'), go('EQ presets', 'presets'), go('DJ effects', 'mix', 'fx'), dial('Volume boost', 'boost'), dial('Speed', 'speed'), dial('Pitch', 'pitch'), go('Visualizer', 'viz')]; return s; },
     presets:function(){ return [].slice.call(document.querySelectorAll('#eq-preset-row [data-eq-preset]')).filter(function(b){ return !/^\ud83d\udd12/.test(b.textContent.trim()); }).map(function(b){ return { name:b.textContent.trim(), side:b.classList.contains('active') ? 'On' : '', act:function(){ b.click(); } }; }); },
     add:function(){ return [{ name:'Files', side:'', act:function(){ click('add-files-btn'); } }, { name:'Folder', side:'', act:function(){ click('add-folder-btn'); } }].concat(window.PPNative && PPNative.enabled ? [{ name:'Scan this phone', side:'', act:function(){ click('add-device-btn'); } }] : [], A.found().length ? [go('New on this phone', 'found', null, String(A.found().length))] : []); },
     found:function(){ var f = A.found(); return (f.length ? [{ name:'Add them all', side:String(f.length), act:function(){ A.takeFound(f.slice()); say('Added'); back(); } }] : []).concat(f.map(function(x){ return { name:x.title || x.name, side:x.kind === 'video' ? 'Video' : 'Add', act:function(){ A.takeFound([x]); say('Added'); } }; })); },
@@ -63780,10 +63798,23 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     library:function(){ return [{ name:'Songs', side:String(all('audio').length), act:function(){ push('songs', null, 'Songs'); } }, { name:'Videos', side:String(all('video').length), act:function(){ push('videos', null, 'Videos'); } }, sw('Look for files', 'auto-scan-toggle'), sw('Sharper covers', 'art-sharp-toggle'), go('Add music', 'add')]; },
     privacy:function(){ return [sw('Offline mode', 'privacy-offline'), sw('Lyrics lookup', 'privacy-lyrics'), sw('Song lookup', 'privacy-songinfo'), sw('Online games', 'privacy-play'), sw('Update checks', 'privacy-update')]; },
     features:function(){ var M = window.PPModules; return M ? M.list.filter(function(m){ return m.id !== 'pod' && m.id !== 'podai'; }).map(function(m){ return onoff(m.name, M.isOn(m.id), function(v){ M.set(m.id, v); }); }) : []; },
-    about:function(){ return [{ name:'Check for updates', side:'', act:function(){ if (!click('update-check-btn')) return; say('Checking'); var n = 0, was = ''; var iv = setInterval(function(){ var s = text('update-status') || text('update-check-status'); if (s && s !== was && n > 1){ was = s; say(s); } if (++n > 12) clearInterval(iv); }, 500); } },
+    // The app's own updater: it knows which file is for this phone, and Android's browser downloads it
+    updates:function(){
+      var U = window.PPUpdate, u = U && U.state(); if (!u) return [];
+      return [u.found ? { name:'Download', side:u.found, act:function(){ U.get(); say('Your browser downloads it. Open the file to install'); } } : null,
+        { name:u.busy ? 'Checking' : 'Check now', side:u.busy ? '...' : '', act:function(){ if (u.busy) return; asks = true; U.check(); if (!U.state().busy) heard(); } },
+        { name:'This version', side:u.now || 'Local', act:function(){ say(u.now ? 'Press Play ' + u.now : 'A local build'); } }, sw('Check by itself', 'update-check-toggle')];
+    },
+    about:function(){ return [window.PPUpdate ? go('Updates', 'updates', null, PPUpdate.state().found ? 'New' : '>') : null,
       { name:'Credits', side:'>', act:function(){ push('text', [], 'Credits'); var at = top(); fetch('CREDITS.txt').then(function(r){ return r.text(); }).then(function(s){ at.arg = wrap(s); render(); }).catch(function(){ back(); say('Could not open the credits'); }); } }]; }
   };
   function text(id){ var e = $(id); return e ? e.textContent.trim() : ''; }
+  var asks = false;
+  function updateRow(){ var U = window.PPUpdate, f = U && U.state().found; return f ? { name:'New version', side:f, act:function(){ push('updates', null, 'Updates'); } } : null; }
+  function heard(){ if (asks && P.on && window.PPUpdate) say(PPUpdate.state().msg); asks = false; }
+  // (the row comes first on the main menu: what was picked there stays picked)
+  var newWas = false;
+  window.addEventListener('ppupdate', function(){ var n = !!updateRow(); if (n !== newWas && stack[0].id === 'main') stack[0].sel = Math.max(0, stack[0].sel + (n ? 1 : -1)); newWas = n; heard(); render(); });
   function shuffleRow(){ var on = !!(window.__ppQueue && window.__ppQueue.state(1).shuffle); return onoff('Shuffle', on, function(){ click('shuffle-btn'); }); }
   function repeatRow(){ var r = window.__ppQueue ? window.__ppQueue.state(1).repeat : 0, s = ['Off', 'All', 'One', 'Play once'][r] || 'Off'; return { name:'Repeat', side:s, act:function(){ click('repeat-btn'); } }; }
   function wrap(s, n){ n = n || 38; var o = []; s.split(/\r?\n/).forEach(function(l){ l = l.replace(/([=#*-])\1{5,}/g, ''); while (l.length > n){ var c = l.lastIndexOf(' ', n); if (c < 12) c = n; o.push(l.slice(0, c)); l = l.slice(c).trim(); } if (l || o[o.length - 1]) o.push(l); }); return o; }
@@ -64297,7 +64328,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   function covers(on){ ROOT.classList.toggle('pp-pod', on); try { window.dispatchEvent(new Event('pppodcover')); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
   function begin(){
     if (!el) build();
-    P.on = true; covers(true); el.hidden = false; stack = [{ id:'main', sel:2 }]; mode = 'time'; msg = '';   // (on Music)
+    P.on = true; covers(true); el.hidden = false; newWas = !!updateRow(); stack = [{ id:'main', sel:newWas ? 0 : 2 }]; mode = 'time'; msg = '';   // (on Music, or on a new version)
     if (song() && playing()) stack.push({ id:'now', sel:0 });
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
     dress(); place();
@@ -64321,7 +64352,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   }, true);
 
   window.PPPod = { enter:enter, leave:off, on:function(){ return !!P.on; }, full:function(){ return !!P.full; }, film:want, back:phoneBack, look:function(k){ if (k && SKINS[k]){ P.look = k; save(); if (el) dress(); } return P.look; }, _:{ stack:function(){ return stack; }, rows:rows, turn:turn, press:press, key:key, hold:hold, P:P },
-    kit:{ XV:XV, ASK:ASK, EXT:EXT, VIEWS:VIEWS, LISTS:LISTS, DIALS:DIALS, MIX:MIX, NOTES:NOTES, NAMES:NAMES, EMPTY:EMPTY, A:A, $:$, T:T, song:song, playing:playing, go:go, choice:choice, onoff:onoff, sw:sw, pick:pick, buttons:buttons, dial:dial, songs:songs, start:start, click:click, slide:slide, wrap:wrap, esc:esc, lim:lim, say:say, push:push, back:back, top:top, render:render,
+    kit:{ forget:forget, XV:XV, ASK:ASK, EXT:EXT, VIEWS:VIEWS, LISTS:LISTS, DIALS:DIALS, MIX:MIX, NOTES:NOTES, NAMES:NAMES, EMPTY:EMPTY, A:A, $:$, T:T, song:song, playing:playing, go:go, choice:choice, onoff:onoff, sw:sw, pick:pick, buttons:buttons, dial:dial, songs:songs, start:start, click:click, slide:slide, wrap:wrap, esc:esc, lim:lim, say:say, push:push, back:back, top:top, render:render,
       middle:middle, shade:function(g, w, h){ if (!P.full) dither(g, w, h, depth()); },
       // the screen's four shades from dark to paper, and what stands out on it
       ink:function(){ var p = screen().pal; return p ? { p:p.map(function(c){ return '#' + c.map(function(n){ return n.toString(16).padStart(2, '0'); }).join(''); }), mark:'#' + p[1].map(function(n){ return n.toString(16).padStart(2, '0'); }).join('') } : { p:['#15212e', '#1f63c9', '#a9bfd8', '#f4f6f8'], mark:'#e0532f' }; },
@@ -64856,6 +64887,157 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   K.NAMES.pend = 'Pendulum'; K.NAMES.podgames = 'Games';
   window.PPPodPlay = { game:function(){ return G; }, games:GAMES };
   if (window.PPPod.on()) K.render();
+})();
+</script>
+<script id="pp-pod-tools-js">
+// PressPod's everyday tools: the sleep timer, bookmarks, chapters, the clip cutter, saving a file, cast, headphone space,
+// frame steps, and changing songs and playlists (menus on the small screen; pp-pod.js draws them through PPPod.kit).
+// Nothing is copied here: rows press the app's own controls by their ids, or use __ppApi. The app's own windows open
+// under PressPod where nobody sees them, so whatever such a window asks or reports needs a list or a line here.
+(function(){
+  'use strict';
+  if (!window.PPPod || !window.PPPod.kit) return;
+  var K = window.PPPod.kit, L = K.LISTS, D = K.DIALS, A = K.A, $ = K.$, go = K.go, say = K.say, push = K.push, top = K.top;
+  function row(name, side, act){ return { name:name, side:side || '', act:act }; }
+  function pad(n){ return (n < 10 ? '0' : '') + n; }
+  function clock(s){ s = Math.max(0, Math.floor(s)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + ':' + pad(m) + ':' + pad(s % 60) : m + ':' + pad(s % 60); }
+  function txt(id){ var e = $(id); return e ? e.textContent.trim() : ''; }
+  function now(){ return A.w.time().t; }
+  function need(f){ return function(){ if (K.song()) f(); else say('Play something first'); }; }
+  function sure(title, line, yes, act){ K.NOTES.sure = [title, line, yes, act]; push('note', 'sure', title); }
+
+  var rows0 = K.EXT.rows, more0 = K.EXT.more;
+  K.EXT.rows = function(){ return (rows0 ? rows0() : []).concat([go('Sleep timer', 'sleeping', null, left()), go('Tools', 'tools')]); };
+  K.EXT.more = function(x, here){
+    var i = K.T().indexOf(x), q = here || !window.__ppQueue ? -1 : __ppQueue.state(200).up.findIndex(function(u){ return (u && u.i != null ? u.i : u) === i; });
+    return (more0 ? more0(x, here) : []).concat(here ? [go('Sleep timer', 'sleeping', null, left()), go('Tools', 'tools')] : [], q < 0 ? [] : [row('Take out of queue', '', function(){ A.w.unqueue(i); say('Taken out of the queue'); })],
+      [go('Edit song', 'edit', x.dbId), row('Remove from library', '', function(){ removing(x); })]);
+  };
+
+  // ---------- sleep timer ----------
+  var atPick = -1;
+  function left(){ var s = A.w.sleep(); return s.mode === 'duration' ? (s.ms >= 60000 ? Math.ceil(s.ms / 60000) + 'm' : 'Soon') : s.mode === 'track' ? 'This song' : s.mode === 'tracks' ? s.left + ' songs' : 'Off'; }
+  function hm(q){ var d = new Date(2020, 0, 1, Math.floor(q / 4), q % 4 * 15); try { return d.toLocaleTimeString(undefined, { hour:'numeric', minute:'2-digit' }); } catch(e){globalThis.ppCaught&&ppCaught(e); return pad(d.getHours()) + ':' + pad(d.getMinutes()); } }
+  function nextQuarter(){ var d = new Date(); return Math.floor((d.getHours() * 60 + d.getMinutes()) / 15 + 1) % 96; }
+  D.sleepat = { lo:0, hi:95, step:1, fmt:hm, note:'The music stops then', get:function(){ return atPick < 0 ? nextQuarter() : atPick; },
+    set:function(v){ atPick = v; $('sleep-at').value = pad(Math.floor(v / 4)) + ':' + pad(v % 4 * 15); K.click('sleep-at-go'); } };
+  D.sleepsongs = { lo:0, hi:50, step:1, fmt:function(v){ return v ? v + (v === 1 ? ' song' : ' songs') : 'Off'; }, note:'This one counts too', get:function(){ var s = A.w.sleep(); return s.mode === 'track' ? 1 : s.mode === 'tracks' ? s.left : 0; },
+    set:function(v){ if (!v) return A.w.sleepOff(); $('sleep-tracks').value = v; K.click('sleep-tracks-go'); } };
+  D.sleepfade = { lo:0, hi:120, step:5, fmt:function(v){ return v ? v + 's' : 'Off'; }, note:'Quieter bit by bit at the end', get:function(){ return +$('sleep-fade').value || 0; }, set:function(v){ var e = $('sleep-fade'); e.value = v || ''; e.dispatchEvent(new Event('change', { bubbles:true })); } };
+  function ext(m){ return row(m + ' more minutes', '', function(){ var b = document.querySelector('#sleep-extend [data-ext="' + m + '"]'); if (b) b.click(); say('Stops in ' + left()); }); }
+  L.sleeping = function(){
+    var s = A.w.sleep(), is = s.mode !== 'off';
+    return [is ? row('Turn it off', left(), function(){ A.w.sleepOff(); atPick = -1; say('Sleep timer off'); }) : null].concat(s.mode === 'duration' ? [ext(5), ext(15)] : [],
+      [K.dial('Stop after minutes', 'sleep')], [15, 30, 60].map(function(m){ return row(m + ' minutes', '', function(){ A.w.sleepFor(m); say('Stops in ' + m + ' minutes'); }); }),
+      [K.onoff('After this song', s.mode === 'track', function(v){ if (v) A.w.sleepEnd(); else A.w.sleepOff(); }), K.dial('After some songs', 'sleepsongs'), go('Stop at a time', 'dial', 'sleepat'), K.dial('Fade out', 'sleepfade')]);
+  };
+
+  // ---------- the list of tools ----------
+  L.tools = function(){
+    var t = K.song(), v = t && t.kind === 'video', ch = A.chapters(), l = [go('Sleep timer', 'sleeping', null, left()), go('Bookmarks', 'marks', null, t && A.marks().length ? String(A.marks().length) : '>')];
+    if (ch.length) l.push(go('Chapters', 'chapters', null, String(ch.length)));
+    l.push(go('A-B loop', 'loop'), go('Cut a clip', 'cut', null, cutting() ? percent() : '>'));
+    if (v) l.push(row('Frame back', '', function(){ frame('back'); }), row('Frame forward', '', function(){ frame('fwd'); }));
+    l.push(row('Save the file', '', need(function(){ K.click('download-btn'); })));
+    if (t && !v && window.PPSpatial) l.push(row('Headphone space', '>', function(){ PPSpatial.open(); space = true; push('space', null, 'Headphone space'); }));
+    if (window.PPNative && PPNative.enabled) l.push(row('Cast', '', need(cast)));
+    return l;
+  };
+  function frame(d){ if (K.playing()) K.click('play-btn'); K.click('frame-' + d + '-btn'); K.render(); }
+
+  // ---------- bookmarks and chapters ----------
+  var mark = 0;
+  K.EMPTY.marks = 'Play something first';
+  L.marks = function(){ return K.song() ? [row('Add one here', clock(now()), function(){ A.markAdd(); })].concat(A.marks().map(function(b, i){ return row(b.label, clock(b.t), function(){ mark = i; push('mark', null, b.label); }); })) : []; };
+  L.mark = function(){ var b = A.marks()[mark]; return b ? [row('Go there', clock(b.t), function(){ A.w.seek(b.t); say('At ' + clock(b.t)); }), row('Rename', '', function(){ K.ask('markname', 'Bookmark name', b.label); }), row('Remove', '', function(){ A.markSet(mark, null); K.back(); say('Bookmark removed'); })] : []; };
+  K.ASK.markname = function(q){ A.markSet(mark, q); K.back(); say('Renamed'); };
+  L.chapters = function(){ var n = now(); return A.chapters().map(function(c, i, a){ return row(c.title || 'Chapter ' + (i + 1), n >= c.t && (!a[i + 1] || n < a[i + 1].t) ? 'Playing' : clock(c.t), function(){ A.w.seek(c.t); }); }); };
+
+  // ---------- cut a clip ----------
+  // Its window is opened only to do the work: open, it moves its playhead at every frame.
+  var clip = { id:null, a:0, b:0, f:0 }, FORMATS = { audio:[['MP3', 'mp3'], ['WAV', 'wav']], video:[['Video', ''], ['MP3', 'mp3']] };
+  function clipOf(){ var t = K.song(); if (t && clip.id !== t.dbId) clip = { id:t.dbId, a:0, b:Math.floor(A.w.time().d || t.duration || 0), f:0 }; return clip; }
+  function cutting(){ var b = $('cutter-export-btn'); return !!b && /^Exporting/.test(b.textContent); }
+  function percent(){ return (parseInt($('cutter-progress-fill').style.width, 10) || 0) + '%'; }
+  ['a', 'b'].forEach(function(k){
+    D['cut' + k] = { lo:0, get hi(){ return Math.floor(A.w.time().d || 0); }, step:1, fmt:clock, get note(){ return 'Clip of ' + clock(clip.b - clip.a); }, get:function(){ return Math.round(clipOf()[k]); },
+      set:function(v){ clip[k] = v; if (k === 'a') clip.b = Math.max(clip.b, v + 1); else clip.a = Math.min(clip.a, Math.max(0, v - 1)); } };
+  });
+  K.EMPTY.cut = 'Play something first';
+  L.cut = function(){
+    var t = K.song(); if (!t) return []; if (cutting()) return [row('Saving the clip', percent(), function(){}), row('Cancel', '', function(){ K.click('cutter-cancel-btn'); })];
+    var c = clipOf(), F = FORMATS[t.kind === 'video' ? 'video' : 'audio'];
+    return [row('Start here', clock(now()), function(){ D.cuta.set(now()); }), row('End here', clock(now()), function(){ D.cutb.set(now()); }), K.dial('Start', 'cuta'), K.dial('End', 'cutb'),
+      K.choice('Save as', F.map(function(f){ return f[0]; }), F[c.f][0], function(v){ c.f = F.findIndex(function(f){ return f[0] === v; }); }), row('Save clip', clock(c.b - c.a), save)];
+  };
+  function save(){
+    var c = clipOf(), t = K.song(), f = FORMATS[t.kind === 'video' ? 'video' : 'audio'][c.f][1], put = function(id, v){ var e = $(id); e.value = String(v); e.dispatchEvent(new Event('change', { bubbles:true })); };
+    K.click('cutter-btn'); if (!$('cutter-modal-overlay').classList.contains('open')) return say('Still loading. Try again');
+    put('cutter-end-input', c.b); put('cutter-start-input', c.a);
+    // (a video that can be copied without encoding gets that choice a moment later)
+    setTimeout(function(){
+      var b = f && document.querySelector('#cutter-format-btns [data-format="' + f + '"]'); if (b) b.click();
+      K.click('cutter-export-btn'); K.click('cutter-hide-btn'); K.render();
+      var iv = setInterval(function(){
+        if (cutting()){ if (top().id === 'cut') K.render(); return; }
+        clearInterval(iv); var bad = $('cutter-error').classList.contains('active') ? txt('cutter-error') : ''; K.click('cutter-cancel-btn'); if (PPPod.on()) say(bad || 'Clip saved');
+      }, 500);
+    }, t.kind === 'video' ? 1200 : 50);
+  }
+
+  // ---------- cast: the list of devices is a window under PressPod ----------
+  function devices(){ var o = $('pp-pick-overlay'); return o && o.style.display !== 'none' ? [].slice.call(o.querySelector('.pp-pick-list').children) : []; }
+  function cast(){
+    K.click('cast-btn'); var n = 0, iv = setInterval(function(){ if (devices().length){ clearInterval(iv); if (PPPod.on()) push('castto', null, 'Cast to'); } else if (++n > 30) clearInterval(iv); }, 500);
+  }
+  K.EMPTY.castto = 'No devices';
+  L.castto = function(){ return devices().map(function(d){ return row(d.textContent.replace(/^\W+/, '').trim(), '', function(){ K.back(); d.click(); }); }); };
+
+  // ---------- headphone space ----------
+  var space = false, SPACE = { mode:'Style', side:'Vocals in', sep:'How far apart', what:'What moves', secs:'One turn', bars:'One turn' };
+  L.space = function(){
+    var seen = function(e){ for (; e && e.id !== 'pps-close'; e = e.parentElement) if (e.style && e.style.display === 'none') return false; return true; };
+    return [].filter.call(document.querySelectorAll('.pps-seg[data-key]'), function(g){ return SPACE[g.dataset.key] && seen(g); }).map(function(g){
+      var b = [].slice.call(g.children), l = b.map(function(x){ return x.textContent.trim(); }), i = b.findIndex(function(x){ return x.classList.contains('on') || x.getAttribute('aria-pressed') === 'true'; });
+      return K.choice(SPACE[g.dataset.key], l, l[Math.max(0, i)], function(v){ b[l.indexOf(v)].click(); });
+    }).concat([row('Listen to 20 s', '', function(){ K.click('pps-prev'); heard(); }), row('Save as a song', '', function(){ K.click('pps-save'); heard(); })]);
+  };
+  function heard(){ var was = '', n = 0, iv = setInterval(function(){ var s = txt('pps-status'); if (s && s !== was && PPPod.on()){ was = s; n = 0; say(s); } if (++n > 60) clearInterval(iv); }, 1000); }
+
+  // (its window is closed again, and what it plays stopped, once its list is left)
+  var tick0 = K.EXT.tick;
+  K.EXT.tick = function(){ if (tick0) tick0(); if (space && (!PPPod.on() || !K.stack().some(function(e){ return e.id === 'space'; }))){ space = false; PPSpatial.close(); } };
+
+  // ---------- songs and playlists ----------
+  var FIELDS = [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album'], ['genre', 'Genre'], ['year', 'Year']], field = '', who = null, list = null;
+  function at(id){ return K.T().findIndex(function(t){ return t.dbId === id; }); }
+  L.edit = function(id){ var t = K.T()[at(id)]; return t ? FIELDS.map(function(f){ return row(f[1], String(t[f[0]] || '').slice(0, 16) || 'None', function(){ field = f[0]; who = id; K.ask('field', f[1], String(t[f[0]] || '')); }); }) : []; };
+  K.ASK.field = function(q){ var i = at(who); if (i >= 0){ A.editTrack(i, field, q); K.forget(); say('Saved'); } };
+  function removing(x){
+    sure('Remove this song?', '"' + x.title + '" leaves your library and playlists.' + (x.nativeUri && !x.nativeLocal ? ' The file stays on your phone.' : ''), 'Remove', function(){
+      var i = at(x.dbId); while (/^(note|options)$/.test(top().id) && K.back()); if (i >= 0) A.removeTrack(i); K.forget(); say('Removed'); });
+  }
+  function listOf(id){ return A.playlists().find(function(p){ return p.id === id; }); }
+  function named(q){ var p = A.createPlaylist(q); A.commitPlaylists(); K.forget(); return p; }
+  K.ASK.newlist = function(q){ named(q); say('Playlist made'); };
+  K.ASK.listname = function(q){ var p = listOf(list); if (p){ p.name = q; A.commitPlaylists(); K.forget(); say('Renamed'); } };
+  var lists0 = L.playlists, pl0 = L.pl;
+  L.playlists = function(){ return lists0().concat([row('New playlist', '+', function(){ K.ask('newlist', 'Playlist name'); })]); };
+  L.pl = function(id){ var s = pl0(id), p = listOf(id); return s.concat(p ? [go('Edit playlist', 'pledit', id)] : []); };
+  L.pledit = function(id){
+    var p = listOf(id); if (!p) return [];
+    return [row('Play shuffled', '', function(){ A.playShuffled(id); }), row('Shuffle its order', '', function(){ A.shufflePlaylist(id); K.forget(); }), row('Rename', '', function(){ list = id; K.ask('listname', 'Playlist name', p.name); }),
+      row('Delete playlist', '', function(){ sure('Delete this playlist?', '"' + p.name + '" goes. Its songs stay in your library.', 'Delete', function(){ while (/^(note|pledit|pl)$/.test(top().id) && K.back()); A.deletePlaylistQuiet(id); A.commitPlaylists(); K.forget(); say('Deleted'); }); })];
+  };
+
+  // ---------- more sound ----------
+  var sound0 = L.sound;
+  L.sound = function(){
+    var b = $('eq-power-btn');
+    return [b ? K.onoff('Equalizer on', b.classList.contains('on') || b.textContent.trim() === 'On', function(){ b.click(); }) : null].concat(sound0(), [go('Sleep timer', 'sleeping', null, left()), K.sw('EQ for this song only', 'eq-override-toggle'),
+      go('Speed styles', 'styles'), K.sw('Pitch follows speed', 'speed-pitch-follow'), K.sw('Speed for this song', 'speed-song-remember'), row('Reset all sound', '', function(){ ['speed-reset-btn', 'fx-reset-btn', 'boost-reset-btn', 'eq-reset-btn'].forEach(K.click); say('Sound is back to normal'); })]);
+  };
+  L.styles = function(){ return [].map.call(document.querySelectorAll('#speed-preset-seg button'), function(b){ return row(b.textContent.trim(), '', function(){ b.click(); say(b.textContent.trim()); }); }); };
 })();
 </script>
 <!-- The phone's Back button: closes the top-most layer, one per press (MainActivity calls window.ppBack) -->
