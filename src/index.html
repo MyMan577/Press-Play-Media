@@ -24244,12 +24244,11 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     dragScopeIndices = indices;
     dragScopePlaylist = filteringByPlaylist ? activePl : null;
 
-    const buildRow = (i, pos) => {
-      const t = tracks[i];
-      const row = document.createElement('div');
-      row.className = 'track' + (i === currentIndex ? ' active' : '') + (detailedPlaylistMode ? ' detailed' : '');
-      row.dataset.dragIdx = i;
-      if (selectedTracks.has(t)) row.classList.add('selected');
+    // Each kind of row is written out once per drawing of the list and copied for every track, with its own words put
+    // in: parsing the same row (its six icons) again for each track was most of the time a big Library took to build.
+    // The copies are exactly what the row's HTML gave before (rowHTML with the track's words filled in).
+    const rowTpls = new Map();
+    const rowHTML = (t, i, pos, v) => {
       const typeIcon = t.kind === 'video'
         ? '<svg class="track-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3"/></svg>'
         : '<svg class="track-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
@@ -24257,18 +24256,17 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
       if (detailedPlaylistMode){
         const thumbInner = t._artLazy ? '<img data-lazy-art alt="" decoding="async">'   // cover made when it scrolls near
-          : t.artUrl ? `<img src="${t.artUrl}" alt="" loading="lazy" decoding="async">` : typeIcon;
-        const metaLine = buildTrackMetaLine(t);
+          : t.artUrl ? `<img src="${v.src}" alt="" loading="lazy" decoding="async">` : typeIcon;
         const removeTitle = filteringByPlaylist && !stemsView ? 'Remove from this playlist' : 'Remove';
         const hasPl = (t.playlistIds||[]).length > 0;
-        row.innerHTML = `
+        return `
           ${dragHandle}
-          <span class="track-num">${pos+1}</span>
+          <span class="track-num">${v.num}</span>
           <div class="track-thumb">${thumbInner}</div>
           <div class="track-info">
-            <div class="track-title marquee"><span class="marquee-track">${escapeHtml(t.title)}</span></div>
-            <div class="track-artist">${escapeHtml(t.artist)}</div>
-            ${metaLine ? `<div class="track-meta">${metaLine}</div>` : ''}
+            <div class="track-title marquee"><span class="marquee-track">${v.title}</span></div>
+            <div class="track-artist">${v.artist}</div>
+            ${v.meta ? `<div class="track-meta">${v.meta}</div>` : ''}
           </div>
           <div class="track-detailed-actions">
             ${t.kind === 'video' ? `<span class="track-convert-btn" data-idx="${i}" title="Convert to MP3 (audio only)">${TRK_IC.conv}</span>` : ''}
@@ -24279,17 +24277,16 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
             <span class="track-remove" data-idx="${i}" title="${removeTitle}">${TRK_IC.rm}</span>
           </div>
         `;
-        if (t._artLazy) ppObserveArt(row.querySelector('img[data-lazy-art]'), t);
-      } else {
-        row.innerHTML = `
+      }
+      return `
           ${dragHandle}
-          <span class="track-num">${pos+1}</span>
+          <span class="track-num">${v.num}</span>
           ${typeIcon}
           <div class="track-info">
-            <div class="track-title marquee"><span class="marquee-track">${escapeHtml(t.title)}</span></div>
-            <div class="track-artist">${escapeHtml(t.artist)}</div>
+            <div class="track-title marquee"><span class="marquee-track">${v.title}</span></div>
+            <div class="track-artist">${v.artist}</div>
           </div>
-          <span class="track-dur">${t.duration ? fmtTime(t.duration) : ''}</span>
+          <span class="track-dur">${v.dur}</span>
           <div class="track-detailed-actions">
           ${t.kind === 'video' ? `<span class="track-convert-btn" data-idx="${i}" title="Convert to MP3 (audio only)">${TRK_IC.conv}</span>` : ''}
           ${t.convertedFromVideo ? `<span class="track-revert-btn" data-idx="${i}" title="Revert to video">${TRK_IC.rev}</span>` : ''}
@@ -24299,7 +24296,36 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
           <span class="track-remove" data-idx="${i}" title="Remove">${TRK_IC.rm}</span>
           </div>
         `;
+    };
+    const buildRow = (i, pos) => {
+      const t = tracks[i];
+      const metaLine = detailedPlaylistMode ? buildTrackMetaLine(t) : '';
+      // what makes rows differ in shape; everything else is the track's own words, put in below
+      const key = t.kind + '|' + (t._artLazy ? 'l' : t.artUrl ? 'a' : 'n') + '|' + !!metaLine + '|' + !!t.convertedFromVideo + '|' + ((t.playlistIds||[]).length > 0);
+      let tpl = rowTpls.get(key);
+      if (!tpl){
+        tpl = document.createElement('div');
+        tpl.innerHTML = rowHTML(t, 0, 0, { num: '0', title: 'x', artist: 'x', meta: metaLine ? 'x' : '', dur: 'x', src: '' });
+        tpl.ppFill = { num: tpl.querySelector('.track-num'), title: tpl.querySelector('.marquee-track'), artist: tpl.querySelector('.track-artist'),
+          meta: tpl.querySelector('.track-meta'), dur: tpl.querySelector('.track-dur'), img: tpl.querySelector('.track-thumb img[src]'), idx: [...tpl.querySelectorAll('[data-idx]')] };
+        // where each of those sits in the row, so the copy's own can be found without searching
+        const path = el => { const p = []; for (let n = el; n && n !== tpl; n = n.parentNode) p.unshift([...n.parentNode.childNodes].indexOf(n)); return p; };
+        tpl.ppPaths = {}; for (const k in tpl.ppFill){ const v = tpl.ppFill[k]; tpl.ppPaths[k] = Array.isArray(v) ? v.map(path) : v ? path(v) : null; }
+        rowTpls.set(key, tpl);
       }
+      const row = tpl.cloneNode(true);
+      const at = p => { let n = row; for (const k of p) n = n.childNodes[k]; return n; }, P = tpl.ppPaths;
+      row.className = 'track' + (i === currentIndex ? ' active' : '') + (detailedPlaylistMode ? ' detailed' : '');
+      row.dataset.dragIdx = i;
+      if (selectedTracks.has(t)) row.classList.add('selected');
+      at(P.num).textContent = String(pos + 1);
+      at(P.title).textContent = t.title;
+      at(P.artist).textContent = t.artist;
+      if (P.meta) at(P.meta).textContent = metaLine;
+      if (P.dur) at(P.dur).textContent = t.duration ? fmtTime(t.duration) : '';
+      if (P.img) at(P.img).setAttribute('src', t.artUrl);
+      P.idx.forEach(p => at(p).setAttribute('data-idx', i));
+      if (detailedPlaylistMode && t._artLazy) ppObserveArt(row.querySelector('img[data-lazy-art]'), t);
 
       if (window.PPRows) window.PPRows.dress(row, t, i);   // Customize > Song rows
       const selCheck = document.createElement('span');
