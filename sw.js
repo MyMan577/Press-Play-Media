@@ -1,4 +1,4 @@
-const CACHE_NAME = 'press-play-media-v298';
+const CACHE_NAME = 'press-play-media-v299';
 // The app and the scripts it loads at start. Games, alarm.html, pp-sr-models.js and CREDITS.txt are cached the first time they are opened.
 const CORE_ASSETS = [
   './',
@@ -35,6 +35,8 @@ const CORE_ASSETS = [
   './fonts/dm-sans-latin.woff2',
   './fonts/fredoka-latin.woff2',
   './fonts/inter-latin.woff2',
+  './fonts/jersey-15-latin-400.woff2',
+  './fonts/jersey-15-latin-ext-400.woff2',
   './fonts/jetbrains-mono-latin.woff2',
   './fonts/lexend-latin.woff2',
   './fonts/lora-latin.woff2',

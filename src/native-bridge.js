@@ -872,8 +872,8 @@
     // The page is only made see-through while the video box is actually on screen. With the player closed (a video
     // still loaded), the home screen, the custom background and everything else look exactly as normal.
     // My player's editor keeps the page solid and shows a copy of the picture (cvStill in pp-widgets-canvas.js): the
-    // video stays where it was, out of sight, until the editor closes.
-    var hold = show && r.visible && !!document.body && document.body.classList.contains('pc-edit');
+    // video stays where it was, out of sight, until the editor closes. Pod mode (pp-pod.js) does the same.
+    var hold = show && r.visible && !!document.body && (document.body.classList.contains('pc-edit') || document.documentElement.classList.contains('pp-pod'));
     markHole(show && r.visible && !hold ? S.raw : null);
     var was = hold && lastRect ? JSON.parse(lastRect) : null;      // (sent again only when its shape is another one: a video that was still opening)
     if (was && was.visible && Math.abs(was.w / was.h - r.w / r.h) < 0.02) { if (!rectTimer) rectTimer = setInterval(scheduleRect, 300); lastBoxKey = ''; return; }
