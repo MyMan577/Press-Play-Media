@@ -57444,7 +57444,21 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       else if (vid) kind = 'rect';
       else row = { base:c.b - Math.max(8, Math.min(H * 0.03, 16)), h:Math.min(H * 0.22, 92), over:true };
     }
-    // the canvas is the room, placed in the cover box's own coordinates
+    // only as much of the room as the bars, rings and lines can ever reach (draw() and drawRow()): every dot of the canvas
+    // is laid over the page again on each frame, empty or not
+    var far;
+    if (row){
+      f.t = Math.max(f.t, row.base - row.h * 1.25 - 14); f.b = Math.min(f.b, row.base + (row.over ? 12 : row.h * 0.3 + 12));
+      f.l = Math.max(f.l, c.l - 4); f.r = Math.min(f.r, c.r + 4);
+    } else if (kind === 'ring'){
+      far = R + 1.3 * (body.classList.contains('pl-vlay') ? 78 : Math.min(R * 0.34, 78)) + 16;
+      var mx2 = c.l + W / 2, my2 = c.t + H / 2;
+      f = { l:Math.max(f.l, mx2 - far), t:Math.max(f.t, my2 - far), r:Math.min(f.r, mx2 + far), b:Math.min(f.b, my2 + far) };
+    } else {
+      far = 1.3 * Math.min(Math.min(W, H) * 0.17, 84) + 18;
+      f = { l:Math.max(f.l, c.l - far), t:Math.max(f.t, c.t - far), r:Math.min(f.r, c.r + far), b:Math.min(f.b, c.b + far) };
+    }
+    // the canvas is that part, placed in the cover box's own coordinates
     var k = [kind, Math.round(f.l - wb.l), Math.round(f.t - wb.t), Math.round(f.r - f.l), Math.round(f.b - f.t), W, H, row && row.over].join(',');
     dpr = Math.min(2, window.devicePixelRatio || 1);
     if (k !== key){
@@ -57452,7 +57466,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       var s = cv.style;
       s.left = Math.round(f.l - wb.l) + 'px'; s.top = Math.round(f.t - wb.t) + 'px';
       s.width = Math.round(f.r - f.l) + 'px'; s.height = Math.round(f.b - f.t) + 'px';
-      cv.width = Math.round((f.r - f.l) * dpr); cv.height = Math.round((f.b - f.t) * dpr);
+      cv.width = Math.round(Math.round(f.r - f.l) * dpr); cv.height = Math.round(Math.round(f.b - f.t) * dpr);   // the size on the page times dpr, so the picture is never stretched
       cv.classList.toggle('pv-over', !!(row && row.over));
     }
     cv.classList.add('on');
