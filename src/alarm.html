@@ -3968,6 +3968,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       }
       styleEl2.appendChild(row);
     });
+    if (window.PPChoice) window.PPChoice.watch(styleEl2);
     var nameIn = panel.querySelector('#ppth-name'), savedEl = panel.querySelector('.ppth-saved');
     panel.querySelector('#ppth-save').addEventListener('click', function(){
       var name = nameIn.value.trim() || ('Theme ' + (savedList().length + 1));
@@ -4103,9 +4104,14 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     x:'<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
     grip:'<circle cx="9" cy="6" r="1.3" fill="currentColor"/><circle cx="15" cy="6" r="1.3" fill="currentColor"/><circle cx="9" cy="12" r="1.3" fill="currentColor"/><circle cx="15" cy="12" r="1.3" fill="currentColor"/><circle cx="9" cy="18" r="1.3" fill="currentColor"/><circle cx="15" cy="18" r="1.3" fill="currentColor"/>',
+    chev:'<polyline points="9 5 16 12 9 19"/>',
+    align:'<line x1="12" y1="3" x2="12" y2="21"/><rect x="5" y="6" width="14" height="4" rx="1"/><rect x="8" y="14" width="8" height="4" rx="1"/>',
+    tidy:'<rect x="3" y="4" width="7" height="7" rx="1.500"/><rect x="14" y="4" width="7" height="7" rx="1.500"/><path d="M3 16h18M7 20h10"/>',
+    mirror:'<path d="M12 3v18" stroke-dasharray="2 3"/><path d="M8.500 7L3 17h5.500z"/><path d="M15.500 7L21 17h-5.500z"/>',
     up:'<polyline points="6 15 12 9 18 15"/>', down:'<polyline points="6 9 12 15 18 9"/>',
     undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
     eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+    trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
     copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     layers:'<polygon points="12 2 22 7 12 12 2 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/>',
     bookmark:'<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
@@ -9952,8 +9958,11 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   }
   window.PPSheetDrag = sheetDrag;
   var sheetMove = sheetDrag(sheet.querySelector('.pw-sheet-card'), sheet, function(){ closeSheet(); });
-  function openSheet(title, html){ sheetMove.reset(); sheetTitle.textContent = title; sheetBody.innerHTML = html; sheet.hidden = false; sheetBody.scrollTop = 0; }
-  function closeSheet(){ sheet.hidden = true; sheetBody.innerHTML = ''; sheetMove.reset(); }
+  var sheetTools = document.createElement('span'); sheetTools.className = 'pw-sh-tools'; sheet.querySelector('.pw-sheet-head').insertBefore(sheetTools, sheet.querySelector('.pw-sheet-x')); PPChoice.watch(sheetBody);
+  function openSheet(title, html){ sheetMove.reset(); sheetTools.innerHTML = ''; sheet.classList.remove('pw-sheet-edit'); editSheet._id = ''; sheetTitle.textContent = title; sheetBody.innerHTML = html; sheet.hidden = false; sheetBody.scrollTop = 0; }
+  function closeSheet(){ sheet.hidden = true; sheetBody.innerHTML = ''; sheetTools.innerHTML = ''; editSheet._id = ''; sheetFor = sheetTab = ''; sheetMove.reset(); if (window.PPCanvas && PPCanvas.room) PPCanvas.room(0); }
+  // A sheet that leaves the screen it changes in view. In My player's editor the player makes room for it.
+  function editSheet(id){ sheet.classList.add('pw-sheet-edit'); editSheet._id = id; if (window.PPCanvas && PPCanvas.room) PPCanvas.room(1); }
   sheet.addEventListener('click', function(e){ if (e.target === sheet || e.target.closest('.pw-sheet-x')) closeSheet(); });
 
   var ZNAMES = { home:'Home', player:'Above the controls', 'player-top':'Top of the player', video:'Over the video', playlists:'Top of Playlists', library:'Top of the Library',
@@ -10162,7 +10171,11 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       return row('<div class="pw-seg" data-k="' + k + '">' + def.map(function(x, i){ var on = sv ? sv === x[0] : blank ? x[0] === '' : (i === 0 && k !== 'size'); return '<button type="button" data-v="' + x[0] + '"' + (on ? ' class="on"' : '') + '>' + esc(x[1]) + '</button>'; }).join('') + '</div>'); }
     if (type === 'range'){ var r = def, val = v == null ? (r[4] != null ? r[4] : r[3] === 'all' ? 0 : r[0] === 60 ? 160 : r[0] === 4 ? 24 : 12) : v;
       return row('<div class="pw-range"><input type="range" data-k="' + k + '" data-unit="' + esc(r[3] || '') + '" min="' + (r[3] === 'all' ? 0 : r[0]) + '" max="' + r[1] + '" step="' + r[2] + '" value="' + val + '"><output>' + rangeLabel(r[3], val) + '</output></div>'); }
-    if (type === 'color') return row('<div class="pw-colrow"><input type="color" data-k="' + k + '" value="' + esc(v || '#6ee7d0') + '"' + (v ? '' : ' data-unset="1"') + '><button type="button" class="pw-mini" data-clear="' + k + '">' + (v ? 'Use theme colour' : 'Theme colour') + '</button></div>');
+    if (type === 'color'){ var pal = window.PPChoice.colours, mine = v && pal.indexOf(v.toLowerCase()) < 0;
+      return row('<div class="pw-dots"><button type="button" class="pw-dot-t' + (v ? '' : ' on') + '" data-clear="' + k + '">Theme</button>' + pal.map(function(p){ return '<button type="button" data-dot="' + p + '" style="--dot:' + p + '" aria-label="Colour ' + p + '"' + (v && v.toLowerCase() === p ? ' class="on"' : '') + '></button>'; }).join('') +
+        '<label aria-label="Any colour"' + (mine ? ' class="on" style="--dot:' + esc(v) + '"' : '') + '><input type="color" data-k="' + k + '" value="' + esc(v || '#6ee7d0') + '"></label></div>'); }
+    if (type === 'swatch'){ var P0 = { image:svg('image') }; return row('<div class="pw-seg pw-sws' + (f[4] ? ' pw-shapes' : '') + '" data-k="' + k + '">' + def.map(function(x){ var on = (o[k] || '') === x[0]; return '<button type="button" data-v="' + x[0] + '"' + (on ? ' class="on"' : '') + '><i style="' + (f[4] ? x[2] : 'background:' + (x[2] || 'none')) + '">' + (f[4] ? '' : P0[x[0]] || '') + '</i>' + esc(x[1]) + '</button>'; }).join('') + '</div>'); }
+    if (type === 'steps'){ var at = Math.max(0, def.findIndex(function(x){ return x[0] === (o[k] == null ? '' : o[k]); })); return row('<div class="pw-range"><input type="range" data-ks="' + k + '" data-steps="' + esc(JSON.stringify(def)) + '" min="0" max="' + (def.length - 1) + '" step="1" value="' + at + '"><output>' + esc(def[at][1]) + '</output></div>'); }
     if (type === 'action') return row('<select data-k="' + k + '">' + Object.keys(ACTIONS).map(function(a){ return '<option value="' + a + '"' + ((v || def) === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
     if (type === 'action0') return row('<select data-k="' + k + '"><option value="none"' + (!v || v === 'none' ? ' selected' : '') + '>None</option>' + Object.keys(ACTIONS).map(function(a){ return '<option value="' + a + '"' + (v === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
     if (type === 'tapact') return row('<select data-k="' + k + '"><option value="">Nothing extra</option>' + Object.keys(ACTIONS).filter(function(a){ return !ACTIONS[a].games; }).map(function(a){ return '<option value="' + a + '"' + (v === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
@@ -10200,38 +10213,42 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   }
   function stackable(type){ var d = T[type]; return d && d.kind === 'box' && !d.builtin && !d.hidden && ['stack','spacer','divider'].indexOf(type) < 0; }
   // What every widget (box) can have: shown in each box's settings under "Every widget".
+  var BX = [['card','Card','var(--bg-elev)'],['glass','Glass','linear-gradient(135deg, rgba(255,255,255,.34), rgba(255,255,255,.08))'],['accent','Accent','var(--accent)'],['tint','Cover tint','var(--art-c1, #7d5fd0)'],['color','Colour',''],['gradient','Gradient',''],['image','Picture',''],['cover','Cover art','linear-gradient(135deg, #ffb056, #f0566e 55%, #7a4ad0)']];
+  function moreHTML(name, h){ return h ? '<details class="pw-more"' + (sheetMore[name] ? ' open' : '') + ' data-more="' + name + '"><summary>' + name + '</summary>' + h + '</details>' : ''; }
+  // What is behind a widget, its corners, outline, shadow and opacity: the same on every screen.
+  function lookFields(it, c){
+    var o = it.o, f = '', key = c && c.key, plate = !c || key !== 'cover';
+    if (plate){
+      f += fieldHTML(['bx', c && c.shape ? 'Made of' : 'Behind it', 'swatch', (c && c.shape ? [] : [['', 'Nothing', 'linear-gradient(to top right, transparent 48%, var(--text-dim) 49%, var(--text-dim) 51%, transparent 52%)']]).concat(BX.filter(function(x){ return c || x[0] !== 'tint'; }).map(function(x){
+        return x[0] === 'color' ? [x[0], x[1], okCol(o.bxc) || '#6a8fd8'] : x[0] === 'gradient' ? [x[0], x[1], 'linear-gradient(135deg, ' + (okCol(o.bxc) || 'var(--accent)') + ', ' + (okCol(o.bxc2) || '#b58cff') + ')'] : x; }))], o);
+      if (o.bx === 'color' || o.bx === 'gradient') f += fieldHTML(['bxc', o.bx === 'gradient' ? 'First colour' : 'Its colour', 'color', ''], o);
+      if (o.bx === 'gradient') f += fieldHTML(['bxc2', 'Second colour', 'color', ''], o);
+      if (o.bx === 'image') f += fieldHTML(['bxi', 'Picture', 'image', ''], o);
+      if (o.bx === 'cover') f += fieldHTML(['bxb', 'Blur', 'seg', [['0','None'],['','Soft'],['30','Strong']]], o);
+      if (o.bx === 'cover' || o.bx === 'image') f += fieldHTML(['bxd', 'Darken it', 'range', [0, 80, 5, '%', 35]], o);
+    }
+    // corners only show on something with an edge
+    if (c ? key === 'cover' ? !o.shape : o.bx || o.bd || o.sh : o.bx || o.bd || o.sh || o.rad != null) f += fieldHTML(['rad', 'Corners', 'steps', [['0','Square'],['s','Slight'],['m','Round']].concat(c && c.btn ? [['l','Rounder'],['xl','Very round'],['','Circle']] : [['','Normal'],['l','Rounder'],['xl','Very round']], c && !c.btn ? [['c','Pill']] : [])], o);
+    f += fieldHTML(['op', 'Opacity', 'range', [c ? 10 : 15, 100, 5, '%', 100]], o);
+    return f + moreHTML('Outline, shadow and effects', fieldHTML(['bd', 'Outline', 'seg', [['','None'],['thin','Thin'],['thick','Thick'],['dashed','Dashed'],['accent','Accent']]], o) + (o.bd && o.bd !== 'accent' ? fieldHTML(['bdc', 'Outline colour', 'color', ''], o) : '') +
+      fieldHTML(['sh', 'Shadow', 'seg', [['','None'],['soft','Soft'],['deep','Deep'],['glow','Glow']]], o) + (c ? fieldHTML(['bl', 'Blur', 'range', [0, 40, 1, 'px', 0]], o) : '') +
+      (!c || !c.part || c.shape ? fieldHTML(['an', 'Animation', 'seg', [['','None'],['fade','Fade in'],['pop','Pop in'],['float','Float'],['pulse','Pulse'],['wiggle','Wiggle']]], o) : ''));
+  }
+  function textFields(o, c){
+    return fieldHTML(['font', 'Font', 'font', ''], o) + fieldHTML(['tz', 'Text size', 'steps', [['xs','XS'],['s','S'],['','Normal'],['l','L'],['xl','XL'],['xxl','XXL']]], o) + (c ? '' : fieldHTML(['fg', 'Text colour', 'color', ''], o)) +
+      (c && c.part ? fieldHTML(['bold', 'Bold', 'toggle', false], o) : '') + fieldHTML(['caps', 'All capitals', 'toggle', false], o) + fieldHTML(['tsh', 'Text shadow', 'toggle', false], o);
+  }
+  // What every widget (box) can have, as tabs of its settings sheet: { look, size, text, when }.
   function commonFields(it, top){
     if (top && editing === 'canvas') return cvFields(it);
-    var o = it.o, f = '<div class="pw-sh-h">Every widget</div>';
-    if (top) f += fieldHTML(['when', 'Show it', 'seg', [['','Always'],['playing','While something plays'],['idle','When nothing plays']]], o);
-    f += fieldHTML(['bx', 'Behind it', 'seg', [['','Nothing'],['card','Card'],['glass','Glass'],['accent','Accent'],['color','Colour'],['gradient','Gradient'],['image','Picture'],['cover','Cover art']]], o);
-    if (o.bx === 'cover'){ f += fieldHTML(['bxb', 'Blur', 'seg', [['0','None'],['','Soft'],['30','Strong']]], o); f += fieldHTML(['bxd', 'Darken it', 'range', [0, 80, 5, '%', 35]], o); }
-    if (o.bx === 'color' || o.bx === 'gradient') f += fieldHTML(['bxc', o.bx === 'gradient' ? 'First colour' : 'Background colour', 'color', ''], o);
-    if (o.bx === 'gradient') f += fieldHTML(['bxc2', 'Second colour', 'color', ''], o);
-    if (o.bx === 'image'){ f += fieldHTML(['bxi', 'Picture', 'image', ''], o); f += fieldHTML(['bxd', 'Darken it', 'range', [0, 80, 5, '%', 35]], o); }
-    f += fieldHTML(['rad', 'Corners', 'seg', [['','Theme'],['0','Square'],['s','Slight'],['m','Round'],['l','Rounder'],['xl','Very round']]], o);
-    f += fieldHTML(['pad', 'Room inside', 'seg', [['','Normal'],['0','None'],['s','Snug'],['l','Roomy']]], o);
-    f += fieldHTML(['minh', 'Height at least', 'range', [0, 400, 10, 'autopx', 0]], o);
-    f += fieldHTML(['va', 'Line up', 'seg', [['top','Top'],['','Middle'],['bottom','Bottom']]], o);
-    f += fieldHTML(['bd', 'Border', 'seg', [['','None'],['thin','Thin'],['thick','Thick'],['dashed','Dashed'],['accent','Accent']]], o);
-    if (o.bd && o.bd !== 'accent') f += fieldHTML(['bdc', 'Border colour', 'color', ''], o);
-    f += fieldHTML(['sh', 'Shadow', 'seg', [['','None'],['soft','Soft'],['deep','Deep'],['glow','Glow']]], o);
-    f += fieldHTML(['op', 'See-through', 'range', [15, 100, 5, '%', 100]], o);
-    f += fieldHTML(['tilt', 'Tilt', 'range', [-12, 12, 1, '°', 0]], o);
-    f += fieldHTML(['an', 'Animation', 'seg', [['','None'],['fade','Fade in'],['pop','Pop in'],['float','Float'],['pulse','Pulse'],['wiggle','Wiggle']]], o);
-    f += '<div class="pw-sh-h">Text</div>';
-    f += fieldHTML(['font', 'Font', 'font', ''], o);
-    f += fieldHTML(['tz', 'Text size', 'seg', [['xs','XS'],['s','S'],['','Normal'],['l','L'],['xl','XL'],['xxl','XXL']]], o);
-    f += fieldHTML(['fg', 'Text colour', 'color', ''], o);
-    f += fieldHTML(['caps', 'All capitals', 'toggle', false], o);
-    f += fieldHTML(['tsh', 'Text shadow (easier to read on pictures)', 'toggle', false], o);
-    f += '<div class="pw-sh-h">Tap and hold</div><p class="pw-note">Runs on the widget itself. Its own buttons and rows keep doing what they do.</p>';
-    f += fieldHTML(['tap', 'Tap it to', 'tapact', ''], o);
-    if (o.tap === 'page') f += fieldHTML(['tpage', 'Page to open', 'page', ''], o);
-    f += fieldHTML(['hold', 'Long press to', 'tapact', ''], o);
-    if (o.hold === 'page') f += fieldHTML(['hpage', 'Page to open', 'page', ''], o);
-    return f;
+    var o = it.o;
+    return { look:lookFields(it), size:fieldHTML(['minh', 'Height at least', 'range', [0, 400, 10, 'autopx', 0]], o) + fieldHTML(['pad', 'Room inside', 'seg', [['0','None'],['s','Snug'],['','Normal'],['l','Roomy']]], o) +
+        fieldHTML(['va', 'Line up', 'seg', [['top','Top'],['','Middle'],['bottom','Bottom']]], o) + fieldHTML(['tilt', 'Tilt', 'range', [-12, 12, 1, '°', 0]], o),
+      text:textFields(o), when:(top ? fieldHTML(['when', 'Show it', 'seg', [['','Always'],['playing','Playing'],['idle','Not playing']]], o) : '') +
+        fieldHTML(['tap', 'Tap it to', 'tapact', ''], o) + (o.tap === 'page' ? fieldHTML(['tpage', 'Page to open', 'page', ''], o) : '') + fieldHTML(['hold', 'Hold it to', 'tapact', ''], o) + (o.hold === 'page' ? fieldHTML(['hpage', 'Page to open', 'page', ''], o) : '') +
+        '<p class="pw-note">Buttons and rows inside it keep doing what they do.</p>' };
   }
+  var sheetTab = '', sheetFor = '', sheetMore = {};
   function stackFields(it){
     var kids = it.kids || [];
     var rows = kids.map(function(k, i){ var d = T[k.type] || { name:k.type, icon:'star' };
@@ -10249,32 +10266,37 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var it = loc.it, def = T[it.type], top = !loc.parent, isBox = def.kind === 'box'; it.o = it.o || {};
     var canvas = editing === 'canvas';
     var widths = isBox && top && !canvas ? '<div class="pw-f"><label>Width</label><div class="pw-seg pw-wseg">' + W.map(function(w){ return '<button type="button" data-w="' + w + '"' + ((it.w || def.w) === w ? ' class="on"' : '') + '>' + W_LABEL[w] + '</button>'; }).join('') + '</div></div>' : '';
-    var fields = (def.fields || []).filter(function(f){ return typeof f[4] === 'function' ? f[4](it.o) : !(f[2] === 'page' && it.o.action !== 'page'); }).map(function(f){ return fieldHTML(f, it.o); }).join('');
-    if (it.type === 'stack') fields += stackFields(it);
-    if (isBox || canvas) fields += commonFields(it, top);
-    else if (top) fields += '<div class="pw-sh-h">Every widget</div>' + fieldHTML(['when', 'Show it', 'seg', [['','Always'],['playing','While something plays'],['idle','When nothing plays']]], it.o);
+    var part = canvas && top && !!def.cv, tabs = isBox || canvas ? commonFields(it, top) : top ? { when:fieldHTML(['when', 'Show it', 'seg', [['','Always'],['playing','Playing'],['idle','Not playing']]], it.o) } : {};
+    var own = (def.fields || []).filter(function(f){ return (part ? f[0] !== 'isz' : true) && (typeof f[4] === 'function' ? f[4](it.o) : !(f[2] === 'page' && it.o.action !== 'page')); }).map(function(f){ return fieldHTML(f, it.o); }).join('');
+    if (it.type === 'stack') own += stackFields(it);
+    if (def.builtin && !(def.fields || []).length && def.kind === 'block') own += '<p class="pw-note">A built-in part of the app. Move it, or remove it and put something else in its place.</p>';
+    if (part) tabs.look = own + (tabs.look || ''); else tabs.own = own;
+    tabs.size = widths + (tabs.size || '');
     var nextIt = top ? loc.arr[loc.i + 1] : null, canStack = top && isBox && !canvas && stackable(it.type) && nextIt && (nextIt.type === 'stack' || stackable(nextIt.type));
-    openSheet((loc.parent ? 'Stack · ' : '') + (canvas && top ? cvName(it) : def.name),
-      (loc.parent ? '<div class="pw-sh-actions pw-sh-top"><button type="button" class="pw-mini" data-back="1">' + svg('up') + 'Back to the stack</button></div>' : '') +
-      widths + fields +
-      (def.builtin && !(def.fields || []).length && def.kind === 'block' ? '<p class="pw-note">A built-in part of the app. Move it, or remove it and put something else in its place.</p>' : '') +
-      '<div class="pw-sh-actions">' +
-        '<button type="button" class="pw-mini" data-mv="-1">' + svg('up') + (loc.parent ? 'Earlier' : canvas ? 'Back' : 'Move up') + '</button>' +
-        '<button type="button" class="pw-mini" data-mv="1">' + svg('down') + (loc.parent ? 'Later' : canvas ? 'Forward' : 'Move down') + '</button>' +
-        (def.builtin ? '' : '<button type="button" class="pw-mini" data-dup="1">' + svg('copy') + 'Duplicate</button>') +
+    if (!(canvas && top)) tabs.size += '<div class="pw-sh-actions">' + '<button type="button" class="pw-mini" data-mv="-1">' + svg('up') + (loc.parent ? 'Earlier' : 'Move up') + '</button><button type="button" class="pw-mini" data-mv="1">' + svg('down') + (loc.parent ? 'Later' : 'Move down') + '</button>' +
         (canStack ? '<button type="button" class="pw-mini" data-stk="1">' + svg('layers') + 'Stack with the next one</button>' : '') +
         (it.type === 'stack' && !canvas && (it.kids || []).length ? '<button type="button" class="pw-mini" data-unstk="1">' + svg('layers') + 'Unstack</button>' : '') +
-        (loc.parent && !canvas ? '<button type="button" class="pw-mini" data-out="1">' + svg('layers') + 'Take out of the stack</button>' : '') +
-        (canvas && top && CV_KEEP[it.type] ? '' : '<button type="button" class="pw-mini pw-danger" data-rm="1">' + svg('x') + 'Remove</button>') +
-      '</div>');
+        (loc.parent && !canvas ? '<button type="button" class="pw-mini" data-out="1">' + svg('layers') + 'Take out of the stack</button>' : '') + '</div>';
+    var TABS = [['own', 'Contents'], ['look', 'Look'], ['size', canvas && top ? 'Size' : 'Place'], ['text', 'Text'], ['when', 'When']].filter(function(t){ return tabs[t[0]]; });
+    if (sheetFor !== id){ sheetFor = id; if (!canvas || !TABS.some(function(t){ return t[0] === sheetTab; })) sheetTab = TABS[0][0]; }
+    if (!TABS.some(function(t){ return t[0] === sheetTab; })) sheetTab = TABS[0][0];
+    openSheet((loc.parent ? 'Stack · ' : '') + (canvas && top ? cvName(it) : def.name),
+      (loc.parent ? '<div class="pw-sh-actions pw-sh-top"><button type="button" class="pw-mini" data-back="1">' + svg('up') + 'Back to the stack</button></div>' : '') +
+      (TABS.length > 1 ? '<div class="pw-tabsel" role="tablist">' + TABS.map(function(t){ return '<button type="button" role="tab" data-tab="' + t[0] + '" aria-selected="' + (t[0] === sheetTab) + '"' + (t[0] === sheetTab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('') + '</div>' : '') +
+      TABS.map(function(t){ return '<div class="pw-pane" data-pane="' + t[0] + '"' + (t[0] === sheetTab ? '' : ' hidden') + '>' + tabs[t[0]] + '</div>'; }).join(''));
+    sheetTools.innerHTML = (def.builtin ? '' : '<button type="button" data-dup="1" aria-label="Duplicate">' + svg('copy') + '</button>') + (canvas && top && !CV_KEEP[it.type] ? '<button type="button" data-hide="1" aria-label="' + (it.hide ? 'Show' : 'Hide') + '"' + (it.hide ? ' class="off"' : '') + '>' + svg('eye') + '</button>' : '') +
+      (canvas && top && CV_KEEP[it.type] ? '' : '<button type="button" data-rm="1" aria-label="Remove">' + svg('trash') + '</button>');
+    editSheet(id);
+    sheetBody.querySelectorAll('[data-tab]').forEach(function(b){ b.addEventListener('click', function(){ sheetTab = b.dataset.tab; sheetBody.querySelectorAll('[data-tab]').forEach(function(x){ x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); }); sheetBody.querySelectorAll('[data-pane]').forEach(function(x){ x.hidden = x.dataset.pane !== sheetTab; }); sheetBody.scrollTop = 0; }); });
+    sheetBody.querySelectorAll('[data-more]').forEach(function(d){ d.addEventListener('toggle', function(){ sheetMore[d.dataset.more] = d.open; }); });
     if (canvas && top) cvWire(id);
     var again = function(){ settingsSheet(id); };
     var keep = function(){ var y = sheetBody.scrollTop; again(); sheetBody.scrollTop = y; };
     var set = function(k, v, rerender){
-      remember(); if (v === '' || v == null) delete it.o[k]; else it.o[k] = v; save(); refreshZone();
+      remember(); if (v === '' || v == null) delete it.o[k]; else it.o[k] = v; if (part && k === 'fg'){ if (v) it.o.fgm = 'own'; else delete it.o.fgm; } if (k === 'fgm' && v !== 'own') delete it.o.fg; save(); refreshZone();
       if (rerender) keep();
     };
-    var RERENDER = ['bx', 'action', 'tap', 'hold', 'bd', 'look', 'style'].concat(canvas ? ['fgm', 'shape'] : []);
+    var RERENDER = ['bx', 'action', 'tap', 'hold', 'bd', 'look', 'style'].concat(canvas ? ['fgm', 'shape', 'sh'] : ['sh']);
     sheetBody.querySelectorAll('.pw-wseg button').forEach(function(b){ b.addEventListener('click', function(){
       sheetBody.querySelectorAll('.pw-wseg button').forEach(function(x){ x.classList.toggle('on', x === b); });
       remember(); it.w = b.dataset.w; save(); refreshZone(); }); });
@@ -10287,6 +10309,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     sheetBody.querySelectorAll('input[type=range][data-k]').forEach(function(inp){
       var out = inp.nextElementSibling, unit = inp.dataset.unit;
       var tmr; inp.addEventListener('input', function(){ out.textContent = rangeLabel(unit, inp.value); clearTimeout(tmr); tmr = setTimeout(function(){ set(inp.dataset.k, +inp.value); }, 120); }); });
+    sheetBody.querySelectorAll('[data-ks]').forEach(function(inp){ var st = JSON.parse(inp.dataset.steps), last = inp.value; inp.addEventListener('input', function(){ if (inp.value === last) return; last = inp.value; inp.nextElementSibling.textContent = st[last][1]; set(inp.dataset.ks, st[last][0]); }); });
+    sheetBody.querySelectorAll('[data-fgm]').forEach(function(b){ b.addEventListener('click', function(){ set('fgm', b.dataset.fgm, true); }); });
     sheetBody.querySelectorAll('input[type=color][data-k]').forEach(function(inp){
       var tmr; inp.addEventListener('input', function(){ clearTimeout(tmr); tmr = setTimeout(function(){ set(inp.dataset.k, inp.value); }, 120); }); });
     sheetBody.querySelectorAll('select[data-k]').forEach(function(s2){ s2.addEventListener('change', function(){ set(s2.dataset.k, s2.value, RERENDER.concat(def.rerender || []).indexOf(s2.dataset.k) >= 0); }); });
@@ -10296,13 +10320,14 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       b.addEventListener('click', function(){ file.click(); });
       file.addEventListener('change', function(){ var fs = [].slice.call(file.files || []); file.value = ''; if (fs.length) editPicture(fs, { preset:'free', transparent:true, title:'Picture' }, function(url){ set(b.dataset.pick, url, true); }); });
     });
-    var on = function(sel, fn){ var e = sheetBody.querySelector(sel); if (e) e.addEventListener('click', fn); };
+    var on = function(sel, fn){ var e = sheetBody.querySelector(sel) || sheetTools.querySelector(sel); if (e) e.addEventListener('click', fn); };
     sheetBody.querySelectorAll('[data-mv]').forEach(function(b){ b.addEventListener('click', function(){
       var l = locate(id); if (!l) return; var k = l.i + (+b.dataset.mv); if (k < 0 || k >= l.arr.length) return;
       change(function(){ var x = l.arr[l.i]; l.arr[l.i] = l.arr[k]; l.arr[k] = x; }); }); });
     on('[data-back]', function(){ settingsSheet(loc.parent.id); });
     on('[data-dup]', function(){ var l = locate(id); if (!l) return; if (canvas && !l.parent){ closeSheet(); cvDup([id]); return; } var c = clone(it); c.id = uid(); if (c.kids) c.kids.forEach(function(k){ k.id = uid(); });
       change(function(){ l.arr.splice(l.i + 1, 0, c); }); if (l.parent) settingsSheet(l.parent.id); else closeSheet(); });
+    on('[data-hide]', function(){ cvChange(function(){ var i = cvFind(id); if (i.hide) delete i.hide; else i.hide = true; }); keep(); });
     on('[data-rm]', function(){ var l = locate(id); if (!l) return; if (canvas && !l.parent){ closeSheet(); cvDel([id]); return; } change(function(){ l.arr.splice(l.i, 1); });
       if (l.parent) settingsSheet(l.parent.id); else closeSheet(); toast(def.name + ' removed. Undo brings it back.'); });
     on('[data-stk]', function(){
