@@ -963,6 +963,12 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
 //   (rect / roundRect), stroked; the band between two arcs round the same middle, filled with a radial gradient from the
 //   inner to the outer one (up to three stops, one color); fillRect with one color or an up-and-down gradient; clearRect
 //   (always the whole canvas: it starts a new picture); setTransform with one scale.
+// And one thing of its own, for the lines Wave and Scope draw (canLines says whether it can be used):
+//   lines(list, opt): up to four long lines, the first at the bottom: { p:[x0, y0, x1, y1, ...], n:points, cut:where a new
+//   piece starts, w:width, c:color, fade:1 to let it fade out at both sides of the canvas }, in the canvas's own dots.
+//   opt.keep: how much of the last picture stays (Scope's afterglow). opt.band: { y, h, c }: a soft band behind the lines.
+//   A see-through line must not get darker where it crosses or joins itself, so each line is first drawn on its own in one
+//   color channel of a hidden picture (the strongest value wins), and all four are colored in one go from there.
 // Colors are 'rgba(...)' texts or [r, g, b, a] (a from 0 to 1), which saves making and reading a text for every bar.
 // The picture is handed over by itself when the drawing code has finished.
 (function(){
@@ -983,6 +989,19 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     'else if(q.x<3.5){vec2 k=abs(l)-a.xy+a.z;v=ov(length(max(k,0.0))+min(max(k.x,k.y),0.0)-a.z,-a.w,a.w);}' +   // a rounded box: half sizes, corner, half width
     'else{v=ov(l.x,0.0,a.x)*ov(l.y,0.0,a.y);}' +                                                      // a filled box
     'float o=al*v;gl_FragColor=vec4(c.rgb*o,o);}';
+  // the hidden picture: a piece of a line, in the channel its mask says
+  var VL = 'attribute vec2 aP;attribute vec4 aL;attribute vec4 aM;uniform vec2 uS;varying vec4 l;varying vec4 m;void main(){l=aL;m=aM;gl_Position=vec4(aP.x*uS.x-1.0,1.0-aP.y*uS.y,0.0,1.0);}';
+  var PR = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
+  var FL = PR + 'varying vec4 l;varying vec4 m;void main(){float d=max(max(-l.x,l.x-l.z),0.0);gl_FragColor=m*clamp(l.w-length(vec2(d,l.y))+0.5,0.0,1.0);}';
+  // the coloring: the last picture (faded), the band, then the four lines over each other
+  var VC = 'attribute vec2 aP;uniform vec2 uS;varying vec2 u;varying vec2 p;void main(){p=aP;u=vec2(aP.x*uS.x*0.5,1.0-aP.y*uS.y*0.5);gl_Position=vec4(aP.x*uS.x-1.0,1.0-aP.y*uS.y,0.0,1.0);}';
+  var FC = PR + 'varying vec2 u;varying vec2 p;uniform sampler2D tL;uniform sampler2D tO;uniform vec4 c0;uniform vec4 c1;uniform vec4 c2;uniform vec4 c3;uniform vec4 uF;uniform float uK;uniform float uW;uniform vec4 bC;uniform vec2 bY;' +
+    'vec4 on(vec4 o,vec4 c,float v){float a=c.a*v;return vec4(c.rgb*a,a)+o*(1.0-a);}' +
+    'void main(){vec4 v=texture2D(tL,u),o=vec4(0.0);float e=clamp(min(p.x,uW-p.x)/(0.12*uW),0.0,1.0);v*=mix(vec4(1.0),vec4(e),uF);' +
+    'if(uK>0.0)o=max(texture2D(tO,u)*uK-0.002,0.0);' +
+    'if(bC.a>0.0)o=on(o,bC,clamp(1.0-abs(p.y-bY.x)/bY.y,0.0,1.0));' +
+    'o=on(o,c0,v.r);o=on(o,c1,v.g);o=on(o,c2,v.b);o=on(o,c3,v.a);gl_FragColor=o;}';
+  var FT = PR + 'varying vec2 u;varying vec2 p;uniform sampler2D tL;void main(){gl_FragColor=texture2D(tL,u);}';
   var F = 18, MAX = 3000, SEG = 48;   // numbers per corner, most boxes in one picture, pieces of a circle
   var cache = new Map();
   function color(s){
@@ -1001,10 +1020,10 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   function Ctx(cv, gl){
     this.gl = gl; this.canvas = cv; this.n = 0; this.k = 1; this.due = false; this.data = new Float32Array(MAX * 4 * F);
     this.lineWidth = 1; this.lineCap = 'butt'; this.lineJoin = 'miter'; this.strokeStyle = this.fillStyle = [255, 255, 255, 1]; this.dash = null;
-    this.beginPath(); this.setup();
+    this.G = []; this.beginPath(); this.setup();
     var me = this;
     this.done = function(){ me.due = false; me.flush(); };
-    cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); me.ok = false; setTimeout(function(){ if (!me.ok && !document.hidden){ me.dead = true; able = false; } }, 5000); });   // the chip's memory can be taken away; it normally comes back at once
+    cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); me.ok = false; setTimeout(function(){ if (!me.ok && !me.trial && !document.hidden){ me.dead = true; able = false; } }, 5000); });   // the chip's memory can be taken away; it normally comes back at once
     cv.addEventListener('webglcontextrestored', function(){ try { me.setup(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); } });
   }
   Ctx.prototype = {
@@ -1012,22 +1031,106 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
       var gl = this.gl, p = gl.createProgram();
       gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, VS)); gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('visualizer program: ' + gl.getProgramInfoLog(p));
-      gl.useProgram(p); this.uS = gl.getUniformLocation(p, 'uS');
+      this.p = p; gl.useProgram(p); this.uS = gl.getUniformLocation(p, 'uS');
       var ix = new Uint16Array(MAX * 6); for (var i = 0, v = 0; i < ix.length; i += 6, v += 4){ ix[i] = v; ix[i + 1] = v + 1; ix[i + 2] = v + 2; ix[i + 3] = v + 2; ix[i + 4] = v + 1; ix[i + 5] = v + 3; }
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      [['aP', 2, 0], ['aL', 2, 2], ['aA', 4, 4], ['aC', 4, 8], ['aQ', 4, 12]].forEach(function(x){ var at = gl.getAttribLocation(p, x[0]); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, x[1], gl.FLOAT, false, F * 4, x[2] * 4); });
+      this.buf = gl.createBuffer(); this.at = [['aP', 2, 0], ['aL', 2, 2], ['aA', 4, 4], ['aC', 4, 8], ['aQ', 4, 12]].map(function(x){ return [gl.getAttribLocation(p, x[0]), x[1], x[2] * 4]; });
+      this.use(p, this.buf, this.at, F * 4);
+      this.max = gl.getExtension('EXT_blend_minmax'); this.canLines = !!this.max && (lineOk || able === false); this.X = null;      // the lines' own programs are made when first used
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(0, 0, 0, 0);
       this.ok = true;
     },
     soon: function(){ if (!this.due){ this.due = true; Promise.resolve().then(this.done); } },
+    use: function(p, buf, at, step){
+      var gl = this.gl, i; gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      for (i = 0; i < at.length; i++){ gl.enableVertexAttribArray(at[i][0]); gl.vertexAttribPointer(at[i][0], at[i][1], gl.FLOAT, false, step, at[i][2]); }
+      for (; i < 5; i++) gl.disableVertexAttribArray(i);
+    },
     flush: function(){
-      var gl = this.gl, w = this.canvas.width, h = this.canvas.height; if (!this.ok || !w || !h) return;
+      var gl = this.gl, w = this.canvas.width, h = this.canvas.height, G = this.G, from = 0; if (!this.ok || !w || !h) return;
       gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT);
-      if (!this.n) return;
-      gl.uniform2f(this.uS, 2 / w, 2 / h);
-      gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, this.n * 4 * F), gl.DYNAMIC_DRAW);
-      gl.drawElements(gl.TRIANGLES, this.n * 6, gl.UNSIGNED_SHORT, 0);
+      if (this.n) gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, this.n * 4 * F), gl.DYNAMIC_DRAW);
+      if (this.n) gl.uniform2f(this.uS, 2 / w, 2 / h);
+      for (var i = 0; i <= G.length; i++){
+        var to = i < G.length ? G[i].at : this.n;
+        if (to > from) gl.drawElements(gl.TRIANGLES, (to - from) * 6, gl.UNSIGNED_SHORT, from * 12);
+        from = to;
+        if (i < G.length){ this.group(G[i], w, h); this.use(this.p, this.buf, this.at, F * 4); }
+      }
+    },
+    lines: function(list, opt){ this.G.push({ at:this.n, list:list, opt:opt || {} }); this.soon(); },
+    extra: function(){
+      if (this.X) return this.X;
+      var gl = this.gl, me = this, X = { data:new Float32Array(0), r:[], t:-1e9 };
+      function prog(vs, fs, at){ var p = gl.createProgram(); gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs)); gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs));
+        at.forEach(function(n, i){ gl.bindAttribLocation(p, i, n); }); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('visualizer lines: ' + gl.getProgramInfoLog(p));
+        var u = {}; ['uS', 'tL', 'tO', 'c0', 'c1', 'c2', 'c3', 'uF', 'uK', 'uW', 'bC', 'bY'].forEach(function(n){ u[n] = gl.getUniformLocation(p, n); }); return { p:p, u:u }; }
+      X.line = prog(VL, FL, ['aP', 'aL', 'aM']); X.col = prog(VC, FC, ['aP']); X.put = prog(VC, FT, ['aP']);
+      X.buf = gl.createBuffer(); X.box = gl.createBuffer(); X.pics = [];
+      return (this.X = X);
+    },
+    // a hidden picture as big as the canvas: 0 the lines, 1 and 2 the afterglow (last and next)
+    pic: function(i, w, h){
+      var gl = this.gl, X = this.X, P = X.pics[i];
+      if (P && P.w === w && P.h === h) return P;
+      if (P){ gl.deleteTexture(P.t); gl.deleteFramebuffer(P.f); }
+      P = X.pics[i] = { w:w, h:h, t:gl.createTexture(), f:gl.createFramebuffer() };
+      gl.bindTexture(gl.TEXTURE_2D, P.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, P.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, P.t, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return P;
+    },
+    group: function(g, w, h){
+      var gl = this.gl, X = this.extra(), L = g.list, o = g.opt, i, j, k, tot = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+      for (i = 0; i < L.length; i++) tot += L[i].n;
+      if (X.data.length < tot * 40) X.data = new Float32Array(tot * 40);
+      var d = X.data, q = 0;
+      for (i = 0; i < L.length; i++){
+        var p = L[i].p, hw = L[i].w / 2, m = hw + 1;
+        for (k = 1; k < L[i].n; k++){
+          if (k === L[i].cut) continue;
+          var ax = p[k * 2 - 2], ay = p[k * 2 - 1], dx = p[k * 2] - ax, dy = p[k * 2 + 1] - ay, len = Math.sqrt(dx * dx + dy * dy);
+          if (len > 0){ dx /= len; dy /= len; } else dx = 1;
+          for (j = 0; j < 4; j++){
+            var lx = j < 2 ? -m : len + m, ly = j & 1 ? m : -m, x = ax + dx * lx - dy * ly, y = ay + dy * lx + dx * ly;
+            d[q] = x; d[q + 1] = y; d[q + 2] = lx; d[q + 3] = ly; d[q + 4] = len; d[q + 5] = hw; d[q + 6] = i === 0 ? 1 : 0; d[q + 7] = i === 1 ? 1 : 0; d[q + 8] = i === 2 ? 1 : 0; d[q + 9] = i === 3 ? 1 : 0; q += 10;
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          }
+        }
+      }
+      if (o.band){ x0 = 0; x1 = w; y0 = Math.min(y0, o.band.y - o.band.h); y1 = Math.max(y1, o.band.y + o.band.h); }
+      var keep = o.keep || 0, t = performance.now();
+      if (keep){                                            // the afterglow reaches as far as the last ten pictures did; older ones have faded away
+        if (!(t - X.t < 300) || X.w !== w || X.h !== h){ X.r = []; keep = 0; }
+        X.t = t; X.w = w; X.h = h; X.r.push([y0, y1]); if (X.r.length > 10) X.r.shift();
+        X.r.forEach(function(r){ if (r[0] < y0) y0 = r[0]; if (r[1] > y1) y1 = r[1]; }); x0 = 0; x1 = w;
+      }
+      x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(w, Math.ceil(x1)); y1 = Math.min(h, Math.ceil(y1));
+      if (!(x1 > x0 && y1 > y0)) return;
+      var hid = this.pic(0, w, h);
+      gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, h - y1, x1 - x0, y1 - y0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, hid.f); gl.clear(gl.COLOR_BUFFER_BIT);
+      this.use(X.line.p, X.buf, [[0, 2, 0], [1, 4, 8], [2, 4, 24]], 40); gl.uniform2f(X.line.u.uS, 2 / w, 2 / h);
+      gl.bufferData(gl.ARRAY_BUFFER, d.subarray(0, q), gl.DYNAMIC_DRAW); gl.blendEquation(this.max.MAX_EXT); gl.drawElements(gl.TRIANGLES, q / 40 * 6, gl.UNSIGNED_SHORT, 0); gl.blendEquation(gl.FUNC_ADD);
+      // colored: straight on the canvas, or into the next afterglow picture and that on the canvas
+      var next = o.keep ? this.pic(2, w, h) : null, last = o.keep ? this.pic(1, w, h) : null, u = X.col.u;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, next ? next.f : null);
+      this.use(X.col.p, X.box, [[0, 2, 0]], 8); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([x0, y0, x0, y1, x1, y0, x1, y1]), gl.DYNAMIC_DRAW);
+      gl.uniform2f(u.uS, 2 / w, 2 / h); gl.uniform1i(u.tL, 0); gl.uniform1i(u.tO, 1); gl.uniform1f(u.uK, keep); gl.uniform1f(u.uW, w);
+      for (i = 0; i < 4; i++){ var c = L[i] ? color(L[i].c) : [0, 0, 0, 0]; gl.uniform4f(u['c' + i], c[0] / 255, c[1] / 255, c[2] / 255, c[3]); }
+      gl.uniform4f(u.uF, L[0] && L[0].fade ? 1 : 0, L[1] && L[1].fade ? 1 : 0, L[2] && L[2].fade ? 1 : 0, L[3] && L[3].fade ? 1 : 0);
+      var b = o.band ? color(o.band.c) : [0, 0, 0, 0]; gl.uniform4f(u.bC, b[0] / 255, b[1] / 255, b[2] / 255, b[3]); gl.uniform2f(u.bY, o.band ? o.band.y : 0, o.band ? o.band.h : 1);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, last ? last.t : null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, hid.t);
+      if (next) gl.disable(gl.BLEND);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (next){
+        gl.enable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(X.put.p); gl.uniform2f(X.put.u.uS, 2 / w, 2 / h); gl.uniform1i(X.put.u.tL, 0); gl.bindTexture(gl.TEXTURE_2D, next.t);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        X.pics[1] = next; X.pics[2] = last;
+      }
+      gl.disable(gl.SCISSOR_TEST);
     },
     // one box with its four corners: places, the same places as the shape sees them, and what the shape is
     quad: function(P, L, a0, a1, a2, a3, c, q0, q1, q2, c2){
@@ -1055,7 +1158,7 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     },
     setTransform: function(a){ this.k = a; },
     setLineDash: function(d){ this.dash = d && d.length === 2 && d[1] > 0 ? d : null; },
-    clearRect: function(){ this.n = 0; this.soon(); },
+    clearRect: function(){ this.n = 0; this.G.length = 0; this.soon(); },
     beginPath: function(){ this.L = []; this.A = []; this.B = null; },
     closePath: function(){},
     moveTo: function(x, y){ this.x = x; this.y = y; },
@@ -1123,7 +1226,7 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   };
   var T = new Float32Array(8), U = new Float32Array(8);
 
-  var able, OPT = { alpha:true, premultipliedAlpha:true, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:false, powerPreference:'low-power' };
+  var able, lineOk = false, OPT = { alpha:true, premultipliedAlpha:true, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:false, powerPreference:'low-power' };
   // tried once on a canvas of its own: one that has been asked for WebGL can never be drawn on the plain way again
   function can(){
     if (able !== undefined) return able;
@@ -1131,7 +1234,8 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     try {
       var c = document.createElement('canvas'); c.width = c.height = 1;
       var gl = c.getContext('webgl', OPT); if (!gl) return able;
-      able = new Ctx(c, gl).ok && !gl.isContextLost();
+      var t = new Ctx(c, gl); t.trial = true; able = t.ok && !gl.isContextLost();
+      if (able && t.canLines) try { t.extra(); lineOk = true; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); }
       var x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
     } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); }
     return able;
@@ -1141,6 +1245,7 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     var gl = cv.getContext('webgl', OPT);
     return gl ? new Ctx(cv, gl) : null;
   };
+  PPGL2D.lines = function(){ return can() && !!lineOk; };      // whether lines() can be used here
 })();
 </script>
 <script id="pp-hold-wheel">
@@ -22880,23 +22985,29 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // null whenever an ancestor is display:none.
   // The player-style layout keeps the closed player page drawn but invisible (visibility:hidden), so offsetParent
   // alone said "visible" and the ring was drawn every frame behind Home and the Library, slowing their animations.
+  let vizBoxAt = -1e9, vizBoxOn = false;
   function vizIsVisible(){
     if (window.ppLite) return false;   // Lite has no visualizer: nothing is drawn
     if (vizStyle === 'off' || ppPodOn()) return false;
     const b = document.body;
     if (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) return false;
     if (window.PPLayoutViz && PPLayoutViz.owns()) return false;   // Artwork, Big cover, Up next, Turntable draw their own (pp-layout-viz.js)
-    return !document.hidden && vizWrap.offsetParent !== null && vizWrap.style.display !== 'none';
+    if (document.hidden || vizWrap.style.display === 'none') return false;
+    // Whether anything round it is switched off is asked five times a second, not on every frame: the question makes the
+    // page work out all its styles on the spot.
+    const now = performance.now();
+    if (now - vizBoxAt > 200){ vizBoxAt = now; vizBoxOn = vizWrap.offsetParent !== null; }
+    return vizBoxOn;
   }
   // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualizer widget and the layouts' own visualizer
   // (pp-layout-viz.js), with the chosen style, Spin, and when the last beat landed (a rAF time). Read only, never changed.
   window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, video: vizVideo, spin: vizSpinOn, beatAt: vizBeatAt });
-  // Where a style is drawn: bars, blocks and pulse on the graphics chip (pp-gl2d.js) when it can be used, the rest (and
+  // Where a style is drawn: bars, blocks, pulse, wave and scope on the graphics chip (pp-gl2d.js) when it can be used, the rest (and
   // everything, without WebGL) on the plain canvas. Each has a canvas of its own; the one in use is #viz, the other is hidden.
   let vizC = ctx, vizGC = null, vizGCTried = false;
   function vizTarget(st){
     let to = ctx;
-    if (st === 'bars' || st === 'blocks' || st === 'pulse'){
+    if (st === 'bars' || st === 'blocks' || st === 'pulse' || ((st === 'wave' || st === 'scope') && window.PPGL2D && PPGL2D.lines())){
       if (!vizGCTried){
         vizGCTried = true;
         const c = document.createElement('canvas'); c.id = 'viz-spare'; c.setAttribute('aria-hidden', 'true'); canvas.after(c);
@@ -23503,7 +23614,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   })();
 
   // ---------- extra canvases ----------
-  const vizFront = document.getElementById('viz-front'), vizGl = document.getElementById('viz-gl');
+  let vizFront = document.getElementById('viz-front');
+  const vizGl = document.getElementById('viz-gl');
   let vizFctx = null, vizModeShown = '';
   function vizSyncCanvas(c){ if (c.width !== canvas.width || c.height !== canvas.height){ c.width = canvas.width; c.height = canvas.height; } }
   function vizSetMode(m){
@@ -23566,6 +23678,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
   // ---------- 'wave': the waveform wrapped round the disc ----------
   // The right half runs top to bottom and the left half mirrors it, so the line has no seam.
+  const VIZ_WR = {};                                 // its fixed angles, worked out once
   function vizDrawWaveRing(ctx, cx, cy, baseR, maxLen, S, pal, pulse, st, lvAvg){
     vizWavHpPrev.set(vizWavHp);
     const pk = vizHighPass(vizWav, vizWavHp);
@@ -23589,6 +23702,27 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       ctx.strokeStyle = vizRgba(pal.acc, 0.42 * (1 - wv) * (1 - wv)); ctx.lineWidth = S * 0.01 * (1 - wv) + 1;
       ctx.beginPath(); ctx.arc(cx, cy, r0 + maxLen * 0.8 * wv, 0, Math.PI * 2); ctx.stroke();
     }
+    if (ctx.canLines){                               // the same three lines, by the graphics chip
+      const pts = (into, w, rr, a) => {
+        let k = 0;
+        for (let side = -1; side <= 1; side += 2) for (let i = 0; i <= P; i++){
+          const u = (side + 1) / 2 * (P + 1) + i, r = rr + Math.max(-1, Math.min(1, w[256 + Math.floor(i / P * 511)] * gain)) * VIZ_WR.t[u] * a;
+          into[k++] = cx + VIZ_WR.x[u] * r; into[k++] = cy + VIZ_WR.y[u] * r;
+        }
+        return into;
+      };
+      if (!VIZ_WR.a){
+        const n = 2 * (P + 1); VIZ_WR.a = new Float32Array(n * 2); VIZ_WR.b = new Float32Array(n * 2); VIZ_WR.x = new Float32Array(n); VIZ_WR.y = new Float32Array(n); VIZ_WR.t = new Float32Array(n);
+        for (let side = -1; side <= 1; side += 2) for (let i = 0; i <= P; i++){ const u = (side + 1) / 2 * (P + 1) + i, ang = -Math.PI / 2 + side * (i / P) * Math.PI; VIZ_WR.x[u] = Math.cos(ang); VIZ_WR.y[u] = Math.sin(ang); VIZ_WR.t[u] = 0.25 + 0.75 * Math.sin(Math.PI * i / P); }
+      }
+      const e = pts(VIZ_WR.b, vizWavHpPrev, r0 + S * 0.012, amp * 0.9), m = pts(VIZ_WR.a, vizWavHp, r0, amp), n = 2 * (P + 1), wh = 0.25 + pulse * 0.45, ec = st && st.has.vocals ? pal.voc : pal.acc;
+      ctx.lines([{ p: e, n, cut: P + 1, w: Math.max(1, S * 0.004), c: [ec[0], ec[1], ec[2], 0.22 + (st && st.has.vocals ? st.vocals * 0.4 : 0)] },
+        { p: m, n, cut: P + 1, w: S * 0.016, c: [pal.acc[0], pal.acc[1], pal.acc[2], 0.2 + pulse * 0.25] },
+        { p: m, n, cut: P + 1, w: Math.max(1.5, S * 0.005), c: [...pal.acc.map(v => Math.round(v + (255 - v) * wh)), 0.95] }]);
+      ctx.strokeStyle = [pal.acc[0], pal.acc[1], pal.acc[2], 0.1 + pulse * 0.5]; ctx.lineWidth = 1 + pulse * S * 0.004;
+      ctx.beginPath(); ctx.arc(cx, cy, baseR - S * 0.004, 0, Math.PI * 2); ctx.stroke();
+      return;
+    }
     path(vizWavHpPrev, r0 + S * 0.012, amp * 0.9);     // echo of the last frame, a little further out
     ctx.strokeStyle = vizRgba(st && st.has.vocals ? pal.voc : pal.acc, 0.22 + (st && st.has.vocals ? st.vocals * 0.4 : 0));
     ctx.lineWidth = Math.max(1, S * 0.004); ctx.stroke();
@@ -23601,10 +23735,37 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   }
 
   // ---------- 'scope': an oscilloscope line across the player, over the album art ----------
+  // by the graphics chip where it can be, else on a plain canvas (a canvas can only ever be one of the two)
+  let vizFrontGL = true, vizScP = null;
+  function vizScopeCtx(){
+    let g = null;
+    if (vizFrontGL && window.PPGL2D && !vizFctx && PPGL2D.lines && PPGL2D.lines()) g = window.PPGL2D(vizFront);
+    if (!g){
+      vizFrontGL = false;
+      if (vizFctx){ const n = vizFront.cloneNode(false); vizFront.replaceWith(n); vizFront = n; vizSyncCanvas(vizFront); }   // the chip went away and stayed away
+      g = vizFront.getContext('2d');
+    }
+    vizFctx = g;
+  }
+  function vizScopeLine(c, W, H, S, cy, pal, pulse, st){
+    if (!c.ok) return true;                          // the chip is away for a moment: nothing to draw on
+    let s0 = 0;
+    for (let i = 1; i < 512; i++) if (vizWav[i - 1] < -0.01 && vizWav[i] >= 0){ s0 = i; break; }
+    const N = 512, gain = vizWavGain(), amp = H * 0.2 * (st && st.has.bass ? 0.8 + st.bass * 0.5 : 1);
+    if (!vizScP){ vizScP = new Float32Array(N * 2); vizScP.e = new Float32Array(N); for (let i = 0; i < N; i++) vizScP.e[i] = Math.sin(Math.PI * i / (N - 1)); }
+    for (let i = 0; i < N; i++){ vizScP[i * 2] = W * i / (N - 1); vizScP[i * 2 + 1] = cy - Math.max(-1, Math.min(1, vizWav[s0 + i] * gain)) * amp * vizScP.e[i]; }
+    const a = pal.acc, hot = a.map(v => Math.round(v + (255 - v) * (0.3 + pulse * 0.5)));
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
+    c.lines([{ p: vizScP, n: N, w: S * (0.02 + pulse * 0.012), c: [a[0], a[1], a[2], 0.16 + pulse * 0.2] }, { p: vizScP, n: N, w: S * 0.008, c: [a[0], a[1], a[2], 0.4] },
+      { p: vizScP, n: N, w: Math.max(1.5, S * 0.0032), c: [hot[0], hot[1], hot[2], 1], fade: 1 }],
+      { keep: 0.58, band: st && st.has.vocals && st.vocals > 0.03 ? { y: cy, h: H * 0.2, c: [pal.voc[0], pal.voc[1], pal.voc[2], 0.16 * st.vocals] } : null });
+    return true;
+  }
   function vizDrawScope(ts, pal, pulse, st){
     vizSyncCanvas(vizFront);
-    if (!vizFctx) vizFctx = vizFront.getContext('2d');
+    if (!vizFctx || vizFctx.dead) vizScopeCtx();
     const c = vizFctx, W = vizFront.width, H = vizFront.height, S = Math.min(W, H), cy = H / 2;
+    const S0 = vizFctx.gl ? vizScopeLine(c, W, H, S, cy, pal, pulse, st) : false; if (S0) return;
     // phosphor: the old line fades over a few frames instead of vanishing
     c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgba(0,0,0,0.42)'; c.fillRect(0, 0, W, H);
     c.globalCompositeOperation = 'source-over';
@@ -23657,11 +23818,11 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       const disc = v3Shader(gl,
         'attribute vec2 aP; uniform mat4 uM; uniform float uLift, uScale; varying vec2 vP;' +
         'void main(){ vP = aP; gl_Position = uM * vec4(aP.x * uScale, uLift, aP.y * uScale, 1.0); }',
-        'precision mediump float; varying vec2 vP; uniform sampler2D uT; uniform float uSpin, uBass, uView; uniform vec3 uRim;' +
+        'precision mediump float; varying vec2 vP; uniform sampler2D uT; uniform vec2 uSpin, uView; uniform float uBass; uniform vec3 uRim;' +
         'void main(){ float r = length(vP); if (r > 1.0) discard;' +
-        ' float c = cos(uSpin), s = sin(uSpin); vec2 q = vec2(c * vP.x - s * vP.y, s * vP.x + c * vP.y);' +
+        ' vec2 q = vec2(uSpin.x * vP.x - uSpin.y * vP.y, uSpin.y * vP.x + uSpin.x * vP.y);' +
         ' vec3 art = texture2D(uT, q * 0.5 + 0.5).rgb;' +
-        ' float th = atan(vP.y, vP.x); float sheen = pow(abs(cos(th - uView)), 18.0);' +
+        ' float k = dot(vP, uView) / max(r, 0.001), k2 = k * k, k4 = k2 * k2, k8 = k4 * k4, sheen = k8 * k8 * k2;' +   // the cosine of the angle to the light, to the 18th
         ' vec3 vinyl = vec3(0.05) + 0.025 * sin(r * 520.0) + sheen * 0.22 + uRim * uBass * smoothstep(0.96, 1.0, r) * 0.9;' +
         ' float edge = smoothstep(0.915, 0.93, r);' +
         ' vec3 col = mix(art * (0.92 + 0.12 * sheen), vinyl, edge) * (1.0 - 0.35 * smoothstep(0.9, 0.93, r) * (1.0 - edge));' +
@@ -23677,17 +23838,26 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       const fx = v3Shader(gl,
         'attribute vec2 aP; uniform mat4 uM; uniform float uY, uS; varying vec2 vP;' +
         'void main(){ vP = aP * uS; gl_Position = uM * vec4(vP.x, uY, vP.y, 1.0); }',
-        'precision mediump float; varying vec2 vP; uniform int uMode; uniform vec3 uC, uC2; uniform float uBass, uVoc, uR; uniform vec2 uW[4];' +
-        'void main(){ float r = length(vP); vec3 col = vec3(0.0);' +
-        ' if (uMode == 0){ if (r < 1.0) discard; float sh = 0.0;' +
-        '  for (int i = 0; i < 4; i++){ float d = (r - uW[i].x) / 0.04; sh += uW[i].y * exp(-d * d); }' +
-        '  col = (uC * (sh + uBass * 0.6 * exp(-(r - 1.0) * 3.0)) + uC2 * sh * 0.25) * smoothstep(2.8, 2.1, r);' +
-        ' } else { float d1 = (r - uR) / 0.022, d2 = (r - uR) / 0.14; col = uC * uVoc * (exp(-d1 * d1) * 0.95 + exp(-d2 * d2) * 0.35); }' +
-        ' gl_FragColor = vec4(col, 0.0); }');
+        'precision mediump float; varying vec2 vP; uniform sampler2D uT; uniform float uN;' +
+        'void main(){ gl_FragColor = vec4(texture2D(uT, vec2(length(vP) / uN, 0.5)).rgb, 0.0); }');
       v3.gl = gl; v3.P = { disc, bar, fx };
       const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
       v3.buf.quad = quad; v3.buf.bars = gl.createBuffer();
+      // The floor light and the halo are rings: only the part of the floor they light is drawn, and how bright each distance
+      // from the middle is gets worked out once a picture (v3Glow), not again for every dot
+      const F = 64, ring = (r0, r1) => {
+        const v = [], out = r1 / Math.cos(Math.PI / F), inn = r0 * Math.cos(Math.PI / F);
+        for (let i = 0; i <= F; i++){ const a = i / F * Math.PI * 2, x = Math.cos(a), z = Math.sin(a); v.push(x * inn, z * inn, x * out, z * out); }
+        const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); return b;
+      };
+      v3.buf.floor = ring(1, 2.8); v3.buf.halo = ring(0.3, 1.4); v3.ringN = (F + 1) * 2;
+      v3.glowT = [0, 1].map(() => {
+        const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+        for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+        for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+        return t;
+      });
       // the record's edge: a short dark band under the rim (bar format: pos, normal, color)
       const E = 96, ev = [];
       for (let i = 0; i < E; i++){
@@ -23806,6 +23976,20 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   }
   function v3Attr(gl, prog, name, size, stride, off){ const a = prog.a[name]; if (a == null || a < 0) return; gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, stride, off); }
   function v3Off(gl, prog){ for (const n in prog.a) if (prog.a[n] >= 0) gl.disableVertexAttribArray(prog.a[n]); }
+  // one ring of light: f(distance) gives its color there, from the middle out to `far`
+  const v3GlowPx = new Uint8Array(1024 * 4);
+  function v3Glow(gl, which, buf, far, f){
+    const c = [0, 0, 0];
+    for (let i = 0; i < 1024; i++){
+      f((i + 0.5) / 1024 * far, c);
+      for (let j = 0; j < 3; j++) v3GlowPx[i * 4 + j] = Math.max(0, Math.min(255, Math.round(c[j] * 255)));
+    }
+    gl.bindTexture(gl.TEXTURE_2D, v3.glowT[which]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1024, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, v3GlowPx);
+    gl.uniform1f(v3.P.fx.u.uN, far); gl.uniform1i(v3.P.fx.u.uT, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf); v3Attr(gl, v3.P.fx, 'aP', 2, 8, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, v3.ringN);
+  }
   function vizDraw3D(ts, dt, pal, pulse, st, live){
     if (!v3Init()) return false;
     const gl = v3.gl;
@@ -23828,8 +24012,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     gl.useProgram(P.disc.p); gl.bindBuffer(gl.ARRAY_BUFFER, v3.buf.quad); v3Attr(gl, P.disc, 'aP', 2, 8, 0);
     gl.uniformMatrix4fv(P.disc.u.uM, false, M);
     gl.uniform1f(P.disc.u.uLift, v3.lift); gl.uniform1f(P.disc.u.uScale, 1 + (vizThump ? pulse * 0.025 : 0));
-    gl.uniform1f(P.disc.u.uSpin, v3.spin); gl.uniform1f(P.disc.u.uBass, Math.min(1, bassLv * 1.2 + pulse * 0.5));
-    gl.uniform1f(P.disc.u.uView, Math.PI / 2 + az * 2 + 0.6);
+    gl.uniform2f(P.disc.u.uSpin, Math.cos(v3.spin), Math.sin(v3.spin)); gl.uniform1f(P.disc.u.uBass, Math.min(1, bassLv * 1.2 + pulse * 0.5));
+    const vw = Math.PI / 2 + az * 2 + 0.6; gl.uniform2f(P.disc.u.uView, Math.cos(vw), Math.sin(vw));
     const rim = (st && st.has.bass ? pal.bass : pal.acc).map(v => v / 255); gl.uniform3fv(P.disc.u.uRim, rim);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, v3.tex); gl.uniform1i(P.disc.u.uT, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 6); v3Off(gl, P.disc);
@@ -23850,19 +24034,22 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     gl.drawArrays(gl.TRIANGLES, 0, nv); v3Off(gl, P.bar);
     // floor light (beat shockwaves, bass glow) and the vocal halo, both added on top
     for (let i = v3.waves.length - 1; i >= 0; i--){ v3.waves[i] += dt / 0.8; if (v3.waves[i] >= 1) v3.waves.splice(i, 1); }
-    const wv = new Float32Array(8);
-    v3.waves.forEach((w, i) => { wv[i * 2] = 1.1 + w * 1.5; wv[i * 2 + 1] = 0.9 * (1 - w) * (1 - w); });
-    gl.useProgram(P.fx.p); gl.bindBuffer(gl.ARRAY_BUFFER, v3.buf.quad); v3Attr(gl, P.fx, 'aP', 2, 8, 0);
-    gl.uniformMatrix4fv(P.fx.u.uM, false, M);
-    gl.uniform1i(P.fx.u.uMode, 0); gl.uniform1f(P.fx.u.uY, -0.002); gl.uniform1f(P.fx.u.uS, 2.8);
-    gl.uniform3fv(P.fx.u.uC, (st && st.has.drums ? pal.acc : pal.acc).map(v => v / 255)); gl.uniform3fv(P.fx.u.uC2, [1, 1, 1]);
-    gl.uniform1f(P.fx.u.uBass, Math.min(1, bassLv * 0.8 + pulse * 0.4)); gl.uniform2fv(P.fx.u.uW, wv);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    const waves = v3.waves.map(w => [1.1 + w * 1.5, 0.9 * (1 - w) * (1 - w)]), low = Math.min(1, bassLv * 0.8 + pulse * 0.4), C = pal.acc.map(v => v / 255);
+    gl.useProgram(P.fx.p); gl.uniformMatrix4fv(P.fx.u.uM, false, M);
+    gl.uniform1f(P.fx.u.uY, -0.002); gl.uniform1f(P.fx.u.uS, 1);
+    if (waves.length || low > 0.002) v3Glow(gl, 0, v3.buf.floor, 2.8, (r, c) => {
+      let sh = 0; if (r < 1){ c[0] = c[1] = c[2] = 0; return; }
+      for (const w of waves){ const d = (r - w[0]) / 0.04; if (d > -4 && d < 4) sh += w[1] * Math.exp(-d * d); }
+      const e = Math.max(0, Math.min(1, (2.8 - r) / 0.7)), k = e * e * (3 - 2 * e), b = sh + low * 0.6 * Math.exp(-(r - 1) * 3);
+      for (let i = 0; i < 3; i++) c[i] = (C[i] * b + sh * 0.25) * k;
+    });
     if (st && st.has.vocals && st.vocals > 0.01){
-      gl.uniform1i(P.fx.u.uMode, 1); gl.uniform1f(P.fx.u.uY, v3.lift + 0.3 + st.vocals * 0.16); gl.uniform1f(P.fx.u.uS, 1.4);
-      gl.uniform1f(P.fx.u.uR, 0.82 + st.vocals * 0.12); gl.uniform1f(P.fx.u.uVoc, Math.min(1, st.vocals * 1.3));
-      gl.uniform3fv(P.fx.u.uC, pal.voc.map(v => v / 255));
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.uniform1f(P.fx.u.uY, v3.lift + 0.3 + st.vocals * 0.16);
+      const at = 0.82 + st.vocals * 0.12, vo = Math.min(1, st.vocals * 1.3), V = pal.voc.map(v => v / 255);
+      v3Glow(gl, 1, v3.buf.halo, 1.4, (r, c) => {
+        const d1 = (r - at) / 0.022, d2 = (r - at) / 0.14, b = vo * (Math.exp(-d1 * d1) * 0.95 + Math.exp(-d2 * d2) * 0.35);
+        for (let i = 0; i < 3; i++) c[i] = V[i] * b;
+      });
     }
     v3Off(gl, P.fx);
     gl.depthMask(true); gl.disable(gl.BLEND);
@@ -57139,7 +57326,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
      Every rule waits for body[data-lsa-base="art"] (Layout studio / Settings > Layout). The doubled .player-layout
      weighs these over the Disc layout's own rules and the studio's, which they replace. */
 
-  #art-backdrop{ display:none; }
+  :is(#art-backdrop, .art-behind){ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]{
     --art-top:calc(var(--cv-t) + 48px + var(--pw-top-h, 0px));
     --art-gx:20px;                                        /* the cover's side margin */
@@ -57173,33 +57360,33 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   /* ---------------- the backdrop ---------------- */
   /* The default backdrop is the app's own background (nothing is drawn: themes and custom backgrounds show as
      always). Blurred cover and Cover colors draw this layer behind the player. */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:is([data-lsa-art-bg="blur"], [data-lsa-art-bg="tint"]) #art-backdrop{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:is([data-lsa-art-bg="blur"], [data-lsa-art-bg="tint"]) :is(#art-backdrop, .art-behind){
     display:block; position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden;
     background:color-mix(in srgb, var(--art-c2, #16171c) 40%, #0a0b0e);
     transition:background-color .8s ease;
   }
-  #art-backdrop > i{ position:absolute; inset:0; display:block; }
-  #art-backdrop .ab-img{
+  :is(#art-backdrop, .art-behind) > i{ position:absolute; inset:0; display:block; }
+  :is(#art-backdrop, .art-behind) .ab-img{
     inset:-14%; background:center / cover no-repeat; transform:scale(1.1);
     filter:blur(52px) saturate(1.7) brightness(.6);
   }
-  #art-backdrop.ab-none .ab-img{ display:none; }
-  #art-backdrop .ab-tint{
+  :is(#art-backdrop, .art-behind).ab-none .ab-img{ display:none; }
+  :is(#art-backdrop, .art-behind) .ab-tint{
     background:
       radial-gradient(110% 70% at 15% 5%, color-mix(in srgb, var(--art-c1, #2a2c34) 60%, transparent), transparent 62%),
       radial-gradient(120% 80% at 95% 105%, color-mix(in srgb, var(--art-c2, #16171c) 80%, transparent), transparent 70%);
     opacity:.5;
   }
-  #art-backdrop .ab-shade{
+  :is(#art-backdrop, .art-behind) .ab-shade{
     background:linear-gradient(to bottom, rgba(0,0,0,.42), rgba(0,0,0,.08) 26%, rgba(0,0,0,.2) 55%, rgba(0,0,0,.72));
   }
   /* Spare room > Fill the screen: the same blurred copy as the cards, over the whole screen (whatever Backdrop says) */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] #art-backdrop{ display:block; position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; background:#000; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] #art-backdrop .ab-img{ display:block; inset:-30px; transform:none; filter:blur(28px) saturate(1.4) brightness(.62); }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] #art-backdrop .ab-tint{ display:none; }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] #art-backdrop .ab-shade{ background:linear-gradient(to bottom, rgba(0,0,0,.3), transparent 18%, transparent 62%, rgba(0,0,0,.45)); }
-  body[data-lsa-art-bg="tint"] #art-backdrop .ab-img{ display:none; }
-  body[data-lsa-art-bg="tint"] #art-backdrop .ab-tint{ opacity:1; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] :is(#art-backdrop, .art-behind){ display:block; position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; background:#000; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] :is(#art-backdrop, .art-behind) .ab-img{ display:block; inset:-30px; transform:none; filter:blur(28px) saturate(1.4) brightness(.62); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] :is(#art-backdrop, .art-behind) .ab-tint{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="screen"] :is(#art-backdrop, .art-behind) .ab-shade{ background:linear-gradient(to bottom, rgba(0,0,0,.3), transparent 18%, transparent 62%, rgba(0,0,0,.45)); }
+  body[data-lsa-art-bg="tint"] :is(#art-backdrop, .art-behind) .ab-img{ display:none; }
+  body[data-lsa-art-bg="tint"] :is(#art-backdrop, .art-behind) .ab-tint{ opacity:1; }
 
   /* ---------------- the cover ---------------- */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #main{
@@ -57220,7 +57407,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:not([data-lsa-art-room]) #main{ justify-content:flex-end; padding-bottom:calc(var(--art-ctl) + var(--art-slack) / 2); }
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"]:not([data-lsa-art-room]) #controls-col{ bottom:calc(var(--cv-b) + var(--art-slack) / 2); }
   }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-motion="breathe"] #viz-wrap{ --art-motion-on:1; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-motion="breathe"] #viz-wrap{ --art-motion-on:1; will-change:transform, scale; }   /* will-change: the cover is only made bigger on the beat, not drawn again */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap :is(#viz, #viz-gl, #viz-front){ display:none !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap .gesture-layer{ border-radius:var(--art-r); }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"] #viz-wrap #art-ring{
@@ -57250,6 +57437,10 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     transition:none;
   }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-glow="off"] #viz-wrap::before{ display:none; }
+  /* the pulsing one is drawn small on a canvas of its own (glow() in pp-layout-art.js), which costs a fraction of the shadow above */
+  #art-glow-cv{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-glow="beat"][data-glow] #viz-wrap::before{ box-shadow:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-glow="beat"][data-glow] #viz-wrap > #art-glow-cv{ display:block; position:absolute; z-index:-1; pointer-events:none; max-width:none; max-height:none; margin:0; }
   /* framed: a pale mat round the picture, like a print */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="mat"]{ --art-r:2px; --art-mat:clamp(10px, 3.4vw, 18px); }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="mat"] #viz-wrap{
@@ -57289,6 +57480,23 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   }
   /* one plain color behind it: the frosted color is worked out once instead (glass() in pp-layout-art.js) */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-base="art"], [data-lsa-panel="glass"])[data-glass="flat"] #controls-col::after{ -webkit-backdrop-filter:none; backdrop-filter:none; background:var(--glass-c); }
+  /* the player's own backdrop behind it (blurred cover, its colors): a second copy of that backdrop, frosted once and kept,
+     shown only inside the panel, instead of frosting the screen again for every picture. .art-behind stands where
+     #art-backdrop does and shares all its rules; the glow that beats is added on a small canvas (pp-layout-art.js). */
+  #art-glass{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-glass="copy"] #controls-col::after{ -webkit-backdrop-filter:none; backdrop-filter:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-glass="copy"] #controls-col > #art-glass{
+    display:block; position:absolute; inset:0; z-index:-1; pointer-events:none; margin:0; border-radius:inherit; clip-path:inset(0 round var(--glass-r, 0px)); will-change:opacity; background:var(--glass-b, transparent);
+  }
+  /* two of them: the lower one is only richer in color, and fills in where the frosted one fades out at the screen's edge */
+  body #art-glass#art-glass > .art-behind{ filter:saturate(1.5); }
+  #art-glass#art-glass:not(.back) > .art-behind{ display:none !important; }
+  body #art-glass#art-glass > .art-behind.ab-frost{ filter:blur(26px) saturate(1.5); }
+  /* a gradient of your own as background: the same, with its look copied over */
+  body #art-glass#art-glass > .art-own{ display:none; position:fixed; pointer-events:none; filter:saturate(1.5); }
+  body #art-glass#art-glass > .art-own.ab-frost{ filter:blur(26px) saturate(1.5); }
+  #art-glass.own-bg > .art-own.art-own{ display:block !important; }
+  #art-glass > canvas{ position:absolute; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col::after{ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col{ padding-top:6px; }
   /* the cover's color for the play button, the bars and the switches on the player */
@@ -57332,11 +57540,11 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-room="top"] #main{ justify-content:flex-start; }
   }
   /* ---- Backdrop > One color from the cover: a deep shade of it, flat ---- */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-bg="solid"] #art-backdrop{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-bg="solid"] :is(#art-backdrop, .art-behind){
     display:block; position:fixed; inset:0; z-index:0; pointer-events:none; background:color-mix(in srgb, var(--art-c1, #3a1b20) 34%, #08080a);
   }
-  body[data-lsa-art-bg="solid"] #art-backdrop > i{ display:none; }
-  body[data-lsa-big-shade="dark"][data-lsa-art-bg="solid"] #art-backdrop{ background:color-mix(in srgb, var(--art-c1, #3a1b20) 14%, #060607) !important; }
+  body[data-lsa-art-bg="solid"] :is(#art-backdrop, .art-behind) > i{ display:none; }
+  body[data-lsa-big-shade="dark"][data-lsa-art-bg="solid"] :is(#art-backdrop, .art-behind){ background:color-mix(in srgb, var(--art-c1, #3a1b20) 14%, #060607) !important; }
   body.player-layout[data-pl-player]:not(.pl-video)[data-lsa-art-bg="solid"] #dc-widget{ z-index:71; }
   /* ---- Frame > Circle: a round box; the corners of a square cover are trimmed (the one frame that crops) ---- */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-frame="circle"]{ --art-car:1; --art-r:50%; }
@@ -57359,6 +57567,11 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   bd.innerHTML = '<i class="ab-img"></i><i class="ab-tint"></i><i class="ab-shade"></i>';
   main.insertBefore(bd, main.firstChild);
   var abImg = bd.firstChild;
+  // the same backdrop once more, frosted, for inside the panel (see glass() below)
+  var gls = document.createElement('div'); gls.id = 'art-glass'; gls.setAttribute('aria-hidden', 'true');
+  var bds = [0, 1].map(function(k){ var c = bd.cloneNode(true); c.removeAttribute('id'); c.className = 'art-behind' + (k ? ' ab-frost' : ''); gls.appendChild(c); return c; });
+  var ows = [0, 1].map(function(k){ var c = document.createElement('div'); c.className = 'art-own' + (k ? ' ab-frost' : ''); gls.appendChild(c); return c; });
+  var pcv = document.createElement('canvas'); gls.appendChild(pcv);
   var on = function(){ var m = body.getAttribute('data-lsa-mode'); return !!m && m !== 'classic'; };   // every layout but Disc uses the cover's colors
   var shown = function(){ return body.getAttribute('data-lsa-base') === 'art' && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video'); };
 
@@ -57409,8 +57622,8 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     if (!on()) return;
     var src = hasPic() ? img.currentSrc || img.src : '';
     var u = src ? 'url("' + src.replace(/"/g, '%22') + '")' : 'none';
-    abImg.style.backgroundImage = u; body.style.setProperty('--art-url', u);
-    bd.classList.toggle('ab-none', !src);
+    abImg.style.backgroundImage = u; bds.forEach(function(c){ c.firstChild.style.backgroundImage = u; }); body.style.setProperty('--art-url', u);
+    bd.classList.toggle('ab-none', !src); bds.forEach(function(c){ c.classList.toggle('ab-none', !src); });
     shape();
     if (src !== lastSrc){ lastSrc = src; colors(); }
   }
@@ -57422,7 +57635,10 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   // Frosting reads back what is behind the panel and works on it again for every frame, and beside a moving visualizer that
   // was about 40% of the drawing in Artwork and Up next. With one plain color behind the panel the result is one plain
   // color too, so it is worked out here once and the frosting is left out (body[data-glass="flat"] with --glass-c, see
-  // pp-layout-art.css). With anything else behind it (a picture, a gradient, the blurred cover, a glow that beats) it stays.
+  // pp-layout-art.css). With the player's own backdrop behind it (the
+  // blurred cover, its colors) or the glow that beats, the panel shows a copy that was frosted once and kept
+  // (body[data-glass="copy"], #art-glass). With anything else behind it (a picture of
+  // your own, a gradient that moves) it stays.
   var glassT = 0, glassT2 = 0;
   function hit(a, b){ return a.width > 1 && b.width > 1 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }
   // the one color behind the panel, or null
@@ -57441,12 +57657,60 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     var l = 0.213 * c[0] + 0.715 * c[1] + 0.072 * c[2];
     return c.map(function(v){ return Math.max(0, Math.min(255, l + (v - l) * s)); });
   }
+  // is anything else of the player behind the panel?
+  function covered(r){
+    return ['viz-wrap', 'viz', 'pl-next', 'video-wrap', 'dc-widget'].some(function(id){
+      var e = document.getElementById(id); if (!e || getComputedStyle(e).visibility === 'hidden') return false;
+      var b = e.getBoundingClientRect(), z = id === 'viz-wrap' && e.offsetWidth ? b.width / e.offsetWidth : 1;       // the cover as it is between two beats
+      return hit(z > 1 ? { left:b.left + b.width * (1 - 1 / z) / 2, right:b.right - b.width * (1 - 1 / z) / 2, top:b.top + b.height * (1 - 1 / z) / 2, bottom:b.bottom - b.height * (1 - 1 / z) / 2, width:b.width / z, height:b.height / z } : b, r);
+    });
+  }
+  // what the frosted copy lies on: 'none' when the player's own backdrop is there, the plain frosted color when only the
+  // glow is, null when the panel has to be frosted live
+  function glassUnder(){
+    if (!body.hasAttribute('data-pl-player') || body.classList.contains('pl-video') || body.classList.contains('pl-vlay') || body.getAttribute('data-lsa-base') !== 'art' || body.getAttribute('data-lsa-art-dock') === 'none') return null;
+    var cc = document.getElementById('controls-col'), own = getComputedStyle(bd).display !== 'none'; if (!cc) return null;
+    if (['perf-light', 'video-ui-lite', 'pp-lite'].some(function(k){ return body.classList.contains(k); })) return null;       // frosting is switched off there
+    gls.classList.toggle('back', own);
+    if (body.getAttribute('data-lsa-art-glow') === 'beat' && !body.hasAttribute('data-glow')) return null;
+    var r = cc.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || covered(r)) return null;
+    if (own){
+      if (gls.parentNode !== cc) return 'none';
+      var a = bd.getBoundingClientRect(), b = bds[1].getBoundingClientRect();
+      gls.classList.remove('own-bg');
+      return !b.width || Math.abs(a.left - b.left) + Math.abs(a.top - b.top) + Math.abs(a.width - b.width) + Math.abs(a.height - b.height) < 2 ? 'none' : null;
+    }
+    var c = plainBehind(); if (c) gls.classList.remove('own-bg');
+    return c ? 'rgb(' + richer(c, 1.5).map(Math.round).join(',') + ')' : ownBg() ? 'none' : null;
+  }
+  // A gradient of your own behind the panel, standing still: its look is copied onto the two .art-own boxes. Not a picture:
+  // its details would show at the screen's edge, where the kept frosting fades out.
+  var LOOK = ['backgroundImage', 'backgroundColor', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat', 'backgroundOrigin', 'backgroundClip'];
+  function ownBg(){
+    var plain = /^(none|normal)$/, e = document.getElementById('main'), c;
+    for (; e; e = e.parentElement){
+      c = getComputedStyle(e);
+      if (['::before', '::after'].some(function(w){ var x = getComputedStyle(e, w); return !plain.test(x.content) && x.display !== 'none' && (x.backgroundImage !== 'none' || !/, 0\)$/.test(x.backgroundColor)); })) return false;
+      if (c.backgroundImage !== 'none') break;
+      if (!/, 0\)$/.test(c.backgroundColor)) return false;
+    }
+    if (!e || /url\(/.test(c.backgroundImage) || c.animationName !== 'none' || c.transitionDuration !== '0s' && e.classList.contains('ppxp-anim-bg') || /fixed|local/.test(c.backgroundAttachment) || c.filter !== 'none' || +c.opacity !== 1) return false;
+    var r = (e === body ? document.documentElement : e).getBoundingClientRect(), m = gls.parentNode ? 1 : 0;
+    ows.forEach(function(o){
+      LOOK.forEach(function(k){ if (o['_' + k] !== c[k]) o.style[k] = o['_' + k] = c[k]; });
+      o.style.left = r.left + 'px'; o.style.top = r.top + 'px'; o.style.width = r.width + 'px'; o.style.height = r.height + 'px';
+    });
+    gls.classList.add('own-bg');
+    if (!m || body.getAttribute('data-glass') !== 'copy') return true;
+    var b = ows[1].getBoundingClientRect();
+    return Math.abs(r.left - b.left) + Math.abs(r.top - b.top) + Math.abs(r.width - b.width) + Math.abs(r.height - b.height) < 2;
+  }
   function glassColour(){
     if (!body.hasAttribute('data-pl-player') || body.classList.contains('pl-video') || body.classList.contains('pl-vlay')) return null;
     var cc = document.getElementById('controls-col'), art = body.getAttribute('data-lsa-base') === 'art'; if (!cc || (!art && body.getAttribute('data-lsa-panel') !== 'glass')) return null;
     if (art && (/^(blur|tint|solid)$/.test(body.getAttribute('data-lsa-art-bg')) || body.getAttribute('data-lsa-art-room') === 'screen' || body.getAttribute('data-lsa-art-glow') === 'beat')) return null;
     var r = cc.getBoundingClientRect();
-    if (['viz-wrap', 'viz', 'pl-next', 'video-wrap', 'dc-widget'].some(function(id){ var e = document.getElementById(id); return e && getComputedStyle(e).visibility !== 'hidden' && hit(e.getBoundingClientRect(), r); })) return null;
+    if (covered(r)) return null;
     var c = plainBehind(); if (!c) return null;
     if (!art){ c = richer(c, 1.4); return 'rgb(' + c.map(function(v){ return Math.round(v + (255 - v) * 0.07); }).join(',') + ')'; }
     // Artwork's panel is see-through, and the cover's glow shows a little at its top edge: its own color is moved by what
@@ -57457,6 +57721,14 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   function glass(){
     var c = glassColour();
     if (c){ if (body.style.getPropertyValue('--glass-c') !== c) body.style.setProperty('--glass-c', c); if (body.getAttribute('data-glass') !== 'flat') body.setAttribute('data-glass', 'flat'); }
+    else if ((c = glassUnder())){
+      var cc = document.getElementById('controls-col'); if (gls.parentNode !== cc) cc.appendChild(gls);
+      var fill = c === 'none' ? 'transparent' : c; if (body.style.getPropertyValue('--glass-b') !== fill) body.style.setProperty('--glass-b', fill);
+      var rad = getComputedStyle(cc).borderRadius || '0px'; if (gls.style.getPropertyValue('--glass-r') !== rad) gls.style.setProperty('--glass-r', rad);
+      if (body.getAttribute('data-glass') !== 'copy') body.setAttribute('data-glass', 'copy');
+      if (c === 'none' && glassUnder() === null) body.removeAttribute('data-glass');       // it does not stand where the backdrop does
+      else { gLast = ''; softGlow(); }
+    }
     else if (body.hasAttribute('data-glass')) body.removeAttribute('data-glass');
   }
   // while the page is still moving into place the panel is frosted as before; looked at again once it has settled
@@ -57477,8 +57749,94 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   function beat(v){
     var vw = document.getElementById('viz-wrap'); if (!vw) return;
     if (vw.style.getPropertyValue('--art-beat') !== v) vw.style.setProperty('--art-beat', v);
+    glow(v);
   }
   body.style.removeProperty('--art-beat');
+  // Glow > Pulses with the beat. As a CSS shadow this was over two thirds of the player's drawing work: a blur of up to
+  // 160 px made again, at full size, for every frame. Something that soft has no detail, so the same shadow is drawn here
+  // at a sixth of the size and laid out large. (pp-layout-art.css leaves the CSS shadow out while body has data-glow.)
+  var gcv = null, gx = null, gk = 1 / 6, gb = null, gAt = 0, gLast = '';
+  function glowBox(vw){
+    var W = vw.offsetWidth, H = vw.offsetHeight, r = vw.getBoundingClientRect(), z = W ? r.width / W : 1, cs = getComputedStyle(vw, '::before'), rad = cs.borderTopLeftRadius || '0';
+    if (!W || !H) return null;
+    var w = W * 0.88, h = H * 0.88, rr = /%$/.test(rad) ? Math.min(w, h) * parseFloat(rad) / 100 : parseFloat(rad) || 0;
+    // the box, and as much round it as the shadow can reach on this screen (the cover's own scaling moves it a little)
+    var l = Math.min(262, Math.max(0, r.left / z + W * 0.06) + 12), t = Math.min(262, Math.max(0, r.top / z + H * 0.06) + 12),
+      R = Math.min(262, Math.max(0, (innerWidth - r.right) / z + W * 0.06) + 12), b = Math.min(262, Math.max(0, (innerHeight - r.bottom) / z + H * 0.06) + 12);
+    var g = { w:w, h:h, r:Math.min(rr, w / 2, h / 2), l:Math.ceil(l / 6) * 6, t:Math.ceil(t / 6) * 6, cw:0, ch:0 };
+    g.cw = Math.ceil((g.l + w + R) * gk); g.ch = Math.ceil((g.t + h + b) * gk);
+    g.key = [W, H, g.l, g.t, g.cw, g.ch, g.r].map(Math.round).join();
+    return g;
+  }
+  var lvl = 0, lamp = { color:'' };
+  function glow(v){
+    var vw = document.getElementById('viz-wrap'), on = vw && body.getAttribute('data-lsa-art-glow') === 'beat' && shown(), now = performance.now();
+    if (!on){ if (gcv && gcv.isConnected){ gcv.remove(); body.removeAttribute('data-glow'); gLast = ''; gb = null; under(null); glassSoon(); } return; }
+    if (!glowCanvas()) return;
+    if (vw.firstChild !== gcv){ vw.insertBefore(gcv, vw.firstChild); gb = null; }
+    if (!gb || now - gAt > 500){
+      gAt = now; var g = glowBox(vw); if (!g) return;
+      if (!gb || g.key !== gb.key){
+        gb = g; gLast = ''; gcv.width = g.cw; gcv.height = g.ch; var s = gcv.style;
+        s.left = (vw.offsetWidth * 0.06 - g.l) + 'px'; s.top = (vw.offsetHeight * 0.06 - g.t) + 'px'; s.width = g.cw / gk + 'px'; s.height = g.ch / gk + 'px';
+        if (!body.hasAttribute('data-glow')){ body.setAttribute('data-glow', '1'); glassSoon(); }
+      }
+    }
+    var ink = body.style.getPropertyValue('--art-ink') || 'rgb(136,170,221)', m = /rgba?\(([^)]+)\)/.exec(ink), key = v + ink; lvl = v; if (key === gLast) return; gLast = key;
+    v = +v; paint(70 + v * 90, v * 22, 'rgba(' + (m ? m[1].split(',').slice(0, 3).join(',') : '136,170,221') + ',' + (0.28 + v * 0.52).toFixed(3) + ')');
+    under(lamp);
+  }
+  // the box's shadow on the small canvas: how far it is blurred, how much bigger than the box it starts, its color
+  function paint(blur, sp, color){
+    lamp.color = color.replace(/^color\(srgb /, 'color(');
+    var r = gb.r < sp ? gb.r + sp * (1 + Math.pow(gb.r / sp - 1, 3)) : gb.r + sp, far = 4000;
+    gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, gcv.width, gcv.height);
+    gx.shadowColor = color; gx.shadowBlur = blur * gk; gx.shadowOffsetX = far; gx.fillStyle = '#000';
+    gx.beginPath(); gx.roundRect((gb.l - sp) * gk - far, (gb.t - sp) * gk, (gb.w + 2 * sp) * gk, (gb.h + 2 * sp) * gk, r * gk); gx.fill();
+    // like the CSS shadow, nothing under the box itself (its edge is hidden by the cover)
+    gx.shadowColor = 'transparent'; gx.globalCompositeOperation = 'destination-out'; gx.beginPath(); gx.roundRect(gb.l * gk + 1, gb.t * gk + 1, gb.w * gk - 2, gb.h * gk - 2, Math.max(0, gb.r * gk - 1)); gx.fill(); gx.globalCompositeOperation = 'source-over';
+  }
+  function glowCanvas(){
+    if (!gcv){ gcv = document.createElement('canvas'); gcv.id = 'art-glow-cv'; gcv.setAttribute('aria-hidden', 'true'); gx = gcv.getContext('2d'); if (!gx || !gx.roundRect) gcv = null; }
+    return gcv;
+  }
+  // The soft glow stands still, so the panel's copy gets its share of it only when glass() looks again
+  function softGlow(){
+    if (body.getAttribute('data-lsa-art-glow') === 'beat') return;
+    var vw = document.getElementById('viz-wrap'), cs = vw && getComputedStyle(vw, '::before'), m = cs && cs.display !== 'none' && /^(.+\)) 0px 0px ([\d.]+)px ([\d.]+)px$/.exec(cs.boxShadow), g = m && glowCanvas() && glowBox(vw);
+    if (!g){ under(null); return; }
+    gb = g; gcv.width = g.cw; gcv.height = g.ch; paint(+m[2], +m[3], m[1]); lvl = 0; pr = null; under(lamp);
+  }
+  // The part of the glow behind the panel, frosted like the rest of it (blur 26, saturate 1.5, the edges mirrored as the
+  // browser does it): a few thousand dots, so it costs next to nothing.
+  var pctx = null, tcv = null, tctx = null, pr = null, prAt = 0;
+  function under(lit){
+    if (body.getAttribute('data-glass') !== 'copy' || !lit){ if (pr){ pr = null; pcv.width = pcv.width; } return; }
+    var now = performance.now();
+    if (!pr || now - prAt > 500){
+      prAt = now; var vw = document.getElementById('viz-wrap'), p = gls.getBoundingClientRect(), v = vw.getBoundingClientRect(), z = vw.offsetWidth ? v.width / vw.offsetWidth : 1;
+      // the glow's place inside the panel, measured from the middle of the cover (which stays put while it grows)
+      pr = { w:Math.max(2, Math.round(p.width * gk)), h:Math.max(2, Math.round(p.height * gk)), x:v.left + v.width / 2 - p.left, y:v.top + v.height / 2 - p.top, ox:-gb.w / 2 - gb.l, oy:-gb.h / 2 - gb.t, kx:0, ky:0 };
+      pr.kx = pr.w / p.width; pr.ky = pr.h / p.height;
+      if (!tcv){ tcv = document.createElement('canvas'); tctx = tcv.getContext('2d'); pctx = pcv.getContext('2d'); }
+      var M = 14; if (pcv.width !== pr.w || pcv.height !== pr.h){ pcv.width = pr.w; pcv.height = pr.h; } if (tcv.width !== pr.w + 2 * M || tcv.height !== pr.h + 2 * M){ tcv.width = pr.w + 2 * M; tcv.height = pr.h + 2 * M; }
+    }
+    var m = 14, z2 = 1 + (body.getAttribute('data-lsa-art-motion') === 'breathe' && !body.classList.contains('viz-no-thump') ? +lvl * 0.028 : 0), W = pr.w, H = pr.h;
+    tctx.setTransform(1, 0, 0, 1, 0, 0); tctx.clearRect(0, 0, tcv.width, tcv.height);
+    for (var i = -1; i < 2; i++) for (var j = -1; j < 2; j++){       // the panel, and its mirror pictures round it
+      tctx.save(); tctx.beginPath(); tctx.rect(m + i * W, m + j * H, W, H); tctx.clip();
+      tctx.setTransform(i ? -1 : 1, 0, 0, j ? -1 : 1, m + (i < 0 ? 0 : i ? 2 * W : 0), m + (j < 0 ? 0 : j ? 2 * H : 0));
+      tctx.drawImage(gcv, (pr.x + pr.ox * z2) * pr.kx, (pr.y + pr.oy * z2) * pr.ky, gcv.width / gk * z2 * pr.kx, gcv.height / gk * z2 * pr.ky);
+      tctx.restore();
+    }
+    pctx.clearRect(0, 0, W, H); pctx.filter = 'blur(' + (26 * gk).toFixed(2) + 'px)'; pctx.drawImage(tcv, -m, -m); pctx.filter = 'none';
+    // richer in color: the filter would cut off what is brighter than a color can be before it is mixed with what is under
+    // it, so that part goes into how strong the glow is instead
+    var n = lit.color.match(/[\d.]+/g).slice(0, 3).map(function(x){ return +x * (/^color\(/.test(lit.color) ? 255 : 1); }), l = 0.213 * n[0] + 0.715 * n[1] + 0.072 * n[2];
+    n = n.map(function(x){ return Math.max(0, l + (x - l) * 1.5); }); var f = Math.max(1, Math.max.apply(0, n) / 255);
+    if (f > 1.01){ pctx.globalCompositeOperation = 'lighter'; pctx.globalAlpha = f - 1; pctx.drawImage(pcv, 0, 0); pctx.globalAlpha = 1; }
+    pctx.globalCompositeOperation = 'source-in'; pctx.fillStyle = 'rgb(' + n.map(function(x){ return Math.round(x / f); }).join(',') + ')'; pctx.fillRect(0, 0, W, H); pctx.globalCompositeOperation = 'source-over';
+  }
   function wants(){
     var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');
     // breathing is a thump: Visualizer > Cover thumps with the beat turned off (body.viz-no-thump) stills it
@@ -57691,10 +58049,10 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport .pill-btn > span{ display:none !important; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"] #extra-transport #speed-btn > span{ display:inline !important; }
   /* Big cover's background (app's own unless chosen): a deep shade of the cover's color, or nearly black */
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #art-backdrop{
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) :is(#art-backdrop, .art-behind){
     display:block; position:fixed; inset:0; z-index:0; pointer-events:none; background:color-mix(in srgb, var(--art-c1, #3a1b20) 30%, #08080a); }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"][data-lsa-big-shade="dark"] #art-backdrop{ background:color-mix(in srgb, var(--art-c1, #3a1b20) 12%, #060607); }
-  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #art-backdrop > i{ display:none; }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"][data-lsa-big-shade="dark"] :is(#art-backdrop, .art-behind){ background:color-mix(in srgb, var(--art-c1, #3a1b20) 12%, #060607); }
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) :is(#art-backdrop, .art-behind) > i{ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="big"]:is([data-lsa-big-shade="deep"], [data-lsa-big-shade="dark"]) #dc-widget{ z-index:71; }
   /* Up next: round the cover is the app's background unless the blurred cover is chosen */
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-mode="next"]:not([data-lsa-next-card="blur"]) #viz-wrap #art-ring::before{ display:none !important; }
