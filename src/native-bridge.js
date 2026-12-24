@@ -845,7 +845,13 @@
       try { window.dispatchEvent(new CustomEvent('pp-native-video', { detail: { on: show } })); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     }
     var r = { x: 0, y: 0, w: 0, h: 0, visible: false };
-    if (show) {
+    // Pod mode covers the page and shows a small copy of the picture: the video draws in a corner behind it, only as large
+    // as the copy needs, whether the player's page is open or not, and not at all while no video is on its screen.
+    var pod = window.PPPod && PPPod.on && PPPod.on();
+    if (show && pod) {
+      var pw = PPPod.film(), pa = S.vw > 0 && S.vh > 0 ? S.vw / S.vh : 16 / 9;
+      if (pw) r = { x: 0, y: 0, w: pw, h: Math.max(2, Math.round(pw / pa)), visible: true, fit: 'contain', sx: 1, sy: 1, tx: 0, ty: 0 };
+    } else if (show) {
       // The box is the video's container: <video> itself carries the zoom/pan/ratio transform, so its own rect moves
       // and grows when you zoom. The native renderer applies that transform inside the box instead.
       var wrapBox = S.raw.parentElement || S.raw, b = wrapBox.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -872,9 +878,9 @@
     // The page is only made see-through while the video box is actually on screen. With the player closed (a video
     // still loaded), the home screen, the custom background and everything else look exactly as normal.
     // My player's editor keeps the page solid and shows a copy of the picture (cvStill in pp-widgets-canvas.js): the
-    // video stays where it was, out of sight, until the editor closes. Pod mode (pp-pod.js) does the same.
-    var hold = show && r.visible && !!document.body && (document.body.classList.contains('pc-edit') || document.documentElement.classList.contains('pp-pod'));
-    markHole(show && r.visible && !hold ? S.raw : null);
+    // video stays where it was, out of sight, until the editor closes. (Pod mode is solid too, with the small box above.)
+    var hold = show && r.visible && !pod && !!document.body && document.body.classList.contains('pc-edit');
+    markHole(show && r.visible && !hold && !pod ? S.raw : null);
     var was = hold && lastRect ? JSON.parse(lastRect) : null;      // (sent again only when its shape is another one: a video that was still opening)
     if (was && was.visible && Math.abs(was.w / was.h - r.w / r.h) < 0.02) { if (!rectTimer) rectTimer = setInterval(scheduleRect, 300); lastBoxKey = ''; return; }
     var j = JSON.stringify(r), moved = j !== lastRect;
@@ -890,7 +896,7 @@
     // box. A look taken then hides nothing, so it also keeps looking for a while after the box last moved (and after any
     // animation on the page ends): the last look, on the settled page, is the one that counts.
     var t = now();
-    if (show && r.visible && !hold) {
+    if (show && r.visible && !hold && !pod) {
       if (boxMoved) settleUntil = t + 1500;
       if (boxMoved || !moved) {                                       // a zoom/pan step alone: the look under the box is still right
         var deep = boxMoved || hideAgain > 0 || t < settleUntil;     // the full-screen check is cheap and runs on every poll
@@ -933,6 +939,9 @@
   document.addEventListener('animationend', scheduleRect, true);
   document.addEventListener('scroll', scheduleRect, true);
   N.scheduleRect = scheduleRect;
+  // Under Pod mode the page needs the time once a second, as with the screen off, and half as many spectrums.
+  function podPace() { if (enabled && Player && Player.setQuiet) call(function () { return Player.setQuiet({ on: !!(window.PPPod && PPPod.on()) }); }); }
+  window.addEventListener('pppodcover', podPace);
 
   // ---------- video filters: the page's whole CSS filter chain -> one GPU shader ----------
   // The app composes `videoEl.style.filter` from presets (saturate/contrast/brightness/sepia/grayscale/hue-rotate/invert),

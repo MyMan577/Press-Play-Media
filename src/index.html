@@ -35,6 +35,38 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     c.toggle('pp-x-noclicker', st.clicker === false);
     for (var k in st) c.toggle('pp-off-' + k, st[k] === false);
   }
+  // Pod mode covers the whole app (pp-pod.js): nothing under it is seen, so what only draws waits until it is left. The
+  // window event 'pppodcover' says when that changes.
+  window.ppPodOn = function(){ return document.documentElement.classList.contains('pp-pod'); };
+  // Under Pod mode the app's slow checks (every setInterval of 250 ms or more) run together, four times a second, or twice
+  // with the screen off, each still at its own pace. One by one they woke the phone some seventy times a second. At all
+  // other times they are ordinary intervals.
+  (function(){
+    var SI = window.setInterval, CI = window.clearInterval, CT = window.clearTimeout, jobs = new Map(), n = 1e9, beat = 0, on = false;
+    function alone(j){ j.id = SI.call(window, j.run, j.ms); }
+    function tick(){
+      var t = performance.now();
+      jobs.forEach(function(j){
+        if (j.gone || t < j.due - 20) return;
+        j.due += j.ms; if (j.due < t) j.due = t + j.ms;
+        try { j.run(); } catch(e){globalThis.ppCaught&&ppCaught(e); setTimeout(function(){ throw e; }, 0); }
+      });
+    }
+    function together(){
+      var now = window.ppPodOn(), t = performance.now(); CI.call(window, beat); beat = 0;
+      if (now !== on){ on = now; jobs.forEach(function(j){ if (on){ CI.call(window, j.id); j.id = 0; j.due = t + j.ms; } else alone(j); }); }
+      if (on) beat = SI.call(window, tick, document.hidden ? 500 : 250);
+    }
+    window.setInterval = function(fn, ms){
+      if (typeof fn !== 'function' || !(ms >= 250)) return SI.apply(window, arguments);
+      var a = [].slice.call(arguments, 2), j = { ms:+ms, run:function(){ fn.apply(window, a); } };
+      if (on) j.due = performance.now() + j.ms; else alone(j);
+      jobs.set(++n, j); return n;
+    };
+    function stop(own){ return function(k){ var j = jobs.get(k); if (!j) return own.call(window, k); j.gone = true; jobs.delete(k); if (j.id) CI.call(window, j.id); }; }
+    window.clearInterval = stop(CI); window.clearTimeout = stop(CT);
+    window.addEventListener('pppodcover', together); document.addEventListener('visibilitychange', function(){ if (on) together(); });
+  })();
   window.ppExtra = function(n){ return st[n] !== false; };
   window.ppExtraSet = function(n, v){
     st[n] = !!v;
@@ -916,7 +948,7 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   function libLook(){ var d = document.body.dataset, s = (d.lslThumb || '') + '|' + (d.lslView || ''); if (libSig !== null && s !== libSig) forget('#playlist .track-thumb'); libSig = s; }
   document.addEventListener('DOMContentLoaded', libLook); window.addEventListener('ppstudio', libLook);   // this file runs before the page's body is there
   window.PPThumbs = { forget: forget, refresh: function(){ scan(document.body); },
-    settled: function(){ return new Promise(function(r){ setTimeout(function(){ if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; } };
+    settled: function(){ return new Promise(function(r){ setTimeout(function(){ if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; }, bars: findBars };
 })();
 </script>
 <script id="pp-gl2d">
@@ -13689,7 +13721,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     subtitleRaf = 0;
     if (!subtitlesOn || videoEl.paused || videoEl.ended) return;
     renderSubtitleFrame();
-    subtitleRaf = requestAnimationFrame(subtitleLoop);
+    // (Pod mode looks at the line four times a second: no frames for it)
+    subtitleRaf = ppPodOn() ? setTimeout(subtitleLoop, 120) : requestAnimationFrame(subtitleLoop);
   }
   function kickSubtitleLoop(){
     if (!subtitleRaf && subtitlesOn && !videoEl.paused) subtitleRaf = requestAnimationFrame(subtitleLoop);
@@ -14400,6 +14433,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // off or skipped: it uploads frames straight from the video on the GPU, which is far
   // lighter than the 2D-canvas capture path, so heavy videos stop dropping frames.
   function memcWanted(){
+    if (ppPodOn()) return false;   // Pod mode shows the video itself, small: the frames made in between would be seen by nobody
     const glDelay = memcDelayGL && effLatencyMs() > 0 && !(losslessLatency && VIDEO_DELAY_CAN_USE_TRACK);
     return !memcFailed && (memcSmoothing() || glDelay || memcEnhOn())
       && 'requestVideoFrameCallback' in videoEl
@@ -16215,13 +16249,16 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // The settings as the native renderer takes them (also sent to the VLC player, which draws through the same renderer).
   function nativeMemcConfig(){
     let strength = 0.5; try { strength = memcStrength; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }   // declared further down the file
+    // Pod mode's screen is a small picture at its own frame rate: no frames in between, and no upscaling or sharpening
+    // but at Full res. The delay stays, it keeps sound and picture together.
+    const pod = ppPodOn(), enh = !!enhMaster && !(pod && !(window.PPPod && PPPod.full()));
     return {
-      mode: (memcMode !== 'off' && !perfLightActive()) ? memcMode : 'off',
+      mode: (memcMode !== 'off' && !perfLightActive() && !pod) ? memcMode : 'off',
       delayMs: Math.max(0, subtitleLatencyMs || 0),
       maxIn: memcMaxIn, outFps: memcOutFps, strength, quality: memcQuality,
       // Picture enhance only when its Apply button is on
-      upscale: enhMaster ? memcUpscale : 0, sharp: enhMaster ? enhSharp / 100 : 0, deband: !!enhMaster && enhDeband, deblock: !!enhMaster && enhDeblock,
-      anime: !!enhMaster && enhAnime, compare: !!enhMaster && enhCompare, split: Math.round(enhCompareX * 1000) / 1000, ai: enhMaster ? enhAI : 'off'
+      upscale: enh ? memcUpscale : 0, sharp: enh ? enhSharp / 100 : 0, deband: enh && enhDeband, deblock: enh && enhDeblock,
+      anime: enh && enhAnime, compare: enh && enhCompare, split: Math.round(enhCompareX * 1000) / 1000, ai: enh ? enhAI : 'off'
     };
   }
   function nativeMemcPush(){
@@ -16255,6 +16292,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
   // Native video (beta) draws outside the page, so the web MEMC has no frames to work with: stop it when native video starts.
   window.addEventListener('pp-native-video', () => refreshVideoDelayState());
+  window.addEventListener('pppodcover', () => { const t = tracks[currentIndex]; if (t && t.kind === 'video') refreshVideoDelayState(); });
 
   function setMemcMode(m){
     if (m !== 'off' && m !== 'blend' && m !== 'motion' && m !== 'ultra') m = 'off';
@@ -17194,7 +17232,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     });
     row.addEventListener('click', (e) => e.stopPropagation());
     o.after.parentNode.insertBefore(row, o.after.nextSibling);
-    paint(); setInterval(() => { if (!document.hidden && row.offsetParent) paint(); }, 600);   // the value also changes from the other buttons
+    paint(); setInterval(() => { if (!document.hidden && !ppPodOn() && row.offsetParent) paint(); }, 600);   // the value also changes from the other buttons
     return { paint };
   };
   ppPresetRow({ after: subtitleOffsetRow, key: 'ppPresetSubSync', unit: 's', def: 0.5, min: -60, max: 60, step: 0.1,
@@ -22844,7 +22882,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // alone said "visible" and the ring was drawn every frame behind Home and the Library, slowing their animations.
   function vizIsVisible(){
     if (window.ppLite) return false;   // Lite has no visualizer: nothing is drawn
-    if (vizStyle === 'off') return false;
+    if (vizStyle === 'off' || ppPodOn()) return false;
     const b = document.body;
     if (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) return false;
     if (window.PPLayoutViz && PPLayoutViz.owns()) return false;   // Artwork, Big cover, Up next, Turntable draw their own (pp-layout-viz.js)
@@ -22882,7 +22920,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     const hapticOnly = !shown && live && !document.hidden && (hapticBass > 0 || (window.__ppVizWant || 0) > performance.now() - 700);
     return !((!shown && !hapticOnly) || (vizIdle && !live));
   }
-  function vizWait(){ setTimeout(() => { if (vizNeeds()) requestAnimationFrame(drawViz); else vizWait(); }, document.hidden ? 250 : 100); }
+  function vizWait(){ setTimeout(() => { if (vizNeeds()) requestAnimationFrame(drawViz); else vizWait(); }, ppPodOn() ? 500 : document.hidden ? 250 : 100); }
   function drawViz(ts){
     const vizLive = audioCtx && isPlaying && currentIndex !== -1;
     const vizShown = vizIsVisible();
@@ -22892,7 +22930,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     const widgetWants = (window.__ppVizWant || 0) > performance.now() - 700;
     const hapticOnly = !vizShown && (hapticBass > 0 || widgetWants) && vizLive && !document.hidden;
     if ((!vizShown && !hapticOnly) || (vizIdle && !vizLive)){ vizLast = 0; vizWait(); return; }
-    requestAnimationFrame(drawViz);
+    // Under Pod mode only its own visualizer (15 pictures a second) or the haptics read the levels: no frames for that
+    if (ppPodOn()) setTimeout(() => drawViz(performance.now()), hapticBass > 0 ? 30 : 60); else requestAnimationFrame(drawViz);
     // 60 fps: smooth falls and peaks without paying for 120. Lite and Focus draw at 30 (the motion is time-based, so it moves the same).
     // A layout's own visualizer (pp-layout-viz.js) is on screen though this canvas is not: full rate for it too.
     const layoutWants = (window.__ppVizLayoutWant || 0) > performance.now() - 700;
@@ -24211,7 +24250,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   const MQ_FADE = 260;
   var mqAll = new Set(), mqSeen = null;                   // var: the list can be drawn before this line is reached
   function mqShown(m){                                    // on screen, and not behind the player page or in a hidden box
-    if (!m.near || document.hidden || !m.box.isConnected) return false;
+    if (!m.near || document.hidden || ppPodOn() || !m.box.isConnected) return false;
     if (document.body.hasAttribute('data-pl-player') && document.body.classList.contains('player-layout') && m.box.closest('#sidebar, #pl-home, #pl-mini')) return false;
     return m.box.checkVisibility ? m.box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true;
   }
@@ -24253,7 +24292,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   function mqStart(box, tr, dist, key){
     if (!mqSeen && 'IntersectionObserver' in window){
       mqSeen = new IntersectionObserver(es => es.forEach(e => { const m = e.target.__mqOf; if (m){ m.near = e.isIntersecting; mqSync(m); } }));
-      document.addEventListener('visibilitychange', mqSyncAll);
+      document.addEventListener('visibilitychange', mqSyncAll); window.addEventListener('pppodcover', mqSyncAll);
       new MutationObserver(mqSyncAll).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-pl-player', 'data-pl-view'] });
       setInterval(() => { if (!document.hidden && mqAll.size) mqAll.forEach(mqSync); }, 2000);   // boxes shown or hidden in other ways
     }
@@ -31785,7 +31824,9 @@ async function ppMp4Chapters(blob){
     });
     return lines.sort((a, b) => a.t - b.t);
   }
+  let ppLrcVersion = 0;   // goes up when any song's lyrics change, so what shows them need not read them all again
   function ppStoreLyrics(dbId, text){
+    ppLrcVersion++;
     const o = ppJson(PP_LRC_KEY);
     if (text) o[dbId] = text; else delete o[dbId];
     ppSave(PP_LRC_KEY, o);
@@ -31848,10 +31889,11 @@ async function ppMp4Chapters(blob){
       const moved = a !== ppLrcIdx; ppLrcKey = key; ppLrcIdx = a; ppLrcDraw(a, also);
       if (moved && ppPanel.classList.contains('open')) ppHighlightLyric();
     }
-    if (media().paused) return;   // nothing moves while paused; play/seek/timeupdate restart it below
+    if (media().paused || ppPodOn()) return;   // nothing moves while paused; play/seek/timeupdate restart it below
     ppLrcRaf = setTimeout(() => { ppLrcRaf = requestAnimationFrame(ppLrcStep); }, 70);
   }
-  function ppLrcKick(){ if (!ppLrcRaf) ppLrcRaf = requestAnimationFrame(ppLrcStep); }
+  function ppLrcKick(){ if (!ppLrcRaf && !ppPodOn()) ppLrcRaf = requestAnimationFrame(ppLrcStep); }   // (Pod mode shows the words by itself)
+  window.addEventListener('pppodcover', () => { if (ppLrc.length) ppLrcKick(); });
   ['audio', 'video-el'].forEach(id => { const e = document.getElementById(id); if (e) ['play', 'playing', 'seeked', 'timeupdate'].forEach(ev => e.addEventListener(ev, () => { if (ppLrc.length) ppLrcKick(); })); });
   function ppHighlightLyric(){
     const rows = ppEl('ly-list').querySelectorAll('.pp-item');
@@ -33150,6 +33192,7 @@ async function ppMp4Chapters(blob){
   window.__ppLyrics = {
     has: (dbId) => !!ppJson(PP_LRC_KEY)[dbId],
     now: () => ppLrcNow,
+    version: () => ppLrcVersion,
     get: (dbId) => ppJson(PP_LRC_KEY)[dbId] || '',
     set: (dbId, lrc) => { ppStoreLyrics(dbId, lrc); const t = tracks[currentIndex]; if (t && t.dbId === dbId) ppLoadLyricsFor(t); }
   };
@@ -36124,7 +36167,7 @@ async function ppMp4Chapters(blob){
     return Math.max(0, Math.min(1, v / max));
   }
   function syncProgress(){
-    if (body.hasAttribute('data-pl-player') && on) return;       // covered by the player page
+    if ((body.hasAttribute('data-pl-player') || ppPodOn()) && on) return;       // covered by the player page, or by Pod mode
     const p = progNow();
     if (Math.abs(p - progAt) < 0.00005) return;
     // scaleX instead of width: no layout of the page
@@ -36136,12 +36179,14 @@ async function ppMp4Chapters(blob){
   // the next step comes when the line has moved by one dot of the screen (at most 10 times a second, at least twice)
   function progLoop(){
     clearTimeout(progT);
-    if (!on) return;
+    if (!on || ppPodOn()) return;                                // (goes on when Pod mode is left)
     syncProgress();
     const moving = !document.hidden && !body.hasAttribute('data-pl-player') && playBtn.getAttribute('aria-label') === 'Pause';
     const dots = (mini.clientWidth || 360) * (window.devicePixelRatio || 1), secs = parseFloat(seek.max) || 100;
     progT = setTimeout(progLoop, moving ? Math.max(100, Math.min(500, secs / dots * 1000)) : 500);
   }
+
+  window.addEventListener('pppodcover', progLoop);
 
   // ----- Browse screens (Library / Settings) -----
   function setView(v){
@@ -39623,7 +39668,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   function up(){ setTimeout(function(){ held = Math.max(0, held - 1); if (!held) kick(); }, 120); }
 
   // ---------- on and off ----------
-  function running(){ return want && !document.body.classList.contains('pc-edit') && !calmQ.matches && !document.hidden; }
+  function running(){ return want && !document.body.classList.contains('pc-edit') && !calmQ.matches && !document.hidden && !ppPodOn(); }
   function listen(on){
     if (on === listening) return;
     listening = on;
@@ -39670,7 +39715,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   document.addEventListener('pointerdown', down, true);
   document.addEventListener('pointerup', up, true);
   document.addEventListener('pointercancel', up, true);
-  document.addEventListener('visibilitychange', apply);
+  document.addEventListener('visibilitychange', apply); window.addEventListener('pppodcover', apply);
   window.addEventListener('pcedit', apply);   // My player's editor: nothing drifts away from its outline
   if (calmQ.addEventListener) calmQ.addEventListener('change', apply); else if (calmQ.addListener) calmQ.addListener(apply);
   window.addEventListener('orientationchange', function(){ recenter(false); });
@@ -42570,7 +42615,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var p = 0;
     var step = function(){
       if (!host.isConnected) return;
-      if (host.getClientRects().length) {       // only while Settings is open
+      if (!ppPodOn() && host.getClientRects().length) {       // only while Settings is open
         p = p >= 100 ? 0 : Math.min(100, p + 6 + Math.random() * 16);
         d.style.width = p.toFixed(1) + '%';
       }
@@ -46334,6 +46379,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     function onScreen(){
       if (document.hidden || !el.offsetParent) return false;
       if (el.closest('#pp-ringscreen')) return true;
+      if (window.ppPodOn && ppPodOn()) return false;
       var inPlayer = !!el.closest('#pw-player-zone, #pw-player-top, #pw-video-zone, #pc-layer'), playerOpen = body.hasAttribute('data-pl-player');
       return inPlayer ? playerOpen : !playerOpen;
     }
@@ -46870,6 +46916,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   function fdVisible(el){
     if (document.hidden || !el.offsetParent) return false;
     if (el.closest('#pp-ringscreen')) return true;   // the ringing screen covers everything (pp-widgets-pendulum.js)
+    if (window.ppPodOn && ppPodOn()) return false;
     var inPlayer = !!el.closest('#pw-player-zone, #pw-player-top, #pw-video-zone, #pc-layer'), playerOpen = body.hasAttribute('data-pl-player');
     return inPlayer ? playerOpen : !playerOpen;
   }
@@ -48280,7 +48327,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     if (el._saRaf) return;
     var frame = function(){
       el._saRaf = 0;
-      if (!el.isConnected || document.hidden) return;
+      if (!el.isConnected || document.hidden || (window.ppPodOn && ppPodOn())) return;
       var st = liveState(); saDraw(el, st);
       if (st.playing || MIX.on) el._saRaf = requestAnimationFrame(frame);
     };
@@ -52682,6 +52729,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
              playing: !!(pb && pb.getAttribute('aria-label') === 'Pause') };
   }
   function liveUpdate(){
+    if (window.ppPodOn && ppPodOn() && !document.querySelector('#pp-ringscreen:not([hidden])')) return 1;   // under Pod mode: as it was until that is left
     var live = document.querySelectorAll('[data-pw-live]'); if (!live.length) return 0;
     var st = liveState();
     live.forEach(function(el){
@@ -52704,6 +52752,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   (function(){
     if (typeof MutationObserver !== 'function') return;
     var mo = new MutationObserver(liveSoon);
+    window.addEventListener('pppodcover', liveSoon);
     document.addEventListener('pp-queue', liveSoon);   // the queue changed (added, moved, removed)
     ['np-title', 'np-artist'].forEach(function(id){ var e = document.getElementById(id); if (e) mo.observe(e, { childList:true, characterData:true, subtree:true }); });
     var pb = document.getElementById('play-btn'); if (pb) mo.observe(pb, { attributes:true, attributeFilter:['aria-label'] });
@@ -57403,7 +57452,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   function wants(){
     var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');
     // breathing is a thump: Visualizer > Cover thumps with the beat turned off (body.viz-no-thump) stills it
-    return shown() && !document.hidden && (g === 'beat' || (m === 'breathe' && !body.classList.contains('viz-no-thump'))) && typeof window.__ppBassLevel === 'function';
+    return shown() && !document.hidden && !ppPodOn() && (g === 'beat' || (m === 'breathe' && !body.classList.contains('viz-no-thump'))) && typeof window.__ppBassLevel === 'function';
   }
   function tick(){
     raf = 0;
@@ -57417,7 +57466,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     raf = requestAnimationFrame(tick);
   }
   function loop(){ if (!raf && wants()) raf = requestAnimationFrame(tick); else if (!wants()) beat('0'); }
-  document.addEventListener('visibilitychange', loop);
+  document.addEventListener('visibilitychange', loop); window.addEventListener('pppodcover', loop);
   ['play', 'playing'].forEach(function(ev){ document.addEventListener(ev, loop, true); });
   setInterval(loop, 1500);   // the player opening or a track starting by other ways
 
@@ -57765,7 +57814,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     g.strokeStyle = 'rgba(255,255,255,.11)'; g.lineWidth = Math.max(1, w);
     [r0, r1].forEach(function(r){ g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.stroke(); });
   }
-  setInterval(function(){ trace(); if (body.getAttribute('data-lsa-mode') === 'deck') grooves(); }, 500);
+  setInterval(function(){ if (ppPodOn()) return; trace(); if (body.getAttribute('data-lsa-mode') === 'deck') grooves(); }, 500);
   // CC (captions and lyrics) and Back to video sit in the top bar, left of fullscreen and of any buttons the studio put
   // there, in every music layout: on the cover's corners they covered the record, the picture and each other. They go
   // back on the cover box when the player is closed, on a video, or on the classic page.
@@ -57796,7 +57845,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   }
   window.addEventListener('ppstudio', function(){ sig = ''; tick(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
-  setInterval(function(){ if (body.hasAttribute('data-pl-player')) tick(); }, 1000);
+  setInterval(function(){ if (body.hasAttribute('data-pl-player') && !ppPodOn()) tick(); }, 1000);
 })();
 </script>
 <!-- the visualizer in the music player layouts other than Disc -->
@@ -58011,7 +58060,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   var lv = new Float32Array(N), pulse = 0, beatAt = 0, waves = [], spinPh = 0, spinV = 0, lastT = 0, raf = 0;
   function playing(){ var b = $('play-btn'); return !!(b && b.classList.contains('is-playing')); }
   function wanted(){
-    if (!P || document.hidden || !window.__ppVizLevels) return false;
+    if (!P || document.hidden || ppPodOn() || !window.__ppVizLevels) return false;
     var L = window.__ppVizLevels(); if (!L || L.style === 'off') return false;
     return !body.classList.contains('pl-vlay') || !!L.video;      // round a video only with Visualizer > Show round videos
   }
@@ -58147,11 +58196,11 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     .observe(body, { attributes:true, attributeFilter:['data-lsa-mode', 'data-pl-player', 'class', 'data-lsa-art-frame', 'data-lsa-art-room'] });
   window.addEventListener('resize', function(){ setTimeout(tick, 120); });
   window.addEventListener('ppstudio', function(){ setTimeout(tick, 120); });
-  document.addEventListener('visibilitychange', kick);
+  document.addEventListener('visibilitychange', kick); window.addEventListener('pppodcover', kick);
   ['play', 'playing'].forEach(function(ev){ document.addEventListener(ev, kick, true); });
   { var pb = $('play-btn'); if (pb && window.MutationObserver) new MutationObserver(kick).observe(pb, { attributes:true, attributeFilter:['class'] }); }
   { var seg = $('viz-style-seg'); if (seg) seg.addEventListener('click', function(){ setTimeout(function(){ kick(); if (window.__ppVizPaint) window.__ppVizPaint(); }, 0); }); }
-  setInterval(function(){ if (body.hasAttribute('data-pl-player') || P) tick(); }, 500);
+  setInterval(function(){ if ((body.hasAttribute('data-pl-player') || P) && !ppPodOn()) tick(); }, 500);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
 })();
 </script>
@@ -58367,6 +58416,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   // while it plays, and on a paused video once per new frame (a seek), until the shape is known
   var lastT = -1;
   function wantSample(){
+    if (ppPodOn()) return false;
     if (!(body.classList.contains('pl-vlay') || body.classList.contains('pl-video')) || !body.hasAttribute('data-pl-player')) return false;
     if (!V.paused) return true;
     if (F.good >= 3 || V.currentTime === lastT) return false;
@@ -58752,6 +58802,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   }
   var tick = 0;
   setInterval(function(){
+    if (ppPodOn()) return;
     if (!body.hasAttribute('data-pl-player') || !(body.classList.contains('pl-vlay') || body.classList.contains('pl-video'))){ if (last !== '{}') { body.classList.remove('vl-placed'); setVars({}); } if (fpsKey || (fps && fps.parentNode === body)) fpsPlace(null); return; }
     tools(); place(); subSize(); ambient(false); if (++tick % 4 === 0) coverPic(false);
   }, 250);
@@ -62783,7 +62834,7 @@ body.su-meas #pp-customize{ z-index:1; } body.su-meas.cz-open #main{ visibility:
   function playing(){ var A = window.__ppApi; return !!(A && A.playing && A.playing()); }
   function own(k){ return S.own[k]; }
   function wants(){ return (S.set !== 'off' || Object.keys(S.own).some(function(k){ return S.own[k].m !== 'none'; }) || !!document.querySelector('[data-mo]')); }
-  function still(){ return document.hidden || calmQ.matches || body.classList.contains('pw-editing') || body.classList.contains('cz-open') || body.classList.contains('pp-lite'); }
+  function still(){ return document.hidden || ppPodOn() || calmQ.matches || body.classList.contains('pw-editing') || body.classList.contains('cz-open') || body.classList.contains('pp-lite'); }
   function seen(e){ var r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; }
   function hit(src){
     side = src === 'beat' ? !side : side; var open = body.hasAttribute('data-pl-player'), set = SETS[S.set] || {}, n = 0;
@@ -62805,7 +62856,7 @@ body.su-meas #pp-customize{ z-index:1; } body.su-meas.cz-open #main{ visibility:
     raf = requestAnimationFrame(tick);
   }
   function wake(){ if (!on && !still() && playing() && wants()){ on = true; raf = raf || requestAnimationFrame(tick); } }
-  timer = setInterval(wake, 700); document.addEventListener('visibilitychange', wake);
+  timer = setInterval(wake, 700); document.addEventListener('visibilitychange', wake); window.addEventListener('pppodcover', wake);
   window.PPMotion = { get:function(){ return JSON.parse(JSON.stringify(S)); }, set:function(v){ if (SETS[v] || v === 'off'){ S.set = v; save(); } }, hit:hit, on:function(){ return on; } };
 
   // ---------- its pages ----------
@@ -62979,6 +63030,9 @@ body.su-meas #pp-customize{ z-index:1; } body.su-meas.cz-open #main{ visibility:
 /* an alarm that rings has a screen of its own */
 body:has(> #pp-ringscreen:not([hidden])) #pp-pod{ display:none; }
 html.pp-pod #toast-stack{ visibility:hidden; }
+/* The app under it is not drawn until Pod mode is left. (content-visibility:hidden would also leave out its layout, but then
+   any change in it while a song plays makes Chrome ask for a new, empty frame of the page at the full rate of the screen.) */
+html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-own){ visibility:hidden !important; }
 #pp-pod *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; }
 #pp-pod button{ appearance:none; margin:0; border:0; padding:0; min-width:0; min-height:0; background:transparent; box-shadow:none; user-select:none; -webkit-user-select:none; outline:none; }
 #pp-pod-type{ position:fixed; left:0; top:0; width:1px; height:1px; opacity:0; border:0; padding:0; font-size:16px; }
@@ -63000,6 +63054,14 @@ html.pp-pod #toast-stack{ visibility:hidden; }
 .pod-pb{ position:relative; height:16px; border:2px solid var(--pi); }
 .pod-pb i{ position:absolute; left:0; top:0; bottom:0; background:var(--pi); }
 .pod-cov{ flex:none; width:116px; height:116px; outline:2px solid var(--pi); }
+/* lyrics on Now playing: the line before, the one being sung (two rows of it if need be), the one after */
+.pod-ly{ flex:0 0 96px; padding:0 4px; overflow:hidden; text-align:center; font-size:22px; line-height:24px; }
+.pod-sung{ height:48px; margin:0 -4px; padding:0 6px; display:flex; align-items:center; justify-content:center; }
+.pod-sung span{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; text-wrap:balance; font-size:27px; line-height:24px; }
+.pod-sung .m{ font-size:24px; line-height:22px; }
+.pod-sung .s{ font-size:19px; line-height:15px; -webkit-line-clamp:3; }
+.pod-sung .j{ font-size:21px; line-height:23px; }   /* full-width letters: taller, and fewer to a row */
+.pod-sung .j.s{ font-size:16px; line-height:16px; }
 .pod-pic{ position:absolute; left:0; top:0; width:100%; height:100%; background:#000; }
 .pod-px{ image-rendering:pixelated; }
 .pod-osd{ position:absolute; left:8px; right:8px; bottom:8px; padding:7px 10px 6px; background:var(--pl); border:2px solid var(--pi); font-size:23px; line-height:1.1; }
@@ -63041,9 +63103,11 @@ html.pp-pod #toast-stack{ visibility:hidden; }
 //   ppPodV1  { on, look, body, scr, px, fps, full, fit, speed, clicks, vib, touch, hold, side, subs }
 // Screens are a stack of { id, arg, name, sel, off }: LISTS makes the rows of a list, VIEWS names what is not a list.
 // render() writes the screen as HTML and patch() changes only what is different, so it can run as often as it likes.
-// Video: the page's own <video> is drawn small into a canvas (rVFC keeps a hidden video going). With Android's own video
-// player on, the player opens behind this layer and its picture is copied (html.pp-pod keeps the page solid: sendRect in
-// native-bridge.js).
+// Video: the page's own <video> is drawn small into a canvas (a hidden video goes on). With Android's own video
+// player on, that draws small behind this layer and its picture is copied (film(); sendRect in native-bridge.js).
+// This is the mode that has to use the least battery: the app under it is not drawn (pp-pod.css), what moves
+// there rests (ppPodOn(), event 'pppodcover'), and here the clock moves once a second (pace), a picture is drawn only when
+// it is another one, and the graphics chip makes the shades of a video (chip). Nothing here may run every frame.
 (function(){
   'use strict';
   if (window.__ppAlarmPage || !window.__ppApi) return;
@@ -63226,8 +63290,9 @@ html.pp-pod #toast-stack{ visibility:hidden; }
   // ---------- lyrics ----------
   var lyrKey = '', lyrNow = { rows:[], timed:false };
   function lyr(){
-    var t = song(), L = window.__ppLyrics, raw = t && L ? L.get(t.dbId) : ''; if (raw && typeof raw !== 'string') raw = raw.lrc || raw.text || '';
-    var k = (t ? t.dbId : '') + raw.length; if (k === lyrKey) return lyrNow; lyrKey = k;
+    // (asked at every drawing: get() opens every song's lyrics, so only for another song or after a change)
+    var t = song(), L = window.__ppLyrics, k = t && L ? t.dbId + '|' + L.version() : ''; if (k === lyrKey) return lyrNow; lyrKey = k;
+    var raw = k ? L.get(t.dbId) : ''; if (raw && typeof raw !== 'string') raw = raw.lrc || raw.text || '';
     var timed = [], plain = [];
     String(raw || '').split(/\r?\n/).forEach(function(l){
       var at = [], m, re = /\[(\d+):(\d+(?:[.:]\d+)?)\]/g; while ((m = re.exec(l))) at.push(+m[1] * 60 + parseFloat(m[2].replace(':', '.')));
@@ -63236,6 +63301,16 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     });
     timed.sort(function(a, b){ return a.t - b.t; });
     return (lyrNow = timed.length ? { rows:timed, timed:true } : { rows:plain, timed:false });
+  }
+  function long(s){ return String(s || '').replace(/[\u1100-\uffff]/g, 'xx').length; }   // (Japanese, Chinese and Korean letters are twice as wide)
+  // Words without times, on Now playing: they move along with the song, or from where a finger left them.
+  function wordsAt(){ var e = top(), n = lyr().rows.length, m = time(); if (e.lyOf === lyrKey) return e.ly; return m.d ? lim(Math.floor(m.t / m.d * n - 1.5), 0, Math.max(0, n - 3)) : 0; }
+  // The lyrics on Now playing: the line being sung with the ones round it, or a few lines of words without times
+  function words(){
+    var L = lyr(), r = L.rows, at, cut = function(x){ return '<div class="pod-cut">' + (x ? esc(x.s) : '&nbsp;') + '</div>'; };
+    if (!L.timed) return '<div class="pod-ly" data-tap="words"><div>' + r.slice(at = wordsAt(), at + 4).map(function(x){ return '<div>' + esc(x.s) + '</div>'; }).join('') + '</div></div>';
+    at = line(); var on = time().t + 0.15 >= r[0].t, n = long(r[at].s), k = wide ? 2 : 1, c = n > r[at].s.length ? (n > 46 * k ? 'j s' : n > 18 * k ? 'j' : '') : n > 78 ? 's' : n > (wide ? 44 : 26) ? 'm' : '';
+    return '<div class="pod-ly">' + cut(r[at - 1]) + '<div class="pod-sung' + (on ? ' pod-on' : '') + '"><span class="' + c + '">' + esc(r[at].s) + '</span></div>' + cut(r[at + 1]) + '</div>';
   }
   function line(){ var L = lyr(), s = time().t + 0.15, i = 0; if (!L.timed) return lim(top().sel, 0, L.rows.length - 1); while (i + 1 < L.rows.length && L.rows[i + 1].t <= s) i++; return i; }
 
@@ -63397,7 +63472,8 @@ html.pp-pod #toast-stack{ visibility:hidden; }
   function on(b){ return b ? ' pod-on' : ''; }
   function html(){
     var v = view(), e = top(), t = song(), m = time(), o = '', picture = v === 'video' || v === 'viz', vol = mode === 'vol', seek = mode === 'seek';
-    var d = m.d || (t && t.duration) || 0, pct = vol ? A.tune.vol() : d ? m.t / d * 100 : 0;
+    // the bar and both times step together, once a second (a short song's bar a few times more, so it does not jump)
+    var d = m.d || (t && t.duration) || 0, at = seek ? m.t : Math.floor(m.t * steps(d)) / steps(d), left2 = Math.max(0, Math.round(d) - Math.floor(m.t)), pct = vol ? A.tune.vol() : d ? at / d * 100 : 0;
     if (!picture){
       var b = Math.ceil(batt.level * 3), title = e.id === 'lyrics' && t ? t.title : e.name || NAMES[e.id] || '';
       o += '<div class="pod-bar"><svg width="18" height="18" viewBox="0 0 9 9" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="' + (playing() ? 'M1 0h2v1h2v1h2v1h1v3H7v1H5v1H3v1H1z' : 'M1 0h3v9H1zM5 0h3v9H5z') + '"></path></svg><span>' + esc(title) + '</span>' +
@@ -63409,11 +63485,13 @@ html.pp-pod #toast-stack{ visibility:hidden; }
         (l.length ? '' : '<div class="pod-row"><span>' + (EMPTY[e.id] || 'Nothing here yet') + '</span><span></span></div>') +
         (l.length > n ? '<div class="pod-sb"><i style="top:' + (f / l.length * 100).toFixed(2) + '%;height:' + Math.max(6, n / l.length * 100).toFixed(2) + '%"></i></div>' : '') + '</div>';
     } else if (v === 'now'){
-      var left = t ? waiting() : -1;
-      o += '<div class="pod-col" style="padding:10px 12px 12px"><div class="pod-2" style="font-size:22px;line-height:1"><span>' + (left > 0 ? left + ' more in the queue' : left ? '' : 'Last in the queue') + '</span><span>' + (t && t.kind === 'video' ? 'Has video' : '') + '</span></div>' +
-        '<div style="display:flex;gap:14px;align-items:center"><canvas class="pod-cov' + (P.full ? '' : ' pod-px') + '" data-tap="cover" data-pic="cover" width="' + (P.full ? 406 : Math.round(58 * P.px / 160)) + '" height="' + (P.full ? 406 : Math.round(58 * P.px / 160)) + '" role="img" aria-label="Album cover"></canvas>' +
-        '<div style="display:flex;flex-direction:column;gap:4px;font-size:23px;line-height:1.1;overflow:hidden"><span style="font-size:29px;line-height:1.05;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere">' + esc(t ? t.title : 'Nothing playing') + '</span><span class="pod-cut">' + esc(t ? t.artist : '') + '</span><span class="pod-cut">' + esc(t ? t.album : '') + '</span></div></div>' +
-        '<div data-tap="bar">' + bar(pct) + '<div class="pod-2" style="margin-top:4px;font-size:24px;line-height:1"><span>' + (vol ? 'Volume' : clock(m.t)) + '</span><span>' + (seek ? 'Seek' : '') + '</span><span>' + (vol ? A.tune.vol() : '-' + clock(d - m.t)) + '</span></div></div></div>';
+      // With lyrics on the upright screen the cover is smaller, the title keeps to one line and the queue line moves between the times.
+      var left = t ? waiting() : -1, ly = !!lyr().rows.length, less = ly && !wide, S = less ? 72 : 116, cw = P.full ? S * 3.5 : Math.round(S / 2 * P.px / 160), film = t && t.kind === 'video' ? 'Has video' : '';
+      left = left > 0 ? left + ' more in the queue' : left ? '' : 'Last in the queue';
+      o += '<div class="pod-col" style="padding:10px 12px 12px">' + (less ? '' : '<div class="pod-2" style="font-size:22px;line-height:1"><span>' + left + '</span><span>' + film + '</span></div>') +
+        '<div style="display:flex;gap:14px;align-items:center"><canvas class="pod-cov' + (P.full ? '' : ' pod-px') + '" style="width:' + S + 'px;height:' + S + 'px" data-tap="cover" data-pic="cover" width="' + cw + '" height="' + cw + '" role="img" aria-label="Album cover"></canvas>' +
+        '<div style="display:flex;flex-direction:column;gap:' + (less ? '1px;font-size:21px;line-height:1' : '4px;font-size:23px;line-height:1.1') + ';overflow:hidden"><span ' + (less ? 'class="pod-cut" style="font-size:27px"' : 'style="font-size:29px;line-height:1.05;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere"') + '>' + esc(t ? t.title : 'Nothing playing') + '</span><span class="pod-cut">' + esc(t ? t.artist : '') + '</span><span class="pod-cut">' + esc(t ? t.album : '') + '</span></div></div>' + (ly ? words() : '') +
+        '<div data-tap="bar">' + bar(pct) + '<div class="pod-2" style="margin-top:4px;font-size:24px;line-height:1"><span>' + (vol ? 'Volume' : clock(m.t)) + '</span><span' + (seek || !less ? '' : ' style="font-size:20px;line-height:24px"') + '>' + (seek ? 'Seek' : less && !vol ? film || left : '') + '</span><span>' + (vol ? A.tune.vol() : '-' + clock(left2)) + '</span></div></div></div>';
     } else if (picture){
       var big = v === 'video' && P.full, W = wide ? 192 : 160, k = big ? pics() : v === 'video' ? P.px / 160 : 1, show = v === 'viz' ? mode !== 'time' : osd, sub = v === 'video' && P.subs ? subs() : '';
       o += '<canvas class="pod-pic' + (big ? '' : ' pod-px') + '" data-tap="picture" data-pic="' + v + '" width="' + Math.round(W * k) + '" height="' + Math.round(128 * k) + '" role="img" aria-label="' + (v === 'viz' ? 'Bars moving to the music' : 'Video') + '"></canvas>' +
@@ -63454,7 +63532,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
       if (!x) a.appendChild(y);
       else {
         var nx = x.nextSibling;
-        if (x.nodeName !== y.nodeName) a.replaceChild(y, x);
+        if (x.nodeName !== y.nodeName || (x.dataset && x.dataset.pic !== y.dataset.pic)) a.replaceChild(y, x);
         else if (x.nodeType === 3){ if (x.data !== y.data) x.data = y.data; }
         else {
           var i, at = x.attributes; for (i = at.length - 1; i >= 0; i--) if (!y.hasAttribute(at[i].name)) x.removeAttribute(at[i].name);
@@ -63467,9 +63545,26 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     }
     while (x){ n = x.nextSibling; a.removeChild(x); x = n; }
   }
+  // What the app does by itself (time, the queue, a sleep timer) is looked at once a second, right as the second changes, and
+  // more often only where words follow the sound. Play, pause, a seek and a new song say so themselves (build).
+  function steps(d){ return d > 0 ? lim(Math.ceil(84 / d), 1, 4) : 1; }
+  var paceT = 0, paceAt = 0;
+  function pace(){
+    if (!P.on || document.hidden){ clearTimeout(paceT); paceT = 0; return; }
+    var v = view(), w = 1000, n = performance.now();
+    if (playing()){
+      if (v === 'video' && P.subs) w = 250;
+      else if (v !== 'viz'){ var m = time(), k = v === 'now' || v === 'video' ? steps(m.d) : 1, r = Math.max(0.1, (A.media && A.media().playbackRate) || 1); w = (1 - m.t * k % 1) / k;
+        if ((v === 'now' || v === 'lyrics') && lyr().timed){ var x = lyr().rows.find(function(l){ return l.t - 0.15 > m.t; }); if (x) w = Math.min(w, x.t - 0.15 - m.t); }   // (line() is that much early)
+        w = lim(w / r * 1000 + 15, 60, 1000); }
+    }
+    if (paceT && paceAt <= n + w && paceAt > n) return;
+    clearTimeout(paceT); paceAt = n + w; paceT = setTimeout(function(){ paceT = 0; moved(); }, w);
+  }
   var lastHtml = '', tpl = document.createElement('template');
   function render(){
-    if (!P.on || !el) return;
+    if (!P.on || !el || document.hidden) return;
+    pace();
     var h = html(); if (h !== lastHtml){ lastHtml = h; tpl.innerHTML = h; patch(lcd, tpl.content); }
     var c = lcd.querySelector('canvas'), k = c ? c.dataset.pic : '';
     if (k === 'cover') cover(c); else if (k) film(c);
@@ -63495,17 +63590,42 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     if (s !== pic.src){ var im = pic.img = s ? new Image() : null; pic.src = s; if (im){ im.onload = function(){ im._ok = 1; render(); }; im.src = s; } }
     return pic.img && pic.img._ok ? pic.img : null;
   }
+  // The part of a picture that is the cover: a square from its middle, without see-through edges and without bars round it
+  // (the app cuts those away everywhere else too). Looked at once, small.
+  function middle(im){
+    if (im._cut) return im._cut;
+    var W = im.naturalWidth, H2 = im.naturalHeight, r = { x:0, y:0, w:W, h:H2 };
+    try {
+      var k = 96 / Math.max(W, H2), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H2 * k)), n = document.createElement('canvas'), g = n.getContext('2d', { willReadFrequently:true });
+      n.width = w; n.height = h; g.drawImage(im, 0, 0, w, h);
+      var d = g.getImageData(0, 0, w, h).data, x0 = w, y0 = h, x1 = -1, y1 = -1, x, y;
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 127){ x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      if (x1 - x0 > 7 && y1 - y0 > 7){
+        var bw = x1 - x0 + 1, bh = y1 - y0 + 1, b = window.PPThumbs && PPThumbs.bars(g.getImageData(x0, y0, bw, bh).data, bw, bh) || { x:0, y:0, w:1, h:1 };
+        r = { x:(x0 + b.x * bw) / w * W, y:(y0 + b.y * bh) / h * H2, w:b.w * bw / w * W, h:b.h * bh / h * H2 };
+      }
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}   // (a picture from the web that may not be read)
+    var s = Math.min(r.w, r.h), in1 = r.w < W || r.h < H2 ? s * 0.02 : 0;   // a cut is only as sharp as the small copy: none of the edge comes along
+    return (im._cut = { x:r.x + (r.w - s + in1) / 2, y:r.y + (r.h - s + in1) / 2, s:s - in1 });
+  }
   function cover(c){
     var im = art(), w = c.width, k = [pic.src, !!im, w, screenName(), P.full || depth()].join('|'); if (c._k === k) return; c._k = k;
     var g = c.getContext('2d', { willReadFrequently:true }); g.imageSmoothingQuality = 'high';
-    if (im){ var s = Math.min(im.naturalWidth, im.naturalHeight); g.drawImage(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s, 0, 0, w, w); }
+    // the paper first: where a picture is see-through, what was drawn before it (the note) would show
+    if (im){ var m = middle(im); g.fillStyle = screen().pal && !P.full ? '#fff' : screen().v.pl; g.fillRect(0, 0, w, w); g.drawImage(im, m.x, m.y, m.s, m.s, 0, 0, w, w); }
     else { var u = w / 58; g.fillStyle = '#d5d8d2'; g.fillRect(0, 0, w, w); g.fillStyle = '#20302f'; [[20, 14, 4, 26], [38, 10, 4, 26], [20, 12, 22, 6], [12, 36, 12, 8], [30, 32, 12, 8]].forEach(function(r){ g.fillRect(r[0] * u, r[1] * u, r[2] * u, r[3] * u); }); }
     if (!P.full) dither(g, w, w, depth());
   }
-  // One loop draws whatever moves on the screen. A video frame is asked for (rVFC), so nothing is drawn twice.
-  var run = 0, opened = false;
-  function film(c){ if (film.c === c && film.k === c.dataset.pic + c.width) { if (c.dataset.pic === 'video' && !playing()) frame(c); return; } film.c = c; film.k = c.dataset.pic + c.width; loop(++run); }
+  // One loop draws whatever moves on the screen, and while the picture stands still it rests (film.rest) until wake().
+  var run = 0;
+  function film(c){
+    var k = c.dataset.pic + c.width;
+    if (film.c === c && film.k === k){ if (c.dataset.pic === 'video') again(c); return; }
+    if (film.c !== c) drop(film.c);
+    film.c = c; film.k = k; film.rest = 0; film.until = performance.now() + 1500; film.look = look(c); loop(++run);
+  }
   function live(c, id){ return id === run && P.on && c.isConnected; }
+  function wake(ms){ film.until = Math.max(film.until || 0, performance.now() + ms); if (film.rest && film.rest === run && film.c){ film.rest = 0; loop(run); } }
   function native(){ var N = window.PPNative; return !!(N && N.videoActive && N.videoActive()); }
   // How long until the next frame is due (0: draw now), at the chosen frame rate
   var due = 0;
@@ -63515,19 +63635,30 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     if (n < due - 5) return due - n;
     due = Math.max(due + step, n + step / 2); return 0;
   }
+  // Android's own video player draws behind this layer, only as large as the copy made of it needs (sendRect in
+  // native-bridge.js asks for this width; 0 while no video is on the screen)
+  function copyW(){ return P.full ? 720 : Math.max(320, film.c ? film.c.width : P.px); }
+  function want(){ return P.on && top().id === 'video' && native() ? Math.min(1440, copyW() * 2) : 0; }
+  var rectWas = 0;
+  function rect(){ var w = want(); if (w !== rectWas){ rectWas = w; if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect(); if (w) wake(1500); } }
   function loop(id){
-    var c = film.c; if (!live(c, id)){ if (id === run) film.c = null; return; }
-    if (document.hidden){ setTimeout(loop, 400, id); return; }
-    if (c.dataset.pic === 'viz'){ viz(c); setTimeout(loop, 66, id); return; }
+    var c = film.c; if (!live(c, id)){ if (id === run){ drop(c); film.c = null; } return; }
+    var kind = c.dataset.pic;
+    if (document.hidden){ film.rest = id; return; }
+    if (kind === 'viz'){ if (viz(c) || playing()) setTimeout(loop, 66, id); else film.rest = id; return; }
+    if (!playing() && c._any && performance.now() > film.until){ film.rest = id; return; }   // a paused picture is drawn once
     if (native()){
-      if (!opened && H.playerOpen && !H.playerOpen()){ opened = true; H.openPlayer(); }
-      var ms = wait(); if (ms){ setTimeout(loop, ms, id); return; }
-      PPNative.snapshot({ w:P.full ? 720 : Math.max(320, c.width) }).then(createImageBitmap).then(function(b){ if (live(c, id)) draw(c, b, b.width, b.height, true); b.close(); film.miss = 0; loop(id); }, function(){ film.miss = (film.miss || 0) + 1; if (film.miss > 8) still(c); setTimeout(loop, 300, id); });
+      rect(); var ms = wait(); if (ms){ setTimeout(loop, ms, id); return; }
+      PPNative.snapshot({ w:copyW() }).then(createImageBitmap).then(function(b){ if (live(c, id)) draw(c, b, b.width, b.height, true); b.close(); film.miss = 0; if (playing()) loop(id); else setTimeout(loop, 200, id); }, function(){ film.miss = (film.miss || 0) + 1; if (film.miss > 8) still(c); setTimeout(loop, 300, id); });
       return;
     }
     var v = $('video-el'); if (!v || v.paused || !wait()) frame(c);
-    var done = false, next = function(){ if (!done){ done = true; loop(id); } };
-    if (v && v.requestVideoFrameCallback && !v.paused){ v.requestVideoFrameCallback(next); setTimeout(next, 250); } else setTimeout(next, 100);
+    if (!v || v.paused) return void setTimeout(loop, 100, id);
+    // At a set number of frames a second the clock is enough. Asking the video for its next frame (rVFC) makes Chrome run
+    // the page at the full rate of the screen until it comes, so that is only for as many frames as the video has.
+    if (P.fps || !v.requestVideoFrameCallback) return void setTimeout(loop, P.fps ? Math.max(4, due - performance.now()) : 33, id);
+    var t = 0, done = false, next = function(){ if (!done){ done = true; clearTimeout(t); loop(id); } };
+    v.requestVideoFrameCallback(next); t = setTimeout(next, 250);
   }
   function frame(c){
     if (native()) return;
@@ -63536,33 +63667,97 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     if (w && h && (s !== v || v.readyState >= 2)) draw(c, s, w, h); else if (!c._any) still(c);
   }
   function still(c){ var im = art(); if (im) draw(c, im, im.naturalWidth, im.naturalHeight); }
+  // What a picture is drawn with: when that changes, the one that is there is drawn again
+  function look(c){ return [c.width, c.height, P.fit, P.full || depth(), screenName()].join('|'); }
+  function again(c){ var k = look(c); if (k === film.look) return; film.look = k; if (c._gl && c._any) paint(c); else wake(300); }
   function draw(c, s, sw, sh, crop){
-    var W = c.width, H2 = c.height, g = c.getContext('2d', { willReadFrequently:true }), sx = 0, sy = 0;
+    var g = chip(c); if (g === false) return;
     // Android's copy is of its whole box: leave out the black round the picture
+    var sx = 0, sy = 0, tw = sw, th = sh;
     if (crop){ var a = $('video-el'), r = a && a.videoWidth ? a.videoWidth / a.videoHeight : 0; if (r){ if (sw / sh > r * 1.02){ var nw = sh * r; sx = (sw - nw) / 2; sw = nw; } else if (sw / sh < r / 1.02){ var nh = sw / r; sy = (sh - nh) / 2; sh = nh; } } }
-    var fill = P.fit === 'Fill' && sw > sh, k = (fill ? Math.max : Math.min)(W / sw, H2 / sh), w = Math.round(sw * k), h = Math.round(sh * k);
-    g.fillStyle = '#000'; g.fillRect(0, 0, W, H2); g.imageSmoothingQuality = 'medium';
-    try { g.drawImage(s, sx, sy, sw, sh, Math.round((W - w) / 2), Math.round((H2 - h) / 2), w, h); } catch(e){globalThis.ppCaught&&ppCaught(e); return; }
-    c._any = 1; if (!P.full) dither(g, W, H2, depth());
-  }
-  var peaks = [];
-  function viz(c){
-    var w = c.width, h = c.height, g = c.getContext('2d', { willReadFrequently:true }), n = Math.floor(w / 8), b = null;
-    window.__ppVizWant = performance.now(); try { b = window.__ppVizLevels().bands; } catch(e){globalThis.ppCaught&&ppCaught(e);}
-    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
-    for (var i = 0; i < n; i++){
-      var v = b && b.length ? b[Math.floor(i / n * b.length * 0.85)] || 0 : 0, y = playing() ? Math.round((h - 12) * lim(v, 0, 1) / 5) : 0;
-      peaks[i] = Math.max(y, (peaks[i] || 0) - 0.35);
-      for (var j = 0; j < y; j++){ g.fillStyle = j > 15 ? '#d2452d' : j > 9 ? '#e88a2a' : '#1c4a7c'; g.fillRect(i * 8 + 1, h - 6 - j * 5, 6, 4); }
-      g.fillStyle = '#101418'; g.fillRect(i * 8 + 1, h - 6 - Math.round(peaks[i]) * 5, 6, 2);
+    if (g){
+      try { g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, s); } catch(e){globalThis.ppCaught&&ppCaught(e); return noChip(c); }   // (a video from the web that may not be read)
+      c._src = [sx, sy, sw, sh, tw, th]; c._any = 1; paint(c); return;
     }
-    dither(g, w, h, '512');
+    var W = c.width, H2 = c.height, x = c.getContext('2d', { willReadFrequently:true }), p = fitted(sw, sh, W, H2);
+    x.fillStyle = '#000'; x.fillRect(0, 0, W, H2); x.imageSmoothingQuality = 'medium';
+    try { x.drawImage(s, sx, sy, sw, sh, p[0], p[1], p[2], p[3]); } catch(e){globalThis.ppCaught&&ppCaught(e); return; }
+    c._any = 1; if (!P.full) dither(x, W, H2, depth());
+  }
+  function fitted(sw, sh, W, H2){ var fill = P.fit === 'Fill' && sw > sh, k = (fill ? Math.max : Math.min)(W / sw, H2 / sh), w = Math.round(sw * k), h = Math.round(sh * k); return [Math.round((W - w) / 2), Math.round((H2 - h) / 2), w, h]; }
+  // The graphics chip draws the video: it makes it small (the middle of a few spots for each dot) and gives it the same
+  // shades, in the same pattern, as dither(). On the processor each frame first had to be fetched back from the chip whole.
+  var VSH = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}';
+  var FSH = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' +
+    'uniform sampler2D t;uniform vec4 D;uniform vec4 S;uniform float H;uniform vec2 N;uniform vec4 Q;uniform vec3 P[4];' +
+    'float two(vec2 a){return 2.0*a.x+3.0*a.y-4.0*a.x*a.y;}' +                                          // the 4 x 4 pattern of BAYER
+    'void main(){vec2 q=vec2(gl_FragCoord.x,H-gl_FragCoord.y),u=(q-D.xy)/D.zw;vec3 c=vec3(0.0);' +
+    'if(u.x>0.0&&u.y>0.0&&u.x<1.0&&u.y<1.0){vec2 k=S.zw/D.zw,o=S.xy+u*S.zw-k*0.5;' +
+      'for(int y=0;y<8;y++){if(float(y)>=N.y)break;for(int x=0;x<8;x++){if(float(x)>=N.x)break;c+=texture2D(t,o+k*(vec2(float(x),float(y))+0.5)/N).rgb;}}c/=N.x*N.y;}' +
+    'vec2 g=floor(q),a=mod(g,2.0),b=floor(mod(g,4.0)/2.0);float e=(4.0*two(a)+two(b)+0.5)/16.0;' +
+    'if(Q.x>1.5){float l=floor(dot(c,vec3(0.35,0.5,0.15))*3.0+e);c=l<0.5?P[0]:l<1.5?P[1]:l<2.5?P[2]:P[3];}' +
+    'else if(Q.x>0.5){c=min(Q.yzw,floor(c*Q.yzw+e))/Q.yzw;}' +
+    'gl_FragColor=vec4(c,1.0);}';
+  var chipOff = false, lost = 0;
+  function chip(c){   // the canvas's WebGL, null: draw it the plain way, false: not now
+    if (c._gl) return c._gl.isContextLost() ? false : c._gl;
+    if (chipOff || c._flat) return null;
+    var g = null; try { g = c.getContext('webgl', { alpha:false, antialias:false, depth:false, stencil:false, powerPreference:'low-power' }); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    if (!g){ chipOff = true; return null; }
+    try {
+      var pr = g.createProgram(), add = function(type, src){ var s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s); if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw new Error('pod shader: ' + g.getShaderInfoLog(s)); g.attachShader(pr, s); };
+      add(g.VERTEX_SHADER, VSH); add(g.FRAGMENT_SHADER, FSH); g.linkProgram(pr); if (!g.getProgramParameter(pr, g.LINK_STATUS)) throw new Error('pod program: ' + g.getProgramInfoLog(pr));
+      g.useProgram(pr); c._u = {}; ['D', 'S', 'H', 'N', 'Q', 'P'].forEach(function(n){ c._u[n] = g.getUniformLocation(pr, n); });
+      g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+      var at = g.getAttribLocation(pr, 'p'); g.enableVertexAttribArray(at); g.vertexAttribPointer(at, 2, g.FLOAT, false, 0, 0);
+      g.bindTexture(g.TEXTURE_2D, g.createTexture());
+      [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]].forEach(function(x){ g.texParameteri(g.TEXTURE_2D, x[0], x[1]); });
+    } catch(e){globalThis.ppCaught&&ppCaught(e); return noChip(c); }
+    // the chip's memory can be taken back while the app is away: a new canvas then, and after a few times the plain way
+    c.addEventListener('webglcontextlost', function(){ if (!c.isConnected || film.c !== c) return; if (++lost > 3) chipOff = true; anew(c); });
+    return (c._gl = g);
+  }
+  function noChip(c){ chipOff = true; anew(c); return false; }
+  function anew(c){ c.remove(); lastHtml = ''; setTimeout(render, 0); }
+  function drop(c){ if (c && c._gl){ var x = c._gl.getExtension('WEBGL_lose_context'), g = c._gl; c._gl = null; c._flat = 1; if (x && !g.isContextLost()) x.loseContext(); } }
+  function paint(c){
+    var g = c._gl, u = c._u, s = c._src, W = c.width, H2 = c.height, p = fitted(s[2], s[3], W, H2), pal = P.full ? null : screen().pal, d = P.full ? 'All' : depth();
+    var n = function(a, b){ return lim(Math.ceil(a / b / 3), 1, 8); }, q = pal ? [2, 0, 0, 0] : d === 'All' ? [0, 1, 1, 1] : d === '65K' ? [1, 31, 63, 31] : [1, 7, 7, 7];
+    g.viewport(0, 0, W, H2); g.uniform4f(u.D, p[0], p[1], p[2], p[3]); g.uniform4f(u.S, s[0] / s[4], s[1] / s[5], s[2] / s[4], s[3] / s[5]); g.uniform1f(u.H, H2);
+    g.uniform2f(u.N, n(s[2], p[2]), n(s[3], p[3])); g.uniform4f(u.Q, q[0], q[1], q[2], q[3]);
+    var f = new Float32Array(12); if (pal) pal.forEach(function(x, i){ for (var k = 0; k < 3; k++) f[i * 3 + k] = x[k] / 255; }); g.uniform3fv(u.P, f);
+    g.drawArrays(g.TRIANGLES, 0, 3);
+  }
+  // The visualizer: all its bars lit, the empty screen and the peaks' color are each made once in the screen's shades, and
+  // only a column that changed is copied from them. True while something still moves.
+  var peaks = [], vz = null;
+  function vizArt(w, h){
+    var k = [w, h, screenName()].join('|'); if (vz && vz.k === k) return vz;
+    var make = function(paper, bars){ var x = document.createElement('canvas'); x.width = w; x.height = h; var g = x.getContext('2d', { willReadFrequently:true }); g.fillStyle = paper; g.fillRect(0, 0, w, h);
+      if (bars) for (var i = 0; i * 8 + 8 <= w; i++) for (var j = 0; h - 6 - j * 5 > 0; j++){ g.fillStyle = j > 15 ? '#d2452d' : j > 9 ? '#e88a2a' : '#1c4a7c'; g.fillRect(i * 8 + 1, h - 6 - j * 5, 6, 4); }
+      dither(g, w, h, '512'); return x; };
+    return (vz = { k:k, none:make('#fff'), lit:make('#fff', 1), peak:make('#101418') });
+  }
+  function viz(c){
+    var w = c.width, h = c.height, g = c.getContext('2d'), n = Math.floor(w / 8), b = null, on = playing(), A2 = vizArt(w, h), moves = false;
+    if (c._art !== A2){ c._art = A2; c._cols = []; g.imageSmoothingEnabled = false; g.drawImage(A2.none, 0, 0); }
+    if (on){ window.__ppVizWant = performance.now(); try { b = window.__ppVizLevels().bands; } catch(e){globalThis.ppCaught&&ppCaught(e);} }
+    for (var i = 0; i < n; i++){
+      var v = b && b.length ? b[Math.floor(i / n * b.length * 0.85)] || 0 : 0, y = on ? Math.round((h - 12) * lim(v, 0, 1) / 5) : 0;
+      peaks[i] = Math.max(y, (peaks[i] || 0) - 0.35); if (peaks[i] > 0) moves = true;
+      var p = Math.round(peaks[i]), k = y * 100 + p; if (c._cols[i] === k) continue; c._cols[i] = k;
+      var x = i * 8, line = y ? h - 6 - (y - 1) * 5 : h;
+      if (line > 0) g.drawImage(A2.none, x, 0, 8, line, x, 0, 8, line);
+      if (y) g.drawImage(A2.lit, x, line, 8, h - line, x, line, 8, h - line);
+      var t = h - 6 - p * 5; if (t >= 0) g.drawImage(A2.peak, x + 1, t, 6, 2, x + 1, t, 6, 2);
+    }
+    return moves;
   }
   // The song changed, or the screen did: a song has no video screen, and Android's player is only open behind it.
   function moved(){
     var t = song();
     if (top().id === 'video' && t && t.kind !== 'video'){ top().id = 'now'; mode = 'time'; osd = true; }
-    if (opened && top().id !== 'video'){ opened = false; if (H.playerOpen && H.playerOpen()) H.closePlayer(); }
+    rect();
     render();
   }
 
@@ -63582,10 +63777,11 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     var dx = (e.clientX - t.x) / zoom, dy = (e.clientY - t.y) / zoom, v = view();
     if (!t.moved){ if (Math.hypot(dx, dy) < 10) return; t.moved = true; }
     if (t.bar) return jump(e);
-    var M = v === 'mix' ? MIX[t.at.arg] : null, size = v === 'list' ? 40 : v === 'text' ? 32 : v === 'lyrics' ? 46 : v === 'letters' ? 38 : M ? 138 / (M.hi - M.lo) : v === 'dial' ? (/^(screen|body|fps)$/.test(t.at.arg) ? 40 : 16) : 0;
+    var M = v === 'mix' ? MIX[t.at.arg] : null, size = t.what === 'words' ? 24 : v === 'list' ? 40 : v === 'text' ? 32 : v === 'lyrics' ? 46 : v === 'letters' ? 38 : M ? 138 / (M.hi - M.lo) : v === 'dial' ? (/^(screen|body|fps)$/.test(t.at.arg) ? 40 : 16) : 0;
     if (!size || (M && t.what !== 'band')) return;
     var n = Math.trunc((v === 'letters' ? -dx : -dy) / size), d = n - t.done; if (!d) return; t.done = n;
     if (M){ var g = M.get(); M.set(band, lim(g[band] + d, M.lo, M.hi)); clack(); return render(); }
+    if (t.what === 'words'){ var at = lim(wordsAt() + d, 0, Math.max(0, lyr().rows.length - 3)); t.at.ly = at; t.at.lyOf = lyrKey; return render(); }
     if (v !== 'list') return turn(d);
     var len = rows().length, fit = fits(); if (len <= fit) return;
     var was = first(len), off = lim(t.off + n, 0, len - fit); if (off === was) return;
@@ -63659,11 +63855,13 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
     el.addEventListener('mousedown', function(e){ e.preventDefault(); });   // a tap's own mouse press would close the keyboard again
     window.addEventListener('resize', function(){ if (P.on && document.activeElement !== typer) place(); });
-    document.addEventListener('visibilitychange', function(){ if (!document.hidden) render(); });
+    document.addEventListener('visibilitychange', function(){ if (document.hidden) return clearTimeout(paceT), paceT = 0; if (P.on){ moved(); wake(600); } });
+    // the app's player says when it plays, pauses, moves or takes another song
+    var said = 0, hear = function(e){ if (!P.on) return; if (e.type !== 'ratechange' && e.type !== 'ended') wake(e.type === 'pause' ? 300 : 900); if (!said) said = setTimeout(function(){ said = 0; moved(); }, 0); };
+    ['audio', 'video-el'].forEach(function(id){ var m = $(id); if (m) ['play', 'playing', 'pause', 'ended', 'seeked', 'loadedmetadata', 'loadeddata', 'ratechange'].forEach(function(n){ m.addEventListener(n, hear); }); });
     // what the app says in its own messages is said on the small screen
     var ts = $('toast-stack'); if (ts) new MutationObserver(function(l){ if (!P.on) return; l.forEach(function(m){ [].forEach.call(m.addedNodes, function(n){ if (n.nodeType === 1 && n.textContent.trim()) say(n.textContent.trim().slice(0, 90)); }); }); }).observe(ts, { childList:true });
     if (navigator.getBattery) navigator.getBattery().then(function(b){ batt = b; b.addEventListener('levelchange', render); }).catch(function(){});
-    setInterval(function(){ if (P.on && !document.hidden) moved(); }, 250);
   }
   function place(){
     if (!el || !P.on) return;
@@ -63686,18 +63884,19 @@ html.pp-pod #toast-stack{ visibility:hidden; }
   }
 
   // ---------- going in and out ----------
+  function covers(on){ ROOT.classList.toggle('pp-pod', on); try { window.dispatchEvent(new Event('pppodcover')); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
   function begin(){
     if (!el) build();
-    P.on = true; ROOT.classList.add('pp-pod'); el.hidden = false; stack = [{ id:'main', sel:2 }]; mode = 'time'; msg = '';   // (on Music)
+    P.on = true; covers(true); el.hidden = false; stack = [{ id:'main', sel:2 }]; mode = 'time'; msg = '';   // (on Music)
     if (song() && playing()) stack.push({ id:'now', sel:0 });
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
     dress(); place();
   }
   function enter(){ if (P.on && el && !el.hidden) return; begin(); save(); }
   function off(){
-    if (!P.on) return; if (opened){ opened = false; if (H.playerOpen && H.playerOpen()) H.closePlayer(); }
-    P.on = false; save(); ROOT.classList.remove('pp-pod'); el.hidden = true; run++; film.c = null;
-    window.dispatchEvent(new Event('pppod'));
+    if (!P.on) return;
+    P.on = false; save(); el.hidden = true; run++; rectWas = 0; drop(film.c); film.c = null; clearTimeout(paceT); paceT = 0; lastHtml = ''; lcd.textContent = '';
+    covers(false); window.dispatchEvent(new Event('pppod'));
     var m = document.querySelector('meta[name="theme-color"]'); if (m && themeWas !== null) m.content = themeWas; themeWas = null;
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
   }
@@ -63711,7 +63910,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     if (did){ e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
-  window.PPPod = { enter:enter, leave:off, on:function(){ return !!P.on; }, back:phoneBack, look:function(k){ if (k && SKINS[k]){ P.look = k; save(); if (el) dress(); } return P.look; }, _:{ stack:function(){ return stack; }, rows:rows, turn:turn, press:press, key:key, hold:hold, P:P } };
+  window.PPPod = { enter:enter, leave:off, on:function(){ return !!P.on; }, full:function(){ return !!P.full; }, film:want, back:phoneBack, look:function(k){ if (k && SKINS[k]){ P.look = k; save(); if (el) dress(); } return P.look; }, _:{ stack:function(){ return stack; }, rows:rows, turn:turn, press:press, key:key, hold:hold, P:P } };
   if (P.on) begin();
 })();
 </script>
