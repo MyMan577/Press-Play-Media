@@ -1085,7 +1085,7 @@
   html:has(body.pp-refined), body.pp-refined{ font-family:'Plus Jakarta Sans','Inter',-apple-system,'Segoe UI',Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
   body.pp-refined{ --line:var(--g-2b2d35,#2b2d35); --r-line:rgba(255,255,255,.09); --r-line-strong:rgba(255,255,255,.14);
     --r-card:linear-gradient(180deg,var(--g-1d1f26,#1d1f26) 0%,var(--g-16171c,#16171c) 100%); --r-shadow:0 1px 0 rgba(255,255,255,.05) inset, 0 12px 32px -12px rgba(0,0,0,.65);
-    --r-spring:cubic-bezier(.3,1.45,.45,1); --r-ease:cubic-bezier(.2,.8,.2,1); }
+    --r-spring:cubic-bezier(.3,1.45,.45,1); --r-ease:cubic-bezier(.25,.5,.2,1); }
   body.pp-refined .ph-app-title{ font-size:24px; font-weight:800; letter-spacing:-.025em; }
   body.pp-refined #sidebar-header h1{ font-size:20px; font-weight:800; letter-spacing:-.02em; padding-right:110px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   body.pp-refined .ph-sec-head h2{ font-size:18px; font-weight:750; letter-spacing:-.015em; }
@@ -1203,6 +1203,20 @@
   @starting-style{
     body.pp-refined.player-layout[data-pl-player] #pl-back, body.pp-refined.player-layout[data-pl-player] #menu-btn, body.pp-refined.player-layout[data-pl-player] #immersive-btn{ opacity:0; scale:.5; }
   }
+
+  /* the music page comes up from further down (a video keeps to a short rise: its picture is drawn by Android, which does not move with the page) */
+  body.pp-refined.player-layout:not(.pl-video):not([data-pl-player]) #main{ translate:0 32%; transition-duration:.28s, .34s, 0s; transition-delay:0s, 0s, .34s; }
+  @starting-style{ body.pp-refined.player-layout:not(.pl-video)[data-pl-player] #main{ opacity:0; translate:0 32%; } }
+
+  /* sliding between pages (slideRun in player-layout.js): the old page and the new one side by side; all else stays put */
+  html.pp-slide::view-transition{ pointer-events:none; }
+  html.pp-slide::view-transition-group(*), html.pp-slide::view-transition-new(*){ animation:none; }
+  html.pp-slide::view-transition-old(*){ animation:none; display:none; }
+  html.pp-slide::view-transition-image-pair(pp-page){ isolation:auto; }
+  html.pp-slide::view-transition-old(pp-page){ display:block; mix-blend-mode:normal; animation:pp-slide-out .38s cubic-bezier(.3,.35,.15,1) both; }
+  html.pp-slide::view-transition-new(pp-page){ mix-blend-mode:normal; animation:pp-slide-in .38s cubic-bezier(.3,.35,.15,1) both; }
+  @keyframes pp-slide-out{ to{ transform:translateX(calc(var(--slide) * -100%)); } }
+  @keyframes pp-slide-in{ from{ transform:translateX(calc(var(--slide) * 100%)); } }
 
   /* tab bar and mini-player slide away and back instead of blinking */
   body.pp-refined.player-layout #pl-tabbar{ transition:translate .42s var(--r-ease), opacity .25s, display .32s allow-discrete; }
@@ -1446,23 +1460,28 @@
     max-height:40dvh; overflow-y:auto; overscroll-behavior:contain; --ph-l:0px; --ph-r:0px; }
   body.player-layout[data-pl-player]:not(.pl-video).pw-has-player-top.pw-editing #pw-player-top{ top:calc(var(--cv-t, 6px) + 74px); overflow:visible; max-height:none; }
   /* with widgets in the player, the cover takes only the room that is left between them */
-  body.player-layout[data-pl-player]:not(.pl-video):is(.pw-has-player-top, .pw-has-player-zone) #main{
+  body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)):is(.pw-has-player-top, .pw-has-player-zone) #main{
     padding-top:calc(52px + var(--pw-top-h, 0px) + 8px); padding-bottom:calc(var(--cv-ctl-h, 150px) + 22px); }
-  body.player-layout[data-pl-player]:not(.pl-video):is(.pw-has-player-top, .pw-has-player-zone) #viz-wrap{
+  body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)):is(.pw-has-player-top, .pw-has-player-zone) #viz-wrap{
     width:min(86vw, max(120px, calc(100dvh - 52px - var(--pw-top-h, 0px) - var(--cv-ctl-h, 150px) - 74px)));
     height:min(86vw, max(120px, calc(100dvh - 52px - var(--pw-top-h, 0px) - var(--cv-ctl-h, 150px) - 74px))); }
   /* sideways: both areas share a column on the right, beside the cover, so neither the cover nor the controls give up room */
   @media (max-height:480px) and (orientation:landscape){
-    body.player-layout[data-pl-player]:not(.pl-video):is(.pw-has-player-top, .pw-has-player-zone) #main{
+    body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)):is(.pw-has-player-top, .pw-has-player-zone) #main{
       padding-top:52px; padding-bottom:var(--cv-main-b); padding-right:calc(min(30vw, 320px) + var(--cv-r) + 8px); }
-    body.player-layout[data-pl-player]:not(.pl-video):is(.pw-has-player-top, .pw-has-player-zone) #viz-wrap{
+    body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)):is(.pw-has-player-top, .pw-has-player-zone) #viz-wrap{
       width:min(calc(100dvh - 160px), 36vw); height:min(calc(100dvh - 160px), 36vw); }
-    body.player-layout[data-pl-player]:not(.pl-video).pw-has-player-top #pw-player-top{
+    body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)).pw-has-player-top #pw-player-top{
       left:auto; width:min(30vw, 320px); top:calc(var(--cv-t, 6px) + 48px); max-height:calc(100dvh - var(--cv-ctl-h, 80px) - 70px); }
-    body.player-layout[data-pl-player]:not(.pl-video).pw-has-player-zone #controls-col > #pw-player-zone{
+    body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)).pw-has-player-zone #controls-col > #pw-player-zone{
       position:fixed; z-index:74; right:var(--cv-r, 12px); left:auto; width:min(30vw, 320px); flex:none; margin:0;
       bottom:calc(var(--cv-ctl-h, 80px) + 10px); max-height:calc(50dvh - 40px); overflow-y:auto; }
-    body.player-layout[data-pl-player]:not(.pl-video).pw-has-player-zone.pw-has-player-top #pw-player-top{ max-height:calc(50dvh - 70px); }
+    body.player-layout[data-pl-player]:not(.pl-video):where(:not(.cv-ctl-side)).pw-has-player-zone.pw-has-player-top #pw-player-top{ max-height:calc(50dvh - 70px); }
+    /* the controls are that column themselves: the widgets are part of it, and the cover stays as it is */
+    body.player-layout[data-pl-player]:not(.pl-video).cv-ctl-side.pw-has-player-zone #controls-col > #pw-player-zone{ max-height:34dvh; overflow-y:auto; overscroll-behavior:contain; }
+    body.player-layout[data-pl-player]:not(.pl-video).cv-ctl-side.pw-has-player-top #pw-player-top{ left:auto; width:min(40vw, 380px); max-height:30dvh; }
+    body.player-layout.player-layout.player-layout[data-pl-player]:not(.pl-video).cv-ctl-side.pw-has-player-top #controls-col{ padding-top:min(calc(var(--pw-top-h, 0px) + 6px), 32dvh); }
+    body.player-layout[data-pl-player]:not(.pl-video).cv-ctl-side.pw-has-player-top.pw-has-player-zone :is(#pw-player-top, #controls-col > #pw-player-zone){ max-height:21dvh; }
   }
 
   /* over a video: follows the controls in and out unless set to stay */
@@ -4021,7 +4040,12 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     reset: function(){ setTheme(null, true); },
     // Customize > Tab bar and Mini player (pp-own.js) took over, or gave back, what a theme says about them
     restyle: function(){ if (current && current.s && (current.s.tabbar || current.s.mini)){ paintSoon(current); persist(current); } },
-    presets: PRESETS.map(function(p){ return p.id; })
+    // the ready ones, and yours: [{ id, name, c }]. Yours are s0, s1...
+    presets: function(){ return PRESETS.map(function(p){ return { id:p.id, name:p.name, c:p.c || STOCK }; }).concat(savedList().map(function(t, i){ return { id:'s' + i, name:t.name || 'My theme', c:t.c }; })); },
+    use: function(id){ var p = window.PPTheme.presets().find(function(x){ return x.id === id; }), t; if (!p) return; if (id === 'default'){ setTheme(null, true); return; } t = /^s\d+$/.test(id) ? savedList()[+id.slice(1)] : clean(current || stockTheme()); if (!/^s\d+$/.test(id)){ t.c = p.c; t.preset = id; t.name = p.name; } setTheme(t, true); },
+    // for a look that belongs to a song (pp-looks.js): the colors as CSS variables, and a set of colors made from one
+    vars: function(c){ var m = /html\[data-pp-theme\] body\{([^}]*)\}/.exec(buildCss(clean({ c:c, name:'x' }))); return m ? m[1].replace(/;?--ui-round:[^;]*/, '') : ''; },
+    from: function(a){ return fromAccent(a); }, colors: function(){ return (current || stockTheme()).c; }
   };
 })();
 </script>
@@ -8557,7 +8581,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     },
     live: stLive };
   var BUILTIN_ORDER = ['title','games','tagline','playground','tabs','hero','chips','videos','audio','history'];
-  var NEW_ORDER = ['glance','newsongs','folders','phonefolders','folder','mostplayed','mostheard','rediscover','nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
+  var NEW_ORDER = ['glance','mine','newsongs','folders','phonefolders','folder','mostplayed','mostheard','rediscover','nowplaying','cover','seekbar','upnext','queue','queuecard','queuestrip','lyrics','singalong','stems','viz','volume','speed','trackinfo','stack','action','shufpl','mood','shortcuts','search','eq','sleeper','alarm','bookmarks','practice','level','sotd','onthisday','recap','bloopy','pet','game','guess','taptempo',
                    'clock','world','greeting','countdown','calendar','dayprog','stopwatch','focus','battery','todo','tally','dice','breathe','text','rotate','drawing','image','slides','stats','storage',
                    'recent','most','random','cont','genre','playlist','playlists','pltiles','tagchips','setting','setsec','spacer','divider'];
 
@@ -8683,6 +8707,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (o.op != null && +o.op < 100) st.push('opacity:' + Math.max(0.15, +o.op / 100));
     if (+o.tilt) st.push('rotate:' + Math.max(-12, Math.min(12, +o.tilt)) + 'deg');
     if (o.an && ['fade','pop','float','pulse','wiggle'].indexOf(o.an) >= 0) cls += ' pw-an-' + o.an;
+    if (o.mo && /^(pulse|bounce|glow|sway|flash)$/.test(o.mo)) data += ' data-mo="' + o.mo + '|' + (+o.mos || 2) + '|' + (/^(bass|voice)$/.test(o.mob) ? o.mob : 'beat') + '"';   // moves with the music (pp-motion.js)
     if (o.caps) cls += ' pw-caps';
     if (o.tsh) cls += ' pw-tsh';
     if (o.va === 'top' || o.va === 'bottom') cls += ' pw-va-' + o.va;
@@ -9267,7 +9292,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     document.querySelectorAll('.settings-section.pw-hid').forEach(function(el){ el.classList.remove('pw-hid'); });
   }
   function partsStart(){
-    partLayer.hidden = false; partSel = null; subsMark(); markHidden();
+    partLayer.hidden = false; partLayer.style.setProperty('--accent', getComputedStyle(body).getPropertyValue('--accent')); partSel = null; subsMark(); markHidden();
     clearInterval(subTimer); subTimer = setInterval(function(){ subsMark(); partsSoon(); }, 500);
     partsSoon();
   }
@@ -10157,6 +10182,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (type === 'action') return row('<select data-k="' + k + '">' + Object.keys(ACTIONS).map(function(a){ return '<option value="' + a + '"' + ((v || def) === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
     if (type === 'action0') return row('<select data-k="' + k + '"><option value="none"' + (!v || v === 'none' ? ' selected' : '') + '>None</option>' + Object.keys(ACTIONS).map(function(a){ return '<option value="' + a + '"' + (v === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
     if (type === 'tapact') return row('<select data-k="' + k + '"><option value="">Nothing extra</option>' + Object.keys(ACTIONS).filter(function(a){ return !ACTIONS[a].games; }).map(function(a){ return '<option value="' + a + '"' + (v === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
+    if (type === 'minew') return MK.length ? row('<select data-k="' + k + '">' + MK.map(function(m, i){ return '<option value="' + m.id + '"' + ((v ? v === m.id : i === MK.length - 1) ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join('') + '</select>') + '<p class="pw-note">Change how it looks in Customize > Widget maker.</p>' : row('<p class="pw-note">Make one first in Customize > Widget maker.</p>');
     if (type === 'fidact') return row('<select data-k="' + k + '"><option value="">Nothing</option>' + Object.keys(ACTIONS).filter(function(a){ return ACTIONS[a].run && a !== 'page'; }).map(function(a){ return '<option value="' + a + '"' + (v === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
     if (type === 'eqp'){ var eqs = Array.prototype.map.call(document.querySelectorAll('#eq-preset-row button[data-eq-preset]'), function(b){ return [b.dataset.eqPreset, b.textContent.trim()]; });
       return row('<select data-k="' + k + '"><option value=""' + (v === '' ? ' selected' : '') + '>None</option>' + eqs.map(function(x){ return '<option value="' + esc(x[0]) + '"' + (v === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>'); }
@@ -10210,7 +10236,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     f += fieldHTML(['op', 'Opacity', 'range', [c ? 10 : 15, 100, 5, '%', 100]], o);
     return f + moreHTML('Outline, shadow and effects', fieldHTML(['bd', 'Outline', 'seg', [['','None'],['thin','Thin'],['thick','Thick'],['dashed','Dashed'],['accent','Accent']]], o) + (o.bd && o.bd !== 'accent' ? fieldHTML(['bdc', 'Outline color', 'color', ''], o) : '') +
       fieldHTML(['sh', 'Shadow', 'seg', [['','None'],['soft','Soft'],['deep','Deep'],['glow','Glow']]], o) + (c ? fieldHTML(['bl', 'Blur', 'range', [0, 40, 1, 'px', 0]], o) : '') +
-      (!c || !c.part || c.shape ? fieldHTML(['an', 'Animation', 'seg', [['','None'],['fade','Fade in'],['pop','Pop in'],['float','Float'],['pulse','Pulse'],['wiggle','Wiggle']]], o) : ''));
+      (!c || !c.part || c.shape ? fieldHTML(['an', 'Animation', 'seg', [['','None'],['fade','Fade in'],['pop','Pop in'],['float','Float'],['pulse','Pulse'],['wiggle','Wiggle']]], o) : '')) + (!c || !c.part || c.shape || key === 'cover' ? moreHTML('Moves with the music', fieldHTML(['mo', 'How', 'seg', [['','No'],['pulse','Pulse'],['bounce','Bounce'],['glow','Glow'],['sway','Sway'],['flash','Flash']]], o) + (o.mo ? fieldHTML(['mos', 'Strength', 'steps', [['1','Little'],['','Normal'],['3','Strong']]], o) + fieldHTML(['mob', 'Follows', 'seg', [['','The beat'],['bass','The bass'],['voice','The voice']]], o) : '')) : '');
   }
   function textFields(o, c){
     return fieldHTML(['font', 'Font', 'font', ''], o) + fieldHTML(['tz', 'Text size', 'steps', [['xs','XS'],['s','S'],['','Normal'],['l','L'],['xl','XL'],['xxl','XXL']]], o) + (c ? '' : fieldHTML(['fg', 'Text color', 'color', ''], o)) +
@@ -10537,7 +10563,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     own: function(){ return [['player', 'Widgets on the player'], ['video', 'Widgets on the video'], ['home', 'Home'], ['library', 'Library'], ['playlists', 'Playlists'], ['pendulum', 'Pendulum'], ['settings', 'Settings']].map(function(z){ return { zone:z[0], name:z[1] }; }); },
     resetZone: function(z){ if (z === 'home'){ window.PPHomeLooks.use('std'); return; } remember(); zonesOf(z).concat(z).forEach(function(k){ delete L.zones[k]; }); save(); refreshAll(); },
     resetAll: function(){ remember(); L = blank(); save(); closePage(); applyTabs(); refreshAll(); toast('Layouts are back to the default.'); },
-    exportFile: exportLayout, importFile: importLayout, cleanLayout: cleanLayout, actions: function(){ return ACTIONS; },
+    exportFile: exportLayout, importFile: importLayout, cleanLayout: cleanLayout,
     // The tabs for Customize > Tab bar: those on the bar in their order, then what can be added. Settings always stays.
     tabs: function(){
       var on = tabList().filter(function(t){ return !(PEND_OFF && t.type === 'page' && t.page === POMO_ID); }), has = function(f){ return on.some(f); };
