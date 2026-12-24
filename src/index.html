@@ -63019,7 +63019,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
 <script id="pp-pod-js">
 // Pod mode (window.PPPod): the whole app as a small screen and a wheel. It is one layer over the app (#pp-pod) and plays
 // through the app's own player, queue, playlists and settings: nothing is copied, so leaving it changes nothing.
-//   ppPodV1  { on, look, body, px, col, fps, full, fit, speed, clicks, vib, touch, hold, side, subs }
+//   ppPodV1  { on, look, body, scr, px, fps, full, fit, speed, clicks, vib, touch, hold, side, subs }
 // Screens are a stack of { id, arg, name, sel, off }: LISTS makes the rows of a list, VIEWS names what is not a list.
 // render() writes the screen as HTML and patch() changes only what is different, so it can run as often as it likes.
 // Video: the page's own <video> is drawn small into a canvas (rVFC keeps a hidden video going). With Android's own video
@@ -63030,7 +63030,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
   if (window.__ppAlarmPage || !window.__ppApi) return;
   var KEY = 'ppPodV1', ROOT = document.documentElement, $ = function(id){ return document.getElementById(id); };
   var A = window.__ppApi, H = window.__ppHomeKit || {};
-  var P = { on:false, look:'classic', body:0, px:220, col:'65K', fps:24, full:false, fit:'Fit', speed:'Normal', clicks:false, vib:true, touch:true, hold:'Options', side:'Right', subs:true };
+  var P = { on:false, look:'classic', body:0, scr:'', px:220, fps:24, full:false, fit:'Fit', speed:'Normal', clicks:false, vib:true, touch:true, hold:'Options', side:'Right', subs:true };
   try { Object.assign(P, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(P)); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
 
@@ -63041,23 +63041,29 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     coral:{ label:'Coral', pal:[[13,47,74],[54,103,137],[108,163,194],[169,220,242]], v:{ pb:'#e8614d', pz:'#8f3022', pl:'#a9dcf2', pi:'#0d2f4a', ps:'#0d2f4a', psink:'inset 0 2px 4px rgba(0,0,0,.45), 0 1px 0 #f58a78', pwell:'#a8402f', pwelle:'0 1px 0 rgba(255,255,255,.2)', pw:'linear-gradient(180deg, #f6ebe3, #ecdfd6)', pwe:'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(120,60,40,.14)', pc:'linear-gradient(180deg, #e8644f, #dd5a46)', pce:'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(120,60,40,.14)', pcp:'#c94c39', pd0:'rgba(110,50,30,.46)', pd1:'rgba(110,50,30,.09)', pm:'#8a2c1d', pg:'.3' } }
   };
   function skin(){ return SKINS[P.look] || SKINS.classic; }
+  // The screen's colors are its look's, or chosen on their own: one of the two set ones, green or blue, which draw everything
+  // on it in their four shades (covers and video too), or full color.
+  var SCREENS = { Green:'classic', Blue:'coral', 'Full color':'color' };
+  function screen(){ return SKINS[SCREENS[P.scr]] || skin(); }
   // The case can have a color of its own; its shades, the wheel's marks and the center are made from that one color.
   var CASES = [['As the look'], ['White', 'classic'], ['Black', 'color'], ['Silver', '#c3c7cb'], ['Blue', '#5f9fd0'], ['Green', '#8fbf5a'], ['Pink', '#e58bb0'], ['Gold', '#d3b26a'], ['Orange', '#ee8a33'], ['Coral', 'coral'], ['Red', '#c22a35'], ['Purple', '#8765b5']];
   function mix(c, to, k){ return '#' + [1, 3, 5].map(function(i){ return Math.round(parseInt(c.substr(i, 2), 16) * (1 - k) + to * k).toString(16).padStart(2, '0'); }).join(''); }
   function shell(){
     var c = CASES[P.body] && CASES[P.body][1]; if (!c) return null;
     var o = {}, v = SKINS[c] ? SKINS[c].v : null;
-    if (v){ Object.keys(v).forEach(function(k){ if (!/^p[lis]$/.test(k)) o[k] = v[k]; }); return o; }   // (the screen's own colors stay the look's)
+    if (v){ Object.keys(v).forEach(function(k){ if (!/^p[lis]$/.test(k)) o[k] = v[k]; }); return o; }   // (the screen's colors are screen()'s)
     var edge = 'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(0,0,0,.12)';
     return { pb:c, pz:mix(c, 0, 0.45), psink:'inset 0 2px 4px rgba(0,0,0,.45), 0 1px 0 ' + mix(c, 255, 0.35), pwell:mix(c, 0, 0.3), pwelle:'0 1px 0 rgba(255,255,255,.25)', pw:'linear-gradient(180deg, #f1f1ef, #e6e6e3)', pwe:edge,
       pc:'linear-gradient(180deg, ' + mix(c, 255, 0.06) + ', ' + mix(c, 0, 0.05) + ')', pce:edge, pcp:mix(c, 0, 0.14), pd0:'rgba(50,50,50,.46)', pd1:'rgba(50,50,50,.09)', pm:mix(c, 0, 0.55), pg:'.3' };
   }
 
-  // ---------- the screen: how fine pictures and video are, how many colors they have, and how many frames a second ----------
-  // A generation sets the first two; frames are a setting of their own (0: as many as the video has). 'Look' is the look's own colors.
-  var GENS = [['First', 160, 'Look'], ['Photo', 220, '65K'], ['Video', 320, '65K'], ['Touch', 480, 'All']], RATES = [12, 15, 24, 30, 0];
-  function gen(){ return P.full ? null : GENS.filter(function(g){ return g[1] === P.px && g[2] === P.col; })[0] || null; }
-  function setGen(g){ P.px = g[1]; P.col = g[2]; P.full = false; save(); }
+  // ---------- the screen: how fine pictures and video are, and how many frames a second ----------
+  // The last of a generation is how many colors a full color screen shows at it; a green or blue screen keeps its four shades.
+  // Frames are a setting of their own (0: as many as the video has).
+  var GENS = [['First', 160, '512'], ['Photo', 220, '65K'], ['Video', 320, '65K'], ['Touch', 480, 'All']], RATES = [12, 15, 24, 30, 0];
+  function gen(){ return P.full ? null : GENS.filter(function(g){ return g[1] === P.px; })[0] || null; }
+  function setGen(g){ P.px = g[1]; P.full = false; save(); }
+  function depth(){ return GENS.reduce(function(a, g){ return g[1] <= P.px ? g : a; })[2]; }
   function screenIs(){ return DIALS.screen.fmt(DIALS.screen.get()); }
 
   // ---------- small helpers ----------
@@ -63167,7 +63173,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     subsize:{ lo:50, hi:250, step:10, fmt:function(v){ return v + '%'; }, note:'Shown on videos', get:function(){ return +$('sub-scale').value; }, set:function(v){ slide($('sub-scale'), v); } },
     body:{ lo:0, hi:CASES.length - 1, step:1, fmt:function(v){ return (CASES[v] || CASES[0])[0]; }, note:'Scroll to try them on', get:function(){ return P.body; }, set:function(v){ if (v !== P.body){ P.body = v; save(); dress(); } } },
     screen:{ lo:0, hi:4, step:1, get:function(){ if (P.full) return 4; for (var i = 3; i > 0 && GENS[i][1] > P.px; i--); return i; }, set:function(v){ if (v > 3){ P.full = true; save(); } else setGen(GENS[v]); },
-      fmt:function(v){ return v > 3 ? 'Full res' : GENS[v][0] + ' ' + GENS[v][1]; }, get note(){ return P.full ? 'Video just as it is' : (P.col === 'Look' ? 'Few colors' : P.col === 'All' ? 'All colors' : P.col + ' colors'); } },
+      fmt:function(v){ return v > 3 ? 'Full res' : GENS[v][0] + ' ' + GENS[v][1]; }, get note(){ return P.full ? 'Video just as it is' : 'For covers and videos'; } },
     fps:{ lo:0, hi:RATES.length - 1, step:1, fmt:function(v){ return RATES[v] ? RATES[v] + ' fps' : 'Full'; }, get note(){ return P.fps ? 'Frames a second' : 'As many as the video has'; }, get:function(){ return Math.max(0, RATES.indexOf(P.fps)); }, set:function(v){ P.fps = RATES[v]; save(); } },
     fade:{ lo:1, hi:12, step:1, fmt:function(v){ return v + 's'; }, note:'Songs blend together', get:function(){ return +($('xf-secs') || {}).value || 5; }, set:function(v){ slide($('xf-secs'), v); } }
   };
@@ -63248,10 +63254,10 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     presets:function(){ return [].slice.call(document.querySelectorAll('#eq-preset-row [data-eq-preset]')).filter(function(b){ return !/^\ud83d\udd12/.test(b.textContent.trim()); }).map(function(b){ return { name:b.textContent.trim(), side:b.classList.contains('active') ? 'On' : '', act:function(){ b.click(); } }; }); },
     add:function(){ return [{ name:'Files', side:'', act:function(){ click('add-files-btn'); } }, { name:'Folder', side:'', act:function(){ click('add-folder-btn'); } }].concat(window.PPNative && PPNative.enabled ? [{ name:'Scan this phone', side:'', act:function(){ click('add-device-btn'); } }] : [], A.found().length ? [go('New on this phone', 'found', null, String(A.found().length))] : []); },
     found:function(){ var f = A.found(); return (f.length ? [{ name:'Add them all', side:String(f.length), act:function(){ A.takeFound(f.slice()); say('Added'); back(); } }] : []).concat(f.map(function(x){ return { name:x.title || x.name, side:x.kind === 'video' ? 'Video' : 'Add', act:function(){ A.takeFound([x]); say('Added'); } }; })); },
-    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave Pod mode', 'note', 'leave')]; },
+    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), choice('Screen color', ['As the look'].concat(Object.keys(SCREENS)), P.scr || 'As the look', function(v){ P.scr = SCREENS[v] ? v : ''; save(); dress(); }), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave Pod mode', 'note', 'leave')]; },
     wheel:function(){ return [choice('Wheel speed', ['Slow', 'Normal', 'Fast'], P.speed, function(v){ P.speed = v; save(); }), mine('Wheel clicks', 'clicks'), mine('Vibrate', 'vib'), choice('Hold center for', ['Options', 'Seek', 'Screen'], P.hold, function(v){ P.hold = v; save(); }), choice('Wheel side', ['Right', 'Left'], P.side, function(v){ P.side = v; save(); place(); }), mine('Touch screen', 'touch')]; },
     playback:function(){ var x = $('xf-mode'); return [shuffleRow(), repeatRow(), pick('Between songs', 'xf-mode'), x && x.value === 'crossfade' ? dial('Crossfade', 'fade') : null, sw('Keep my place', 'remember-position-toggle'), sw('Even loudness', 'rg-toggle'), sw('Hi-res output', 'hires-toggle'), sw('Upconvert 16-bit', 'up16-toggle'), sw('USB DAC direct', 'bitperfect-toggle'), pick('Audio decoder', 'adec-select')]; },
-    picture:function(){ return [choice('Picture shape', ['Fit', 'Fill'], P.fit, function(v){ P.fit = v; save(); }), mine('Subtitles', 'subs'), dial('Latency', 'latency'), choice('Colors', ['Look', '4', '512', '65K', 'All'], P.col, function(v){ P.col = v; P.full = false; save(); }), sw('Lossless latency', 'lossless-latency-toggle'), pick('Video decoder', 'vdec-select')]; },
+    picture:function(){ return [choice('Picture shape', ['Fit', 'Fill'], P.fit, function(v){ P.fit = v; save(); }), mine('Subtitles', 'subs'), dial('Latency', 'latency'), sw('Lossless latency', 'lossless-latency-toggle'), pick('Video decoder', 'vdec-select')]; },
     library:function(){ return [{ name:'Songs', side:String(all('audio').length), act:function(){ push('songs', null, 'Songs'); } }, { name:'Videos', side:String(all('video').length), act:function(){ push('videos', null, 'Videos'); } }, sw('Look for files', 'auto-scan-toggle'), sw('Sharper covers', 'art-sharp-toggle'), go('Add music', 'add')]; },
     privacy:function(){ return [sw('Offline mode', 'privacy-offline'), sw('Lyrics lookup', 'privacy-lyrics'), sw('Song lookup', 'privacy-songinfo'), sw('Online games', 'privacy-play'), sw('Update checks', 'privacy-update')]; },
     features:function(){ var M = window.PPModules; return M ? M.list.filter(function(m){ return m.id !== 'pod'; }).map(function(m){ return onoff(m.name, M.isOn(m.id), function(v){ M.set(m.id, v); }); }) : []; },
@@ -63422,11 +63428,10 @@ html.pp-pod #toast-stack{ visibility:hidden; }
 
   // ---------- pictures ----------
   var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  var GRAY = [[20, 20, 20], [92, 92, 92], [168, 168, 168], [240, 240, 240]];
   function dither(c, w, h, col){
-    if (col === 'All') return;
+    var pal = screen().pal; if (!pal && col === 'All') return;
     var im; try { im = c.getImageData(0, 0, w, h); } catch(e){globalThis.ppCaught&&ppCaught(e); return; }   // (a picture from the web that may not be read stays as it is)
-    var pal = col === 'Look' ? skin().pal : col === '4' ? skin().pal || GRAY : null, d = im.data, hi = col === '65K', r = hi ? 31 : 7, q = hi ? 63 : 7;
+    var d = im.data, hi = col === '65K', r = hi ? 31 : 7, q = hi ? 63 : 7;
     for (var y = 0; y < h; y++) for (var x = 0; x < w; x++){
       var i = (y * w + x) * 4, b = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
       if (pal){ var l = (d[i] * 0.35 + d[i + 1] * 0.5 + d[i + 2] * 0.15) / 255 * 3, p = pal[Math.min(3, Math.floor(l + b))]; d[i] = p[0]; d[i + 1] = p[1]; d[i + 2] = p[2]; }
@@ -63442,11 +63447,11 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     return pic.img && pic.img._ok ? pic.img : null;
   }
   function cover(c){
-    var im = art(), w = c.width, k = [pic.src, !!im, w, P.look, P.col].join('|'); if (c._k === k) return; c._k = k;
+    var im = art(), w = c.width, k = [pic.src, !!im, w, screen().label, P.full || depth()].join('|'); if (c._k === k) return; c._k = k;
     var g = c.getContext('2d', { willReadFrequently:true }); g.imageSmoothingQuality = 'high';
     if (im){ var s = Math.min(im.naturalWidth, im.naturalHeight); g.drawImage(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s, 0, 0, w, w); }
     else { var u = w / 58; g.fillStyle = '#d5d8d2'; g.fillRect(0, 0, w, w); g.fillStyle = '#20302f'; [[20, 14, 4, 26], [38, 10, 4, 26], [20, 12, 22, 6], [12, 36, 12, 8], [30, 32, 12, 8]].forEach(function(r){ g.fillRect(r[0] * u, r[1] * u, r[2] * u, r[3] * u); }); }
-    if (!P.full) dither(g, w, w, P.col);
+    if (!P.full) dither(g, w, w, depth());
   }
   // One loop draws whatever moves on the screen. A video frame is asked for (rVFC), so nothing is drawn twice.
   var run = 0, opened = false;
@@ -63489,7 +63494,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     var fill = P.fit === 'Fill' && sw > sh, k = (fill ? Math.max : Math.min)(W / sw, H2 / sh), w = Math.round(sw * k), h = Math.round(sh * k);
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H2); g.imageSmoothingQuality = 'medium';
     try { g.drawImage(s, sx, sy, sw, sh, Math.round((W - w) / 2), Math.round((H2 - h) / 2), w, h); } catch(e){globalThis.ppCaught&&ppCaught(e); return; }
-    c._any = 1; if (!P.full) dither(g, W, H2, P.col);
+    c._any = 1; if (!P.full) dither(g, W, H2, depth());
   }
   var peaks = [];
   function viz(c){
@@ -63502,7 +63507,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
       for (var j = 0; j < y; j++){ g.fillStyle = j > 15 ? '#d2452d' : j > 9 ? '#e88a2a' : '#1c4a7c'; g.fillRect(i * 8 + 1, h - 6 - j * 5, 6, 4); }
       g.fillStyle = '#101418'; g.fillRect(i * 8 + 1, h - 6 - Math.round(peaks[i]) * 5, 6, 2);
     }
-    dither(g, w, h, 'Look');
+    dither(g, w, h, '512');
   }
   // The song changed, or the screen did: a song has no video screen, and Android's player is only open behind it.
   function moved(){
@@ -63626,7 +63631,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
   function probe(){ var p = $('pod-safe'); if (!p){ p = document.createElement('div'); p.id = 'pod-safe'; p.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'; el.appendChild(p); } return p; }
   var themeWas = null;
   function dress(){
-    var v = Object.assign({}, skin().v, shell()); Object.keys(v).forEach(function(k){ el.style.setProperty('--' + k, v[k]); });
+    var c = screen().v, v = Object.assign({}, skin().v, shell(), { pl:c.pl, pi:c.pi, ps:c.ps }); Object.keys(v).forEach(function(k){ el.style.setProperty('--' + k, v[k]); });
     var m = document.querySelector('meta[name="theme-color"]'); if (m){ if (themeWas === null) themeWas = m.content; m.content = v.pb; }
     lastHtml = ''; lcd.querySelectorAll('canvas').forEach(function(c){ c._k = ''; }); render();
   }
