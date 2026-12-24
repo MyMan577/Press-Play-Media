@@ -3962,6 +3962,35 @@
     lyRunning = false;
     if (lyAgain) setTimeout(() => lyPrefetch(enabled), 1000);             // a title changed while this run was busy
   }
+  // "Find online" (Lyrics, and Pod mode): looks up what is playing now, a song or a video. Asked for by hand, so a clear title is
+  // enough. Answers with what to tell the person; .ok is set when lyrics were saved.
+  window.ppLyFind = async () => {
+    const A = window.__ppApi, lyr = window.__ppLyrics, t = A && A.tracks()[A.currentIndex()], say = (msg, ok) => ({ msg, ok: !!ok });
+    if (!t) return say('Play something first.');
+    if (window.ppNet && !ppNet.ok('lyrics')) return say('Lyrics lookup is off in Settings, Privacy.');
+    if (!navigator.onLine) return say('No internet right now.');
+    const q0 = lySong(t), qs = [q0], qc = lyStrip(q0), keys = Object.keys(LY_SRC).filter(k => LY_SRC[k].auto), dur = t.duration || 0;
+    if (lyNorm(qc.title) && lyNorm(qc.title) + lyNorm(qc.artist) !== lyNorm(q0.title) + lyNorm(q0.artist)) qs.push(qc);
+    const durOk = it => !dur || !it.duration || Math.abs(it.duration - dur) <= 4, sq = s => lyNorm(s).replace(/ /g, '');
+    let reached = false;
+    for (const q of qs) {
+      const { items, failed } = await lySearch(lyQuery(q), keys); if (failed.length < keys.length) reached = true;
+      const tt = lyNorm(q.title), tt2 = lyArtistInTitle(q) ? lyTitleNoArtist(q) : '', art = lyArtistOk(q.artist) ? sq(q.artist) : '', whole = sq(q.title);
+      const ok = items.filter(it => { const n = lyNorm(it.trackName), a = sq(it.artistName);
+        return !!n && (n === tt || (tt2 && n === tt2) || (!!a && whole.includes(a) && whole.includes(sq(n)))) && (!art || !a || a.includes(art) || art.includes(a) || whole.includes(a)); });
+      const rank = it => (it.syncedLyrics && durOk(it) ? 2 : 0) + (durOk(it) ? 1 : 0); ok.sort((a, b) => rank(b) - rank(a));
+      for (const it of ok) {
+        try { await lyEnsure(it); } catch(e){globalThis.ppCaught&&ppCaught(e); continue; }
+        if (lyLines(it.syncedLyrics || it.plainLyrics || '').length < 4) continue;
+        const sync = it.syncedLyrics && durOk(it);                       // another length (a video's intro): words without times
+        lyr.set(t.dbId, sync ? it.syncedLyrics : it.plainLyrics || lyLines(it.syncedLyrics).join('\n'));
+        if (sync) { const cues = lyParseLrc(it.syncedLyrics); if (cues.length) A.setSubtitles(t.dbId, cues, 'Online.lrc'); }
+        const m = lyAutoGet(); m[t.dbId] = lyKey(t); lyAutoPut(m);
+        return say('Lyrics found.', true);
+      }
+    }
+    return say(reached ? 'No lyrics found for this title.' : 'The lyrics sites did not answer. Try again later.');
+  };
   // Every library save: if a title changed, remember what the old lyrics were downloaded for, then look the track up again.
   let lySeen = null;
   function lyTitlesChanged(enabled) {
@@ -9097,8 +9126,8 @@
         R.set(i, r + (Math.random() - .5) * .06);
       });
       let list = cand;
-      if (sp.kind === 'discover') { list = cand.filter(i => !nPlay(i)); if (list.length < 5) throw new Error('You have already played almost everything, so there is not much new to find.'); }
-      if (sp.kind === 'redisc') { const old = d => cand.filter(i => nPlay(i) >= 2 && (!taste.last.get(i) || Date.now() - taste.last.get(i) > d * 864e5)); list = old(30); if (list.length < 8) list = old(14); if (list.length < 5) throw new Error('I do not see enough songs you have drifted away from yet.'); }
+      if (sp.kind === 'discover') { list = cand.filter(i => !nPlay(i)); if (list.length < 5) throw Object.assign(new Error('You have already played almost everything, so there is not much new to find.'), { ppSay: 1 }); }
+      if (sp.kind === 'redisc') { const old = d => cand.filter(i => nPlay(i) >= 2 && (!taste.last.get(i) || Date.now() - taste.last.get(i) > d * 864e5)); list = old(30); if (list.length < 8) list = old(14); if (list.length < 5) throw Object.assign(new Error('I do not see enough songs you have drifted away from yet.'), { ppSay: 1 }); }
       const need = Math.max(0, size - forced.length), lam = { foryou: .62, discover: .65, redisc: .7, similar: .8, custom: .6 }[sp.kind];
       const cap = sp.noCap ? 1e9 : sp.kind === 'foryou' || sp.kind === 'discover' ? Math.max(1, Math.round(size / 10)) : Math.max(2, Math.ceil(size / (sp.kind === 'similar' ? 5 : 6)));
       const pick = (arr, k, al) => sMMR(arr, i => R.get(i) || 0, F, k, lam, cap, tr, al), usedHistory = taste.anchors.length > 0;
