@@ -2,9 +2,9 @@
  *
  * A small copy of the game's own movement (run, jump, wall jump, springs, ice, wind, barrels, riding platforms) that
  * steps 60 times a second, and a search over it (A*: a press every 8 steps) that finds a way to the goal through the
- * traps, whose positions at any moment gadgets.js gives. The result is a list of inputs; running them through the real
- * traps gives the track the rival is drawn along. A rival isn't perfect because it plans as if some traps weren't
- * there (`ignore`): it then runs into one, which is what gives the trap's owner the points.
+ * traps, whose positions at any moment gadgets.js gives. `live` then plays that plan the way a person would: a bit
+ * early or late on every press, unaware of some traps until it is close, and thinking again when it has gone wrong.
+ * What comes out is the track the rival is drawn along, which party.js plays back during your run.
  * No page code: tools/test_obby.js runs all of it in node.
  */
 (function (root) {
@@ -35,7 +35,7 @@
     const shC = [], plC = [];
     const shapes = n => { let a = shC[n]; if (!a) { a = shC[n] = []; const t = n * DT; for (const g of gad) PPG.defs[g.type].hz(g, t, env, a);
       for (const s of saws) { const R = s.sawRange || 3, q = ((t * 1.8 * PPG.spd(s) + (s.off || 0) * R) % (2 * R)), o = q > R ? 2 * R - q : q; a.push({ k: 'r', x: s.x + 0.1 + (s.type === 'sawH' ? o : 0), y: s.y + 0.1 + (s.type === 'sawV' ? o : 0), w: 0.8, h: 0.8, tile: s }); } } return a; };
-    const plats = n => { let a = plC[n]; if (!a) { a = plC[n] = []; for (const r of rides) for (const p of PPG.defs[r.type].plats(r, Math.max(0, n) * DT)) a.push(p); } return a; };
+    const plats = n => { let a = plC[n]; if (!a) { a = plC[n] = []; for (const r of rides) for (const p of PPG.defs[r.type].plats(r, Math.max(0, n) * DT, env)) a.push(p); } return a; };
     // how far every open cell is from the goal, round the walls: the search follows it
     const dist = new Float32Array(gw * gh).fill(1e9), q = [], gi = (goal.y - gy) * gw + goal.x - gx; dist[gi] = 0; q.push(gi);
     for (let i = 0; i < q.length; i++) { const c = q[i], cx = c % gw, cy = (c / gw) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= gw || y >= gh) continue; const n = y * gw + x, b = cell[n];
@@ -65,7 +65,7 @@
     // traps, wind, barrels
     const pad = o.pad || 0, b = { x: s.x - pad, y: s.y - pad, w: W + pad * 2, h: H + pad * 2 }, cx = s.x + W / 2, cy = s.y + H / 2;
     for (const w of C.wells) { const f = PPG.well(w, cx, cy); if (!f) continue; if (f.d < 0.42 + pad * 3 && w.type === 'blackhole' && !(o.ignore && o.ignore.has(w))) { s.dead = w; return; } s.vx += f.ax * DT; s.vy += f.ay * DT; }
-    for (const h of C.shapes(n)) { if (o.ignore && o.ignore.has(h.tile)) continue; if (!PPG.hit(h, b)) continue; if (h.push) { if (s.pun <= 0) { s.pun = 0.35; s.vx = h.push[0]; s.vy = h.push[1]; s.g = false; s.can = null; s.last = h.tile; } continue; } s.dead = h.tile; return; }
+    for (const h of C.shapes(n)) { if (o.ignore && o.ignore.has(h.tile)) continue; if (!PPG.hit(h, b)) continue; if (h.push) { if (s.pun <= 0) { s.pun = 0.35; if (h.push[0] != null) { s.vx = h.push[0]; s.last = h.tile; } s.vy = h.push[1]; s.g = false; s.can = null; s.ride = -1; } continue; } s.dead = h.tile; return; }
     for (const f of C.fans) { const a = PPG.defs.fan.push(f, cx, cy, C.env); if (a) { s.vx += a[0] * DT; s.vy += a[1] * DT; if (a[1] < 0 && s.vy < -13) s.vy = -13; } }
     if (!s.can) for (const c of C.cans) if (!(s.canT > 0 && s.canId === c) && Math.abs(cx - c.x - 0.5) < 0.62 && Math.abs(cy - c.y - 0.5) < 0.62) { s.can = c; s.hold = PPG.defs.cannon.HOLD; break; }
     if (s.can) { const c = s.can, D = PPG.defs.cannon; s.x = c.x + 0.5 - W / 2; s.y = c.y + 0.5 - H / 2; s.vx = s.vy = 0; s.g = false; s.hold -= DT; if (s.hold <= 0) { const d = D.dir(c); s.vx = d[0] * D.V; s.vy = d[1] * D.V; s.can = null; s.canT = 0.45; s.canId = c; s.j = 1; } }
@@ -77,7 +77,7 @@
     const wasG = s.g; s.y += s.vy * DT; s.g = false;
     if (!hitCells(C, s, 'y', ox, oy, t, o)) return;
     // seats and gliders
-    if (s.vy >= 0 && !s.g) { const now = C.plats(n), was = n ? C.plats(n - 1) : now, foot = s.y + H; let on = -1; for (let i = 0; i < now.length; i++) { const p = now[i], q = was[i]; if (s.x + W < p.x + 0.06 || s.x > p.x + p.w - 0.06) continue; if (!(s.ride === i && Math.abs(foot - p.y) < 0.4) && !(oy + H <= q.y + 0.14 && foot >= p.y - 0.001)) continue; s.y = p.y - H; s.vy = 0; s.x += p.x - q.x; land(s, 'n'); on = i; break; } s.ride = on; } else s.ride = -1;
+    if (s.vy >= 0 && !s.g) { const now = C.plats(n), was = n ? C.plats(n - 1) : now, foot = s.y + H; let on = -1; for (let i = 0; i < now.length; i++) { const p = now[i], q = was[i]; if (s.x + W < p.x + 0.06 || s.x > p.x + p.w - 0.06) continue; if (!(s.ride === i && Math.abs(foot - p.y) < 0.4) && !(oy + H <= q.y + 0.14 && foot >= p.y - 0.001)) continue; s.y = p.y - H; s.vy = 0; if (!p.still) s.x += p.x - q.x; land(s, 'n'); on = i; break; } s.ride = on; } else s.ride = -1;
     if (press && !s.can) {
       if (s.wall && !s.g && s.wall !== s.lw) { s.vx = s.wall * 10; s.vy = -JUMP; s.lw = s.wall; s.j = STATS.maxJumps - 1; s.surf = 'n'; s.wall = 0; s.ride = -1; }
       else if (s.j < STATS.maxJumps) { s.vy = -JUMP * (s.run >= 3 ? 1 + s.run / 10 * 0.14 : 1); s.run = 0; s.g = false; s.j++; s.ride = -1; }
@@ -116,28 +116,29 @@
     push(n) { let i = a.length; a.push(n); while (i) { const p = (i - 1) >> 1; if (a[p].f <= n.f) break; a[i] = a[p]; i = p; } a[i] = n; },
     pop() { const r = a[0], n = a.pop(); if (a.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= a.length) break; if (c + 1 < a.length && a[c + 1].f < a[c].f) c++; if (a[c].f >= n.f) break; a[i] = a[c]; i = c; } a[i] = n; } return r; } }; }
   const ACTS = [[1, 0], [1, 1], [0, 0], [-1, 0], [-1, 1], [0, 1]];
-  // A generator (yields now and then, so a caller can spread it over frames). Returns { ok, acts: [[mv, press]...], delay }
+  // A generator (yields now and then, so a caller can spread it over frames). Returns { ok, acts: [[mv, press]...], trail, n0, count }
+  // o: { from, n0: a body and the step it is at (else the start), ignore, pad: how wide a berth it gives traps, noise, cap, time }
+  // A person holds a direction and jumps when needed, so changing one's mind costs: otherwise the shortest way is full of twitches.
   function* plan(C, sp, o) {
-    o = o || {}; const cap = o.cap || 26000, limit = (o.time || 40) * 60, delay = o.delay || 0, rnd = o.rnd || Math.random, noise = o.noise || 0, SO = { ignore: o.ignore, pad: o.pad == null ? 0.1 : o.pad };
-    const s0 = start(sp); for (let i = 0; i < delay; i++) { step(C, s0, 0, 0, i, { ignore: o.ignore }); if (s0.dead) return { ok: false, acts: [], delay }; }
-    const open = Heap(), seen = new Set(), h = s => C.far(s.x + W / 2, s.y + H / 2) / 9.5 * 1.7;
-    let best = { s: s0, n: delay, up: null, a: null }, bh = h(s0), count = 0; best.f = bh; open.push(best);
+    o = o || {}; const cap = o.cap || 26000, n0 = o.n0 || 0, limit = n0 + (o.time || 30) * 60, rnd = o.rnd || Math.random, noise = o.noise || 0, SO = { ignore: o.ignore, pad: o.pad == null ? 0.1 : o.pad };
+    const s0 = o.from ? copy(o.from) : start(sp), open = Heap(), seen = new Set(), h = s => C.far(s.x + W / 2, s.y + H / 2) / 9.5 * 1.7;
+    const first = { s: s0, n: n0, up: null, a: o.held ? [o.held, 0] : null, c: 0, f: h(s0) }; let best = first, bh = first.f, count = 0; open.push(first);
     while (open.size && count < cap) {
-      const N = open.pop(); count++; if (count % 120 === 0) yield count;
+      const N = open.pop(); count++; if (count % 100 === 0) yield count;
       if (N.n > limit) continue;
       for (const a of ACTS) {
         const p = N.s; if (a[1] && !(p.j < STATS.maxJumps || p.wall)) continue; if (p.can && a !== ACTS[2]) continue;
         const s = copy(p); let i = 0; for (; i < MACRO; i++) { step(C, s, a[0], a[1] && i === 0, N.n + i, SO); if (s.dead || s.won) break; }
-        if (s.dead) continue; const M = { s, n: N.n + i, up: N, a, f: 0 };
-        if (s.won) return { ok: true, acts: trace(M), delay, count };
+        if (s.dead) continue; const was = N.a ? N.a[0] : a[0], c = N.c + (a[0] !== was ? (a[0] && was ? 0.16 : 0.06) : 0) + (a[1] ? 0.05 : 0), M = { s, n: N.n + i, up: N, a, c, f: 0 };
+        if (s.won) return done(M, true);
         const key = Math.round(s.x * 2) + ',' + Math.round(s.y * 2) + ',' + Math.round(s.vx / 4) + ',' + Math.round(s.vy / 6) + ',' + s.j + (s.g ? 'g' : '') + ',' + ((M.n / 20) | 0);
         if (seen.has(key)) continue; seen.add(key);
-        const hh = h(s); M.f = (M.n - delay) * DT + hh + (noise ? rnd() * noise : 0); if (hh < bh && (s.g || s.wall)) { bh = hh; best = M; } open.push(M);
+        const hh = h(s); M.f = (M.n - n0) * DT + c + hh + (noise ? rnd() * noise : 0); if (hh < bh && (s.g || s.wall)) { bh = hh; best = M; } open.push(M);
       }
     }
-    return { ok: false, acts: trace(best), delay, count };
+    return done(best, false);
+    function done(n, ok) { const acts = [], trail = []; for (; n && n.up; n = n.up) { acts.push(n.a); trail.push(n.s); } return { ok, acts: acts.reverse(), trail: trail.reverse(), n0, delay: n0, count }; }
   }
-  function trace(n) { const a = []; for (; n && n.a; n = n.up) a.push(n.a); return a.reverse(); }
 
   // Run the inputs through the course as it really is. frames: [x, y, vx, vy, flags] per step
   // (flags: 1 on the ground, 2 facing left, 4 sliding on a wall). end: { won, tick, by (the tile that got it, 'fall', 'time') }
@@ -150,12 +151,47 @@
       s.last = null; step(C, s, mv, pr, n, o); if (s.last) { last = s.last; lastAt = n; }
       for (const t of pz) if (!t._bot && Math.abs(s.x + W / 2 - t.x - 0.5) < 0.8 && Math.abs(s.y + H / 2 - t.y - 0.5) < 0.9) prize = true;
       frames.push([s.x, s.y, s.vx, s.vy, (s.g ? 1 : 0) | (s.dir < 0 ? 2 : 0) | (s.wall && !s.g && s.vy > 0 ? 4 : 0)]);
-      if (s.dead) return { frames, end: { won: false, tick: n, by: s.dead === 'fall' && n - lastAt < 150 ? last : s.dead, prize } };   // (punched into a pit: the glove's doing)
+      if (s.dead) return { frames, end: { won: false, tick: n, by: s.dead === 'fall' && n - lastAt < 150 ? last : s.dead, prize } };
       if (s.won) return { frames, end: { won: true, tick: n, by: null, prize } };
     }
     return { frames, end: { won: false, tick: max, by: 'time', prize } };
   }
+  // A run the way a person does it. It has a plan, but its thumbs are never exactly on time, so it drifts from the plan,
+  // notices a moment later and thinks again from wherever it is by then. Sometimes that is too late.
+  // o: { hand: how many steps off its presses are, react: steps to notice something is wrong, ignore: Set of traps it hasn't
+  //      noticed, notice: the chance it spots one when it is close and thinks again, pad, noise, delay, cap, rnd, prize: a Course whose goal is the prize }
+  function* live(C, sp, o) {
+    const rnd = o.rnd || Math.random, gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.2, s = start(sp), frames = [], crumb = { crumb: new Map() }, max = (o.limit || 45) * 60, blind = new Set(o.ignore || []);
+    const pz = (C.tiles || []).filter(t => t.type === 'prize'); let want = o.prize || null, prize = false, last = null, lastAt = -999, P = null, lag = [], due = -1, thinks = 0, held = 0, ok = false, stuck = 0;
+    const late = k => { if (lag[k] === undefined) { const a = P.acts[k], b = P.acts[k - 1]; lag[k] = a && b && (a[1] || a[0] !== b[0]) ? Math.max(-5, Math.min(6, Math.round(gauss() * o.hand))) : 0; } return lag[k]; };
+    const end = (won, tick, by) => ({ frames, ok, thinks, end: { won, tick, by, prize } });
+    for (let n = 0; n < max; n++) {
+      if (n >= o.delay && (!P || n === due) && thinks < 14) {
+        if (P) for (const t of [...blind]) if (Math.hypot(t.x - s.x, t.y - s.y) < 6 && rnd() < o.notice) blind.delete(t);
+        due = -1; thinks++; const O = { from: s, n0: n, held, ignore: blind, pad: o.pad, noise: o.noise, rnd, cap: thinks > 1 ? o.cap * 0.5 : o.cap };
+        let Q = null; if (want) { Q = yield* plan(want, sp, Object.assign({}, O, { cap: o.cap * 0.5 })); if (!Q.ok) { want = null; Q = null; } }
+        if (!Q) { Q = yield* plan(C, sp, O); if (!Q.ok && Q.acts.length < 4) { const Z = yield* plan(C, sp, Object.assign({}, O, { pad: 0.02 })); if (Z.ok || Z.acts.length > Q.acts.length) Q = Z; } }
+        P = Q; lag = []; ok = ok || P.ok; stuck = P.acts.length ? 0 : stuck + 1;
+      }
+      let mv = 0, pr = 0;
+      if (P) {
+        const i = n - P.n0, k = (i / MACRO) | 0, q = i % MACRO;
+        if (k < P.acts.length) {
+          const L = late(k), N = k + 1 < P.acts.length ? late(k + 1) : 0, a = P.acts[k], z = P.acts[k + 1], b = P.acts[k - 1];
+          if (N < 0 && q >= MACRO + N) { mv = z[0]; pr = z[1] && q === MACRO + N; } else if (L > 0 && q < L) mv = b[0]; else { mv = a[0]; pr = a[1] && L >= 0 && q === L; }
+          if (q === 0 && k > 0 && due < 0) { const e = P.trail[k - 1], d = Math.abs(e.x - s.x) + Math.abs(e.y - s.y); if (d > 0.5 || (e.g !== s.g && d > 0.25)) due = n + Math.max(2, Math.round(o.react * (0.6 + rnd() * 0.8))); }
+        } else if (thinks < 14 && stuck < 3) { if (due < 0) due = n + 1 + (stuck ? 20 : 0); mv = held; }
+        else { mv = C.goal.x > s.x ? 1 : -1; pr = i % 26 === 0; if (thinks >= 14 && i > P.acts.length * MACRO + 300) return end(false, n, 'time'); }   // out of ideas: runs at it
+      }
+      held = mv; s.last = null; step(C, s, mv, pr, n, crumb); if (s.last) { last = s.last; lastAt = n; if (due < 0) due = n + Math.round(o.react * 1.5); }
+      if (!prize) for (const t of pz) if (Math.abs(s.x + W / 2 - t.x - 0.5) < 0.8 && Math.abs(s.y + H / 2 - t.y - 0.5) < 0.9) { prize = true; if (want) { want = null; due = n + 4; } }
+      frames.push([s.x, s.y, s.vx, s.vy, (s.g ? 1 : 0) | (s.dir < 0 ? 2 : 0) | (s.wall && !s.g && s.vy > 0 ? 4 : 0) | (prize ? 8 : 0)]);
+      if (s.dead) return end(false, n, s.dead === 'fall' && n - lastAt < 150 ? last : s.dead);    // (knocked into a pit: the glove's doing)
+      if (s.won) return end(true, n, null);
+    }
+    return end(false, max, 'time');
+  }
   const run = gen => { let r; do r = gen.next(); while (!r.done); return r.value; };
-  root.PPBot = { STATS, W, H, DT, Course, start, step, plan, perform, run };
+  root.PPBot = { STATS, W, H, DT, Course, start, step, plan, perform, live, run };
   if (typeof module !== 'undefined') module.exports = root.PPBot;
 })(typeof window !== 'undefined' ? window : globalThis);

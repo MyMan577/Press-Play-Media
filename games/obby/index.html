@@ -109,6 +109,16 @@ h1 { font-size: 22px; margin: 0 0 6px; }.sub { color: var(--muted); font-size: 1
 .section { margin: 14px 0; padding: 12px; background: var(--panel2); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; }
 .label { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
 .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (pointer: coarse) { .kb { display: none; } }
+.pal-head { display: flex; gap: 6px; } .pal-head #undoRedoToolbar { display: flex; gap: 6px; margin: 0; } .pal-head #undoRedoToolbar button { width: 40px; padding: 0; height: 38px; font-size: 18px; margin: 0; } .pal-head .t { display: none; }
+/* find a block, or show one kind at a time; stays in view while the blocks scroll */
+#palBar { position: sticky; top: 0; z-index: 3; margin: -12px -12px 8px; padding: 10px 12px 7px; background: #20253a; border-radius: 13px 13px 0 0; }
+#palFind { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; padding: 9px 11px; border-radius: 10px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.22); color: var(--text); font: 600 13px system-ui, sans-serif; outline: none; } #palFind:focus { border-color: rgba(126,166,224,.7); }
+#palChips { display: flex; gap: 6px; overflow-x: auto; margin: 7px -12px 0; padding: 1px 12px; scrollbar-width: none; } #palChips::-webkit-scrollbar { display: none; }
+#palChips button { flex: none; padding: 8px 11px; font-size: 12px; border-radius: 9px; }
+#tools > .pal-off { display: none !important; }
+#tools > .pal-hdr { grid-column: 1 / -1; font-size: 11px; font-weight: 700; color: var(--muted); margin: 8px 0 0 2px; }
+#tools > button.act { grid-column: span 3; padding: 9px 2px; font-size: 11px; border-left-width: 1px !important; border-left-color: transparent !important; min-width: 0; }
 /* the block palette: a picture of each block over its name */
 #tools { grid-template-columns: repeat(12, 1fr); gap: 6px; }
 #tools > button { grid-column: span 6; }
@@ -128,7 +138,7 @@ button {
 }
 button:hover { background: rgba(255,255,255,0.14); }
 button:active { transform: translateY(1px); }
-button.active { background: linear-gradient(135deg, rgba(124,219,255,0.25), rgba(156,255,154,0.22)); outline: 1px solid rgba(124,219,255,0.35); }
+button.active { background: rgba(126,166,224,0.24); outline: 1px solid rgba(126,166,224,0.6); }
 .row { display:flex; gap: 8px; align-items:center; flex-wrap: wrap; }
 .hint { color: var(--muted); font-size: 12px; line-height: 1.45; }
 .stat {
@@ -1312,7 +1322,7 @@ canvas { display:block; width:100%; height:100%; cursor: grab; touch-action: non
 }
 .spawn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
 .spawn-grid button { padding: 10px 4px; font-size: 13px; font-weight: 700; border-left: 6px solid var(--sp, #9cff9a); }
-.spawn-grid button.active { background: linear-gradient(135deg, rgba(255,209,102,0.35), rgba(255,107,107,0.35)); animation: pulse 1.5s infinite; }
+.spawn-grid button.active { background: rgba(126,166,224,0.24); }
 #spawnResetBtn { width: 100%; padding: 8px; font-size: 12px; margin-bottom: 8px; }
 #setSpawnBtn.active {
   background: linear-gradient(135deg, rgba(255,209,102,0.35), rgba(255,107,107,0.35));
@@ -1638,24 +1648,31 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
         <button id="clearBtn">Clear Stage</button>
       </div>
       <div class="spacer"></div>
-   <div class="hint">Use <span class="kbd">FTGH</span> (Drone) or <span class="kbd">Arrows</span> to move, <span class="kbd">Space</span> to jump, <span class="kbd">Shift</span> to dash, <span class="kbd">S</span> to slash, <span class="kbd">R</span> to reset, <span class="kbd">E</span> to toggle build/play.<br><span class="kbd" style="margin-top:4px;display:inline-block">🖱️ Drag</span> in Build mode to pan camera.</div>
+   <div class="hint kb">Use <span class="kbd">FTGH</span> (Drone) or <span class="kbd">Arrows</span> to move, <span class="kbd">Space</span> to jump, <span class="kbd">Shift</span> to dash, <span class="kbd">S</span> to slash, <span class="kbd">R</span> to reset, <span class="kbd">E</span> to toggle build/play.<br><span class="kbd" style="margin-top:4px;display:inline-block">🖱️ Drag</span> in Build mode to pan camera.</div>
     </div>
     
     
-    <div class="section" data-tab="build">
-      <div class="label">History</div>
-      <div id="undoRedoToolbar">
-        <button id="undoBtn" title="Undo (M)">↶ Undo</button>
-        <button id="redoBtn" title="Redo (N)">↷ Redo</button>
-      </div>
-      <div class="spacer"></div>
-      <div class="hint">Press <span class="kbd">M</span> to undo, <span class="kbd">N</span> to redo. Up to 300 steps.</div>
-    </div>
 
     
+    <div class="section" data-tab="build" id="palSection">
+      <div id="palBar">
+        <div class="pal-head"><input id="palFind" type="search" placeholder="Find a block" autocomplete="off" aria-label="Find a block"><div id="undoRedoToolbar">
+          <button id="undoBtn" title="Undo (M)" aria-label="Undo">↶<span class="t"> Undo</span></button>
+          <button id="redoBtn" title="Redo (N)" aria-label="Redo">↷<span class="t"> Redo</span></button>
+        </div></div>
+        <div id="palChips"></div>
+      </div>
+      <div class="toolbar" id="tools"></div>
+      <div class="hint" id="palNone" hidden>Nothing by that name.</div>
+      <div class="spacer"></div>
+      <button id="startActiveToggle" title="Choose whether newly-placed Lasers/Wind/Conveyors/Movers/Fakers start Activated or Deactivated">🟢 New blocks start: Activated</button>
+      <div class="hint" id="startActiveHint">New lasers, wind, conveyors, movers and fakers start on. Turned-off ones need a 🔗 plate or switch.</div>
+      <div class="hint">Tap the level to place. <b>Delete</b> takes blocks away<span class="kb">, and so does a right-click. <span class="kbd">M</span> undo, <span class="kbd">N</span> redo</span>.</div>
+    </div>
+
     <div class="section" data-tab="build">
       <div class="label">Obby Generator</div>
-      <button id="obGenOpenBtn" style="width:100%; padding:14px; font-size:15px; background:linear-gradient(135deg, rgba(124,219,255,0.35), rgba(156,255,154,0.3)); outline:1px solid rgba(124,219,255,0.4);">🎲 Generate Random Obby</button>
+      <button id="obGenOpenBtn" style="width:100%; padding:14px; font-size:15px;">🎲 Generate Random Obby</button>
       <div class="spacer"></div>
       <div class="hint">Makes a random course you can play or edit.</div>
     </div>
@@ -2006,14 +2023,6 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       <div class="hint">Select an enemy then click the world to place it. Enemies activate in <b>Play</b> mode!</div>
     </div>
 
-    <div class="section" data-tab="build">
-      <div class="label">Place Item</div>
-      <div class="toolbar" id="tools"></div>
-      <div class="spacer"></div>
-      <button id="startActiveToggle" title="Choose whether newly-placed Lasers/Wind/Conveyors/Movers/Fakers start Activated or Deactivated">🟢 New blocks start: Activated</button>
-      <div class="hint" id="startActiveHint">New lasers, wind, conveyors, movers and fakers start on. Turned-off ones need a 🔗 plate or switch.</div>
-      <div class="hint">Click the world to place. <b>Delete tool</b> removes blocks. Right-click also deletes.</div>
-    </div>
     
     
     <div class="section" data-tab="build" id="selectToolSection">
@@ -2099,8 +2108,8 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       <div class='small'>🫥 Faker: vanishes when you land, back after 3s</div>
       <div class='small' style='margin-top:8px;color:#ff9f43;font-weight:700'>🪤 Traps and 🎡 Machines</div>
       <div class='small'>📦 Pieces: planks, posts, stairs and more in one tap. ⟳ turns them.</div>
-      <div class='small'>Crossbow · Flame Jet · Swinging Axe · Spinner · Stomper · Laser Beam · Buzz Block: deadly, always on the same beat. A dash gets you through all but fire and lasers.</div>
-      <div class='small'>Boxing Glove: knocks you away · Fan: blows you along · Barrel Cannon: fires you the way it points · Ferris Wheel and Glider: ride them · Beat Blocks: red and blue take turns · Jetpack: hold jump</div>
+      <div class='small'>Crossbow · Flame Jet · Swinging Axe · Spinner · Stomper · Laser Beam · Buzz Block · Pop Spikes · Beehive · Tesla Coil · Mortar: deadly, always on the same beat. A dash gets you through all but fire and lasers.</div>
+      <div class='small'>Boxing Glove and Wrecking Ball: knock you away · Geyser: throws you up · Swing, Loop Lift and Drawer: stand on them · Fan: blows you along · Barrel Cannon: fires you the way it points · Ferris Wheel and Glider: ride them · Beat Blocks: red and blue take turns · Jetpack: hold jump</div>
       <div class='small'>🎛️ Tune: tap a placed trap, saw, mover or machine to set its speed, reach and timing. 💣 Blast clears 3×3.</div>
       <div class='small'>🎉 Party: everyone adds a block, everyone runs, reach the goal when the others can't.</div>
       <div class='small' style='margin-top:8px;color:#7cdbff;font-weight:700'>⚡ Movement</div>
@@ -3525,16 +3534,18 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
   ];
   {
     const G = (id, title) => { const f = id === 'beatA' ? 'beat' : id; return Object.assign({ id, label: PPG.defs[id].label, color: PPG.defs[id].color, title }, PPG.families[f] ? { fam: f } : {}); };
-    toolGroups.splice(2, 0,
+    toolGroups.splice(2, 0, { group: '🎨 Looks', tools: PPG.looks.map(k => G(k, PPG.defs[k].label + ': solid like a Block, only prettier.')) },
       { group: '📦 Pieces', tools: Object.keys(PPG.pieces).map(k => ({ id: 'piece:' + k, label: PPG.pieces[k].label, color: palette[PPG.pieces[k].cells[0].type], title: PPG.pieces[k].label + ': placed in one tap. ⟳ turns it.' })) },
       { group: '🪤 Traps', tools: [
         G('crossbow', 'Crossbow: shoots a bolt every couple of seconds. ⟳ turns it.'), G('flamer', 'Flame Jet: puffs smoke, then breathes fire. ⟳ turns it.'),
         G('axe', 'Swinging Axe: hangs from its block and swings. ⟳ turns it.'), G('spinner', 'Spinner: two bladed arms going round. ⟳ turns them the other way.'),
         G('stomper', 'Stomper: drops until it hits something. ⟳ turns it.'), G('glove', 'Boxing Glove: knocks you flying. ⟳ turns it.'),
+        G('pop', 'Pop Spikes: come out of the block and go back in. ⟳ turns it.'), G('bees', 'Beehive: a swarm flies a figure of eight round it.'), G('tesla', 'Tesla Coil: crackles, then zaps all round itself.'),
+        G('mortar', 'Mortar: lobs cannonballs over whatever is in front. ⟳ turns it.'), G('wreck', 'Wrecking Ball: harmless, but it sends you flying.'),
         G('beam', 'Laser Beam: on and off, up to the first wall. ⟳ turns it.'), G('buzz', 'Buzz Block: stand on it if you dare, a saw runs round it.') ] },
       { group: '🎡 Machines', tools: [
         G('cannon', 'Barrel Cannon: hop in and it fires you the way it points. ⟳ turns it (8 ways).'), G('fan', 'Fan: blows you along. ⟳ turns it.'),
-        G('ferris', 'Ferris Wheel: ride its seats.'), G('glider', 'Glider: a wide platform that goes there and back. ⟳ turns it.'),
+        G('ferris', 'Ferris Wheel: ride its seats.'), G('geyser', 'Geyser: throws you up when it blows.'), G('swing', 'Swing: a seat on two ropes.'), G('loop', 'Loop Lift: two platforms going round a square. ⟳ turns them the other way.'), G('drawer', 'Drawer: a shelf that slides out of the block and back. ⟳ turns it.'), G('glider', 'Glider: a wide platform that goes there and back. ⟳ turns it.'),
         G('beatA', 'Beat Block: red and blue take turns being solid. ⟳ swaps the colour.'), G('jetpack', 'Jetpack: hold jump to fly for a moment. Comes back after 5 seconds.') ] });
   }
   const toolDefs = toolGroups.flatMap(g => g.tools);
@@ -9428,7 +9439,7 @@ function resetPlayer() {
   // Everything else turns too: four ways (an enemy: facing → or ←). Movers then travel that way, enemies start
   // facing it, and any other block is drawn turned.
   let genericRot = 0;
-  const NO_TURN = new Set(['delete', 'rotateTool', 'linkPlate', 'tuneTool', 'blastTool', 'solid', 'jetpack']);
+  const NO_TURN = new Set(['delete', 'rotateTool', 'linkPlate', 'tuneTool', 'blastTool', 'solid', 'jetpack', ...PPG.looks, 'bees', 'tesla', 'wreck', 'geyser', 'swing']);
   const GEN_ICONS = ['↑', '→', '↓', '←'], ENEMY_ICONS = ['→', '', '←'];
   const turnable = () => !!selectedFam || (selectedTool && !NO_TURN.has(selectedTool));
   const isEnemyTool = () => !!selectedTool && selectedTool.startsWith('enemy_');
@@ -9576,8 +9587,7 @@ function resetPlayer() {
 
   toolGroups.forEach((group, gi) => {
     const hdr = document.createElement('div');
-    hdr.style.cssText = 'grid-column: 1 / -1; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 8px 0 2px; padding-left: 2px;';
-    hdr.textContent = group.group;
+    hdr.className = 'pal-hdr' + (gi ? '' : ' pal-off'); hdr._grp = gi; hdr.textContent = group.group;
     toolsEl.appendChild(hdr);
     group.tools.forEach(tool => {
       // off the palette: repeats of other blocks (Oily = Ice; Sand = Sticky) and Mirror, Repulsor and Ghost Zone.
@@ -9585,6 +9595,7 @@ function resetPlayer() {
       if (['oily', 'sand', 'mirror', 'repulsor', 'noclip'].includes(tool.id)) return;
       const btn = document.createElement('button');
       btn._tool = tool; paintToolBtn(btn); btn.title = tool.title || tool.id;
+      btn._grp = gi; if (!gi) btn.classList.add('act');
       btn.dataset.tool = tool.id;   // (what the Quick Bar remembers it by)
       if (tool.fam) btn.dataset.fam = tool.fam;
       if (tool._eggLocked) {
@@ -9608,6 +9619,26 @@ function resetPlayer() {
   });
 
   
+  // The block list shows one kind at a time (or what you used last, or what you search for). Actions are always there.
+  (function () {
+    const chips = document.getElementById('palChips'), find = document.getElementById('palFind'), none = document.getElementById('palNone'), kids = [...toolsEl.children], KEY = 'obbyPal1';
+    let st = { at: 1, used: [] }; try { st = Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {} if (!Array.isArray(st.used)) st.used = [];
+    const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }, name = b => ((b._tool.label || '') + ' ' + b._tool.id).toLowerCase();
+    const show = () => {
+      const q = find.value.trim().toLowerCase(), hit = new Set(); let n = 0;
+      for (const b of kids) if (b._tool && b._grp) { const on = q ? name(b).includes(q) : st.at === 'used' ? st.used.includes(b.dataset.tool) : st.at === 'all' || b._grp === st.at; b.classList.toggle('pal-off', !on); b.style.order = !q && st.at === 'used' ? st.used.indexOf(b.dataset.tool) + 1 : ''; if (on) { hit.add(b._grp); n++; } }
+      for (const h of kids) if (!h._tool) h.classList.toggle('pal-off', !h._grp || !(q || st.at === 'all') || !hit.has(h._grp));
+      none.hidden = n > 0; none.textContent = q ? 'Nothing by that name.' : 'The blocks you use show up here.';
+      for (const c of chips.children) c.classList.toggle('active', !q && c._at === st.at);
+    };
+    const chip = (at, text) => { const c = document.createElement('button'); c.type = 'button'; c._at = at; c.textContent = text; c.addEventListener('click', () => { find.value = ''; st.at = at; keep(); show(); }); chips.appendChild(c); };
+    chip('used', 'Recent'); toolGroups.forEach((g, i) => { if (i) chip(i, g.group.replace(/^[^\p{L}]+/u, '')); }); chip('all', 'All');
+    if (![...chips.children].some(c => c._at === st.at)) st.at = 1;
+    find.addEventListener('input', show); for (const ev of ['keydown', 'keyup', 'keypress']) find.addEventListener(ev, e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') find.blur(); });
+    toolsEl.addEventListener('click', e => { const b = e.target.closest('button[data-tool]'); if (!b || !b._grp) return; const id = b.dataset.tool; st.used = [id, ...st.used.filter(k => k !== id)].slice(0, 12); keep(); });
+    show(); const on = [...chips.children].find(c => c._at === st.at); if (on) requestAnimationFrame(() => { if (on.offsetLeft + on.offsetWidth > chips.clientWidth) chips.scrollLeft = on.offsetLeft - 60; });
+  })();
+
   const startActiveToggle = document.getElementById('startActiveToggle');
   const startActiveHint = document.getElementById('startActiveHint');
   if (startActiveToggle) {
@@ -21447,7 +21478,7 @@ function resolveCollisions(axis, dt) {
   const VOLATILE_KEYS = ['active', 'unlocked', 'crumbleState', 'fakerGone', 'groupOn', 'drillHits', 'bomberTimer', 'bomberArmed', 'pulseTimer'];
   const LIVE_TYPES = new Set(['charSign']);    // drawn with the clock
   function _isLiveTile(t) {
-    if (ANIMATED_TILE_TYPES.has(t.type) || LIVE_TYPES.has(t.type) || PPG.liveArt.has(t.type) || PPG.is(t.type)) return true;
+    if (ANIMATED_TILE_TYPES.has(t.type) || LIVE_TYPES.has(t.type) || PPG.liveArt.has(t.type) || (PPG.is(t.type) && !PPG.defs[t.type].look)) return true;
     for (let i = 0; i < VOLATILE_KEYS.length; i++) if (t[VOLATILE_KEYS[i]] !== undefined) return true;
     return false;
   }
@@ -21543,7 +21574,7 @@ function resolveCollisions(axis, dt) {
   // the parts of traps and machines that reach out of their cell (arms, bolts, beams), over all the blocks
   function drawGadgetParts() {
     const m = TILE * 25;
-    for (const type of PPG.types) {
+    for (const type of PPG.busy) {
       const d = PPG.defs[type]; if (!d.fx) continue;
       for (const tile of getTilesByType(type)) {
         const x = tile.x * TILE - cam.x, y = tile.y * TILE - cam.y;
@@ -31268,13 +31299,13 @@ function resolveCollisions(axis, dt) {
     const sidebar = document.getElementById('sidebar');
     if (!sidebar || plOwned.has('pl_grand_pebble') || document.getElementById('grandPebbleUnlockBtn')) return;
     const wrap = document.createElement('div');
-    wrap.style.cssText = 'margin-top:auto;padding-top:10px;';
+    wrap.style.cssText = 'padding-top:4px;';
     const btn = document.createElement('button');
     btn.id = 'grandPebbleUnlockBtn';
-    btn.style.cssText = 'width:100%;padding:8px 10px;border-radius:10px;font-size:11px;font-weight:900;background:linear-gradient(135deg,rgba(30,28,10,0.97),rgba(10,20,5,0.97));border:1.5px solid rgba(180,170,100,0.5);color:#c8c070;letter-spacing:.06em;animation:pebblegendaryPulse 2.5s ease-in-out infinite;cursor:pointer;';
+    btn.style.cssText = 'width:100%;padding:8px 10px;border-radius:10px;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer;';
     btn.textContent = '🪨 Claim Grand Pebble';
     btn.onclick = () => { window.unlockGrandPebble(); wrap.remove(); };
-    wrap.appendChild(btn); sidebar.appendChild(wrap);
+    wrap.appendChild(btn); (document.getElementById('sidebarInner') || sidebar).appendChild(wrap);   // (at the end of the page, out of the way)
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(boot, 400));
   else setTimeout(boot, 400);
@@ -34286,7 +34317,7 @@ function resolveCollisions(axis, dt) {
           </div>
 
           <div class="section">
-            <button id="obGenGo" style="width:100%; padding:16px; font-size:16px; background:linear-gradient(135deg, rgba(124,219,255,0.35), rgba(156,255,154,0.3)); outline:1px solid rgba(124,219,255,0.4);">🎲 Generate &amp; Play</button>
+            <button id="obGenGo" style="width:100%; padding:16px; font-size:16px;">🎲 Generate &amp; Play</button>
             <div class="spacer"></div>
             <div class="hint" id="obGenStatus">Preview updates live as you change settings - hit Generate &amp; Play when it looks good.</div>
           </div>

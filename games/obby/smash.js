@@ -2508,7 +2508,7 @@
   function addButton() {
     var reset = document.getElementById('clearBtn');
     if (!reset || document.getElementById('obSmashBtn')) return;
-    var b = document.createElement('button'); b.id = 'obSmashBtn'; b.type = 'button'; b.textContent = '🥊 Smash mode'; b.style.marginTop = '6px';
+    var b = document.createElement('button'); b.id = 'obSmashBtn'; b.type = 'button'; b.textContent = '🥊 Smash mode';
     b.addEventListener('click', function () { showMenu(); });
     reset.insertAdjacentElement('afterend', b);
   }

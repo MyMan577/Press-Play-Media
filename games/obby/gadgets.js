@@ -64,6 +64,7 @@
   // draw with the cell turned so that "up" is the way it points
   function turned(c, rot, fn) { c.save(); c.translate(T / 2, T / 2); c.rotate(rot * Math.PI / 2); fn(); c.restore(); }
   const INK = '#1d2136';
+  const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   // a wooden or metal housing most machines sit in
   function housing(c, a, b, ink) {
     fillR(c, ink || INK, 0, 0, T, T, 9); fillR(c, a, 2, 2, T - 4, T - 4, 7);
@@ -419,12 +420,161 @@
   }
   PPG.prizeArt = prizeArt;
 
+  // ---- more traps
+  // POP SPIKES: spikes that come out of a block and go back in
+  const PS = { per: 2.2, warn: 0.95, on: 1.3, off: 2.05 };
+  defs.pop = {
+    label: 'Pop Spikes', color: '#c7415a', solid: true, tune: ['spd', 'off'], icons: ['↑', '→', '↓', '←'], up: true, die: '📌 Spiked!',
+    hz(tile, t, env, out) { const s = cyc(tile, t, PS.per); if (s < PS.on || s > PS.off) return; const [dx, dy] = DIR[tile.rot & 3 || 0]; out.push({ k: 'r', x: tile.x + 0.16 + dx * 0.6, y: tile.y + 0.16 + dy * 0.6, w: 0.68, h: 0.68, tile }); },
+    body(c, tile, t) { housing(c, '#7d5a6a', '#5f4351'); turned(c, tile.rot || 0, () => { for (const x of [-11, 0, 11]) fillR(c, INK, x - 4, -T / 2 + 1, 8, 5, 2); }); },
+    fx(c, tile, t) {
+      const s = cyc(tile, t, PS.per), e = s < PS.warn ? 0 : s < PS.on ? 0.22 : s < PS.off ? Math.min(1, 0.22 + (s - PS.on) / 0.07) : Math.max(0, 1 - (s - PS.off) / 0.12); if (!e) return;
+      c.save(); c.translate(T / 2, T / 2); c.rotate((tile.rot || 0) * Math.PI / 2); const h = 26 * e;
+      for (const x of [-11, 0, 11]) { poly(c, INK, [[x - 6, -T / 2 + 2], [x, -T / 2 - h - 3], [x + 6, -T / 2 + 2]]); poly(c, '#eef2fa', [[x - 3.6, -T / 2 + 1], [x, -T / 2 - h + 2], [x + 3.6, -T / 2 + 1]]); }
+      c.restore();
+    },
+  };
+
+  // BEEHIVE: a swarm flying a figure of eight round it
+  defs.bees = {
+    label: 'Beehive', color: '#f2b632', solid: true, tune: ['spd', 'rng', 'off'], turns: [0], die: '🐝 Stung!',
+    at(tile, t) { const a = (t * spd(tile) / 3.4 + (tile.off || 0)) * PI2, R = pick(tile, [1.7, 2.5, 3.5]); return [tile.x + 0.5 + Math.cos(a) * R, tile.y + 0.5 + Math.sin(a * 2) * R * 0.6]; },
+    hz(tile, t, env, out) { const p = this.at(tile, t); out.push({ k: 'c', x: p[0], y: p[1], r: 0.36, tile }); },
+    body(c) {
+      for (const [y, w] of [[4, 20], [11, 32], [19, 37], [27, 32], [34, 20]]) fillR(c, INK, (T - w) / 2 - 1, y - 4, w + 2, 9, 5);
+      for (const [y, w] of [[4, 20], [11, 32], [19, 37], [27, 32], [34, 20]]) { fillR(c, '#f2b632', (T - w) / 2 + 1, y - 3, w - 2, 7, 3.5); fillR(c, '#d1932a', (T - w) / 2 + 2, y + 2, w - 4, 1.8, 1); }
+      dot(c, INK, T / 2, 22, 5.5);
+    },
+    fx(c, tile, t) {
+      const p = this.at(tile, t), x = (p[0] - tile.x) * T, y = (p[1] - tile.y) * T;
+      for (let i = 0; i < 6; i++) { const a = t * (5 + i) + i * 1.9, bx = x + Math.cos(a) * (4 + i * 1.7), by = y + Math.sin(a * 1.3) * (4 + i * 1.5); c.fillStyle = 'rgba(230,245,255,.75)'; c.beginPath(); c.ellipse(bx - 1, by - 4, 3, 2 + Math.sin(t * 60 + i), 0, 0, PI2); c.fill(); fillR(c, INK, bx - 5, by - 3.2, 10, 6.6, 3.3); fillR(c, '#ffd23e', bx - 3.6, by - 2, 3, 4.2, 1); fillR(c, '#ffd23e', bx + 0.8, by - 2, 2.4, 4.2, 1); }
+    },
+  };
+
+  // TESLA COIL: a crackle, then lightning all round it
+  const TS = { per: 3, warn: 1.55, on: 2.2, off: 2.75 };
+  defs.tesla = {
+    label: 'Tesla Coil', color: '#8f7bff', solid: true, tune: ['spd', 'rng', 'off'], turns: [0], die: '🌩️ Shocked by a tesla coil!',
+    R: tile => pick(tile, [1.25, 1.75, 2.5]),
+    hz(tile, t, env, out) { const s = cyc(tile, t, TS.per); if (s > TS.on && s < TS.off) out.push({ k: 'c', x: tile.x + 0.5, y: tile.y + 0.5, r: this.R(tile), tile, hot: true }); },
+    body(c, tile, t) {
+      const s = cyc(tile, t, TS.per), k = s > TS.warn && s < TS.off ? 1 : 0; housing(c, '#4b4f78', '#373a5c');
+      for (const y of [30, 25, 20]) { fillR(c, INK, 8, y - 3, 24, 6, 3); fillR(c, '#d98b4a', 10, y - 1.8, 20, 3.4, 1.7); }
+      dot(c, INK, T / 2, 11, 9.5); dot(c, k ? '#d9d0ff' : '#8f7bff', T / 2, 11, 7.4); dot(c, 'rgba(255,255,255,.7)', T / 2 - 2.4, 8.6, 2);
+    },
+    fx(c, tile, t) {
+      const s = cyc(tile, t, TS.per), R = this.R(tile) * T; if (s < TS.warn || s > TS.off) return; c.save(); c.translate(T / 2, T / 2);
+      if (s < TS.on) { c.setLineDash([4, 8]); c.lineWidth = 2; c.strokeStyle = 'rgba(176,160,255,.65)'; c.beginPath(); c.arc(0, 0, R, 0, PI2); c.stroke(); c.setLineDash([]); }
+      else { c.fillStyle = 'rgba(143,123,255,.2)'; c.beginPath(); c.arc(0, 0, R, 0, PI2); c.fill(); const f = Math.floor(t * 18);
+        for (let i = 0; i < 7; i++) { const a = i / 7 * PI2 + f * 0.7, p = [[0, 0]]; for (let j = 1; j <= 4; j++) { const q = a + Math.sin(f * 3.1 + i * 7 + j * 5) * 0.28; p.push([Math.cos(q) * R * j / 4, Math.sin(q) * R * j / 4]); } line(c, 'rgba(143,123,255,.7)', 5, p); line(c, '#f3f0ff', 1.8, p); } }
+      c.restore();
+    },
+  };
+
+  // MORTAR: lobs a cannonball over whatever is in front of it
+  const MO = { per: 2.6, at: 0.5 }; let moVer = -1, moC = new Map();
+  function lob(tile, env) {
+    if (moVer !== PPG.ver) { moC.clear(); moVer = PPG.ver; } const k = tile.x + ',' + tile.y + ',' + (tile.rot || 0) + ',' + tile.rng; let p = moC.get(k); if (p) return p;
+    p = []; const dx = (tile.rot || 0) === 3 ? -1 : 1, vx = pick(tile, [3.6, 5.4, 7.6]) * dx, x0 = tile.x + 0.5 + dx * 0.35, y0 = tile.y + 0.1;
+    for (let i = 0; i < 200; i++) { const q = i / 60, x = x0 + vx * q, y = y0 - 13 * q + 13 * q * q; p.push([x, y]); if (i > 6) { const h = env.get(Math.floor(x) + ',' + Math.floor(y + 0.2)); if (h && STOPS.has(h.type) && !(h.x === tile.x && h.y === tile.y)) break; } }
+    moC.set(k, p); return p;
+  }
+  function shells(tile, t, env, fn) { const P = MO.per / spd(tile), p = lob(tile, env), now = Math.floor(t / P + (tile.off || 0) - MO.at); for (let k = now; k >= 0 && k > now - 3; k--) { const t0 = (k + MO.at - (tile.off || 0)) * P; if (t0 < 0) break; const i = Math.floor((t - t0) * 60 + 1e-6), over = i - p.length; if (over < 14) fn(p[Math.min(i, p.length - 1)], over); } }
+  defs.mortar = {
+    label: 'Mortar', color: '#59627e', solid: true, tune: ['spd', 'rng', 'off'], turns: [1, 3], die: '💣 Hit by a cannonball!',
+    hz(tile, t, env, out) { shells(tile, t, env, (p, over) => { if (over < 8) out.push({ k: 'c', x: p[0], y: p[1], r: over < 0 ? 0.26 : 0.62, tile }); }); },
+    body(c, tile, t) {
+      const s = mod1(t * spd(tile) / MO.per + (tile.off || 0) - MO.at), k = s < 0.12 ? 1 - s / 0.12 : 0, d = (tile.rot || 0) === 3 ? -1 : 1;
+      housing(c, '#6a7490', '#4d5670'); c.save(); c.translate(T / 2, 22); c.scale(d, 1); c.rotate(0.45); c.translate(0, k * 5); fillR(c, INK, -11, -25, 22, 33, 6); fillR(c, '#39405a', -8.6, -22.6, 17.2, 28, 4); fillR(c, INK, -13, -27, 26, 8, 3); fillR(c, '#e8b45c', -10.6, -25, 21.2, 4, 2); c.restore();
+    },
+    fx(c, tile, t, env) { shells(tile, t, env, (p, over) => { const x = (p[0] - tile.x) * T, y = (p[1] - tile.y) * T; if (over < 0) { dot(c, INK, x, y, 11); dot(c, '#4a5270', x, y, 8.8); dot(c, 'rgba(255,255,255,.5)', x - 3, y - 3.4, 2.4); } else { const q = over / 14; c.save(); c.globalAlpha = 1 - q; dot(c, '#ff8a3a', x, y, 12 + q * 20); dot(c, '#ffe9a8', x, y, 7 + q * 9); c.restore(); } }); },
+  };
+
+  // WRECKING BALL: doesn't hurt, but it sends you flying
+  const wrA = (tile, t) => 1.3 * Math.sin((t * spd(tile) / 3 + (tile.off || 0)) * PI2);
+  defs.wreck = {
+    label: 'Wrecking Ball', color: '#6b7289', solid: true, tune: ['spd', 'rng', 'off'], turns: [0], shout: '💥 WHAM!',
+    len: tile => pick(tile, [2, 3, 4.2]),
+    hz(tile, t, env, out) { const a = wrA(tile, t), L = this.len(tile), d = Math.cos((t * spd(tile) / 3 + (tile.off || 0)) * PI2); out.push({ k: 'c', x: tile.x + 0.5 + Math.sin(a) * L, y: tile.y + 0.5 + Math.cos(a) * L, r: 0.52, tile, push: [d > 0 ? 17 : -17, -9] }); },
+    body(c) { housing(c, '#e0a13a', '#b87d22'); dot(c, INK, T / 2, T / 2, 8); dot(c, '#8e99b0', T / 2, T / 2, 5.5); },
+    fx(c, tile, t) { const a = wrA(tile, t), L = this.len(tile) * T, x = T / 2 + Math.sin(a) * L, y = T / 2 + Math.cos(a) * L; chain(c, T / 2, T / 2, x, y); dot(c, INK, x, y, 23); dot(c, '#59607a', x, y, 20.4); c.fillStyle = 'rgba(255,255,255,.28)'; c.beginPath(); c.ellipse(x - 7, y - 8, 6, 4, -0.7, 0, PI2); c.fill(); dot(c, 'rgba(0,0,0,.25)', x + 6, y + 6, 4); },
+  };
+
+  // ---- more machines
+  // GEYSER: throws up whatever stands on it
+  const GY = { per: 2.8, warn: 1.1, on: 1.6, off: 2.3 };
+  defs.geyser = {
+    label: 'Geyser', color: '#3fb8d6', solid: true, tune: ['spd', 'rng', 'off'], turns: [0], shout: '⛲ Whoosh!',
+    len(tile, env) { return reach(env, tile.x, tile.y, 0, -1, pick(tile, [2, 3, 5])); },
+    hz(tile, t, env, out) { const s = cyc(tile, t, GY.per), n = this.len(tile, env); if (s < GY.on || s > GY.off || !n) return; out.push({ k: 'r', x: tile.x + 0.2, y: tile.y - n * 0.7, w: 0.6, h: n * 0.7, tile, push: [null, -pick(tile, [16, 20, 25])] }); },
+    body(c, tile, t) { housing(c, '#7d8a94', '#5c6872'); fillR(c, INK, 7, -1, T - 14, 9, 4); fillR(c, '#3fb8d6', 10, 1, T - 20, 5, 2.5); dot(c, 'rgba(255,255,255,.5)', 15 + Math.sin(t * 5) * 2, 3.5, 1.6); },
+    fx(c, tile, t, env) {
+      const s = cyc(tile, t, GY.per), n = this.len(tile, env); if (s < GY.warn || s > GY.off + 0.15 || !n) return;
+      if (s < GY.on) { for (let i = 0; i < 4; i++) { const q = mod1(t * 3 + i / 4); dot(c, `rgba(190,240,255,${0.9 - q * 0.8})`, 12 + i * 5.3, -q * 14, 2.6); } return; }
+      const k = Math.min(1, (s - GY.on) / 0.1, Math.max(0, (GY.off + 0.15 - s) / 0.15)), H = n * T * k;
+      for (const [w, col] of [[24, 'rgba(63,184,214,.75)'], [14, 'rgba(160,232,250,.85)'], [5, '#fff']]) { c.fillStyle = col; c.beginPath(); c.moveTo(T / 2 - w / 2, 2); for (let i = 1; i <= 6; i++) c.lineTo(T / 2 - w / 2 + Math.sin(t * 26 + i * 2) * 2.5, -H * i / 6); for (let i = 6; i >= 1; i--) c.lineTo(T / 2 + w / 2 + Math.sin(t * 24 + i * 2.6) * 2.5, -H * i / 6); c.lineTo(T / 2 + w / 2, 2); c.closePath(); c.fill(); }
+      for (let i = 0; i < 5; i++) dot(c, 'rgba(220,248,255,.9)', T / 2 + Math.sin(t * 9 + i * 2.2) * 17, -H - 4 + Math.cos(t * 12 + i) * 7, 3.4);
+    },
+  };
+
+  // SWING: a seat on two ropes
+  defs.swing = {
+    label: 'Swing', color: '#e58f4a', solid: false, tune: ['spd', 'rng', 'off'], turns: [0], W: 1.9,
+    pos(tile, t) { const L = pick(tile, [2, 3, 4.4]), a = 0.95 * Math.sin((t * spd(tile) / (2.1 + L * 0.35) + (tile.off || 0)) * PI2); return [tile.x + 0.5 + Math.sin(a) * L, tile.y + 0.5 + Math.cos(a) * L]; },
+    plats(tile, t) { const p = this.pos(tile, t); return [{ x: p[0] - this.W / 2, y: p[1], w: this.W }]; },
+    body(c) { dot(c, INK, T / 2, T / 2, 9); dot(c, '#e8b45c', T / 2, T / 2, 6.6); dot(c, INK, T / 2, T / 2, 2.4); },
+    fx(c, tile, t) { const p = this.pos(tile, t), x = (p[0] - tile.x) * T, y = (p[1] - tile.y) * T, w = this.W * T; for (const k of [-1, 1]) { line(c, INK, 5, [[T / 2, T / 2], [x + k * (w / 2 - 6), y]]); line(c, '#e9d3a4', 2.4, [[T / 2, T / 2], [x + k * (w / 2 - 6), y]]); } plank(c, x - w / 2, y, w, 13, '#e58f4a', '#b9652a'); },
+  };
+
+  // LOOP LIFT: two platforms going round a square
+  defs.loop = {
+    label: 'Loop Lift', color: '#59b3f0', solid: false, tune: ['spd', 'rng', 'off'], turns: [0, 2], icons: ['↻', '', '↺'], W: 1.7,
+    size: tile => pick(tile, [2, 3, 4.5]),
+    plats(tile, t) {
+      const L = this.size(tile), q = (tile.rot || 0) === 2 ? -1 : 1, out = [];
+      for (const o of [0, 0.5]) { const f = mod1(q * t * spd(tile) / (L * 1.7) + (tile.off || 0) + o) * 4, i = Math.floor(f), e = f - i, p = [[e, 0], [1, e], [1 - e, 1], [0, 1 - e]][i]; out.push({ x: tile.x + 0.5 + (p[0] - 0.5) * L - this.W / 2, y: tile.y + 0.5 + (p[1] - 0.5) * L, w: this.W }); }
+      return out;
+    },
+    body(c) { dot(c, INK, T / 2, T / 2, 10); dot(c, '#59b3f0', T / 2, T / 2, 7.6); dot(c, INK, T / 2, T / 2, 2.6); },
+    fx(c, tile, t) { const L = this.size(tile) * T; c.lineWidth = 5; c.strokeStyle = 'rgba(29,33,54,.8)'; c.strokeRect(T / 2 - L / 2, T / 2 - L / 2 + 6, L, L); c.lineWidth = 2; c.strokeStyle = '#9fc6e6'; c.strokeRect(T / 2 - L / 2, T / 2 - L / 2 + 6, L, L); for (const p of this.plats(tile, t)) plank(c, (p.x - tile.x) * T, (p.y - tile.y) * T, p.w * T, 13, '#59b3f0', '#2f7fbd'); },
+  };
+
+  // DRAWER: a shelf that slides out of a block and back in
+  const DR = { per: 4.2 };
+  defs.drawer = {
+    label: 'Drawer', color: '#b98556', solid: true, tune: ['spd', 'rng', 'off'], turns: [1, 3],
+    ext(tile, t, env) { const s = cyc(tile, t, DR.per) / DR.per, e = s < 0.12 ? ease(s / 0.12) : s < 0.6 ? 1 : s < 0.72 ? 1 - ease((s - 0.6) / 0.12) : 0, d = (tile.rot || 0) === 3 ? -1 : 1; return e * (env ? reach(env, tile.x, tile.y, d, 0, pick(tile, [2, 3, 5])) : pick(tile, [2, 3, 5])); },
+    plats(tile, t, env) { const e = this.ext(tile, t, env); if (e < 0.35) return [{ x: -999, y: tile.y, w: 0 }]; return [{ x: (tile.rot || 0) === 3 ? tile.x - e : tile.x + 1, y: tile.y + 0.18, w: e, still: true }]; },
+    body(c, tile, t) { housing(c, '#b98556', '#946539'); const d = (tile.rot || 0) === 3; fillR(c, INK, d ? 0 : T - 9, 5, 9, 15, 2); const s = cyc(tile, t, DR.per) / DR.per; dot(c, INK, d ? 26 : 14, 26, 5); dot(c, s > 0.72 && s < 1 ? (s > 0.9 ? '#ffe66d' : '#e4554a') : '#5fd38a', d ? 26 : 14, 26, 3.4); },
+    fx(c, tile, t, env) { const e = this.ext(tile, t, env) * T; if (e < 4) return; const x = (tile.rot || 0) === 3 ? -e : T; plank(c, x, 0.18 * T, e, 13, '#dba873', '#a8744a'); },
+  };
+
+  // ---- blocks that are only a look: solid like a Block, and joined to their own kind
+  function look(label, color, dark, top, lip, mark) {
+    return { label, color, solid: true, look: true, body(c, tile, t, env) {
+      const n = (dx, dy) => { const q = env && env.get((tile.x + dx) + ',' + (tile.y + dy)); return !!q && q.type === tile.type; }, U = n(0, -1), D = n(0, 1), L = n(-1, 0), R = n(1, 0), r = 8, o = 0.6;
+      const x0 = L ? -o : 0, y0 = U ? -o : 0, x1 = T + (R ? o : 0), y1 = T + (D ? o : 0), rad = [!U && !L ? r : 0, !U && !R ? r : 0, !D && !R ? r : 0, !D && !L ? r : 0];
+      c.fillStyle = dark; rr(c, x0, y0, x1 - x0, y1 - y0, rad); c.fill(); const a0 = L ? -o : 2, b0 = U ? -o : 2, a1 = R ? T + o : T - 2, b1 = D ? T + o : T - 2;
+      c.save(); rr(c, a0, b0, a1 - a0, b1 - b0, rad.map(v => v ? v - 2 : 0)); c.fillStyle = color; c.fill(); c.clip(); mark(c, tile, hash(tile.x, tile.y), U);
+      if (!U && top) { c.fillStyle = top; c.fillRect(a0, b0, a1 - a0, lip); if (lip > 7) for (let i = 0; i < 4; i++) { c.beginPath(); c.ellipse(5 + i * 10, b0 + lip, 5.4, 3 + hash(tile.x * 4 + i, tile.y) * 4, 0, 0, PI2); c.fill(); } c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(a0, b0, a1 - a0, 2.4); }
+      c.restore();
+    } };
+  }
+  defs.grass = look('Grass', '#9a6b43', '#3a2a1e', '#6cc04a', 9, (c, t, h) => { dot(c, 'rgba(50,28,12,.22)', 8 + h * 20, 22, 3); dot(c, 'rgba(255,230,190,.18)', 30 - h * 16, 31, 2.4); });
+  defs.brick = look('Brick', '#b5533f', '#3d1f1c', '#d98a6e', 4, (c, t) => { c.fillStyle = 'rgba(255,225,205,.35)'; for (const y of [13, 26, 39]) c.fillRect(-1, y, T + 2, 2); for (let i = 0; i < 3; i++) { const o = (i + t.y * 3) % 2 ? 10 : 30; c.fillRect(o, i * 13, 2, 13); } });
+  defs.wood = look('Wood', '#b98048', '#3b2512', '#d9a56a', 4, (c, t, h) => { c.fillStyle = 'rgba(70,38,12,.4)'; for (const y of [13, 26, 39]) c.fillRect(-1, y, T + 2, 1.8); c.fillStyle = 'rgba(70,38,12,.45)'; c.beginPath(); c.ellipse(8 + h * 22, 20, 4, 2.2, 0, 0, PI2); c.fill(); dot(c, 'rgba(40,20,6,.6)', 5, 7, 1.5); dot(c, 'rgba(40,20,6,.6)', 35, 33, 1.5); });
+  defs.hay = look('Hay', '#e3b94a', '#5c4313', '#f3d57c', 4, (c, t, h) => { for (let i = 0; i < 9; i++) { const x = hash(t.x * 9 + i, t.y) * T, y = hash(t.x, t.y * 9 + i) * T; line(c, i % 2 ? 'rgba(140,98,18,.5)' : 'rgba(255,240,180,.6)', 1.6, [[x, y], [x + 8, y - 3 + h * 6]]); } c.fillStyle = 'rgba(176,72,40,.75)'; c.fillRect(-1, 18, T + 2, 3); });
+  defs.sandstone = look('Sandstone', '#dfa765', '#5b3a1e', '#f2cd92', 5, (c, t, h) => { c.fillStyle = 'rgba(140,82,36,.25)'; c.fillRect(-1, 15 + (t.y % 2) * 4, T + 2, 3); c.fillRect(-1, 29, T + 2, 2); if (h > 0.6) dot(c, 'rgba(140,82,36,.3)', 12 + h * 14, 24, 3); });
+  defs.snow = look('Snow', '#8fb4cf', '#33475c', '#ffffff', 11, (c, t, h) => { dot(c, 'rgba(255,255,255,.35)', 8 + h * 22, 28, 2.6); line(c, 'rgba(50,80,110,.25)', 1.8, [[6 + h * 14, 20], [14 + h * 14, 27], [11 + h * 14, 35]]); });
+  defs.metal = look('Metal', '#8b95ab', '#262c3d', '#c3ccdc', 3, (c, t) => { c.fillStyle = 'rgba(20,26,44,.28)'; c.fillRect(19, -1, 2, T + 2); c.fillRect(-1, 19, T + 2, 2); for (const x of [6, 26]) for (const y of [8, 28]) dot(c, 'rgba(20,26,44,.4)', x + 4, y + 2, 1.7); });
+  defs.candy = look('Candy', '#ff9fc6', '#7a2c54', '#fff3f8', 9, (c, t) => { c.fillStyle = 'rgba(255,255,255,.4)'; for (let i = -1; i < 3; i++) { c.beginPath(); c.moveTo(i * 20, T + 1); c.lineTo(i * 20 + 10, T + 1); c.lineTo(i * 20 + 31, -1); c.lineTo(i * 20 + 21, -1); c.fill(); } });
+
   // Pictures for menus: the whole machine shrunk into one cell. k: scale, o: how many cells along its direction the middle is, t: the moment shown
   const ICON = { crossbow: [0.9, 0, 0.6], flamer: [0.4, 1, 2.1], axe: [0.38, 1.05, 0.2], spinner: [0.34, 0, 0.45], stomper: [0.5, 0.55, 0], glove: [0.56, 0.5, 1.6], beam: [0.55, 0.45, 2.2], buzz: [0.76, 0, 0.32],
-    fan: [0.5, 0.6, 0.4], ferris: [0.27, 0, 0.35], glider: [0.42, 0, 0] };
+    fan: [0.5, 0.6, 0.4], ferris: [0.27, 0, 0.35], glider: [0.42, 0, 0], pop: [0.62, 0.35, 1.6], bees: [0.4, 0, 0.6], tesla: [0.42, 0, 2.4], mortar: [0.5, 0, 1.7], wreck: [0.33, -1.2, 0.12], geyser: [0.36, 1, 1.9], swing: [0.3, -1.4, 0.12], loop: [0.36, 0, 0.6], drawer: [0.32, 1, 1.2] };
   PPG.icon = function (c, tile, env) {
-    const d = defs[tile.type], q = ICON[tile.type]; if (!q) { d.body(c, tile, 0, env); return; }
-    const small = Object.assign({}, tile, { rng: 0 }), D = tile.type === 'ferris' || tile.type === 'glider' ? [0, 0] : DIR[((tile.rot || 0) + (tile.type === 'axe' || tile.type === 'stomper' ? 2 : 0)) & 3];
+    const d = defs[tile.type], q = ICON[tile.type]; if (!q) { d.body(c, tile, 0, env); return; } if (env && env.get('1,0')) return void d.body(c, tile, q[2], env);   // (part of a piece: only the block)
+    const small = Object.assign({}, tile, { rng: 0 }), D = tile.type === 'ferris' || tile.type === 'glider' || tile.type === 'loop' ? [0, 0] : DIR[((tile.rot || 0) + (tile.type === 'axe' || tile.type === 'stomper' ? 2 : 0)) & 3];
     c.translate(T / 2, T / 2); c.scale(q[0], q[0]); c.translate(-T / 2 - D[0] * q[1] * T, -T / 2 - D[1] * q[1] * T);
     d.body(c, small, q[2], env); if (d.fx) d.fx(c, small, q[2], env);
   };
@@ -434,13 +584,16 @@
   PPG.types = Object.keys(defs);
   PPG.open = PPG.types.filter(k => !defs[k].solid);          // you pass through these
   PPG.walls = PPG.types.filter(k => defs[k].solid);
+  PPG.riders = PPG.types.filter(k => defs[k].plats);         // ... and stand on these ones' moving parts
+  PPG.busy = PPG.types.filter(k => !defs[k].look);           // everything but the plain looks
+  PPG.looks = PPG.types.filter(k => defs[k].look);
   PPG.is = type => Object.prototype.hasOwnProperty.call(defs, type);
   PPG.beatOn = beatOn;
   PPG.spd = spd;
   // how a gadget turns: the directions in order, for the builder's ⟳
   PPG.families = {};
   for (const k of PPG.types) {
-    const d = defs[k]; if (['jetpack', 'prize', 'beatB'].includes(k)) continue;
+    const d = defs[k]; if (d.look || (d.turns && d.turns.length < 2) || ['jetpack', 'prize', 'beatB'].includes(k)) continue;
     if (k === 'beatA') { PPG.families.beat = [{ type: 'beatA', i: '🔴' }, { type: 'beatB', i: '🔵' }]; continue; }
     const rots = d.dirs === 8 ? [1, 2, 3, 4, 5, 6, 7, 0] : d.turns || (d.icons ? [0, 1, 2, 3] : [1, 2, 3, 0]), ic = d.icons || ['↑', '→', '↓', '←'];
     PPG.families[k] = rots.map(r => ({ type: k, set: { rot: r }, i: ic[r] }));
@@ -469,12 +622,12 @@
     const t = PPG.clock, env = api.env, b = { x: p.x, y: p.y, w: p.w, h: p.h }, out = [], cx = p.x + p.w / 2, cy = p.y + p.h / 2;
     if (p._punched > 0) p._punched -= dt;
     if (p._canT > 0) p._canT -= dt;
-    for (const type of PPG.types) {
+    for (const type of PPG.busy) {
       const d = defs[type], set = api.tiles(type); if (!set.size) continue;
       for (const tile of set) {
         if (d.hz) { out.length = 0; d.hz(tile, t, env, out); for (const s of out) {
           if (!PPG.hit(s, b)) continue;
-          if (s.push) { if (!(p._punched > 0)) { p._punched = 0.35; p.vx = s.push[0]; p.vy = s.push[1]; p.onGround = false; p._can = null; PPG.lastHit = tile; api.shake(6); api.say('🥊 POW!'); api.spark(cx, cy, '#ef3e46', 12); } continue; }
+          if (s.push) { if (!(p._punched > 0)) { p._punched = 0.35; if (s.push[0] != null) p.vx = s.push[0]; p.vy = s.push[1]; p.onGround = false; p._can = null; p._plat = null; if (s.push[0] != null) PPG.lastHit = tile; api.shake(s.push[0] != null ? 6 : 2); api.say(d.shout || '🥊 POW!'); api.spark(cx, cy, '#ef3e46', 12); } continue; }
           if (p.dashInvuln > 0 && !s.hot) continue;
           PPG.lastHit = tile; api.die(d.die, tile); return true;
         } }
@@ -502,14 +655,14 @@
   PPG.land = function (p, dt, prevFoot, api) {
     if (p.vy < 0) { p._plat = null; return false; }
     const t = PPG.clock, foot = p.y + p.h;
-    for (const type of ['ferris', 'glider']) for (const tile of api.tiles(type)) {
-      const now = defs[type].plats(tile, t), was = defs[type].plats(tile, t - dt);
+    for (const type of PPG.riders) for (const tile of api.tiles(type)) {
+      const now = defs[type].plats(tile, t, api.env), was = defs[type].plats(tile, t - dt, api.env);
       for (let i = 0; i < now.length; i++) {
         const n = now[i], o = was[i]; if (p.x + p.w < n.x + 0.06 || p.x > n.x + n.w - 0.06) continue;
         const key = tile.id + '#' + i, riding = p._plat === key && Math.abs(foot - n.y) < 0.4;
         if (!riding && !(prevFoot <= o.y + 0.14 && foot >= n.y - 0.001)) continue;
         p.y = n.y - p.h; p.vy = 0; p.onGround = true; p._plat = key;
-        const nx = p.x + n.x - o.x; if (!api.blocked || !api.blocked(nx, p.y, p.w, p.h)) p.x = nx;
+        const nx = p.x + (n.still ? 0 : n.x - o.x); if (!api.blocked || !api.blocked(nx, p.y, p.w, p.h)) p.x = nx;
         return true;
       }
     }
@@ -518,7 +671,6 @@
 
   // ------------------------------------------------------------------ the classic blocks, redrawn
   // Same colours and hitboxes as always. Shop block skins still win (the game asks for these only without one).
-  const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   const SOLIDISH = new Set(['solid']);
   const art = PPG.art = {
     // blocks side by side join into one wall with a lit edge along the top
@@ -603,6 +755,7 @@
 
   // ------------------------------------------------------------------ PIECES: shapes placed in one go
   const row = (n, type, extra) => Array.from({ length: n }, (_, i) => Object.assign({ dx: i, dy: 0, type }, extra));
+  const at = l => l.map(c => ({ dx: c[0], dy: c[1], type: 'solid' }));
   PPG.pieces = {
     plank3: { label: 'Plank', cells: row(3, 'solid') },
     plank5: { label: 'Long Plank', cells: row(5, 'solid') },
@@ -616,6 +769,11 @@
     belt3: { label: 'Conveyor Belt', cells: row(3, 'conveyor', { active: true }), mirror: { conveyor: 'conveyor_l' } },
     spikes3: { label: 'Spike Strip', cells: row(3, 'spike') },
     cloud3: { label: 'Cloud Bank', cells: row(3, 'cloud') },
+    tee: { label: 'T Shape', cells: at([[0, 0], [1, 0], [2, 0], [1, 1], [1, 2]]) },
+    zig: { label: 'Zigzag', cells: at([[0, 0], [1, 0], [1, 1], [2, 1]]) },
+    arch: { label: 'Arch', cells: at([[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [3, 1], [0, 2], [3, 2]]) },
+    steps: { label: 'Stepping Stones', cells: at([[0, 0], [2, 0], [4, 0]]) },
+    spring3: { label: 'Spring Row', cells: row(3, 'spring') },
   };
   // a piece's cells after r quarter turns, back at the top-left. Belts only flip, clouds, ice and spikes keep their way up
   PPG.pieceCells = function (id, r) {
