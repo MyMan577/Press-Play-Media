@@ -10252,7 +10252,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
           '<div class="pie-sel">' +
             '<label class="pie-sl"><span>Size</span><input type="range" data-ps="size" min="-400" max="300" step="1"><output data-po="size"></output></label>' +
             '<label class="pie-sl"><span>Turn</span><input type="range" data-ps="rot" min="-180" max="180" step="1"><output data-po="rot"></output></label>' +
-            '<div class="pie-btns">' + B('fill', 'Fill frame') + B('fit', 'Whole picture') + B('center', 'Centre') + B('flip', 'Mirror') +
+            '<div class="pie-btns">' + B('fill', 'Fill frame') + B('fit', 'Whole picture') + B('center', 'Center') + B('flip', 'Mirror') +
               B('up', '▲ Forward', 'Bring this picture in front') + B('down', '▼ Behind', 'Put this picture behind') + B('del', 'Remove', 'Take this picture out') + B('tile', 'Tile all', 'Lay every picture out side by side') + '</div>' +
           '</div>' +
           '<div class="pie-sec" data-sec="aspect"><p class="pie-lbl">Frame</p><div class="pie-chips" data-chips="aspect"></div></div>' +
@@ -39019,7 +39019,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   // makes the way the phone is held right now the middle; the screen glides back to centre
   function recenter(say){
     rest = null; fx.v = fy.v = null; tx = ty = 0; kick();
-    if (say){ try { if (window.ppToast) window.ppToast('Tilt recentred'); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
+    if (say){ try { if (window.ppToast) window.ppToast('Tilt recentered'); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
   }
   // a quick two-finger tap anywhere recentres (not on the video, where a two-finger tap has its own action)
   var tf = null;
@@ -39230,7 +39230,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
         '<div class="plx-pv" aria-label="Preview: tilt the phone or drag here"><div class="plx-pv-b"></div><div class="plx-pv-m"><i></i><i></i><i></i></div>' +
           '<div class="plx-pv-fw"><div class="plx-pv-f"></div></div><div class="plx-pv-hint">Tilt the phone, or drag here</div></div>' +
         '<label class="plx-mrow"><span>Show meter (frames per second, frame time, items moving, sensor rate)</span><input type="checkbox" id="plx-meter-toggle"></label>' +
-        '<div class="plx-mrow"><span>Tilt off-centre? Recenter makes the way you hold the phone now the middle (a two-finger tap does it too).</span><button type="button" class="pill-btn" id="plx-recenter">Recenter</button></div>' +
+        '<div class="plx-mrow"><span>Tilt off-center? Recenter makes the way you hold the phone now the middle (a two-finger tap does it too).</span><button type="button" class="pill-btn" id="plx-recenter">Recenter</button></div>' +
         '<label class="plx-str">Strength <input type="range" min="0.4" max="2" step="0.1" id="plx-strength" aria-label="Parallax strength"><span id="plx-str-v"></span></label>' +
       '</div>';
     sec.appendChild(row);
@@ -45603,7 +45603,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   var W_SIZE = { full:1, twothird:0.6667, half:0.5, third:0.3334, quarter:0.25, auto:0.22, fill:0.36 };
   var ROW_STYLES = [['row','Scrolling row'],['grid','Grid'],['list','List']];
   var SIZES = [['s','Small'],['m','Medium'],['l','Large'],['xl','Huge']];
-  var ALIGN = [['left','Left'],['center','Centre'],['right','Right']];
+  var ALIGN = [['left','Left'],['center','Center'],['right','Right']];
 
   var T = {};
   // --- built-in parts of the Home screen ---
@@ -50398,7 +50398,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   // ---------- the player's own parts ----------
   // sel: the real control. sz: its size when added. txt: it is text (font, line up). ar: corners keep its proportions.
   // fix: it lives outside the player's box (the top buttons). btn: an icon button.
-  var CV_ALIGN = [['left','Left'],['','Centre'],['right','Right']], CV_ICON = ['isz', 'Icon size', 'range', [30, 100, 5, '%', 60]];
+  var CV_ALIGN = [['left','Left'],['','Center'],['right','Right']], CV_ICON = ['isz', 'Icon size', 'range', [30, 100, 5, '%', 60]];
   function cvPart(id, name, icon, sel, sz, x){ T['p-' + id] = Object.assign({ name:name, icon:icon, kind:'box', zones:['canvas'], hidden:true, builtin:true, cv:true, sel:sel, sz:sz, fields:[], render:function(){ return ''; } }, x || {}); }
   cvPart('cover', 'Cover', 'image', '#viz-wrap', [300, 300], { ar:true, fields:[
     ['shape', 'Shape', 'swatch', [['','Rounded','--sr:8px'],['square','Square','--sr:0'],['circle','Circle','--sr:50%'],['squircle','Squircle','--sr:30%'],['leaf','Leaf','--sr:42% 8% 42% 8%'],['arch','Arch','--sr:50% 50% 8% 8% / 38% 38% 8% 8%'],['hexagon','Hexagon','--sc:polygon(25% 2%, 75% 2%, 99% 50%, 75% 98%, 25% 98%, 1% 50%)']], 1],
@@ -51223,7 +51223,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       dx = Math.max(-B.x - B.w + 20, Math.min(cvDraft.rw - B.x - 20, dx)); dy = Math.max(-B.y - B.h + 8, Math.min(cvDraft.rh - B.y - 20, dy));
       g.items.forEach(function(q){ q.it.x = q.x + dx; q.it.y = q.y + dy; });
       at.x = B.x + dx; at.y = B.y + dy; g.gaps = cvGapMarks(at, ob, 'x', 'w').concat(cvGapMarks(at, ob, 'y', 'h').filter(function(q){ return q.eq; }));
-      var le = Math.round(at.x), ri = Math.round(cvDraft.rw - at.x - at.w); g.say = Math.abs(at.x - (cvDraft.rw - at.x - at.w)) < .8 ? 'Centred' : sx && sx.why === 'mirror' ? 'Mirrored' : '\u2190 ' + le + ' \u00a0 ' + ri + ' \u2192';
+      var le = Math.round(at.x), ri = Math.round(cvDraft.rw - at.x - at.w); g.say = Math.abs(at.x - (cvDraft.rw - at.x - at.w)) < .8 ? 'Centered' : sx && sx.why === 'mirror' ? 'Mirrored' : '\u2190 ' + le + ' \u00a0 ' + ri + ' \u2192';
     } else if (g.mode === 'rot'){
       var A = cvArea(), px = cvEd.ox + (c.x + A.l) * k, py = cvEd.oy + (c.y + A.t) * k;
       var deg = (Math.atan2(e.clientY - py, e.clientX - px) - Math.atan2(g.y0 - py, g.x0 - px)) * 180 / Math.PI, base = B.r + deg, near = Math.round(base / 15) * 15;
@@ -51313,7 +51313,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     var w = n < 2 ? 'screen' : cvEd.withW || 'each', b = function(k, name, off){ return '<button type="button" data-al="' + k + '" aria-label="' + name + '" title="' + name + '"' + (off ? ' disabled' : '') + '>' + (CV_AL[k] ? cvPic(k) : svg({ nl:'chev', nr:'chev', nu:'up', nd:'down', flip:'mirror' }[k])) + '</button>'; };
     var h = '<div class="pc-pos-h">' + (n < 2 ? '<b>On the screen</b>' : '<span class="pc-with">' + [['each', 'Each other'], ['screen', 'Screen'], ['first', 'First picked']].map(function(x){ return '<button type="button" data-w="' + x[0] + '"' + (w === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</span>') +
       '<button type="button" class="pc-step" data-al="step" aria-label="Size of a step">' + cvPref.step + ' px</button><button type="button" class="pc-px" data-al="x" aria-label="Close">' + svg('x') + '</button></div><div class="pc-pos-g">' +
-      b('l', 'Left') + b('c', 'Centre') + b('r', 'Right') + b('dx', 'Same space across', w === 'screen' ? n < 2 : n < 3 || w === 'first') + b('sw', 'Same width', n < 2) + b('nl', 'A step left') + b('nr', 'A step right') +
+      b('l', 'Left') + b('c', 'Center') + b('r', 'Right') + b('dx', 'Same space across', w === 'screen' ? n < 2 : n < 3 || w === 'first') + b('sw', 'Same width', n < 2) + b('nl', 'A step left') + b('nr', 'A step right') +
       b('t', 'Top') + b('m', 'Middle') + b('b', 'Bottom') + b('dy', 'Same space down', w === 'screen' ? n < 2 : n < 3 || w === 'first') + b('sh', 'Same height', n < 2) + b('nu', 'A step up') + b('nd', 'A step down') + '</div>';
     if (p._h !== h) p.innerHTML = p._h = h;
   }
@@ -51399,7 +51399,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       when += fieldHTML(['hold', 'Hold it to', 'tapact', ''], o); if (o.hold === 'page') when += fieldHTML(['hpage', 'Page to open', 'page', ''], o);
       if (!part) when += '<p class="pw-note">Buttons and rows inside it keep doing what they do.</p>';
     }
-    return { look:look, size:size, when:when, text:text && !shape ? (d.txt ? fieldHTML(['al', 'Line up', 'seg', key === 'cur' ? [['','Left'],['center','Centre'],['right','Right']] : key === 'dur' ? [['left','Left'],['center','Centre'],['','Right']] : CV_ALIGN], o) : '') + textFields(o, c) : '' };
+    return { look:look, size:size, when:when, text:text && !shape ? (d.txt ? fieldHTML(['al', 'Line up', 'seg', key === 'cur' ? [['','Left'],['center','Center'],['right','Right']] : key === 'dur' ? [['left','Left'],['center','Center'],['','Right']] : CV_ALIGN], o) : '') + textFields(o, c) : '' };
   }
   function cvNums(i){
     ['x', 'y', 'w', 'h', 'r'].forEach(function(q){ var e = sheetBody.querySelector('[data-cvn="' + q + '"]'); if (e && document.activeElement !== e) e.value = Math.round(i[q] || 0); });
@@ -54589,7 +54589,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       { part:'Layout', k:'art-accent', label:'Button and bar colour', c:[['app','The app’s accent'],['cover','From the cover']] },
       { part:'Layout', k:'art-side', label:'Sideways, the cover goes', c:[['left','On the left'],['right','On the right']] },
       { part:'Cover', k:'art-frame', label:'Frame', c:[['round','Rounded'],['edge','Edge to edge'],['mat','Framed'],['sharp','Square corners'],['circle','Circle (trims the corners)']] },
-      { part:'Cover', k:'art-room', label:'Spare room', c:[['group','Cover and controls together'],['center','Cover centred, controls at the bottom'],['top','Cover at the top'],['square','Square card'],['fill','Card fills the room'],['screen','Fill the screen']] },
+      { part:'Cover', k:'art-room', label:'Spare room', c:[['group','Cover and controls together'],['center','Cover centered, controls at the bottom'],['top','Cover at the top'],['square','Square card'],['fill','Card fills the room'],['screen','Fill the screen']] },
       { part:'Cover', k:'art-size', label:'Size', c:[['max','As big as fits'],['l','Large'],['m','Medium']] },
       { part:'Cover', k:'art-glow', label:'Glow', c:[['soft','Soft, in the cover’s colour'],['beat','Pulses with the beat'],['off','None']] },
       { part:'Cover', k:'art-motion', label:'Movement', c:[['still','Still'],['breathe','Breathes with the bass']] },
@@ -55237,7 +55237,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     'panel:fade':'Fade', 'panel:glass':'Frosted', 'play:filled':'Filled', 'cover:xl':'Edge',
     'art-bg:app':'App', 'art-bg:blur':'Blurred', 'art-bg:tint':'Colours', 'art-bg:solid':'One colour', 'art-accent:app':'App accent', 'art-accent:cover':'From cover',
     'art-side:left':'Left', 'art-side:right':'Right', 'art-frame:edge':'Edge', 'art-frame:sharp':'Square', 'art-frame:circle':'Circle', 'art-frame:round':'Rounded',
-    'art-room:group':'Together', 'art-room:center':'Centred', 'art-room:top':'Top', 'art-room:square':'Square card', 'art-room:fill':'Card fills', 'art-room:screen':'Full screen',
+    'art-room:group':'Together', 'art-room:center':'Centered', 'art-room:top':'Top', 'art-room:square':'Square card', 'art-room:fill':'Card fills', 'art-room:screen':'Full screen',
     'art-size:max':'Biggest', 'art-glow:soft':'Soft', 'art-glow:beat':'Beat', 'art-motion:breathe':'Breathes', 'art-dock:glass':'Frosted',
     'big-shade:app':'App', 'big-shade:deep':'Deep colour', 'big-shade:dark':'Near black', 'next-card:plain':'Plain', 'next-card:blur':'Blurred',
     'deck-bg:app':'App', 'deck-bg:cover':'Cover', 'deck-trace:follow':'Moves in', 'deck-trace:fixed':'Stays', 'deck-spin:spin':'Turns', 'deck-art:cover':'Cover', 'deck-art:plain':'Plain', 'deck-label:m':'Real size',
@@ -55365,7 +55365,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
           { k:'mode', label:'Layout', c:[['classic','Disc']] }] },
         { name:'Title & artist', opts:[
           { k:'title', label:'Where', c:[['bar','In the top bar'],['flow','Above the controls'],['hide','Hidden']] },
-          { k:'talign', label:'Line up', c:[['left','Left'],['center','Centre']], when:function(v){ return v('title') === 'flow' || laysTitle(v('mode')); } }] },
+          { k:'talign', label:'Line up', c:[['left','Left'],['center','Center']], when:function(v){ return v('title') === 'flow' || laysTitle(v('mode')); } }] },
         { name:'Cover', opts:[
           { k:'cover', label:'Size', c:[['l','Large'],['s','Small'],['m','Medium'],['xl','Edge to edge'],['off','Hidden']] },
           { k:'shape', label:'Shape', c:[['disc','Disc'],['circle','Full circle'],['round','Rounded'],['square','Square'],['squircle','Squircle'],['leaf','Leaf'],['arch','Arch'],['hexagon','Hexagon']] }] },
