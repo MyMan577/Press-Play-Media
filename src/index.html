@@ -512,6 +512,88 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   window.PPCoast = { stop: stop, on: function(){ return on; } };
 })();
 </script>
+<script id="pp-covers">
+/* What was worked out about each cover, kept on the device so it is only done once: its sharpened copy ("Sharper artwork
+   (AI)") and the bars found round it (pp-thumbs.js). Kept by the picture itself (a fingerprint of its file), not by song
+   or address: an edited cover is a new picture and is done again, and one cover on ten songs is done once.
+   In a database of its own that no backup carries, because all of it can be made again. A cover not shown for 90 days (a
+   removed one never is again) is dropped, and past 100 MB the ones not shown for longest go first.
+   Without a database or fingerprints (private windows, very old browsers) it just remembers for as long as the app is open. */
+(function(){
+  var DAY = 864e5, KEEP = 90 * DAY, MAX_BYTES = 100 * 1048576, MAX_N = 6000;
+  var meta = new Map();   // fingerprint -> { k, u: last shown, n: bytes of the sharpened copy, sv: made by, s: 1 has a copy / 0 needs none, bv, b: bars }
+  var db = null;
+  var ready = new Promise(function(done){
+    var r, late = setTimeout(done, 3000);   // a stuck database must not hold up the covers
+    try { r = indexedDB.open('ppCoverCache', 1); } catch(e){globalThis.ppCaught&&ppCaught(e); done(); return; }
+    r.onupgradeneeded = function(){ r.result.createObjectStore('meta', { keyPath: 'k' }); r.result.createObjectStore('pics'); };
+    r.onerror = r.onblocked = function(){ done(); };
+    r.onsuccess = function(){
+      var d = r.result, q;
+      try { q = d.transaction('meta').objectStore('meta').getAll(); } catch(e){globalThis.ppCaught&&ppCaught(e); done(); return; }
+      d.onversionchange = function(){ d.close(); db = null; };
+      q.onsuccess = function(){ q.result.forEach(function(m){ if (!meta.has(m.k)) meta.set(m.k, m); }); db = d; clearTimeout(late); done(); setTimeout(tidy, 60000); };
+      q.onerror = function(){ done(); };
+    };
+  });
+  function write(m, pic){
+    if (!db) return;
+    try {
+      var tx = db.transaction(['meta', 'pics'], 'readwrite');
+      tx.onabort = function(){ if (pic && m.s === 1) delete m.sv; };   // the phone is full: not saved, so not promised either
+      if (pic) tx.objectStore('pics').put(pic, m.k);
+      tx.objectStore('meta').put(m);
+    } catch(e){globalThis.ppCaught&&ppCaught(e); db = null; }
+  }
+  function get(k){ var m = meta.get(k); if (m && Date.now() - m.u > DAY){ m.u = Date.now(); write(m); } return m; }
+  function change(k, patch, pic){
+    if (!k) return;
+    var m = meta.get(k) || { k: k, n: 0 };
+    Object.assign(m, patch); m.u = Date.now(); meta.set(k, m); write(m, pic);
+  }
+  function tidy(){
+    if (!db) return;
+    var all = Array.from(meta.values()).sort(function(a, b){ return b.u - a.u; }), bytes = 0, now = Date.now(), gone = [];
+    all.forEach(function(m, i){ bytes += m.n || 0; if (now - m.u > KEEP || bytes > MAX_BYTES || i >= MAX_N) gone.push(m.k); });
+    if (!gone.length) return;
+    try {
+      var tx = db.transaction(['meta', 'pics'], 'readwrite');
+      gone.forEach(function(k){ meta.delete(k); tx.objectStore('meta').delete(k); tx.objectStore('pics').delete(k); });
+    } catch(e){globalThis.ppCaught&&ppCaught(e); db = null; }
+  }
+  window.PPCovers = {
+    // A picture's address -> { key, file }
+    open: async function(src){
+      await ready;
+      var file = await (await fetch(src)).blob(), key = '';
+      if (window.crypto && crypto.subtle){
+        var h = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+        for (var i = 0; i < 16; i++) key += (h[i] < 16 ? '0' : '') + h[i].toString(16);
+      }
+      return { key: key, file: file };
+    },
+    // bars: undefined = not looked at yet, null = none. ver: how they were found, so a better way looks again.
+    bars: function(k, ver){ var m = k && get(k); return m && m.bv === ver ? m.b : undefined; },
+    setBars: function(k, ver, b){ change(k, { bv: ver, b: b }); },
+    // sharpened copy: undefined = not made yet (or by another model), null = this picture needs none, else its file
+    sharp: function(k, ver){
+      var m = k && get(k);
+      if (!m || m.sv !== ver) return Promise.resolve(undefined);
+      if (!m.s) return Promise.resolve(null);
+      return new Promise(function(done){
+        if (!db) return done(undefined);
+        try {
+          var q = db.transaction('pics').objectStore('pics').get(k);
+          q.onsuccess = function(){ done(q.result || undefined); }; q.onerror = function(){ done(undefined); };
+        } catch(e){globalThis.ppCaught&&ppCaught(e); done(undefined); }
+      });
+    },
+    setSharp: function(k, ver, file){ change(k, { sv: ver, s: file ? 1 : 0, n: file ? file.size : 0 }, file); },
+    stats: function(){ var n = 0, b = 0; meta.forEach(function(m){ if (m.s){ n++; b += m.n; } }); return { pictures: meta.size, copies: n, bytes: b }; },
+    tidy: tidy
+  };
+})();
+</script>
 <script id="pp-thumbs">
 /* Thumbnail shape and size, everywhere a song or video shows its picture: home cards, list rows, widgets, the mini
    player, the queue and the Beat Bubble. They used to be one fixed box (a 16:9 card, or a small square), so album art
@@ -582,6 +664,7 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   // drawing one to look at it makes the page open the whole picture there and then: tens of ms each, a screenful at a
   // time, which stopped the app over and over while a list came into view. Here the browser opens the file and shrinks
   // it in the background, two at a time, and only the 96 px copy is looked at on the page.
+  var BARS = 1;   // raise it when findBars changes, so saved answers are worked out again
   var looks = [], looking = 0, looked = new Map(), idleFns = [];
   function askTrim(img, box){
     var src = img.currentSrc || img.src, q = looked.get(src);
@@ -594,12 +677,16 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   }
   async function look(src, img){
     if (!trims.has(src)) try {
-      var W = img.naturalWidth, H = img.naturalHeight, k = 96 / Math.max(W, H), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
-      var small = await createImageBitmap(await (await fetch(src)).blob(), { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' });
-      if (!tc) tc = document.createElement('canvas');
-      tc.width = w; tc.height = h;
-      var g = tc.getContext('2d', { willReadFrequently: true }); g.drawImage(small, 0, 0); small.close();
-      var res = findBars(g.getImageData(0, 0, w, h).data, w, h);
+      var c = await PPCovers.open(src), res = PPCovers.bars(c.key, BARS);   // found on an earlier day (pp-covers.js)
+      if (res === undefined){
+        var W = img.naturalWidth, H = img.naturalHeight, k = 96 / Math.max(W, H), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
+        var small = await createImageBitmap(c.file, { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' });
+        if (!tc) tc = document.createElement('canvas');
+        tc.width = w; tc.height = h;
+        var g = tc.getContext('2d', { willReadFrequently: true }); g.drawImage(small, 0, 0); small.close();
+        res = findBars(g.getImageData(0, 0, w, h).data, w, h);
+        PPCovers.setBars(c.key, BARS, res);
+      }
       if (trims.size > 600) trims.clear();
       trims.set(src, res);
     } catch(e){globalThis.ppCaught&&ppCaught(e); trimOf(img); }   // a drawing (SVG) or another site's picture: looked at the old way
@@ -6857,7 +6944,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
         <div class="settings-row">
           <div class="settings-row-text">
             <div class="settings-row-title">Sharper artwork (AI)</div>
-            <div class="settings-row-sub">Covers and video thumbnails shown bigger than they really are are redrawn once with an AI upscaler, so they aren't blurry.</div>
+            <div class="settings-row-sub">Covers and video thumbnails shown bigger than they really are are redrawn once with an AI upscaler and kept, so they aren't blurry.</div>
           </div>
           <label class="settings-switch">
             <input type="checkbox" id="art-sharp-toggle" checked>
@@ -12703,7 +12790,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // What the app keeps in IndexedDB rather than localStorage. text: plain records, carried in the settings
   // (Obby Builder's own levels, song summaries). Campaign Table's pictures and files are bytes, so only the
   // library backup .zip carries them. Each entry matches how its owner creates the store, because a restore
-  // may be the first to create it. Caches (models, Stem Jam charts, visualizer) are left out: they come back by themselves.
+  // may be the first to create it. Caches (models, Stem Jam charts, visualizer, sharpened covers) are left out: they come back by themselves.
   const PP_BACKUP_STORES = [
     { db: 'obby_levels', store: 'levels', keyPath: 'id', text: true },
     { db: 'ppSummariesDB', store: 'sums', keyPath: 'id', text: true },
@@ -31459,14 +31546,15 @@ async function ppMp4Chapters(blob){
   // ---------- Sharper artwork (AI) ----------
   // Covers and video thumbnails are often far smaller than they are shown (a 300 px cover on the player, a 160 px video
   // frame on a home card). When one is shown at least 25% bigger than it is, it is redrawn once at 2x with QuickSRNet
-  // medium (see "AI upscalers") on a small WebGL context of its own, and the sharper copy replaces it. Results are kept
-  // for the session; the context is let go when idle. Settings > Sharper artwork (AI) turns it off.
+  // medium (see "AI upscalers") on a small WebGL context of its own, and the sharper copy replaces it. Copies are saved
+  // on the device (pp-covers.js), so a cover is sharpened once and not at every start; the context is let go when idle. Settings > Sharper artwork (AI) turns it off.
   // All of it (reading the picture, starting the model, running it, making the copy) happens in a background worker:
   // on the page it held the whole app for over 7 seconds on a Galaxy S24 Ultra, each time Playlists showed a small cover.
   const ART_SHARP_KEY = 'ppArtSharp', ART_SHARP_MODEL = 'quicksrnet_medium';
   let artSharpOn = true;
   try { if (localStorage.getItem(ART_SHARP_KEY) === '0') artSharpOn = false; } catch(e){globalThis.ppCaught&&ppCaught(e);}
-  const artSharpCache = new Map(), artSharpPending = new Map();
+  const ART_SHARP_VER = ART_SHARP_MODEL + ':1';   // raise the number when the engine's result changes: saved copies are then made again
+  const artSharpCache = new Map(), artSharpPending = new Map();   // by address, for this session
   // The model's engine. Self-contained (it is sent to the worker as text): nothing from outside it may be used here.
   // The weights are data in a uniform buffer. The player's version (srSpec) writes them into the shaders as thousands
   // of numbers, which is quickest per frame of video but takes the phone's graphics driver seconds to compile; here the
@@ -31630,9 +31718,10 @@ async function ppMp4Chapters(blob){
       if (artSharpOn && j.imgs.some(i => i.isConnected && i.getAttribute('src') === j.src)){
         u = '';
         try {
-          const blob = await artRun(await (await fetch(j.src)).blob());
+          let blob = await PPCovers.sharp(j.key, ART_SHARP_VER);   // the same cover on another song may just have been done
+          if (blob === undefined){ blob = await artRun(j.file); PPCovers.setSharp(j.key, ART_SHARP_VER, blob); }
           if (blob) u = URL.createObjectURL(blob);
-        } catch(e){globalThis.ppCaught&&ppCaught(e); u = ''; }   // e.g. a picture from another site that may not be read
+        } catch(e){globalThis.ppCaught&&ppCaught(e); u = ''; }   // not saved: tried again at the next start
         artSharpCache.set(j.src, u);
       }
       artSharpPending.delete(j.src);
@@ -31640,13 +31729,25 @@ async function ppMp4Chapters(blob){
     }
     artBusy = false;
   }
+  // A saved copy is used at once; only covers without one join the line.
+  async function artFind(j){
+    try {
+      const c = await PPCovers.open(j.src), had = await PPCovers.sharp(c.key, ART_SHARP_VER);
+      if (had !== undefined){
+        const u = had ? URL.createObjectURL(had) : '';
+        artSharpCache.set(j.src, u); artSharpPending.delete(j.src); j.ok(u);
+        return;
+      }
+      j.key = c.key; j.file = c.file; artLine.push(j); artNext();
+    } catch(e){globalThis.ppCaught&&ppCaught(e); artSharpCache.set(j.src, ''); artSharpPending.delete(j.src); j.ok(''); }   // e.g. a picture from another site that may not be read
+  }
   function artSharpen(src, img){
     if (artSharpCache.has(src)) return Promise.resolve(artSharpCache.get(src));
     let j = artSharpPending.get(src);
     if (j) j.imgs.push(img);
     else {
       j = { src, imgs: [img] }; j.done = new Promise(ok => { j.ok = ok; });
-      artSharpPending.set(src, j); artLine.push(j); artNext();
+      artSharpPending.set(src, j); artFind(j);
     }
     return j.done;
   }
