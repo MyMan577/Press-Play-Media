@@ -4151,6 +4151,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       if (h.length) K.playFrom(h[0], h); else toast('Nothing played yet.'); } },
     player:    { label:'Open player', icon:'headphones', run:function(){ var K = kit(); if (K && K.hasTrack()) K.openPlayer(); else toast('Play something first.'); } },
     games:     { label:'Games', icon:'game', games:true },
+    clicker:   { label:'Disc clicker', icon:'music', run:function(){ if (window.PPClicker) window.PPClicker.show(); } },
     home:      { label:'Home', icon:'home', run:function(){ goView('home'); } },
     playlists: { label:'Playlists', icon:'list', run:function(){ goView('playlists'); } },
     library:   { label:'Library', icon:'library', run:function(){ goView('library'); } },
@@ -4177,6 +4178,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function wapi(){ var A = api(); return A && A.w ? A.w : null; }
   function runAction(name, o){
     var a = ACTIONS[name]; if (!a || !a.run) return;
+    var fo = window.ppModOff && ppModOff(/^sleep/.test(name) ? 'sleep' : name); if (fo){ toast(fo); return; }
     try { a.run(o); } catch(e){globalThis.ppCaught&&ppCaught(e); toast('That did not work: ' + e.message); }
   }
   window.ppRunAction = runPhoneAction;   // the phone's home screen widgets and app shortcuts (28-clip-naming-native-engine-glue.js)
@@ -7215,7 +7217,9 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // Press Play Lite ("Just play. Nothing else.") leaves Pendulum out: no tab, no widgets, and no alarm or Pomodoro goes
   // off (the phone's alarm clocks are taken away too). Everything is kept, and comes back when Lite is switched off.
   // Focus keeps it. Switching mode reloads the app, so this is read once.
-  var PEND_OFF = (function(){ try { return localStorage.getItem('ppLiteMode') === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } })();   // POMO_ID: the tab's page id (pp-widgets-layout.js treats it as this tab)
+  var PEND_LITE = (function(){ try { return localStorage.getItem('ppLiteMode') === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } })(), PEND_OFF = PEND_LITE || !!(window.ppToolOff && window.ppToolOff('pendulum'));
+  window.addEventListener('ppextras', function(e){ if (e.detail && e.detail.name === 'pendulum'){ PEND_OFF = PEND_LITE || !e.detail.on; if (PEND_OFF && openPageId === POMO_ID) closePage(); applyTabs(); } });
+     // POMO_ID: the tab's page id (pp-widgets-layout.js treats it as this tab)
   // The alarm page (www/alarm.html, opened by AlarmActivity.kt when an alarm goes off on Android) runs this file too,
   // for the ringing screen and its widgets only: there nothing rings, ticks or is saved; Snooze and Stop go to the page.
   var ALPAGE = window.__ppAlarmPage || null;
@@ -7493,7 +7497,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       setText(el.querySelector('.pw-po-task'), PO.task ? 'On: ' + PO.task : '');
     } };
   P.tomato = '<path d="M12 7.5c-4.6 0-8 2.9-8 6.6S7.4 21 12 21s8-3.2 8-6.9-3.4-6.6-8-6.6z"/><path d="M12 7.5c-.6-1.8-2.3-2.9-4.4-3 .9 1.6 2.5 2.6 4.4 3zm0 0c.6-1.8 2.3-2.9 4.4-3-.9 1.6-2.5 2.6-4.4 3zM12 7.5V3.5"/>';
-  function pendLite(){ toast('Pendulum isn’t part of Press Play Lite. Your alarms are kept for when you switch Lite off.'); }
+  function pendLite(){ toast(!PEND_LITE ? ppModOff('pendulum') : 'Pendulum isn’t part of Press Play Lite. Your alarms are kept for when you switch Lite off.'); }
   ACTIONS.pomodoro = { label:'Pomodoro (Pendulum)', icon:'tomato', run:function(){ if (PEND_OFF) pendLite(); else pendGo('pomo'); } };
   ACTIONS.alarms = { label:'Alarms (Pendulum)', icon:'alarm', run:function(){ if (PEND_OFF) pendLite(); else pendGo('alarms'); } };
   P.alarm = '<circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 14.5 15"/><path d="M5 3 2 6M19 3l3 3M7 20l-1.5 2M17 20l1.5 2"/>';
@@ -9037,7 +9041,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     'set-top': [
       ['set-level', 'Level', '#sidebar-pane-settings > #ppxp-badge-slot'], ['sg-play', 'Playback', SGS('play')], ['sg-lib', 'Library & playlists', SGS('lib')],
       ['sg-look', 'Appearance', SGS('look'), E], ['sg-layout', 'Layout', SGS('layout')], ['sg-data', 'Backup & storage', SGS('data')], ['sg-dl', 'Downloads', SGS('dl')],
-      ['sg-fun', 'Rewards & games', SGS('fun')], ['sg-credits', 'Credits', SGS('credits'), E], ['set-smart', 'Smart playlists', '#sidebar-pane-settings > #ppv-smartset']],
+      ['sg-fun', 'Progress & games', SGS('fun')], ['sg-credits', 'Credits', SGS('credits'), E], ['set-smart', 'Smart playlists', '#sidebar-pane-settings > #ppv-smartset']],
     'pend-top': [
       ['pd-head', 'Header', PG + ' > .ppp-h'], ['pd-sw', 'Alarms / Pomodoro switch', PG + ' > .ppd-sw', E],
       ['pa-list', 'Your alarms', PG + ' .ppd-body > .ppa', E], ['pa-ring', 'Ringing screen (alarms)', PG + ' .ppd-body > .prs-card'],
@@ -9953,7 +9957,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
 
   var ZNAMES = { home:'Home', player:'Above the controls', 'player-top':'Top of the player', video:'Over the video', playlists:'Top of Playlists', library:'Top of the Library',
     'lib-mid':'In the list', 'pls-mid':'Among your playlists', settings:'Settings', 'set-top':'Top of Settings', 'set-play':'After Playback', 'set-lib':'After Library & playlists',
-    'set-look':'After Appearance', 'set-data':'After Backup & storage', 'set-fun':'After Rewards & games', ring:'the ringing screen', 'pend-top':'Pendulum' };
+    'set-look':'After Appearance', 'set-data':'After Backup & storage', 'set-fun':'After Progress & games', ring:'the ringing screen', 'pend-top':'Pendulum' };
   function zoneName(z){ return ZNAMES[z] || ((pageById(z.slice(5)) || {}).name || 'Page'); }
   function sessionName(ed){ return ed === 'player' ? 'the player' : ed === 'video' ? 'the video overlay' : ed === 'library' ? 'the Library' : ed === 'playlists' ? 'Playlists' : ed === 'settings' ? 'Settings' : ed === 'pendulum' ? 'Pendulum' : zoneName(ed); }
   function currentZoneOnScreen(){ var K = kit(); return rsOn() ? 'ring' : openPageId === POMO_ID ? 'pendulum' : openPageId ? 'page:' + openPageId : body.hasAttribute('data-pl-player') ? (body.classList.contains('pl-video') ? 'video' : 'player') : K && K.view() === 'playlists' ? 'playlists' : K && K.view() === 'library' ? 'library' : K && K.view() === 'settings' ? 'settings' : 'home'; }
