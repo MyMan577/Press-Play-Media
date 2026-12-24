@@ -67,6 +67,19 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     window.clearInterval = stop(CI); window.clearTimeout = stop(CT);
     window.addEventListener('pppodcover', together); document.addEventListener('visibilitychange', function(){ if (on) together(); });
   })();
+  // What is built out of sight (a Settings section, say) can wait: ppWhenSeen(el, fn) runs fn once, when el comes near
+  // the screen, or when the app has gone quiet after the loading screen, whichever is first. Built at start, such parts
+  // added to the freeze while the app opened (the drawings in Settings > Layout were a third of it).
+  window.ppWhenSeen = function(el, fn){
+    var done = false, io = null;
+    function go(){ if (done) return; done = true; if (io) io.disconnect(); fn(); }
+    if (!el || !window.IntersectionObserver) return void setTimeout(go, 0);
+    io = new IntersectionObserver(function(es){ if (es.some(function(e){ return e.isIntersecting; })) go(); }, { rootMargin: '600px 0px' });
+    io.observe(el);
+    function idle(){ setTimeout(function(){ if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 2000 }); else go(); }, 300); }
+    if (window.__ppLoading === false) idle(); else window.addEventListener('pp-loader-done', idle, { once: true });
+    setTimeout(go, 35000);   // the loading screen gives up at 25 s and says so; this is in case it never did
+  };
   window.ppExtra = function(n){ return st[n] !== false; };
   window.ppExtraSet = function(n, v){
     st[n] = !!v;
@@ -37154,6 +37167,15 @@ async function ppMp4Chapters(blob){
   var openPlId = null;   // playlist whose own page is open on the Playlists tab
   let plSelIds = null;   // playlists ticked in Select mode on the Playlists tab (null = not selecting)
   let lastSig = '', lastView = '', homeTimer = null;
+  // What Home was last filled with. At start Home was drawn three times over with the same cards (the layout, the
+  // widgets once they are ready, the loading screen once the library is in), each a few hundred ms on a slow phone:
+  // a drawing asked for with keep=true leaves Home as it is when it would come out the same.
+  let homeHtml = null, homeFirst = null, homeKept = false, homeKeep = false;
+  function setHome(html){
+    const keep = homeKeep; homeKeep = false;
+    if (keep && html === homeHtml && homeEl.firstChild === homeFirst && homeFirst){ homeKept = true; return; }
+    homeEl.innerHTML = html; homeHtml = html; homeFirst = homeEl.firstChild;
+  }
   const thumbCache = new Map();   // dbId -> dataURL | null (failed)
   const thumbQueue = [], thumbPending = new Set();
   let thumbRunning = 0;
@@ -37340,7 +37362,7 @@ async function ppMp4Chapters(blob){
       '<div class="ph-sub">' + esc(sub) + '</div></button></div>';
   }
 
-  function renderHome(force){
+  function renderHome(force, keep){
     if (!on || (view !== 'home' && view !== 'playlists')) return;
     const A = window.__ppApi; if (!A) return;
     const tracks = A.tracks(), pls = A.playlists().filter(p => !p.libOnly), cur = A.currentIndex();
@@ -37364,6 +37386,7 @@ async function ppMp4Chapters(blob){
     ]);
     if (!force && sig === lastSig) return;
     lastSig = sig;
+    homeKeep = keep === true; homeKept = false;
 
     // Videos
     const vCards = vidIdx.map(i => cardHTML(tracks[i], i, 'videos', tracks[i].height ? tracks[i].height + 'p' : (tracks[i].ext || '').toUpperCase(), i === cur));
@@ -37430,7 +37453,7 @@ async function ppMp4Chapters(blob){
 
     const top = homeEl.scrollTop;
     if (view === 'playlists'){
-      homeEl.innerHTML =
+      setHome(
         (openPlId ? '' : '<div class="ph-pl-titlebar"><h1 class="ph-app-title">Playlists</h1>' +
           (plData.length > 1 && !plSelIds ? '<button type="button" class="ph-link" data-act="pl-sel-start">Select</button>' : '') + '</div>') +
         (!openPlId && window.PPWidgets && window.PPWidgets.has('playlists') ? '<div class="pw-pl-zone">' + window.PPWidgets.renderZone('playlists') + '</div>' : '') +   // Customize > Layout
@@ -37438,17 +37461,17 @@ async function ppMp4Chapters(blob){
         (plSelIds && !openPlId ? '<div class="ph-plsel-bar"><span>' + plSelIds.size + ' selected</span>' +
           '<button type="button" data-act="pl-sel-all">All</button>' +
           '<button type="button" data-act="pl-sel-edit"' + (plSelIds.size ? '' : ' disabled') + '>Edit\u2026</button>' +
-          '<button type="button" data-act="pl-sel-done">Done</button></div>' : '');
+          '<button type="button" data-act="pl-sel-done">Done</button></div>' : ''));
     } else if (openSec){
       // One section on its own page: every item in a grid
       const items = openSec === 'videos' ? vCards : (openSec === 'audio' ? aCards : hCards);
-      homeEl.innerHTML =
+      setHome(
         tabsHTML(openSec) +
         '<div class="ph-sec-head ph-page-head"><h1 class="ph-app-title ph-page-title">' + SEC_TITLE[openSec] + '</h1>' +
           '<span class="ph-count">' + (items.length || '') + '</span><span class="ph-spacer"></span>' +
           (openSec === 'history' && items.length ? '<button type="button" class="ph-link dim" data-act="clear-history">Clear</button>' : '') + '</div>' +
         (items.length ? '<div class="ph-row expanded ph-page-grid">' + items.join('') + '</div>'
-          : '<div class="ph-empty">' + (openSec === 'videos' ? 'No videos yet. Add files from the Library tab.' : openSec === 'audio' ? 'No audio yet. Add files from the Library tab.' : 'Played tracks show up here.') + '</div>');
+          : '<div class="ph-empty">' + (openSec === 'videos' ? 'No videos yet. Add files from the Library tab.' : openSec === 'audio' ? 'No audio yet. Add files from the Library tab.' : 'Played tracks show up here.') + '</div>'));
     }
     const ed = window.__ppEdition ? window.__ppEdition() : '';
     homeEl.dataset.ed = ed;
@@ -37471,33 +37494,34 @@ async function ppMp4Chapters(blob){
         (ed ? '<div class="ph-tag">' + TAGLINES[ed] + '</div>' : '');
       if (window.PPWidgets && (window.PPWidgets.homeWidgets ? window.PPWidgets.homeWidgets() : window.PPWidgets.has('home'))){
         // Customize > Layout: the user's own arrangement. The built-in parts are handed over ready-made.
-        homeEl.innerHTML = window.PPWidgets.renderHome({ ed, head, hero, tabs, vidIdx, audIdx, histAll, cur, audSub,
+        setHome(window.PPWidgets.renderHome({ ed, head, hero, tabs, vidIdx, audIdx, histAll, cur, audSub,
           chips: vidIdx.length ? '<div class="ph-chips"><button type="button" class="ph-chip" data-act="shuffle-all">' + IC_SHUF + 'Shuffle all</button>' +
             (histAll.length ? '<button type="button" class="ph-chip" data-act="resume">' + IC_PLAYSM + 'Resume</button>' : '') + '</div>' : '',
           playground: ed === 'playground' && window.PPPlayground && window.PPPlayground.homeStrip ? window.PPPlayground.homeStrip() : '',
-          tagline: ed ? '<div class="ph-tag">' + TAGLINES[ed] + '</div>' : '', histBtn });
+          tagline: ed ? '<div class="ph-tag">' + TAGLINES[ed] + '</div>' : '', histBtn }));
       } else if (ed === 'lite'){
         const rows = vidIdx.map(i => listRowHTML(tracks[i], i, 'videos', tracks[i].height ? tracks[i].height + 'p' : (tracks[i].ext || '').toUpperCase(), i === cur));
         const aRows = audIdx.map(i => listRowHTML(tracks[i], i, 'audio', audSub(tracks[i]), i === cur));
-        homeEl.innerHTML = head + tabs + hero +
+        setHome(head + tabs + hero +
           '<section class="ph-sec"><div class="ph-sec-head"><h2>Videos</h2><span class="ph-count">' + (rows.length || '') + '</span></div>' +
           (rows.length ? '<div class="ph-list">' + rows.join('') + '</div>' : '<div class="ph-empty">No videos yet. Add files from the Library tab.</div>') + '</section>' +
           '<section class="ph-sec"><div class="ph-sec-head"><h2>Audio</h2><span class="ph-count">' + (aRows.length || '') + '</span></div>' +
-          (aRows.length ? '<div class="ph-list">' + aRows.join('') + '</div>' : '<div class="ph-empty">No audio yet. Add files from the Library tab.</div>') + '</section>';
+          (aRows.length ? '<div class="ph-list">' + aRows.join('') + '</div>' : '<div class="ph-empty">No audio yet. Add files from the Library tab.</div>') + '</section>');
       } else if (ed === 'plus'){
         const chips = vidIdx.length
           ? '<div class="ph-chips"><button type="button" class="ph-chip" data-act="shuffle-all">' + IC_SHUF + 'Shuffle all</button>' +
             (histAll.length ? '<button type="button" class="ph-chip" data-act="resume">' + IC_PLAYSM + 'Resume</button>' : '') + '</div>'
           : '';
-        homeEl.innerHTML = head + tabs + chips + vSec + aSec + hSec;
+        setHome(head + tabs + chips + vSec + aSec + hSec);
       } else if (ed === 'premium'){
-        homeEl.innerHTML = head + tabs + hero + vSec + aSec + hSec;
+        setHome(head + tabs + hero + vSec + aSec + hSec);
       } else if (ed === 'playground'){
-        homeEl.innerHTML = head + (window.PPPlayground && window.PPPlayground.homeStrip ? window.PPPlayground.homeStrip() : '') + tabs + vSec + aSec + hSec;
+        setHome(head + (window.PPPlayground && window.PPPlayground.homeStrip ? window.PPPlayground.homeStrip() : '') + tabs + vSec + aSec + hSec);
       } else {
-        homeEl.innerHTML = head + tabs + vSec + aSec + hSec;
+        setHome(head + tabs + vSec + aSec + hSec);
       }
     }
+    if (homeKept) return;   // Home is already showing exactly this
     const pageKey = view + ':' + (openPlId || '') + ':' + (openSec || '');
     homeEl.scrollTop = (lastView === pageKey) ? top : 0;
     lastView = pageKey;
@@ -37765,11 +37789,11 @@ async function ppMp4Chapters(blob){
   window.__ppHomeKit = {
     cardHTML, listRowHTML, sectionHTML, thumbHTML, esc, relTime, fmtDur,
     history: () => playHistory, playFrom, openPlayer, closePlayer, playerOpen: () => body.hasAttribute('data-pl-player'), goTab: v => goTab(v), setView: v => setView(v),
-    view: () => view, on: () => on, renderHome: f => renderHome(f),
+    view: () => view, on: () => on, renderHome: (f, keep) => renderHome(f, keep),
     observe: el => { if (thumbObserver) el.querySelectorAll('.ph-thumb:not(.has-img)').forEach(t => thumbObserver.observe(t)); },
     hasTrack: () => body.classList.contains('pl-has-track')
   };
-  window.__ppRenderHomeNow = () => { try { renderHome(true); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } renderStrip(true); };
+  window.__ppRenderHomeNow = keep => { try { renderHome(true, keep === true); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } renderStrip(true); };
   window.__ppOnChange = scheduleHome;
   window.__ppOnPlay = t => {
     if (miniDismissed){ miniDismissed = null; syncMini(); }   // playing a track again brings the mini-player back
@@ -41333,7 +41357,8 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
     return Promise.all([fontsOrTimeout, lib]);
   }).then(function(){
     mark('library');
-    try { if (window.__ppRenderHomeNow) window.__ppRenderHomeNow(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
+    // true: Home is left as it is when it is already drawn just so
+    try { if (window.__ppRenderHomeNow) window.__ppRenderHomeNow(true); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     return coversShown();
   }).then(function(){
     // their boxes take the pictures' shapes (pp-thumbs.js), which is worked out in the background
@@ -42097,8 +42122,8 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
   @font-face{ font-family:'Plus Jakarta Sans'; font-style:normal; font-weight:200 800; font-display:swap; src:url('fonts/plus-jakarta-sans-latin-ext.woff2') format('woff2');
     unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
 
-  /* ---- type ---- */
-  html:has(body.pp-refined), body.pp-refined{ font-family:'Plus Jakarta Sans','Inter',-apple-system,'Segoe UI',Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
+  /* ---- type ---- (">": html:has(body...) searched the whole page each time the html element was restyled) */
+  html:has(> body.pp-refined), body.pp-refined{ font-family:'Plus Jakarta Sans','Inter',-apple-system,'Segoe UI',Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
   body.pp-refined{ --line:var(--g-2b2d35,#2b2d35); --r-line:rgba(255,255,255,.09); --r-line-strong:rgba(255,255,255,.14);
     --r-card:linear-gradient(180deg,var(--g-1d1f26,#1d1f26) 0%,var(--g-16171c,#16171c) 100%); --r-shadow:0 1px 0 rgba(255,255,255,.05) inset, 0 12px 32px -12px rgba(0,0,0,.65);
     --r-spring:cubic-bezier(.3,1.45,.45,1); --r-ease:cubic-bezier(.25,.5,.2,1); }
@@ -42847,7 +42872,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       var row = document.getElementById('ppb-custom-row'); if (row) row.hidden = get('color') !== 'custom';
       var pr = document.getElementById('ppb-pct-row'); if (pr) pr.classList.toggle('ppb-off', !/^(l|xl)$/.test(get('size')));
     };
-    sync(); demo();
+    sync(); if (window.ppWhenSeen) window.ppWhenSeen(host, demo); else demo();   // the moving sample, only once Settings can show it
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
   window.ppBars = { refresh: applyOpts };
@@ -54821,7 +54846,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     pane.appendChild(sec);
   }
   function boot(){ if (window.__ppAlarmPage) return;   // the alarm page (www/alarm.html) draws only the ringing screen
-    settingsEntry(); applyTabs(); renderPlayer(); renderLibrary(); renderMids(); renderSettingsZones(); setTimeout(renderSettingsZones, 1600); if (kit()) kit().renderHome(true); }
+    settingsEntry(); applyTabs(); renderPlayer(); renderLibrary(); renderMids(); renderSettingsZones(); setTimeout(renderSettingsZones, 1600); if (kit()) kit().renderHome(true, true); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   // Back button leaves a page or edit mode first.
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape'){ if (!sheet.hidden) closeSheet(); else if (editing) stopEdit(); } });
@@ -59341,9 +59366,14 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     }
   });
   ['input', 'change'].forEach(function(n){ sec.addEventListener(n, function(e){ if (window.PPCanvas) window.PPCanvas.panel.field(e, render); }); });
-  window.addEventListener('ppcanvas', render);
-  window.addEventListener('ppstudio', render);
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render); else setTimeout(render, 0);
+  // Drawn when the section is first near the screen, or soon after the app has opened (pp-extras-boot.js): drawn at start,
+  // these pictures were a third of the freeze while the app opened, for a page that is not showing.
+  var drawn = false;
+  function first(){ drawn = true; render(); }
+  window.addEventListener('ppcanvas', function(){ if (drawn) render(); });
+  window.addEventListener('ppstudio', function(){ if (drawn) render(); });
+  var start = function(){ if (window.ppWhenSeen) window.ppWhenSeen(sec, first); else first(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else setTimeout(start, 0);
 })();
 </script>
 <!-- Queue: Up next on the back of the mini player, and the queue board (saved queues and presets) -->
