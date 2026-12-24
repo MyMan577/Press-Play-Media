@@ -574,6 +574,34 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     trims.set(src, res);
     return res;
   }
+  // The same look for list rows and cards, without holding the page. Covers are kept at full size (up to 3000 px), and
+  // drawing one to look at it makes the page open the whole picture there and then: tens of ms each, a screenful at a
+  // time, which stopped the app over and over while a list came into view. Here the browser opens the file and shrinks
+  // it in the background, two at a time, and only the 96 px copy is looked at on the page.
+  var looks = [], looking = 0, looked = new Map(), idleFns = [];
+  function askTrim(img, box){
+    var src = img.currentSrc || img.src, q = looked.get(src);
+    if (q){ q.add(box); return; }
+    looked.set(src, new Set([box])); looks.push([src, img]); nextLook();
+  }
+  function nextLook(){
+    while (looking < 2 && looks.length){ looking++; look.apply(null, looks.shift()).then(function(){ looking--; nextLook(); }); }
+    if (!looking && !looks.length) idleFns.splice(0).forEach(function(f){ f(); });
+  }
+  async function look(src, img){
+    if (!trims.has(src)) try {
+      var W = img.naturalWidth, H = img.naturalHeight, k = 96 / Math.max(W, H), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
+      var small = await createImageBitmap(await (await fetch(src)).blob(), { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' });
+      if (!tc) tc = document.createElement('canvas');
+      tc.width = w; tc.height = h;
+      var g = tc.getContext('2d', { willReadFrequently: true }); g.drawImage(small, 0, 0); small.close();
+      var res = findBars(g.getImageData(0, 0, w, h).data, w, h);
+      if (trims.size > 600) trims.clear();
+      trims.set(src, res);
+    } catch(e){globalThis.ppCaught&&ppCaught(e); trimOf(img); }   // a drawing (SVG) or another site's picture: looked at the old way
+    var boxes = looked.get(src); looked.delete(src);
+    if (boxes) boxes.forEach(queue);
+  }
   // Inside the picture: { x, y, w, h } as parts of 1, or null when there are no bars. Bars come in pairs, on opposite
   // sides and about the same size: solid ones (one colour, as when a square cover is padded out to 16:9), or blurred
   // ones (the cover blown up and blurred behind itself) that end in a straight, sharp edge and leave a squarish picture.
@@ -677,8 +705,10 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
       if (pw && bw >= pw * 0.9) m.cls = 'th-w';
       else { m.cls = 'th-h'; m.slot = bw + 'x' + bh; }
     }
-    m.r = targetRatio(box);
     m.img = liveImg(box);
+    // not looked at for bars yet: shaped once that is known (it is asked for here), so it changes shape only once
+    if (m.img && shape === 'auto' && !trims.has(m.img.currentSrc || m.img.src)){ askTrim(m.img, box); return null; }
+    m.r = targetRatio(box);
     m.trim = m.img && shape === 'auto' ? trimOf(m.img) : null;
     return m;
   }
@@ -775,7 +805,9 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   }
   function boot(){ apply(); start(); wire(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  window.PPThumbs = { refresh: function(){ scan(document.body); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; } };
+  // settled(): resolves once every picture asked for so far has been looked at and its box shaped (the loading screen waits for it)
+  window.PPThumbs = { refresh: function(){ scan(document.body); },
+    settled: function(){ return new Promise(function(r){ setTimeout(function(){ if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; } };
 })();
 </script>
 <script id="pp-hold-wheel">
@@ -31402,63 +31434,194 @@ async function ppMp4Chapters(blob){
   // frame on a home card). When one is shown at least 25% bigger than it is, it is redrawn once at 2x with QuickSRNet
   // medium (see "AI upscalers") on a small WebGL context of its own, and the sharper copy replaces it. Results are kept
   // for the session; the context is let go when idle. Settings > Sharper artwork (AI) turns it off.
+  // All of it (reading the picture, starting the model, running it, making the copy) happens in a background worker:
+  // on the page it held the whole app for over 7 seconds on a Galaxy S24 Ultra, each time Playlists showed a small cover.
   const ART_SHARP_KEY = 'ppArtSharp', ART_SHARP_MODEL = 'quicksrnet_medium';
   let artSharpOn = true;
   try { if (localStorage.getItem(ART_SHARP_KEY) === '0') artSharpOn = false; } catch(e){globalThis.ppCaught&&ppCaught(e);}
   const artSharpCache = new Map(), artSharpPending = new Map();
-  let artCtx = null, artIdleTimer = 0;
-  function artGetCtx(){
-    if (artCtx) return artCtx;
-    const cv = document.createElement('canvas');
-    const gl = cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false });
-    if (!gl) return null;
-    const floatOk = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
-    if (!floatOk) return null;
-    artCtx = { gl, floatOk, flipY: false, nets: {}, status: '' };
-    return artCtx;
-  }
-  function artLetGo(){
-    clearTimeout(artIdleTimer);
-    artIdleTimer = setTimeout(() => {
-      if (!artCtx) return;
-      try { srFreeAll(artCtx); artCtx.gl.getExtension('WEBGL_lose_context').loseContext(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
-      artCtx = null;
-    }, 20000);
-  }
-  function artSharpen(src){
-    if (artSharpCache.has(src)) return Promise.resolve(artSharpCache.get(src));
-    if (artSharpPending.has(src)) return artSharpPending.get(src);
-    const p = (async () => {
-      let out = '';
+  // The model's engine. Self-contained (it is sent to the worker as text): nothing from outside it may be used here.
+  // The weights are data in a uniform buffer. The player's version (srSpec) writes them into the shaders as thousands
+  // of numbers, which is quickest per frame of video but takes the phone's graphics driver seconds to compile; here the
+  // shaders are a few lines, shared by all layers of one shape. Same maths, same picture.
+  // Only for models that are one plain chain of layers, as QuickSRNet is.
+  function artSharpEngine(M, mkCanvas){
+    let S = null, idle = 0;
+    const half = (b64) => {
+      const bin = atob(b64), f = new Float32Array(bin.length >> 1);
+      for (let i = 0; i < f.length; i++){
+        const h = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8), s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023;
+        f[i] = e === 0 ? s * m * Math.pow(2, -24) : s * (1 + m / 1024) * Math.pow(2, e - 15);
+      }
+      return f;
+    };
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+    async function start(){
+      const gl = mkCanvas(1, 1).getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false });
+      if (!gl || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) throw new Error('no WebGL2 for sharper artwork');
+      const par = gl.getExtension('KHR_parallel_shader_compile'), progs = new Map(), passes = [];
+      const maxOut = Math.max(1, Math.min(8, gl.getParameter(gl.MAX_DRAW_BUFFERS) || 4)), maxBlock = gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) || 16384;
+      const prog = (src) => {
+        if (progs.has(src)) return progs.get(src);
+        const p = gl.createProgram();
+        [[gl.VERTEX_SHADER, '#version 300 es\nvoid main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }\n'],
+         [gl.FRAGMENT_SHADER, src]].forEach(x => { const o = gl.createShader(x[0]); gl.shaderSource(o, x[1]); gl.compileShader(o); gl.attachShader(p, o); });
+        gl.linkProgram(p);
+        const P = { p, u: {} }; progs.set(src, P); return P;
+      };
+      let prev = 'x';
+      M.layers.forEach(L => {
+        if (L.ins.length !== 1 || L.ins[0].f || L.add || L.ins[0].t !== prev || M.kind !== 'rgb') throw new Error('not a plain chain of layers');
+        prev = L.out;
+        const parts = L.ins[0].c / 4, k = L.k, r = k >> 1, taps = k * k, w = half(L.w), b = half(L.b), ctot = L.ins[0].c, nOut = L.o / 4;
+        const per = Math.max(1, Math.min(maxOut, Math.floor(maxBlock / (64 * parts * taps + 16))));
+        for (let g0 = 0; g0 < nOut; g0 += per){
+          const J = Math.min(per, nOut - g0), outs = Array.from({ length: J }, (_, j) => j), N = parts * taps * J, buf = new Float32Array(N * 16 + J * 4);
+          for (let part = 0; part < parts; part++) for (let t = 0; t < taps; t++) for (let j = 0; j < J; j++)
+            for (let i = 0; i < 4; i++) for (let o = 0; o < 4; o++) buf[((part * taps + t) * J + j) * 16 + i * 4 + o] = w[((4 * (g0 + j) + o) * ctot + 4 * part + i) * taps + t];
+          for (let j = 0; j < J * 4; j++) buf[N * 16 + j] = b[4 * g0 + j];
+          const src = '#version 300 es\nprecision mediump float;\nprecision highp int;\nprecision mediump sampler2D;\nuniform ivec2 uSize;\n'
+            + Array.from({ length: parts }, (_, i) => 'uniform sampler2D s' + i + ';\n').join('')
+            + 'layout(std140) uniform W { mat4 w[' + N + ']; vec4 b[' + J + ']; };\n'
+            + outs.map(j => 'layout(location = ' + j + ') out vec4 o' + j + ';\n').join('')
+            + (M.pad === 'clamp' ? 'vec4 F(sampler2D t, ivec2 p){ return texelFetch(t, clamp(p, ivec2(0), uSize - 1), 0); }\n'
+              : 'vec4 F(sampler2D t, ivec2 p){ return (p.x < 0 || p.y < 0 || p.x >= uSize.x || p.y >= uSize.y) ? vec4(0.0) : texelFetch(t, p, 0); }\n')
+            + 'void main(){\n  ivec2 p = ivec2(gl_FragCoord.xy);\n  vec4 v;\n' + outs.map(j => '  vec4 a' + j + ' = b[' + j + '];\n').join('')
+            + Array.from({ length: parts }, (_, i) => '  for (int t = 0; t < ' + taps + '; t++){ v = F(s' + i + ', p + ivec2(t % ' + k + ' - ' + r + ', t / ' + k + ' - ' + r + ')); int i = (' + i * taps + ' + t) * ' + J + ';'
+              + outs.map(j => ' a' + j + ' += w[i + ' + j + '] * v;').join('') + ' }\n').join('')
+            + outs.map(j => '  o' + j + ' = ' + (L.act === 'relu' ? 'max(a' + j + ', 0.0)' : L.act === 'clip' ? 'clamp(a' + j + ', 0.0, 1.0)' : 'a' + j) + ';\n').join('') + '}\n';
+          const ubo = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, ubo); gl.bufferData(gl.UNIFORM_BUFFER, buf, gl.STATIC_DRAW);
+          passes.push({ P: prog(src), ubo, out: L.out, g0, J, parts, first: g0 === 0, n: nOut });
+        }
+      });
+      const fin = prog('#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nuniform sampler2D s0, s1, s2;\nout vec4 oc;\n'
+        + 'void main(){ ivec2 q = ivec2(gl_FragCoord.xy), p = q / 2; int s = (q.y & 1) * 2 + (q.x & 1);\n'
+        + '  oc = vec4(clamp(vec3(texelFetch(s0, p, 0)[s], texelFetch(s1, p, 0)[s], texelFetch(s2, p, 0)[s]), 0.0, 1.0), 1.0); }\n');
+      // asking whether a shader is ready waits for it, so where the phone compiles them aside, ask only once it is
+      for (const P of progs.values()){
+        while (par && !gl.isContextLost() && !gl.getProgramParameter(P.p, par.COMPLETION_STATUS_KHR)) await wait(10);
+        if (!gl.getProgramParameter(P.p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P.p) || 'sharper artwork: shader');
+        gl.useProgram(P.p);
+        P.size = gl.getUniformLocation(P.p, 'uSize');
+        for (let i = 0; i < 8; i++){ const l = gl.getUniformLocation(P.p, 's' + i); if (l) gl.uniform1i(l, i); }
+        const bi = gl.getUniformBlockIndex(P.p, 'W'); if (bi !== gl.INVALID_INDEX) gl.uniformBlockBinding(P.p, bi, 0);
+      }
+      return { gl, passes, fin };
+    }
+    function drop(){ if (S){ const x = S.gl.getExtension('WEBGL_lose_context'); S = null; if (x) x.loseContext(); } }
+    // A picture's file in, a 2x JPEG out (null when it is too big to need it, or too small).
+    return async function(file){
+      const bmp = await createImageBitmap(file), w = bmp.width, h = bmp.height;
+      if (w < 24 || h < 24 || w * h > 1100 * 1100){ bmp.close(); return null; }
+      clearTimeout(idle);
       try {
-        if (!(await srEnsureLoaded())) return '';
-        const bmp = await createImageBitmap(await (await fetch(src)).blob());
-        const w = bmp.width, h = bmp.height;
-        if (w < 24 || h < 24 || w * h > 1100 * 1100){ bmp.close(); return ''; }
-        const C = artGetCtx(); if (!C){ bmp.close(); return ''; }
-        const gl = C.gl, t = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, t);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+        if (!S || S.gl.isContextLost()) S = await start();
+        const gl = S.gl, made = [];
+        const tex = (fmt, W, H) => {
+          const t = gl.createTexture(); made.push(t); gl.bindTexture(gl.TEXTURE_2D, t);
+          if (fmt) gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, W, H);
+          [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.NEAREST));
+          [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE));
+          return t;
+        };
+        gl.activeTexture(gl.TEXTURE0);
+        const t0 = tex(0); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
         bmp.close();
-        [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.LINEAR));
-        [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(q => gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE));
-        const hr = srRun(C, ART_SHARP_MODEL, { tex: t, w, h });
-        gl.deleteTexture(t);
-        artLetGo();
-        if (!hr) return '';
-        const px = new Uint8ClampedArray(hr.w * hr.h * 4);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, hr.fbo);
-        gl.readPixels(0, 0, hr.w, hr.h, gl.RGBA, gl.UNSIGNED_BYTE, px);   // top row first, as uploaded
-        const c2 = document.createElement('canvas'); c2.width = hr.w; c2.height = hr.h;
-        c2.getContext('2d').putImageData(new ImageData(px, hr.w, hr.h), 0, 0);
-        const blob = await new Promise(r => c2.toBlob(r, 'image/jpeg', 0.9));
-        if (blob) out = URL.createObjectURL(blob);
-      } catch(e){globalThis.ppCaught&&ppCaught(e); out = ''; }   // e.g. a picture from another site that WebGL may not read
-      return out;
-    })();
-    artSharpPending.set(src, p);
-    return p.then(u => { artSharpPending.delete(src); artSharpCache.set(src, u); return u; });
+        const fbo = gl.createFramebuffer(), A = 8, sets = [[], []];   // each layer reads only the one before it: two sets of maps take turns
+        let src = [t0], turn = 0, dst = null;
+        const target = (list) => {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+          for (let i = 0; i < A; i++) if (i < list.length || i < (target.n || 0)) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, list[i] || null, 0);
+          target.n = list.length; gl.drawBuffers(list.map((x, i) => gl.COLOR_ATTACHMENT0 + i));
+        };
+        const bind = (list) => { for (let i = 0; i < A; i++){ gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, list[i] || null); } gl.activeTexture(gl.TEXTURE0); };
+        const rows = Math.max(16, Math.floor(65536 / w));
+        gl.viewport(0, 0, w, h); gl.enable(gl.SCISSOR_TEST);
+        for (const P of S.passes){
+          if (P.first){ if (dst) src = dst; dst = sets[turn]; turn ^= 1; while (dst.length < P.n) dst.push(tex(gl.RGBA16F, w, h)); }
+          bind(src.slice(0, P.parts)); target(dst.slice(P.g0, P.g0 + P.J));
+          gl.useProgram(P.P.p); gl.uniform2i(P.P.size, w, h); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, P.ubo);
+          // in strips, so the phone can draw the app's own frames in between
+          for (let y = 0; y < h; y += rows){ gl.scissor(0, y, w, Math.min(rows, h - y)); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush(); }
+        }
+        gl.disable(gl.SCISSOR_TEST);
+        const W = w * 2, H = h * 2, out = tex(gl.RGBA8, W, H);
+        bind(dst.slice(0, 3)); target([out]); gl.viewport(0, 0, W, H); gl.useProgram(S.fin.p); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        // copied out once the graphics chip says it is done: reading at once would hold up everything else it draws
+        const pbo = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, W * H * 4, gl.STREAM_READ);
+        gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, 0);   // top row first, as uploaded
+        const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+        for (;;){ await wait(4); const q = gl.isContextLost() ? gl.WAIT_FAILED : gl.clientWaitSync(fence, 0, 0); if (q === gl.WAIT_FAILED) throw new Error('sharper artwork: the graphics context was lost'); if (q !== gl.TIMEOUT_EXPIRED) break; }
+        const px = new Uint8ClampedArray(W * H * 4); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        gl.deleteSync(fence); gl.deleteBuffer(pbo); gl.deleteFramebuffer(fbo); made.forEach(t => gl.deleteTexture(t));
+        const c2 = mkCanvas(W, H); c2.getContext('2d').putImageData(new ImageData(px, W, H), 0, 0);
+        return await (c2.convertToBlob ? c2.convertToBlob({ type: 'image/jpeg', quality: 0.9 }) : new Promise(r => c2.toBlob(r, 'image/jpeg', 0.9)));
+      } catch(e){globalThis.ppCaught&&ppCaught(e); drop(); throw e; }
+      finally { clearTimeout(idle); idle = setTimeout(drop, 20000); }
+    };
+  }
+  let artWorker = null, artLocal = null, artJobs = new Map(), artJobId = 0;
+  function artStartWorker(){
+    if (artWorker !== null) return artWorker;
+    artWorker = false;
+    if (typeof OffscreenCanvas !== 'function' || typeof Worker !== 'function') return false;
+    try {
+      const code = 'self.window = self; importScripts(' + JSON.stringify(new URL('pp-sr-models.js', document.baseURI).href) + ');\n' +
+        'var run = (' + artSharpEngine + ')(PP_SR_MODELS[' + JSON.stringify(ART_SHARP_MODEL) + '], function(w, h){ return new OffscreenCanvas(w, h); }), line = Promise.resolve();\n' +
+        'onmessage = function(e){ var d = e.data; line = line.then(function(){ return run(d.file); }).then(function(b){ postMessage({ id: d.id, blob: b }); }, function(x){ postMessage({ id: d.id, error: String(x && x.message || x) }); }); };';
+      const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), W = new Worker(url);
+      W.onmessage = (e) => { const j = artJobs.get(e.data.id); if (!j) return; artJobs.delete(e.data.id); if (e.data.error) j.no(new Error(e.data.error)); else j.ok(e.data.blob); };
+      W.onerror = (e) => { if (e.preventDefault) e.preventDefault(); artWorker = false; W.terminate(); const all = [...artJobs.values()]; artJobs.clear(); all.forEach(j => j.no(new Error('sharper artwork: the worker stopped'))); };
+      artWorker = W;
+    } catch(e){globalThis.ppCaught&&ppCaught(e); artWorker = false; }
+    return artWorker;
+  }
+  async function artRun(file){
+    if (artStartWorker()){
+      try { return await new Promise((ok, no) => { const id = ++artJobId; artJobs.set(id, { ok, no }); artWorker.postMessage({ id, file }); }); }
+      catch(e){globalThis.ppCaught&&ppCaught(e); if (/no WebGL2/.test(e.message)) artWorker = false; if (artWorker) throw e; }
+    }
+    // the worker can't draw here (an old browser): the same engine on the page, which still waits its turn between steps
+    if (!(await srEnsureLoaded())) return null;
+    if (!artLocal){
+      const run = artSharpEngine(window.PP_SR_MODELS[ART_SHARP_MODEL], (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
+      let line = Promise.resolve();
+      artLocal = (f) => { const p = line.then(() => run(f)); line = p.catch(() => {}); return p; };
+    }
+    return artLocal(file);
+  }
+  // One at a time, in the order they were asked for, but only for pictures still on the page: after a quick change of
+  // page the covers now showing come first. The left ones are let go, and asked for again if they are shown again.
+  const artLine = [];
+  let artBusy = false;
+  async function artNext(){
+    if (artBusy) return;
+    artBusy = true;
+    while (artLine.length){
+      const j = artLine.shift();
+      let u = null;
+      if (artSharpOn && j.imgs.some(i => i.isConnected && i.getAttribute('src') === j.src)){
+        u = '';
+        try {
+          const blob = await artRun(await (await fetch(j.src)).blob());
+          if (blob) u = URL.createObjectURL(blob);
+        } catch(e){globalThis.ppCaught&&ppCaught(e); u = ''; }   // e.g. a picture from another site that may not be read
+        artSharpCache.set(j.src, u);
+      }
+      artSharpPending.delete(j.src);
+      j.ok(u);
+    }
+    artBusy = false;
+  }
+  function artSharpen(src, img){
+    if (artSharpCache.has(src)) return Promise.resolve(artSharpCache.get(src));
+    let j = artSharpPending.get(src);
+    if (j) j.imgs.push(img);
+    else {
+      j = { src, imgs: [img] }; j.done = new Promise(ok => { j.ok = ok; });
+      artSharpPending.set(src, j); artLine.push(j); artNext();
+    }
+    return j.done;
   }
   // One <img>: once it has loaded, if it is shown much bigger than it is, swap in the sharpened copy.
   function artSharpImg(img){
@@ -31469,7 +31632,7 @@ async function ppMp4Chapters(blob){
       if (img.getAttribute('src') !== src) return;
       const need = Math.max(img.clientWidth, img.clientHeight) * (window.devicePixelRatio || 1);
       if (!img.naturalWidth || Math.max(img.naturalWidth, img.naturalHeight) * 1.25 >= need) return;
-      artSharpen(src).then(u => {
+      artSharpen(src, img).then(u => {
         if (!u || !artSharpOn || img.getAttribute('src') !== src) return;
         img.dataset.sharpUrl = u; img.dataset.sharpOf = src;
         img.src = u;
@@ -39981,6 +40144,9 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     mark('library');
     try { if (window.__ppRenderHomeNow) window.__ppRenderHomeNow(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     return coversShown();
+  }).then(function(){
+    // their boxes take the pictures' shapes (pp-thumbs.js), which is worked out in the background
+    if (window.PPThumbs && PPThumbs.settled) return Promise.race([PPThumbs.settled(), new Promise(function(r){ setTimeout(r, 2500); })]);
   }).then(function(){ mark('covers'); return quiet(); })
     .then(function(){ mark('calm'); afterFrames(function(){ finish('ready'); }); },
           function(){ finish('failed'); });
