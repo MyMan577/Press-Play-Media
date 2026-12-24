@@ -785,6 +785,7 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   // it takes on (reads only), then writes them all, and stops measuring after a few ms; the rest waits a frame.
   function measureBox(box){
     if (!box || !box.isConnected) return null;
+    if (box.id === 'pl-mini-art' && /^(big|bubble|free)$/.test(document.body.dataset.mini || '')) return null;   // those mini players size the cover themselves (pp-own.css)
     var m = { box: box, cls: '', slot: '' };
     var homeRow = box.classList.contains('ph-thumb') && !!box.closest('.ph-row:not(.expanded)');
     if (!homeRow && !box.classList.contains('th-h') && !box.classList.contains('th-w')){
@@ -897,7 +898,19 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   function boot(){ apply(); start(); wire(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   // settled(): resolves once every picture asked for so far has been looked at and its box shaped (the loading screen waits for it)
-  window.PPThumbs = { refresh: function(){ scan(document.body); },
+  // A list was given another cover size: the boxes are measured again as if new.
+  function forget(sel){
+    document.querySelectorAll(sel).forEach(function(b){
+      ['width', 'height', 'min-width', 'flex', 'margin-block', 'margin-inline'].forEach(function(p){ b.style.removeProperty(p); });
+      b.classList.remove('th-h', 'th-w'); delete b.dataset.thKey; delete b.dataset.thSlot;
+      var i = b.querySelector('img'); if (i) cropImg(i, null);
+      queue(b);
+    });
+  }
+  var libSig = null;
+  function libLook(){ var d = document.body.dataset, s = (d.lslThumb || '') + '|' + (d.lslView || ''); if (libSig !== null && s !== libSig) forget('#playlist .track-thumb'); libSig = s; }
+  document.addEventListener('DOMContentLoaded', libLook); window.addEventListener('ppstudio', libLook);   // this file runs before the page's body is there
+  window.PPThumbs = { forget: forget, refresh: function(){ scan(document.body); },
     settled: function(){ return new Promise(function(r){ setTimeout(function(){ if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; } };
 })();
 </script>
@@ -6966,7 +6979,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
       </div>
       <div class="settings-section" id="tab-headers-section">
         <div class="settings-section-label">Headers and Games button</div>
-        <div class="settings-row-sub" style="margin-bottom:8px">Show or hide the title and the Games button at the top of each tab. On Home and your own pages, remove them in Customize, Layout. The Games screen stays reachable from Home and the game tab.</div>
+        <div class="settings-row-sub" style="margin-bottom:8px">Show or hide the title and the Games button at the top of each tab. On Home and your own pages, take them off in Customize. The Games screen stays reachable from Home and the game tab.</div>
         <div class="settings-row th-row">
           <div class="settings-row-text"><div class="settings-row-title">Playlists</div></div>
           <label class="th-opt"><input type="checkbox" data-th="playlists:head" checked> Header</label>
@@ -18515,10 +18528,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
   { const ev = document.getElementById('customize-everywhere');
     if (ev) ev.addEventListener('change', () => { uiCustomization.app.everywhere = ev.checked; if (customizeActiveTab === 'app') applyActiveTabLive(); else { applyStyleTo(document.body, uiCustomization.app); saveCustomization(); } }); }
-  customizeBtn.addEventListener('click', () => {
-    customizeModalOverlay.classList.add('open');
-    refreshCustomizeControls();
-  });
+  customizeBtn.addEventListener('click', () => { if (window.PPCustomize) window.PPCustomize.open(); });
+  window.__ppBgControls = refreshCustomizeControls;   // Customize > Style shows these controls (pp-customize.js)
   customizeDoneBtn.addEventListener('click', () => customizeModalOverlay.classList.remove('open'));
   customizeModalOverlay.addEventListener('click', (e) => {
     if (e.target === customizeModalOverlay) customizeModalOverlay.classList.remove('open');
@@ -23659,6 +23670,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         `;
       }
 
+      if (window.PPRows) window.PPRows.dress(row, t, i);   // Customize > Song rows
       const selCheck = document.createElement('span');
       selCheck.className = 'track-sel-check';
       row.insertBefore(selCheck, row.firstChild);
@@ -25180,6 +25192,16 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       return true;
     },
     detailedMode: () => !!detailedPlaylistMode,
+    redrawList: () => { if (tracks.length) renderPlaylist(); },
+    // Hearts (pp-own.js): a playlist called Liked songs, made with the first one. Its id is kept, so it can be renamed.
+    liked: t => { let id = ''; try { id = localStorage.getItem('ppLikedPl') || ''; } catch(e){globalThis.ppCaught&&ppCaught(e);} return !!id && (t.playlistIds || []).includes(id); },
+    like: i => {
+      const t = tracks[i]; if (!t) return false;
+      let id = ''; try { id = localStorage.getItem('ppLikedPl') || ''; } catch(e){globalThis.ppCaught&&ppCaught(e);}
+      if (!playlists.some(p => p.id === id)){ id = createPlaylist('Liked songs').id; try { localStorage.setItem('ppLikedPl', id); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
+      toggleTrackInPlaylist(i, id);
+      return t.playlistIds.includes(id);
+    },
     // --- hooks used by vocal-separator.js (smart tags, auto-EQ, Whisper) ---
     setTrackEqPreset: (dbId, name) => {
       const pre = EQ_PRESETS[name]; if (!pre) return false;
@@ -35564,12 +35586,14 @@ async function ppMp4Chapters(blob){
         if (!src && t.kind !== 'video' && artImg.style.display === 'block') src = artImg.getAttribute('src');
       }
     } catch(e){globalThis.ppCaught&&ppCaught(e); /* the thumbnail helpers are set up a little later on first load */ }
+    if (window.PPMini) window.PPMini.sync();   // the heart
     miniArt.classList.toggle('has-art', !!src);
     if (src && miniArtImg.getAttribute('src') !== src) miniArtImg.src = src;
   }
   function syncProgress(){
     const max = parseFloat(seek.max) || 100;
     // scaleX instead of width: the bar's glide then runs on the GPU, not as a layout of the page every frame
+    if (mini.parentNode && body.dataset.mini === 'bubble') mini.style.setProperty('--mp', Math.max(0, Math.min(1, (parseFloat(seek.value) || 0) / max)).toFixed(3));   // the ring round the bubble
     miniFill.style.transform = 'scaleX(' + Math.max(0, Math.min(1, (parseFloat(seek.value) || 0) / max)).toFixed(4) + ')';
   }
 
@@ -36106,7 +36130,7 @@ async function ppMp4Chapters(blob){
   // Swipe the mini-player sideways to skip: left for the next song, right for the previous one. Drag it down and it
   // follows your finger, fading as it goes. Let go far enough (or flick it) and it slides off: playback pauses and the
   // bar stays hidden until something plays again. Short of that it springs back with a small overshoot. Hold it to expand. Dragged up, it flips over to Up next (pp-queue.js). A drag never counts as a tap.
-  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0, infoCell = null, growing = false, ox = 0, oy = 0, roll = false, res = '';
+  { let sx = 0, sy = 0, down = false, locked = false, clickBlock = 0, trail = [], holdT = 0, held = false, onInfo = false, infoSwipe = 0, infoCell = null, growing = false, floating = false, floatD = [0, 0], ox = 0, oy = 0, roll = false, res = '';
     // Swipe up grows the Beat Bubble (Customize > Beat Bubble > Island), unless the swipe belongs to something else:
     // a side of the info, the info face, or the flipped Up next side.
     const growOk = () => !!(BB() && BB().grow && BB().grow()) && !infoCell && document.body.classList.contains('pl-has-track') &&
@@ -36160,6 +36184,11 @@ async function ppMp4Chapters(blob){
         roll = true; ox = e.clientX; oy = e.clientY; return;
       }
       const mx = e.clientX - ox, my = e.clientY - oy;   // the move since the finger settled
+      const MB = window.__ppMiniBubble;   // the mini player as a bubble (pp-own.js): a drag moves it
+      if (floating || (!locked && MB && MB.on() && PPTouch.moved(0, 0, mx, my))){
+        if (!floating){ floating = true; locked = true; clearTimeout(holdT); holdT = 0; try { mini.setPointerCapture(e.pointerId); } catch(err){globalThis.ppCaught&&ppCaught(err);} mini.style.transition = 'none'; }
+        floatD = [dx, dy]; mini.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; return;
+      }
       if (!locked && onInfo && Math.abs(mx) > Math.abs(my)){
         if (PPTouch.moved(0, 0, mx, my)){ if (holdT) HL('sideways swipe started dx=' + Math.round(dx) + ' dy=' + Math.round(dy) + ': not a hold'); clearTimeout(holdT); holdT = 0; infoSwipe = mx < 0 ? 1 : -1; }
         return;
@@ -36212,6 +36241,11 @@ async function ppMp4Chapters(blob){
       const out = what => { if (info) HL('result after ' + ms + 'ms (' + (e ? e.type : 'none') + '): ' + what); };
       if (!down) return; down = false;
       const cell = infoCell; infoCell = null;
+      if (floating){
+        floating = false; clickBlock = performance.now() + 350; mini.style.transform = '';
+        window.__ppMiniBubble.drop(floatD[0], floatD[1]);   // where it was last seen: a cancelled touch has no place of its own
+        requestAnimationFrame(() => { mini.style.transition = ''; }); return;
+      }
       if (growing){
         growing = false; clickBlock = performance.now() + 350;
         const a = trail[0], z = trail[trail.length - 1], dt = Math.max(16, z[0] - a[0]), fresh = performance.now() - z[0] < 80;
@@ -36454,7 +36488,7 @@ async function ppMp4Chapters(blob){
   });
 
   // ----- Edition layouts (Lite / Plus / Premium each get their own Home) -----
-  const TAGLINES = { lite: 'Just play.', plus: 'Everything unlocked.', premium: 'The full experience.', playground: 'Everything. Unlocked. Unleashed.' };
+  const TAGLINES = { lite: 'Just play.', plus: 'Everything unlocked.', premium: 'The full experience.', playground: 'Everything. Unlocked. Unleashed.', focus: 'Everything you need. Nothing you don\'t.' };
   function listRowHTML(t, i, srcKey, sub, cur){
     return '<button type="button" class="ph-card ph-lrow' + (cur ? ' cur' : '') + '" data-act="play-video" data-src="' + srcKey + '" data-idx="' + i + '">' +
       thumbHTML(t, true) +
@@ -36524,10 +36558,10 @@ async function ppMp4Chapters(blob){
       // One playlist on its own page
       const d = plData.find(x => x.pl.id === openPlId), pl = d.pl, n = plInfo(d.idxs);
       const rows = d.idxs.map(i => {
-        const t = tracks[i];
+        const t = tracks[i], rx = window.PPRows ? window.PPRows.trk(t, i) : { left:'', under:'', right:'' };   // Customize > Song rows
         return '<button type="button" class="ph-trk' + (i === cur ? ' cur' : '') + '" data-act="pl-play" data-id="' + esc(pl.id) + '" data-idx="' + i + '">' +
-          thumbHTML(t, false) + (t.kind === 'video' ? IC_VID : IC_AUD) +
-          '<span class="ph-trk-title">' + esc(t.title) + '</span><span class="ph-trk-dur">' + fmtDur(t.duration) + '</span>' + trkActs(t, i, pl.id) + '</button>';
+          rx.left + thumbHTML(t, false) + (t.kind === 'video' ? IC_VID : IC_AUD) +
+          '<span class="ph-trk-title">' + esc(t.title) + rx.under + '</span>' + rx.right + '<span class="ph-trk-dur">' + fmtDur(t.duration) + '</span>' + trkActs(t, i, pl.id) + '</button>';
       }).join('');
       plHTML = '<div class="ph-detail">' +
         '<button type="button" class="ph-back" data-act="pl-back">' + IC_BACK + 'Playlists</button>' +
@@ -39961,8 +39995,8 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     ['video','Video & subtitles','film','Video player, frame drops, subtitle styling'],
     ['gest','Gestures & controls','hand','Taps, holds and swipes on the player'],
     ['lib','Library & playlists','list','New files, playlists, loudness'],
-    ['look','Appearance','brush','Theme, colours, fonts, Customize'],
-    ['layout','Layout','layers','Music player layout, Retro layout, thumbnails, headers'],
+    ['look','Appearance','brush','Refined look, tab bar, artwork, modes'],
+    ['layout','Customize','layers','Every screen, mini player, tab bar, song rows, style'],
     ['ai','Smart features','spark','AI tagging, lyrics, summaries, Bloopy'],
     ['priv','Privacy & internet','shield','Offline mode and everything that goes online'],
     ['notif','Notifications','bell','Reminders, rewards and streaks'],
@@ -40153,7 +40187,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   }
 
   function wire(){
-    list.addEventListener('click',function(e){ var r=e.target.closest('[data-go]'); if(r)show(r.dataset.go,true); });
+    list.addEventListener('click',function(e){ var r=e.target.closest('[data-go]'); if(!r)return; if(r.dataset.go==='layout'&&window.PPCustomize&&!document.body.classList.contains('pp-lite')){ window.PPCustomize.open(); return; } show(r.dataset.go,true); });   // Customize has the layout sections; they stay in this group too, for search and links
     root.addEventListener('click',function(e){ if(e.target.closest('.pp-sg-back')){ e.stopPropagation(); back(); } });
     var qt=0;
     search.addEventListener('input',function(){ clearTimeout(qt); qt=setTimeout(function(){ q=search.value; filter(); },120); });
@@ -42770,14 +42804,14 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       css.push(P + ' .ph-app-title,' + P + ' .ph-sec-head h2,' + P + ' .pw-title,' + P + ' .pp-sg-title{font-weight:' + fw + '!important}'); }
     if (st.glass === 'off') css.push(P + ' #pl-tabbar,' + P + ' #pl-mini{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--bg-elev)!important}');
     if (st.glass === 'strong') css.push(P + ' #pl-tabbar,' + P + ' #pl-mini{-webkit-backdrop-filter:blur(40px) saturate(1.9)!important;backdrop-filter:blur(40px) saturate(1.9)!important;background:color-mix(in srgb, var(--bg-elev) 50%, transparent)!important}');
-    if (st.tabbar === 'icons') css.push(P + ' #pl-tabbar button span{display:none!important}', P + ' #pl-tabbar button svg{width:26px!important;height:26px!important}');
-    if (st.tabbar === 'labels') css.push(P + ' #pl-tabbar button svg{display:none!important}', P + ' #pl-tabbar button{font-size:13.5px!important;font-weight:700!important}');
-    if (st.tabbar === 'float') css.push(P + '.player-layout #pl-tabbar{left:12px!important;right:12px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;height:calc(var(--pl-bar) - 4px)!important;padding-bottom:0!important;' +
+    if (st.tabbar === 'icons' && !window.__ppTabBarOwn) css.push(P + ' #pl-tabbar button span{display:none!important}', P + ' #pl-tabbar button svg{width:26px!important;height:26px!important}');
+    if (st.tabbar === 'labels' && !window.__ppTabBarOwn) css.push(P + ' #pl-tabbar button svg{display:none!important}', P + ' #pl-tabbar button{font-size:13.5px!important;font-weight:700!important}');
+    if (st.tabbar === 'float' && !window.__ppTabBarOwn) css.push(P + '.player-layout #pl-tabbar{left:12px!important;right:12px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;height:calc(var(--pl-bar) - 4px)!important;padding-bottom:0!important;' +
       'border:1px solid var(--line)!important;border-radius:calc(22px*' + r + ')!important;box-shadow:0 12px 32px -10px rgba(0,0,0,.75)!important;overflow:hidden}');
-    if (st.mini === 'compact') css.push(P + '.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{height:calc(var(--pl-mini) - 16px)!important}', P + ' #pl-mini-art{width:30px!important;height:30px!important}', P + ' #pl-mini-artist{display:none!important}');
+    if (st.mini === 'compact' && !window.__ppMiniOwn) css.push(P + '.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{height:calc(var(--pl-mini) - 16px)!important}', P + ' #pl-mini-art{width:30px!important;height:30px!important}', P + ' #pl-mini-artist{display:none!important}');
     if (st.mini === 'accent') css.push(P + '.player-layout #pl-mini{background:var(--accent)!important;border-color:transparent!important;color:var(--on-accent)!important}',
       P + ' #pl-mini :is(#pl-mini-title,#pl-mini-artist,button){color:var(--on-accent)!important}', P + ' #pl-mini #pl-mini-artist{opacity:.75}', P + ' #pl-mini-prog i{background:var(--on-accent)!important}');
-    if (st.mini === 'float') css.push(P + '.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{left:16px!important;right:16px!important;border-radius:calc(20px*' + r + ')!important;box-shadow:0 14px 34px -8px rgba(0,0,0,.8)!important;' +
+    if (st.mini === 'float' && !window.__ppMiniOwn) css.push(P + '.player-layout.pl-has-track:not([data-pl-player]) #pl-mini{left:16px!important;right:16px!important;border-radius:calc(20px*' + r + ')!important;box-shadow:0 14px 34px -8px rgba(0,0,0,.8)!important;' +
       'bottom:calc(var(--pl-bar) + env(safe-area-inset-bottom, 0px) + 10px)!important}');
     var PB = P + ' #play-btn,' + P + ' .pw-np-pp';
     if (st.playShape) css.push(PB + '{border-radius:' + (st.playShape === 'rounded' ? 'calc(22px*' + r + ')' : 'calc(8px*' + r + ')') + '!important}');
@@ -42966,22 +43000,19 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   function buildEditor(){
     var body = document.getElementById('customize-modal-body');
     var footerReset = document.getElementById('customize-reset-btn');
-    var header = document.querySelector('#customize-modal-header p');
     if (!body) return;
 
     // Theme | Backgrounds switch. The existing background controls move, untouched, into their own panel.
     var bgPanel = el('div', 'ppth-panel'); bgPanel.id = 'customize-bg-panel';
     while (body.firstChild) bgPanel.appendChild(body.firstChild);
     var switcher = el('div', 'ppth-switch',
-      '<button type="button" data-p="theme" class="active">Theme</button><button type="button" data-p="layout">Layout</button><button type="button" data-p="bg">Backgrounds</button>');
+      '<button type="button" data-p="theme" class="active">Theme</button><button type="button" data-p="bg">Backgrounds</button>');
     var panel = el('div', 'ppth-panel'); panel.id = 'customize-theme-panel';
-    var layoutPanel = el('div', 'ppth-panel'); layoutPanel.id = 'customize-layout-panel';   // filled by pp-widgets.js
-    body.appendChild(switcher); body.appendChild(panel); body.appendChild(layoutPanel); body.appendChild(bgPanel);
+    body.appendChild(switcher); body.appendChild(panel); body.appendChild(bgPanel);
     bgPanel.hidden = true;
-    if (header) header.textContent = 'Colours and fonts, where everything goes, and backgrounds';
     function show(p){
       switcher.querySelectorAll('button').forEach(function(b){ b.classList.toggle('active', b.dataset.p === p); });
-      panel.hidden = p !== 'theme'; bgPanel.hidden = p !== 'bg'; layoutPanel.hidden = p !== 'layout';
+      panel.hidden = p !== 'theme'; bgPanel.hidden = p !== 'bg';
       if (footerReset) footerReset.style.display = p === 'bg' ? '' : 'none';
     }
     switcher.addEventListener('click', function(e){ var b = e.target.closest('button'); if (b) show(b.dataset.p); });
@@ -43049,6 +43080,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 
     var styleEl2 = panel.querySelector('.ppth-style'), styleInputs = {};
     STYLE.forEach(function(f){
+      if (f[0] === 'tabbar') return;   // has its own page in Customize now; a theme that sets it still works
       var k = f[0], row = el('div', 'customize-row ppth-st');
       if (f[2] === 'range'){
         row.innerHTML = '<label>' + f[1] + ' <span class="customize-range-value"></span></label><input type="range" class="customize-range" min="' + f[3][0] + '" max="' + f[3][1] + '" step="' + f[3][2] + '">';
@@ -43133,6 +43165,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     get: function(){ return current ? JSON.parse(JSON.stringify(current)) : null; },
     set: function(t){ setTheme(t, true); },
     reset: function(){ setTheme(null, true); },
+    // Customize > Tab bar and Mini player (pp-own.js) took over, or gave back, what a theme says about them
+    restyle: function(){ if (current && current.s && (current.s.tabbar || current.s.mini)){ paintSoon(current); persist(current); } },
     presets: PRESETS.map(function(p){ return p.id; })
   };
 })();
@@ -50563,7 +50597,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (editing) stopEdit();
     closePage(); K.openPlayer();
     if (body.classList.contains('immersive')) click('immersive-btn');
-    var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
+    if (window.PPCustomize) window.PPCustomize.close();
     cvInit(); cvUndoS = []; cvRedoS = [];
     editing = 'canvas'; edZone = 'canvas'; body.classList.add('pw-editing', 'pc-edit'); edBar.hidden = true;
     cvEd = Object.assign({ sel:[], multi:false }, cvStage()); cvOpenDraft();
@@ -50594,7 +50628,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     cvSeenC = {}; [].forEach.call(cvLayer ? cvLayer.children : [], function(b){ b._pcFit = ''; });
     cvRender(); window.dispatchEvent(new Event('pcedit'));
   }
-  function cvStop(){ var n = cvUndoS.length; cvLeave(); if (n) toast('“' + cvCur().name + '” saved.'); window.dispatchEvent(new CustomEvent('ppcanvas')); }
+  function cvStop(){ var n = cvUndoS.length; cvLeave(); if (n) toast('“' + cvCur().name + '” saved.'); window.dispatchEvent(new CustomEvent('ppcanvas')); window.dispatchEvent(new Event('ppeditend')); }
   window.addEventListener('resize', function(){
     if (cvEd){ var A = cvArea(); if (cvDraft && (Math.abs(cvDraft.rw - A.w) > 1 || Math.abs(cvDraft.rh - A.h) > 1)){
       // a keyboard only shortens the screen: wait until it is gone. A turned phone opens the other arrangement.
@@ -51560,7 +51594,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     { id:'mini', name:'Mini player', note:'The bar above the tabs while something plays.', items:[
       ['pl-mini-art','Cover','#pl-mini > #pl-mini-art', true], ['pl-mini-text','Title','#pl-mini > #pl-mini-text', false],
       ['pl-mini-prev','Previous','#pl-mini > #pl-mini-prev', true], ['pl-mini-play','Play / pause','#pl-mini > #pl-mini-play', false],
-      ['pl-mini-next','Next','#pl-mini > #pl-mini-next', true], ['pl-mini-prog','Progress line','#pl-mini > #pl-mini-prog', true]] },
+      ['pl-mini-next','Next','#pl-mini > #pl-mini-next', true], ['pl-mini-heart','Heart','#pl-mini > #pl-mini-heart', false, 1], ['pl-mini-queue','Up next','#pl-mini > #pl-mini-queue', false, 1], ['pl-mini-sleep','Sleep timer','#pl-mini > #pl-mini-sleep', false, 1],
+      ['pl-mini-prog','Progress line','#pl-mini > #pl-mini-prog', true]] },
     { id:'seek', name:'Seek & volume', noOrder:true, items:[
       ['cur-time','Time played','#cur-time', true], ['dur-time','Length','#dur-time', true], ['vol-row','Volume slider','body.player-layout #vol-row', true]] }
   ];
@@ -51569,7 +51604,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     g.items.forEach(function(it){ byKey[it[0]] = it; });
     var out = saved.filter(function(k){ return byKey[k]; }).map(function(k){ return byKey[k]; });
     g.items.forEach(function(it){ if (out.indexOf(it) < 0) out.push(it); });
-    return out;
+    return out.filter(function(it){ return !it[4] || document.getElementById(it[0]); });   // a mini player button that was not picked isn't there
   }
   var hideStyle = document.createElement('style'); hideStyle.id = 'pw-hide-css'; document.head.appendChild(hideStyle);
   function applyHide(){
@@ -52564,7 +52599,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       if (zone === 'player' && t0.kind === 'video'){ toast('Play a song (not a video) to edit the music player.'); return; }
     }
     if (editing && editing !== zone){ editing = null; edZone = null; body.classList.remove('pw-editing'); edBar.hidden = true; closeSheet(); partsStop(); }
-    var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
+    if (window.PPCustomize) window.PPCustomize.close();
     // Home, Playlists and pages sit under the music/video player: close it so the spot is on screen.
     if (zone.indexOf('page:') === 0 || zone === 'home' || zone === 'playlists' || zone === 'library' || zone === 'settings' || zone === 'pendulum'){ if (K.playerOpen && K.playerOpen() && K.closePlayer) K.closePlayer(); }
     if (zone === 'home' || zone === 'playlists'){ closePage(); K.setView(zone); }
@@ -52586,7 +52621,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       nm.addEventListener('input', function(){ clearTimeout(tmr); tmr = setTimeout(function(){ var p = pageById(pid); if (p){ p.name = nm.value.trim() || 'Page'; save(); applyTabs(); } }, 250); });
     } else ttl.textContent = 'Editing ' + sessionName(zone);
     edBar.querySelector('[data-ed="area"]').hidden = zone !== 'video';
-    edBar.querySelector('[data-ed="look"]').hidden = !(lookOf(zone) && window.PPStudio && window.PPStudio.lookSheet);
+    edBar.querySelector('[data-ed="look"]').hidden = zone !== 'home' && !(lookOf(zone) && window.PPStudio && window.PPStudio.lookSheet);
     refreshZone(); partsStart();
   }
   function stopEdit(){
@@ -52595,6 +52630,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     var wasRing = editing === 'ring';
     editing = null; edZone = null; body.classList.remove('pw-editing'); edBar.hidden = true; closeSheet(); partsStop();
     refreshAll(); if (wasRing) rsRender(); toast('Layout saved.');
+    window.dispatchEvent(new Event('ppeditend'));   // Customize comes back, if it was opened from there
   }
   function refreshZone(){
     if (editing === 'canvas') cvRender();
@@ -52614,7 +52650,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   edBar.addEventListener('click', function(e){
     var b = e.target.closest('[data-ed]'); if (!b) return;
     var k = b.dataset.ed;
-    if (k === 'done') stopEdit(); else if (k === 'undo'){ undo(); refreshZone(); } else if (k === 'add') addSheet(); else if (k === 'area') videoAreaSheet(); else if (k === 'look' && lookOf(editing) && window.PPStudio){ closeSheet(); window.PPStudio.lookSheet(lookOf(editing)); }
+    if (k === 'done') stopEdit(); else if (k === 'undo'){ undo(); refreshZone(); } else if (k === 'add') addSheet(); else if (k === 'area') videoAreaSheet(); else if (k === 'look' && editing === 'home'){ stopEdit(); setTimeout(function(){ if (window.PPCustomize) window.PPCustomize.open('homelook'); }, 30); }
+    else if (k === 'look' && lookOf(editing) && window.PPStudio){ closeSheet(); window.PPStudio.lookSheet(lookOf(editing)); }
   });
   // Taps on boxes while editing: settings / remove / add. Capturing, so the app underneath never sees them.
   document.addEventListener('click', function(e){
@@ -53057,71 +53094,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     save(); applyTabs();
   }
 
-  // ======================= the Layout panel in Customize =======================
-  function buildPanel(){
-    var panel = document.getElementById('customize-layout-panel'); if (!panel) return;
-    function draw(){
-      var arrRows = GROUPS.map(function(g){ var n = g.items.filter(function(it){ return (L.hide || []).indexOf(it[0]) >= 0; }).length;
-        return '<div class="pw-lp-row"><div><b>' + esc(g.name) + '</b><small>' + (L.order && L.order[g.id] ? 'Your order' : 'Normal order') + (n ? ' \u00b7 ' + n + ' hidden' : '') + '</small></div><button type="button" class="settings-toggle-btn" data-lp="arr:' + g.id + '">Arrange</button></div>'; }).join('');
-      panel.innerHTML =
-        '<p class="pw-note">Move, resize and swap anything, or add new widgets. Changes save as you go; Undo is in the bar at the top while editing.</p>' +
-        '<div class="pw-sh-h">Header</div>' + HEADER_BITS.map(function(x){ var shown = (L.hide || []).indexOf(x[0]) < 0;
-          return '<label class="pw-lp-row pw-lp-tog"><div><b>' + esc(x[1]) + '</b><small>' + esc(x[2]) + '</small></div><input type="checkbox" data-lp-hdr="' + x[0] + '"' + (shown ? ' checked' : '') + ' aria-label="Show ' + esc(x[1]) + '"></label>'; }).join('') +
-        '<div class="pw-sh-h">Screens</div>' +
-        '<div class="pw-lp-row"><div><b>Home screen</b><small>' + (L.zones.home ? 'Your layout' : 'The app’s default') + '</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:home">Edit</button>' + (L.zones.home ? '<button type="button" class="settings-toggle-btn" data-lp="reset:home">Reset</button>' : '') + '</div>' +
-        '<div class="pw-lp-row"><div><b>Playlists page</b><small>Widgets above your playlists</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:playlists">Edit</button>' + (L.zones.playlists ? '<button type="button" class="settings-toggle-btn" data-lp="reset:playlists">Reset</button>' : '') + '</div>' +
-        '<div class="pw-lp-row"><div><b>Library</b><small>Widgets above your songs and videos</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:library">Edit</button>' + (L.zones.library ? '<button type="button" class="settings-toggle-btn" data-lp="reset:library">Reset</button>' : '') + '</div>' +
-        '<div class="pw-lp-row"><div><b>Song size</b><small>How big songs are in the Library and playlists</small></div><select class="pw-songsize" data-lp-size aria-label="Song size">' +
-          [['s','Small'],['m','Normal'],['l','Large'],['xl','Extra large']].map(function(o){ return '<option value="' + o[0] + '"' + (songSize() === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
-        '<div class="pw-lp-row"><div><b>Settings page</b><small>Move, hide and add to the settings sections</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:settings">Edit</button></div>' +
-        '<div class="pw-lp-row"><div><b>Pendulum</b><small>The parts of the Pendulum page</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:pendulum">Edit</button></div>' +
-        '<div class="pw-lp-row"><div><b>Tab bar</b><small>' + tabList().length + ' tabs</small></div><button type="button" class="settings-toggle-btn" data-lp="tabs">Edit</button></div>' +
-        '<div class="pw-lp-row"><div><b>Over the video</b><small>' + (L.zones.video && L.zones.video.length ? L.zones.video.length + ' widget' + (L.zones.video.length === 1 ? '' : 's') + ' · ' : '') + 'Fades in and out with the video controls</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:video">Edit</button></div>' +
-        '<div class="pw-lp-row"><div><b>Player widgets</b><small>At the top of the music player and above its controls</small></div><button type="button" class="settings-toggle-btn" data-lp="edit:player">Edit</button></div>' +
-        '<div class="pw-sh-h">Your pages</div>' +
-        (L.pages.length ? L.pages.map(function(p){ return '<div class="pw-lp-row"><div><input type="text" class="pw-pname" data-pname="' + p.id + '" value="' + esc(p.name) + '" maxlength="24"></div>' +
-          '<button type="button" class="settings-toggle-btn" data-lp="edit:page:' + p.id + '">Edit</button><button type="button" class="settings-toggle-btn ppth-danger" data-lp="del:' + p.id + '">Delete</button></div>'; }).join('')
-          : '<p class="pw-note">Pages are your own screens built from widgets, opened from a tab or a button.</p>') +
-        '<div class="ppth-row"><button type="button" class="settings-toggle-btn" data-lp="newpage">New page</button></div>' +
-        '<div class="pw-sh-h">Arrange the app\u2019s own parts</div>' + arrRows +
-        '<div class="ppth-row ppth-io"><button type="button" class="settings-toggle-btn" data-lp="export">Export layout…</button><button type="button" class="settings-toggle-btn" data-lp="import">Import…</button>' +
-          '<input type="file" accept="application/json,.json" hidden data-lp-file></div>' +
-        '<div class="ppth-row"><button type="button" class="settings-toggle-btn ppth-danger" data-lp="resetall">Reset every layout</button></div>';
-    }
-    draw();
-    panel.addEventListener('change', function(e){
-      if (e.target.matches && e.target.matches('[data-lp-size]')){ setSongSize(e.target.value); return; }
-      var c = e.target.closest && e.target.closest('[data-lp-hdr]'); if (c) toggleHide(c.dataset.lpHdr); });
-    panel.addEventListener('click', function(e){
-      var b = e.target.closest('[data-lp]'); if (!b) return;
-      var k = b.dataset.lp;
-      if (k.indexOf('edit:') === 0) startEdit(k.slice(5));
-      else if (k.indexOf('arr:') === 0){ var ov2 = document.getElementById('customize-modal-overlay'); if (ov2) ov2.classList.remove('open'); arrangeSheet(k.slice(4)); }
-      else if (k === 'reset:playlists'){ remember(); delete L.zones.playlists; save(); refreshAll(); draw(); }
-      else if (k === 'reset:library'){ remember(); delete L.zones.library; save(); refreshAll(); draw(); toast('Library widgets removed.'); }
-      else if (k === 'reset:home'){ remember(); delete L.zones.home; save(); refreshAll(); draw(); toast('Home is back to the default.'); }
-      else if (k === 'tabs'){ var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open'); tabsSheet(); }
-      else if (k === 'newpage'){ var p = newPage(); remember(); L.tabs = L.tabs || tabsDefault(); L.tabs.splice(L.tabs.length - 1, 0, { id:uid(), type:'page', page:p.id }); save(); applyTabs(); startEdit('page:' + p.id); }
-      else if (k.indexOf('del:') === 0){
-        if (!b.dataset.armed){ b.dataset.armed = '1'; b.textContent = 'Sure?'; setTimeout(function(){ if (b.isConnected){ delete b.dataset.armed; b.textContent = 'Delete'; } }, 3000); return; }
-        deletePage(k.slice(4)); draw();
-      }
-      else if (k === 'export') exportLayout();
-      else if (k === 'import') panel.querySelector('[data-lp-file]').click();
-      else if (k === 'resetall'){
-        if (!b.dataset.armed){ b.dataset.armed = '1'; b.textContent = 'Tap again to reset'; setTimeout(function(){ if (b.isConnected){ delete b.dataset.armed; b.textContent = 'Reset every layout'; } }, 3000); return; }
-        remember(); L = blank(); save(); closePage(); refreshAll(); draw(); toast('Layouts are back to the default.');
-      }
-    });
-    panel.addEventListener('change', function(e){
-      if (e.target.dataset && e.target.dataset.lpFile != null && e.target.files[0]){ importLayout(e.target.files[0], draw); e.target.value = ''; }
-    });
-    panel.addEventListener('input', function(e){
-      var id = e.target.dataset && e.target.dataset.pname; if (!id) return;
-      var p = pageById(id); if (!p) return; p.name = e.target.value.trim() || 'Page'; save(); applyTabs();
-    });
-    var btn = document.getElementById('customize-btn'); if (btn) btn.addEventListener('click', draw);
-  }
+  // ======================= layouts as files =======================
   function exportLayout(){
     var blob = new Blob([JSON.stringify({ kind:'press-play-layout', v:1, layout:L }, null, 1)], { type:'application/json' });
     if (window.ppSaveBlob) window.ppSaveBlob(blob, 'press-play-layout.json');
@@ -53154,6 +53127,44 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     edit: startEdit,
     stopEdit: function(){ if (editing) stopEdit(); },
     editTabs: tabsSheet,
+    tabsReset: function(){ remember(); L.tabs = null; delete L.tabsOff; save(); applyTabs(); },
+    // ---- for Customize (pp-customize.js) ----
+    newPage: createAndEditPage,
+    pages: function(){ return L.pages.map(function(p){ return { id:p.id, name:p.name, tab:pageOnTabs(p.id), n:(L.zones['page:' + p.id] || []).length }; }); },
+    renamePage: function(id, v){ var p = pageById(id); if (p){ p.name = String(v).trim().slice(0, 24) || 'Page'; save(); applyTabs(); } },
+    pageTab: function(id){ remember(); if (pageOnTabs(id)) L.tabs = tabList().filter(function(t){ return !(t.type === 'page' && t.page === id); }); else addPageTab(id); save(); applyTabs(); },
+    deletePage: deletePage,
+    arrangeSheet: function(g){ arrangeSheet(g); },
+    songSize: function(v){ if (v) setSongSize(v); return songSize(); },
+    header: function(k){ if (k) toggleHide(k); return HEADER_BITS.map(function(x){ return { key:x[0], name:x[1], sub:x[2], on:(L.hide || []).indexOf(x[0]) < 0 }; }); },
+    own: function(){ return [['player', 'Widgets on the player'], ['video', 'Widgets on the video'], ['home', 'Home'], ['library', 'Library'], ['playlists', 'Playlists'], ['pendulum', 'Pendulum'], ['settings', 'Settings']].map(function(z){ return { zone:z[0], name:z[1] }; }); },
+    resetZone: function(z){ if (z === 'home'){ window.PPHomeLooks.use('std'); return; } remember(); zonesOf(z).concat(z).forEach(function(k){ delete L.zones[k]; }); save(); refreshAll(); },
+    resetAll: function(){ remember(); L = blank(); save(); closePage(); applyTabs(); refreshAll(); toast('Layouts are back to the default.'); },
+    exportFile: exportLayout, importFile: importLayout,
+    // The tabs for Customize > Tab bar: those on the bar in their order, then what can be added. Settings always stays.
+    tabs: function(){
+      var on = tabList().filter(function(t){ return !(PEND_OFF && t.type === 'page' && t.page === POMO_ID); }), has = function(f){ return on.some(f); };
+      var row = function(t, key, isOn){ var i = tabInfo(t); return { key:key, on:isOn, lock:t.type === 'view' && t.view === 'settings', label:i.label, svg:t.type === 'view' && !t.icon ? (origLabels[t.view] || {}).svg || svg(ACTIONS[t.view].icon) : svg(i.icon) }; };
+      var off = BUILTIN_TABS.map(function(v){ return { id:v, type:'view', view:v }; }).concat(PEND_OFF ? [] : [{ type:'page', page:POMO_ID }], [{ type:'games' }], L.pages.map(function(p){ return { type:'page', page:p.id }; }))
+        .filter(function(t){ return !has(function(x){ return x.type === t.type && x.view === t.view && x.page === t.page; }); });
+      return on.map(function(t){ return row(t, 'on:' + t.id, true); }).concat(off.map(function(t){ var k = t.type + ':' + (t.view || t.page || ''), was = (L.tabsOff || {})[k]; return row(was || t, k, false); }));
+    },
+    tabToggle: function(key){
+      remember(); L.tabs = L.tabs || tabsDefault(); L.tabsOff = L.tabsOff || {};
+      var k = function(t){ return t.type + ':' + (t.view || t.page || ''); };
+      if (key.indexOf('on:') === 0){
+        var i = L.tabs.findIndex(function(t){ return t.id === key.slice(3); }); if (i < 0 || (L.tabs[i].type === 'view' && L.tabs[i].view === 'settings')) return;
+        var t = L.tabs.splice(i, 1)[0]; if (t.type !== 'action' && t.type !== 'player') L.tabsOff[k(t)] = t;   // its own name and icon come back with it
+      } else {
+        var p = key.split(':'), n = L.tabsOff[key] || (p[0] === 'view' ? { id:p[1], type:'view', view:p[1] } : p[0] === 'page' ? { id:uid(), type:'page', page:key.slice(5) } : { id:uid(), type:p[0] });
+        delete L.tabsOff[key]; L.tabs.splice(Math.max(0, L.tabs.length - 1), 0, n);
+      }
+      save(); applyTabs();
+    },
+    tabMove: function(key, to){
+      remember(); L.tabs = L.tabs || tabsDefault(); var i = L.tabs.findIndex(function(t){ return 'on:' + t.id === key; }); if (i < 0) return;
+      var t = L.tabs.splice(i, 1)[0]; L.tabs.splice(Math.max(0, Math.min(L.tabs.length, to)), 0, t); save(); applyTabs();
+    },
     openPage: openPage,
     closePage: closePage,
     addWidget: function(z, type, o){ if (!T[type]) return null; var it = { id:uid(), type:type, w:T[type].w, o:o || {} }; remember(); zoneItems(z, true).push(it); save(); refreshAll(); return it; },
@@ -53180,35 +53191,19 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     }
   };
   applyHide();
-  // The Customize button lives in the player's \u2630 menu, which Home and Settings don't show. This card in
-  // Settings > Appearance is the way in from anywhere.
+  // The Customize button lives in the player's \u2630 menu, which Home and Settings don't show. This row in
+  // Settings > Appearance is a way in from anywhere (Settings has one of its own in its list too).
   function settingsEntry(){
     var pane = document.getElementById('sidebar-pane-settings');
     if (!pane || document.getElementById('pw-customize-section')) return;
     var sec = document.createElement('div'); sec.className = 'settings-section'; sec.id = 'pw-customize-section';
     sec.innerHTML = '<div class="settings-row"><div class="settings-row-text"><div class="settings-row-title">Customize</div>' +
-      '<div class="settings-row-sub">Colours, fonts and style, where everything goes, widgets, your own pages and backgrounds.</div></div></div>' +
-      '<div class="pw-cz-grid">' +
-        '<button type="button" class="pw-cz" data-cz="theme">' + svg('palette') + '<span>Theme</span></button>' +
-        '<button type="button" class="pw-cz" data-cz="layout">' + svg('grid') + '<span>Layout</span></button>' +
-        '<button type="button" class="pw-cz" data-cz="home">' + svg('home') + '<span>Home</span></button>' +
-        '<button type="button" class="pw-cz" data-cz="pages">' + svg('page') + '<span>Pages</span></button>' +
-        '<button type="button" class="pw-cz" data-cz="tabs">' + svg('tabs') + '<span>Tab bar</span></button>' +
-      '</div>';
+      '<div class="settings-row-sub">Every screen, the mini player, tab bar, song rows, colours, fonts and backgrounds.</div></div>' +
+      '<button type="button" class="settings-toggle-btn" data-cz-open="1">Open</button></div>';
     pane.appendChild(sec);
-    sec.addEventListener('click', function(e){
-      var b = e.target.closest('[data-cz]'); if (!b) return;
-      var k = b.dataset.cz;
-      if (k === 'home') return startEdit('home');
-      if (k === 'tabs') return tabsSheet();
-      if (k === 'pages') return pagesSheet();
-      var btn = document.getElementById('customize-btn'); if (!btn) return;
-      btn.click();
-      setTimeout(function(){ var t = document.querySelector('.ppth-switch button[data-p="' + k + '"]'); if (t) t.click(); }, 0);
-    });
   }
   function boot(){ if (window.__ppAlarmPage) return;   // the alarm page (www/alarm.html) draws only the ringing screen
-    settingsEntry(); applyTabs(); renderPlayer(); buildPanel(); renderLibrary(); renderMids(); renderSettingsZones(); setTimeout(renderSettingsZones, 1600); if (kit()) kit().renderHome(true); }
+    settingsEntry(); applyTabs(); renderPlayer(); renderLibrary(); renderMids(); renderSettingsZones(); setTimeout(renderSettingsZones, 1600); if (kit()) kit().renderHome(true); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   // Back button leaves a page or edit mode first.
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape'){ if (!sheet.hidden) closeSheet(); else if (editing) stopEdit(); } });
@@ -55652,7 +55647,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     }
     // My player has an editor of its own (pp-widgets-canvas.js)
     if (cur === 'aud' && window.PPCanvas && window.PPCanvas.on() && kit() && kit().hasTrack()){ window.PPCanvas.edit(); return; }
-    var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
+    if (window.PPCustomize) window.PPCustomize.close();
     if (!body.classList.contains('player-layout')){ toast('The layout studio needs the phone layout (Settings > Layout: turn Retro layout off).'); }
     if (window.PPWidgets && window.PPWidgets.stopEdit) window.PPWidgets.stopEdit();
     open = true; undoS = []; bar.hidden = false; body.classList.add('ls-open', 'ls-editing');
@@ -55669,27 +55664,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && open){ if (!el.hidden) closeSheet(); else close(); } });
   // The phone's back button arrives as Escape in this app: it closes the sheet first, then the studio.
 
-  // ---------- ways in ----------
-  function entryRow(){
-    var panel = document.getElementById('customize-layout-panel'); if (!panel || panel.querySelector('.ls-entry')) return;
-    var row = document.createElement('div'); row.className = 'ls-entry';
-    row.innerHTML = '<div class="ls-entry-ic">' + svg('layers') + '</div><div><b>Layout studio</b><small>Rebuild the music player, video player, Library, Playlists and Settings: presets, and every part on its own.</small></div>' +
-      '<button type="button" class="settings-toggle-btn" data-ls-open="1">Open</button>';
-    panel.insertBefore(row, panel.firstChild);
-  }
   document.addEventListener('click', function(e){
     if (e.target.closest && e.target.closest('[data-ls-open]')) openStudio();
   });
-  function settingsButton(){
-    var grid = document.querySelector('#pw-customize-section .pw-cz-grid'); if (!grid || grid.querySelector('[data-ls-open]')) return;
-    var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-cz'; b.dataset.lsOpen = '1';
-    b.innerHTML = svg('layers') + '<span>Studio</span>'; grid.insertBefore(b, grid.children[2] || null);
-  }
-  // The Layout panel redraws itself whenever Customize opens, so the studio's row is put back each time.
-  function watchPanel(){
-    var panel = document.getElementById('customize-layout-panel'); if (!panel || typeof MutationObserver !== 'function') return;
-    new MutationObserver(function(){ if (!panel.querySelector('.ls-entry')) entryRow(); }).observe(panel, { childList:true });
-  }
   // Settings groups are built after this script runs; keep the fold state and jump bar in step with them.
   function watchSettings(){
     var pane = document.getElementById('sidebar-pane-settings'); if (!pane || typeof MutationObserver !== 'function') return;
@@ -59140,7 +59117,6 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   }
   function openSheet(){
     var cs = getComputedStyle(body); el.style.fontFamily = cs.fontFamily; el.style.color = cs.color;
-    var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
     el.hidden = false; buildMock(); render();
   }
   function closeSheet(){ el.hidden = true; save(); }
@@ -59190,26 +59166,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   });
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !el.hidden) closeSheet(); });
 
-  // ---------- ways in: a button in Customize (Settings) and a row in its Layout panel ----------
-  function entryRow(){
-    var panel = document.getElementById('customize-layout-panel'); if (!panel || panel.querySelector('.bbs-entry')) return;
-    var row = document.createElement('div'); row.className = 'ls-entry bbs-entry';
-    row.innerHTML = '<div class="ls-entry-ic">' + svg('bubble') + '</div><div><b>Beat Bubble</b><small>The card that opens when you hold the mini player: its shape, look, motion, progress bar and contents.</small></div>' +
-      '<button type="button" class="settings-toggle-btn" data-bb-open="1">Open</button>';
-    var ls = panel.querySelector('.ls-entry'); if (ls && ls.nextSibling) panel.insertBefore(row, ls.nextSibling); else panel.insertBefore(row, panel.firstChild);
-  }
-  function gridButton(){
-    var grid = document.querySelector('#pw-customize-section .pw-cz-grid'); if (!grid || grid.querySelector('[data-bb-open]')) return;
-    var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-cz'; b.dataset.bbOpen = '1';
-    b.innerHTML = svg('bubble') + '<span>Bubble</span>'; grid.appendChild(b);
-  }
+  // ---------- the way in: Customize > On every screen (pp-customize.js) ----------
   document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('[data-bb-open]')) openSheet(); });
-  function watch(){
-    var panel = document.getElementById('customize-layout-panel');
-    if (panel && typeof MutationObserver === 'function') new MutationObserver(function(){ if (!panel.querySelector('.bbs-entry')) entryRow(); }).observe(panel, { childList:true });
-    var pane = document.getElementById('sidebar-pane-settings');
-    if (pane && typeof MutationObserver === 'function'){ var t = 0; new MutationObserver(function(){ clearTimeout(t); t = setTimeout(gridButton, 80); }).observe(pane, { childList:true }); }
-  }
   window.PPBeatBubble = { open: openSheet, close: closeSheet, get: function(){ return JSON.parse(JSON.stringify(S)); } };
 
   // ---------- the live island (Customize > Beat Bubble > Island) ----------
@@ -59657,8 +59615,6 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 
   apply();
   islTick();
-  function boot(){ entryRow(); gridButton(); setTimeout(function(){ entryRow(); gridButton(); }, 1500); watch(); }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
 </script>
 <style id="pp-bg-loader-css">
@@ -59732,7 +59688,6 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   }
   function open(){
     var cs = getComputedStyle(document.body); el.style.fontFamily = cs.fontFamily; el.style.color = cs.color;
-    var ov = document.getElementById('customize-modal-overlay'); if (ov) ov.classList.remove('open');
     el.hidden = false; render();
   }
   function close(){ el.hidden = true; grid.innerHTML = ''; }   // the live previews stop with the sheet
@@ -59757,21 +59712,625 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   });
   window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !el.hidden) close(); });
 
-  // The way in: a button in Settings > Customize, next to Theme, Layout and the rest
-  function gridButton(){
-    var g = document.querySelector('#pw-customize-section .pw-cz-grid'); if (!g || g.querySelector('[data-ldp-open]')) return;
-    var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-cz'; b.dataset.ldpOpen = '1';
-    b.innerHTML = ICON + '<span>Loading</span>'; g.appendChild(b);
-  }
-  document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('[data-ldp-open]')) open(); });
-  function watch(){
-    gridButton();
-    var pane = document.getElementById('sidebar-pane-settings');
-    if (pane && typeof MutationObserver === 'function'){ var t = 0; new MutationObserver(function(){ clearTimeout(t); t = setTimeout(gridButton, 80); }).observe(pane, { childList:true }); }
-    setTimeout(gridButton, 1800);
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
   window.PPLoaderStudio = { open: open, close: close, preview: preview };
+})();
+</script>
+<!-- Customize: one place to change every screen, the mini player, the tab bar, song rows and the style -->
+<style id="pp-own-css">
+/* Mini player, tab bar and song rows, as set in Customize (pp-own.js). Every rule needs an attribute that is only there once
+   something was chosen, so an app nobody changed has none of this. */
+
+/* ---- mini player ---- */
+#pl-mini:has(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep) button{ width:38px; } #pl-mini:has(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep){ gap:4px; } #pl-mini:has(#pl-mini-heart, #pl-mini-queue, #pl-mini-sleep) #pl-mini-text{ margin-left:6px; }
+#pl-mini-heart.on svg{ fill:currentColor; color:var(--accent); }
+body[data-mini="line"].pl-has-track:not(.pl-info-face){ --pl-mini:50px; }
+body[data-mini="big"].pl-has-track:not(.pl-info-face){ --pl-mini:106px; }
+body[data-mini="bubble"].pl-has-track:not(.pl-info-face){ --pl-mini:0px; }
+body.player-layout[data-mini="line"].pl-has-track:not(.pl-info-face):not([data-pl-player]) #pl-mini{ height:44px !important; padding:0 12px 0 4px; gap:4px; }
+body[data-mini="line"].pl-has-track:not(.pl-info-face) #pl-mini:not(.pq-flipped) :is(#pl-mini-art, #pl-mini-artist){ display:none !important; }
+body[data-mini="line"].pl-has-track:not(.pl-info-face) #pl-mini-play{ order:-1; }
+body[data-mini="line"].pl-has-track:not(.pl-info-face) #pl-mini-prog{ order:9; position:relative; flex:0 1 32%; min-width:44px; height:4px; margin-left:6px; border-radius:99px; overflow:hidden; background:color-mix(in srgb, var(--text) 14%, transparent); }
+body[data-mini="line"].pl-has-track:not(.pl-info-face) #pl-mini button{ width:36px; height:36px; }
+body.player-layout[data-mini="big"].pl-has-track:not(.pl-info-face):not([data-pl-player]) #pl-mini{ height:100px !important; padding:0 10px 0 12px; gap:12px; }
+body[data-mini="big"].pl-has-track:not(.pl-info-face) #pl-mini-art{ width:76px; height:76px; }
+body[data-mini="big"].pl-has-track:not(.pl-info-face) :is(#pl-mini-text, #pl-mini-info, #pl-mini button){ margin-bottom:18px; }
+body[data-mini="big"].pl-has-track:not(.pl-info-face) #pl-mini-title{ font-size:15px; }
+body[data-mini="big"].pl-has-track:not(.pl-info-face) #pl-mini-prog{ left:100px; right:16px; bottom:16px; height:5px; border-radius:99px; overflow:hidden; background:color-mix(in srgb, var(--text) 14%, transparent); }
+/* the bubble: only the cover, with the song's progress round it. A paused song shows the play button. */
+body.player-layout[data-mini="bubble"].pl-has-track:not(.pl-info-face):not([data-pl-player]) #pl-mini{ --mb:66px; width:var(--mb); height:var(--mb) !important; padding:4px !important; right:auto !important; bottom:auto !important; border:0 !important; border-radius:50% !important;
+  left:calc(var(--tb-l, 0px) + 10px + (100vw - var(--tb-l, 0px) - var(--mb) - 20px) * var(--mb-x, 1)) !important;
+  top:calc(env(safe-area-inset-top, 0px) + var(--tb-t, 0px) + 10px + (100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--tb-t, 0px) - var(--pl-bar) - var(--mb) - 20px) * var(--mb-y, .8)) !important;
+  background:conic-gradient(var(--accent) calc(var(--mp, 0)*360deg), var(--bg-elev) 0) !important; -webkit-backdrop-filter:none; backdrop-filter:none; }
+body[data-mini="bubble"].pl-has-track:not(.pl-info-face) #pl-mini > :not(#pl-mini-art, #pl-mini-play){ display:none !important; }
+body[data-mini="bubble"].pl-has-track:not(.pl-info-face) #pl-mini-art{ display:flex !important; width:58px; height:58px; border-radius:50% !important; }
+body[data-mini="bubble"].pl-has-track:not(.pl-info-face) #pl-mini-play{ position:absolute; inset:0; margin:auto; width:38px !important; height:38px !important; color:#fff !important; background:rgba(0,0,0,.6); }
+body[data-mini="bubble"].pl-has-track:not(.pl-info-face) #pl-mini-play[aria-label="Pause"]{ display:none !important; }
+/* a design of your own (its places are written by pp-own.js) */
+body[data-mini="free"].pl-has-track:not(.pl-info-face) #pl-mini #pl-mini-info{ display:none !important; }
+body[data-mini="free"].pl-has-track:not(.pl-info-face) #pl-mini button svg, .cz-mfree button svg{ width:var(--i, 22px) !important; height:var(--i, 22px) !important; }
+
+/* ---- tab bar ---- */
+body[data-tb]{ --tb-h:54px; } 
+body[data-tb="float"]{ --pl-bar:66px; } body[data-tb="top"]{ --pl-bar:0px; --tb-t:var(--tb-h); } body[data-tb="side"]{ --pl-bar:0px; --tb-l:calc(66px + env(safe-area-inset-left, 0px)); } body[data-tb="hidden"]{ --pl-bar:18px; }
+@media (max-height:480px) and (orientation:landscape){ body[data-tb]{ --tb-h:42px; } body[data-tb="float"]{ --pl-bar:52px; } }
+body.player-layout[data-tb="float"] #pl-tabbar, body.player-layout[data-tb="hidden"] #pl-tabbar{ left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom, 0px) + 8px); height:var(--tb-h); padding-bottom:0; border:1px solid var(--line); border-radius:calc(24px*var(--ui-round,1)); box-shadow:0 12px 32px -10px rgba(0,0,0,.75); }
+body.player-layout[data-tb="hidden"]:not(.tb-peek) #pl-tabbar{ display:none; }
+body.tb-peek #pl-mini{ --pl-bar:66px; }
+body.player-layout[data-tb="hidden"].tb-peek #pl-tabbar{ z-index:62; background:var(--bg-elev); }
+#tb-grip{ display:none; }
+body.player-layout[data-tb="hidden"]:not([data-pl-player]):not(.tb-peek) #tb-grip{ display:flex; position:fixed; z-index:61; left:50%; bottom:0; translate:-50% 0; width:150px; height:calc(18px + env(safe-area-inset-bottom, 0px)); padding:7px 0 0; border:0; background:none; justify-content:center; align-items:flex-start; touch-action:none; }
+#tb-grip i{ width:52px; height:5px; border-radius:99px; background:color-mix(in srgb, var(--text) 46%, transparent); }
+body.player-layout[data-tb="top"] #pl-tabbar{ top:0; bottom:auto; height:calc(var(--tb-h) + env(safe-area-inset-top, 0px)); padding:env(safe-area-inset-top, 0px) 0 0; border-top:0; border-bottom:1px solid var(--line); }
+body.pp-refined.player-layout[data-tb="top"][data-pl-player] #pl-tabbar{ translate:0 -100%; }
+body.player-layout[data-tb="top"] #pl-tab-ind{ top:calc(env(safe-area-inset-top, 0px) + 5px) !important; }
+body.player-layout[data-tb="top"] #sidebar, body.player-layout[data-tb="top"][data-pl-view] #pl-home, body.player-layout[data-tb="top"][data-pw-page] #pw-page{ top:calc(var(--tb-h) + env(safe-area-inset-top, 0px)); }
+body.player-layout[data-tb="top"]:not(.pw-editing)[data-pl-view] #pl-home, body.player-layout[data-tb="top"]:not(.pw-editing)[data-pw-page] #pw-page{ padding-top:14px; }
+body.player-layout[data-tb="top"] #sidebar-header{ padding-top:14px; }
+body.player-layout[data-tb="side"] #pl-tabbar{ top:0; bottom:0; right:auto; width:var(--tb-l); height:auto; box-sizing:border-box; flex-direction:column; justify-content:center; gap:6px; padding:calc(env(safe-area-inset-top, 0px) + 10px) 0 calc(env(safe-area-inset-bottom, 0px) + 10px) env(safe-area-inset-left, 0px); border-top:0; border-right:1px solid var(--line); overflow:hidden auto !important; scrollbar-width:none; touch-action:pan-y; }
+body.pp-refined.player-layout[data-tb="side"][data-pl-player] #pl-tabbar{ translate:-100% 0; }
+body.player-layout[data-tb="side"] #pl-tabbar button{ flex:0 1 62px; min-height:44px; width:58px; margin:0 auto; padding:4px 0; flex-direction:column; gap:4px; font-size:10.500px; border-radius:calc(14px*var(--ui-round,1)); }
+body.player-layout[data-tb="side"] #pl-tabbar button span{ max-width:58px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+body.player-layout[data-tb="side"] #pl-tabbar button.active{ background:color-mix(in srgb, var(--accent) 16%, transparent); }
+body.player-layout[data-tb="side"] :is(#pl-tab-ind, .pw-tb-arrow){ display:none !important; }
+body.player-layout[data-tb="side"] #sidebar, body.player-layout[data-tb="side"][data-pl-view] #pl-home, body.player-layout[data-tb="side"][data-pw-page] #pw-page{ left:var(--tb-l); --ph-l:18px; }
+body.player-layout[data-tb="side"]:not([data-mini="bubble"]) #pl-mini{ left:calc(var(--tb-l) + 8px); }
+body.player-layout[data-tb="side"] .track.detailed .track-info{ min-width:90px; flex-basis:90px; }
+body.player-layout[data-tbl="icon"] #pl-tabbar button span, body.player-layout[data-tbl="name"] #pl-tabbar button svg{ display:none; }
+body.player-layout[data-tbl="icon"] #pl-tabbar button svg{ width:26px; height:26px; }
+body.player-layout[data-tbl="name"] #pl-tabbar button{ font-size:13.500px; font-weight:700; }
+body.player-layout[data-tb="side"][data-tbl="name"] #pl-tabbar button{ font-size:11.500px; }
+body.player-layout[data-tbl="name"] #pl-tab-ind{ height:34px !important; }
+
+/* ---- song rows ---- */
+.rx-r{ flex:none; display:flex; align-items:center; gap:4px; align-self:center; margin-left:auto; }
+.rx-len{ font-size:12px; color:var(--text-dim); font-variant-numeric:tabular-nums; }
+.rx-heart{ flex:none; display:grid; place-items:center; width:36px; height:36px; margin:-4px 0; color:var(--text-dim); cursor:pointer; align-self:center; }
+.rx-heart svg, .ph-trk .rx-heart svg{ width:19px; height:19px; color:inherit; } .rx-heart.on{ color:var(--accent); } .rx-heart.on svg{ fill:currentColor; }
+.rx-under{ margin-top:3px; font-size:11px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rx-sub{ display:block; margin-top:2px; font-size:11.500px; font-weight:400; color:var(--text-dim); overflow:hidden; text-overflow:ellipsis; }
+body[data-rx] .track.detailed:has(.rx-r) .track-detailed-actions{ margin-left:0; } body[data-rx] .track.detailed .track-info{ min-width:90px; flex-basis:90px; }
+body:is([data-rx-len="off"], [data-rx-len="under"]) :is(#playlist .track-dur, .ph-trk-dur){ display:none; }
+body[data-rx-cover="right"] #playlist .track > :is(.track-thumb, .track-type-icon), body[data-rx-cover="right"] .ph-trk > .ph-thumb{ order:2; } body[data-rx-cover="right"] #playlist .track > .rx-r, body[data-rx-cover="right"] .ph-trk > :is(.ph-trk-dur, .rx-heart:not(:first-child)){ order:1; } body[data-rx-cover="right"] #playlist .track > .track-detailed-actions, body[data-rx-cover="right"] .ph-trk > .ph-trk-acts{ order:3; }
+body[data-rx-hide] .ph-trk > .ph-thumb{ display:none; }
+body:is([data-lsl-view="grid2"], [data-lsl-view="grid3"]) #playlist .rx-r{ margin:0; justify-content:space-between; width:100%; }
+</style>
+<script id="pp-own">
+// What Customize > On every screen can change: the mini player (ppMiniV1), the tab bar (ppTabBarV1) and song rows (ppRowsV1).
+// Each is saved under its own key and does nothing at all until it is used. Styles: pp-own.css. The pages: pp-customize.js.
+(function(){
+  'use strict';
+  var body = document.body, $ = function(id){ return document.getElementById(id); };
+  function load(k){ try { var o = JSON.parse(localStorage.getItem(k) || 'null'); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } }
+  function store(k, o){ try { if (o) localStorage.setItem(k, JSON.stringify(o)); else localStorage.removeItem(k); } catch(e){globalThis.ppCaught&&ppCaught(e); if (window.ppToast) window.ppToast('Could not save: storage is full.'); } }
+  function one(v, list, d){ return list.indexOf(v) >= 0 ? v : d; }
+  function num(v, a, b, d){ v = +v; return isFinite(v) ? Math.max(a, Math.min(b, v)) : d; }
+  function api(){ return window.__ppApi; }
+  function attr(n, v){ if (v) body.setAttribute(n, v); else body.removeAttribute(n); }
+  function svg(d, fill){ return '<svg viewBox="0 0 24 24" ' + (fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"') + ' aria-hidden="true">' + d + '</svg>'; }
+  var HEART = '<path d="M12 20s-7.500-4.600-9.200-9.200C1.700 7.600 3.700 5 6.700 5c2.200 0 3.900 1.200 5.300 3.200C13.400 6.200 15.100 5 17.300 5c3 0 5 2.600 3.900 5.800C19.500 15.400 12 20 12 20z"/>';
+  var IC = { heart:HEART, queue:'<path d="M4 6h16M4 12h16M4 18h16"/>', sleep:'<path d="M20 14.500A8.500 8.500 0 019.500 4 8.500 8.500 0 1020 14.500z"/>' };
+
+  // ---------- the mini player ----------
+  var MK = 'ppMiniV1', SHAPES = ['card', 'line', 'big', 'bubble', 'free'], mini = $('pl-mini'), M = null, freeCss = document.createElement('style');
+  // A design of your own: places are a share of the bar (so it fits any phone), sizes are pixels.
+  var FREE0 = { h:88, items:{ art:{ x:9, y:46, s:56 }, text:{ x:20, y:38, w:42, s:14 }, prev:{ x:69, y:38, s:36 }, play:{ x:81, y:38, s:44 }, next:{ x:93, y:38, s:36 }, heart:{ x:69, y:76, s:28 }, queue:{ x:81, y:76, s:28 }, sleep:{ x:93, y:76, s:28 }, prog:{ x:3, y:93, w:94, s:4 } } };
+  var SIZES = { art:[24, 120], text:[10, 24], prog:[2, 14] };
+  function cleanMini(o){
+    if (!o) return null;
+    var out = { shape:one(o.shape, SHAPES, 'card'), more:(Array.isArray(o.more) ? o.more : []).filter(function(k, i, a){ return IC[k] && a.indexOf(k) === i; }), fx:num(o.fx, 0, 1, 1), fy:num(o.fy, 0, 1, .82) };
+    if (o.free && typeof o.free === 'object'){
+      var it = o.free.items || {}, items = {};
+      Object.keys(FREE0.items).forEach(function(k){ var a = it[k] || {}, d = FREE0.items[k], z = SIZES[k] || [24, 72];
+        items[k] = { x:num(a.x, 0, 100, d.x), y:num(a.y, 0, 100, d.y), s:num(a.s, z[0], z[1], d.s) }; if (d.w) items[k].w = num(a.w, 10, 100, d.w); });
+      out.free = { h:num(o.free.h, 44, 180, FREE0.h), items:items };
+    }
+    return out;
+  }
+  // The rules for a design, for the real bar and for the picture of it in Customize (sel).
+  function freeRules(f, sel){
+    var c = sel + '{height:' + f.h + 'px!important;padding:0!important;display:block!important}';
+    Object.keys(f.items).forEach(function(k){ var i = f.items[k], r = 'position:absolute!important;margin:0!important;top:' + i.y + '%!important;left:' + i.x + '%!important;right:auto!important;bottom:auto!important;';
+      if (k === 'text') r += 'width:' + i.w + '%!important;translate:0 -50%!important;font-size:' + i.s + 'px;';
+      else if (k === 'prog') r += 'width:' + i.w + '%!important;height:' + i.s + 'px!important;translate:0 -50%!important;border-radius:99px;overflow:hidden;';
+      else r += 'width:' + i.s + 'px!important;height:' + i.s + 'px!important;translate:-50% -50%!important;--i:' + Math.round(i.s * .58) + 'px;';
+      c += sel + ' [data-m="' + k + '"]{' + r + '}'; });
+    return c + sel + ' [data-m="text"] > :first-child{font-size:1em!important}' + sel + ' [data-m="text"] > :last-child{font-size:.84em!important}';
+  }
+  function applyMini(){
+    var sh = M && M.shape !== 'card' ? M.shape : '';
+    var was = body.dataset.mini || ''; attr('data-mini', sh); if (was !== sh && window.PPThumbs) window.PPThumbs.forget('#pl-mini-art');
+    if (!!window.__ppMiniOwn !== !!sh){ window.__ppMiniOwn = !!sh; if (window.PPTheme) window.PPTheme.restyle(); }   // the theme's Compact and Floating are for the normal shape
+    if (sh === 'bubble'){ body.style.setProperty('--mb-x', M.fx); body.style.setProperty('--mb-y', M.fy); }
+    freeCss.textContent = sh === 'free' ? 'body[data-mini="free"].pl-has-track:not(.pl-info-face){--pl-mini:' + (M.free.h + 6) + 'px}' + freeRules(M.free, 'body.player-layout[data-mini="free"].pl-has-track:not(.pl-info-face):not([data-pl-player]) #pl-mini') : '';
+    if (!mini) return;
+    ['heart', 'queue', 'sleep'].forEach(function(k){
+      var b = $('pl-mini-' + k), want = !!M && M.more.indexOf(k) >= 0;
+      if (!want){ if (b) b.remove(); return; }
+      if (b) return;
+      b = document.createElement('button'); b.type = 'button'; b.id = 'pl-mini-' + k; b.dataset.m = k; b.innerHTML = svg(IC[k]);
+      b.setAttribute('aria-label', { heart:'Like this song', queue:'Up next', sleep:'Sleep timer' }[k]);
+      b.addEventListener('click', function(e){ e.stopPropagation();
+        if (k === 'queue'){ if (window.ppOpenQueue) window.ppOpenQueue({ from:mini }); }
+        else if (k === 'sleep'){ if (window.PPWidgets) window.PPWidgets.run('sleep'); }
+        else { var A = api(), i = A ? A.currentIndex() : -1; if (i >= 0) like(i); } });
+      mini.insertBefore(b, $('pl-mini-prog'));
+    });
+    hearts();
+  }
+  if (mini){
+    document.head.appendChild(freeCss);
+    mini.addEventListener('dragstart', function(e){ e.preventDefault(); });   // the cover is a picture: without this the browser drags that instead of the bubble
+    [['art', 'art'], ['text', 'text'], ['prev', 'prev'], ['play', 'play'], ['next', 'next'], ['prog', 'prog']].forEach(function(x){ var e = $('pl-mini-' + x[0]); if (e) e.dataset.m = x[1]; });
+  }
+  function setMini(o){ M = cleanMini(o); if (M && M.shape === 'free' && !M.free) M.free = JSON.parse(JSON.stringify(FREE0)); store(MK, M); applyMini(); }
+  // The bubble: dragged anywhere, and it stays there. player-layout.js reads the finger and calls these.
+  window.__ppMiniBubble = {
+    on: function(){ return !!M && M.shape === 'bubble' && body.classList.contains('pl-has-track') && !body.classList.contains('pl-info-face'); },
+    drop: function(dx, dy){
+      var r = mini.getBoundingClientRect(), cs = getComputedStyle(body), l = parseFloat(getComputedStyle(mini).left), t = parseFloat(getComputedStyle(mini).top);
+      // where 0 and 1 are: read from the page itself, so notches and a moved tab bar are counted in
+      body.style.setProperty('--mb-x', 0); body.style.setProperty('--mb-y', 0); var a = getComputedStyle(mini), x0 = parseFloat(a.left), y0 = parseFloat(a.top);
+      body.style.setProperty('--mb-x', 1); body.style.setProperty('--mb-y', 1); a = getComputedStyle(mini); var x1 = parseFloat(a.left), y1 = parseFloat(a.top);
+      M.fx = num((l + dx - x0) / Math.max(1, x1 - x0), 0, 1, 1); M.fy = num((t + dy - y0) / Math.max(1, y1 - y0), 0, 1, 1);
+      store(MK, M); applyMini();
+    }
+  };
+
+  // ---------- the tab bar ----------
+  var TK = 'ppTabBarV1', bar = $('pl-tabbar'), B = null, grip = null, peekT = 0;
+  function cleanTabs(o){ return o ? { place:one(o.place, ['bottom', 'float', 'side', 'top', 'hidden'], 'bottom'), label:one(o.label, ['both', 'icon', 'name'], 'both') } : null; }
+  // Before this page was used, the look comes from the theme's own Tab bar choice (Normal, Icons only, Words only, Floating).
+  function tabsNow(){ if (B) return { place:B.place, label:B.label };
+    var t = window.PPTheme && window.PPTheme.get ? window.PPTheme.get() : null, s = (t && t.s && t.s.tabbar) || ''; return { place:s === 'float' ? 'float' : 'bottom', label:s === 'icons' ? 'icon' : s === 'labels' ? 'name' : 'both' }; }
+  function peek(on){ clearTimeout(peekT); body.classList.toggle('tb-peek', on); if (on) peekT = setTimeout(function(){ peek(false); }, 5000); }
+  function applyTabsLook(){
+    window.__ppTabBarOwn = !!B;   // pp-theme.js leaves the tab bar alone from here on
+    attr('data-tb', B && B.place !== 'bottom' ? B.place : ''); attr('data-tbl', B && B.label !== 'both' ? B.label : '');
+    // Hidden: a small grip stays at the bottom edge. A tap or a pull up brings the bar for a moment, so no screen is out of reach.
+    if (B && B.place === 'hidden' && !grip){
+      grip = document.createElement('button'); grip.type = 'button'; grip.id = 'tb-grip'; grip.setAttribute('aria-label', 'Show the tab bar'); grip.innerHTML = '<i></i>'; body.appendChild(grip);
+      grip.addEventListener('click', function(){ peek(!body.classList.contains('tb-peek')); });
+      var y0 = null; grip.addEventListener('pointerdown', function(e){ y0 = e.clientY; try { grip.setPointerCapture(e.pointerId); } catch(err){globalThis.ppCaught&&ppCaught(err);} });
+      grip.addEventListener('pointermove', function(e){ if (y0 != null && y0 - e.clientY > 12){ y0 = null; peek(true); } });
+    }
+    if (!B || B.place !== 'hidden') peek(false);
+    if (window.PPTheme) window.PPTheme.restyle();
+    requestAnimationFrame(function(){ window.dispatchEvent(new Event('resize')); });
+  }
+  if (bar) bar.addEventListener('click', function(e){ if (body.classList.contains('tb-peek') && e.target.closest('button')) setTimeout(function(){ peek(false); }, 250); });
+  document.addEventListener('pointerdown', function(e){ if (body.classList.contains('tb-peek') && !e.target.closest('#pl-tabbar, #tb-grip')) peek(false); }, true);
+  function setTabs(o){ B = cleanTabs(o); store(TK, B); applyTabsLook(); }
+
+  // ---------- song rows ----------
+  // The cover, the text under the title, numbers and buttons are the Library's own choices (pp-layout-studio.js). Added here:
+  // which side the cover is on, the length, a heart and the mood, in the Library and in an open playlist.
+  var RK = 'ppRowsV1', R = null;
+  function cleanRows(o){ return o ? { cover:one(o.cover, ['left', 'right'], 'left'), hide:o.hide === true, artist:one(o.artist, ['', 'under', 'off'], ''), len:one(o.len, ['', 'right', 'under', 'off'], ''), heart:one(o.heart, ['off', 'right', 'left'], 'off'), mood:one(o.mood, ['off', 'under'], 'off') } : null; }
+  function time(s){ if (!isFinite(s) || !s) return ''; s = Math.round(s); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = ('0' + s % 60).slice(-2); return h ? h + ':' + ('0' + m).slice(-2) + ':' + r : m + ':' + r; }
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  function moodOf(t){ try { return window.__ppTagMood ? window.__ppTagMood(t.dbId) : ''; } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; } }
+  function heartHTML(t, i){ var on = liked(t); return '<span class="rx-heart' + (on ? ' on' : '') + '" role="button" data-rx-like="' + i + '" aria-label="' + (on ? 'Unlike' : 'Like') + '" aria-pressed="' + on + '">' + svg(HEART) + '</span>'; }
+  function underText(t, len){ return [len ? time(t.duration) : '', R.mood === 'under' ? moodOf(t) : ''].filter(Boolean).map(esc).join(' \u00b7 '); }
+  // A Library row, just built (18-helpers-marquee-drag-reorder.js).
+  function dress(row, t, i){
+    if (!R) return;
+    var info = row.querySelector('.track-info'), u = underText(t, R.len === 'under'); if (!info) return;
+    if (u){ var d = document.createElement('div'); d.className = 'rx-under'; d.innerHTML = u; info.appendChild(d); }
+    var len = R.len === 'right' && row.classList.contains('detailed') ? '<span class="rx-len">' + time(t.duration) + '</span>' : '', r = len + (R.heart === 'right' ? heartHTML(t, i) : '');
+    if (r){ var s = document.createElement('span'); s.className = 'rx-r'; s.innerHTML = r; row.insertBefore(s, row.querySelector('.track-detailed-actions')); }
+    if (R.heart === 'left') row.insertAdjacentHTML('afterbegin', heartHTML(t, i));
+  }
+  // An open playlist's row (player-layout.js): what goes under the title, before the row and before its length.
+  function trk(t, i){
+    if (!R) return { under:'', left:'', right:'' };
+    var u = [R.artist === 'under' && t.artist && t.artist !== 'Unknown artist' ? esc(t.artist) : '', underText(t, R.len === 'under')].filter(Boolean).join(' \u00b7 ');
+    return { under:u ? '<small class="rx-sub">' + u + '</small>' : '', left:R.heart === 'left' ? heartHTML(t, i) : '', right:R.heart === 'right' ? heartHTML(t, i) : '' };
+  }
+  function applyRows(redraw){
+    attr('data-rx', R ? '1' : ''); attr('data-rx-cover', R && R.cover === 'right' ? 'right' : ''); attr('data-rx-len', R ? R.len : ''); attr('data-rx-hide', R && R.hide ? '1' : ''); 
+    if (redraw && api() && api().redrawList) api().redrawList();
+    var K = window.__ppHomeKit; if (redraw && K && K.renderHome) K.renderHome(true);
+  }
+  function setRows(o){ R = cleanRows(o); store(RK, R); applyRows(true); }
+
+  // ---------- liked songs: a playlist called Liked songs, made with the first heart ----------
+  function liked(t){ var A = api(); return !!(t && A && A.liked && A.liked(t)); }
+  function hearts(){
+    var A = api(), b = $('pl-mini-heart'); if (!A) return;
+    var t = A.tracks(), c = t[A.currentIndex()], set = function(e, on){ if (e.classList.contains('on') !== on) e.classList.toggle('on', on); e.setAttribute('aria-pressed', on); };
+    if (b) set(b, liked(c));
+    if (R && R.heart !== 'off') document.querySelectorAll('.rx-heart').forEach(function(e){ set(e, liked(t[+e.dataset.rxLike])); });
+  }
+  function like(i){
+    var A = api(); if (!A || !A.like) return; var on = A.like(i); hearts();
+    if (window.ppToast) window.ppToast(on ? 'Added to Liked songs' : 'Removed from Liked songs');
+  }
+  document.addEventListener('click', function(e){
+    var h = e.target.closest && e.target.closest('[data-rx-like]'); if (!h || body.classList.contains('pw-editing')) return;
+    if (body.classList.contains('select-mode') || body.classList.contains('ph-selecting')) return;
+    e.stopPropagation(); e.preventDefault(); like(+h.dataset.rxLike);
+  }, true);
+
+  window.PPRows = { get:function(){ return R ? Object.assign({}, R) : cleanRows({}); }, set:setRows, used:function(){ return !!R; }, dress:dress, trk:trk, mood:moodOf };
+  window.PPMini = { get:function(){ return M ? JSON.parse(JSON.stringify(M)) : cleanMini({}); }, set:setMini, rules:freeRules, start:FREE0, sizes:SIZES, sync:hearts, icon:function(k){ return svg(IC[k]); } };
+  window.PPTabBar = { get:tabsNow, set:setTabs };
+  M = cleanMini(load(MK)); B = cleanTabs(load(TK)); R = cleanRows(load(RK));
+  if (M && M.shape === 'free' && !M.free) M.free = JSON.parse(JSON.stringify(FREE0));
+  applyMini(); if (B) applyTabsLook(); if (R) applyRows(true);
+})();
+</script>
+<style id="pp-customize-css">
+/* Customize (pp-customize.js): the front page with a picture of every screen, and its pages. Flat, in the app's own colours. */
+#pp-customize{ position:fixed; inset:0; z-index:110; display:flex; flex-direction:column; background:var(--bg); color:var(--text); --cz-b:color-mix(in srgb, var(--text) 6%, transparent); --cz-b2:color-mix(in srgb, var(--text) 11%, transparent); --cz-d:color-mix(in srgb, var(--text) 20%, transparent); --cz-r:calc(18px*var(--ui-round,1)); padding-left:env(safe-area-inset-left, 0px); padding-right:env(safe-area-inset-right, 0px); }
+#pp-customize[hidden], #pp-customize [hidden]{ display:none !important; }
+#pp-customize button{ font-family:inherit; cursor:pointer; } #pp-customize button:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.cz-top{ flex:none; display:flex; align-items:center; gap:4px; width:100%; max-width:720px; margin:0 auto; padding:calc(env(safe-area-inset-top, 0px) + 12px) 10px 8px; box-sizing:border-box; } .cz-top h3{ flex:1; min-width:0; margin:0; font-size:22px; font-weight:700; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cz-ib{ flex:none; display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:none; color:var(--text); } .cz-ib svg{ width:23px; height:23px; } .cz-ib:active{ background:var(--cz-b2); }
+.cz-q{ flex:1; min-width:0; height:44px; padding:0 14px; border:0; border-radius:calc(14px*var(--ui-round,1)); background:var(--cz-b); color:var(--text); font:inherit; font-size:15px; } .cz-q:focus{ outline:2px solid var(--accent); }
+.cz-main{ flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; width:100%; max-width:720px; margin:0 auto; box-sizing:border-box; padding:4px 18px calc(env(safe-area-inset-bottom, 0px) + 32px); scrollbar-width:none; }
+.cz-main h4{ margin:22px 2px 10px; font-size:14.500px; font-weight:650; } .cz-main > h4:first-child{ margin-top:8px; } .cz-p{ margin:8px 2px 12px; font-size:13.500px; line-height:1.45; color:var(--text-dim); }
+.cz-grid{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:16px 11px; } @media (min-width:640px){ .cz-grid{ grid-template-columns:repeat(6, minmax(0, 1fr)); } }
+.cz-tile{ display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; min-width:0; padding:0; border:0; background:none; color:var(--text); text-align:left; } .cz-tile b{ display:block; margin-top:8px; font-size:13.500px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .cz-tile small{ display:block; margin-top:2px; font-size:12px; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cz-box{ position:relative; display:block; border-radius:var(--cz-r); background:var(--cz-b); overflow:hidden; } .cz-tile:active .cz-box{ background:var(--cz-b2); } .cz-tile.on .cz-box{ box-shadow:inset 0 0 0 2px var(--accent); }
+.cz-pic{ display:block; width:100%; height:auto; } .cz-pic rect{ fill:var(--cz-d); } .cz-pic .a{ fill:var(--accent); } .cz-pic .r{ fill:none; stroke:var(--accent); stroke-width:3.2; }
+.cz-plus{ display:grid; place-items:center; aspect-ratio:72/68; color:var(--accent); } .cz-plus svg{ width:26px; height:26px; }
+.cz-quick{ display:grid; grid-template-columns:repeat(3, 1fr); gap:11px; margin:22px 0 12px; } .cz-quick button{ display:grid; justify-items:center; gap:8px; padding:15px 4px 13px; border:0; border-radius:var(--cz-r); background:var(--cz-b); color:var(--text); } .cz-quick svg{ width:24px; height:24px; color:var(--accent); } .cz-quick b{ font-size:13px; font-weight:600; } .cz-quick button:active, .cz-list button.cz-row:active{ background:var(--cz-b2); }
+.cz-list{ border-radius:var(--cz-r); background:var(--cz-b); overflow:hidden; } .cz-row{ display:flex; align-items:center; gap:14px; width:100%; min-height:56px; padding:9px 15px; box-sizing:border-box; border:0; background:none; color:var(--text); text-align:left; } .cz-row + .cz-row{ box-shadow:0 1px 0 var(--cz-b2) inset; }
+.cz-row > span:not([class]){ flex:1; min-width:0; } .cz-row b{ display:block; font-size:14.500px; font-weight:600; } .cz-row small{ display:block; margin-top:2px; font-size:12.500px; color:var(--text-dim); line-height:1.35; } .cz-row > svg{ flex:none; width:18px; height:18px; color:var(--text-dim); } .cz-row.off b, .cz-row.off .cz-ti{ color:var(--text-dim); }
+.cz-reset{ font-style:normal; font-size:13px; font-weight:600; color:var(--accent); } .cz-in{ width:52%; height:40px; padding:0 12px; border:0; border-radius:calc(11px*var(--ui-round,1)); background:var(--cz-b2); color:var(--text); font:inherit; font-size:14px; box-sizing:border-box; }
+.cz-pos{ field-sizing:content; appearance:none; -webkit-appearance:none; margin:1px 0 0 -2px; padding:3px 20px 3px 2px; border:0; background:none; color:var(--accent); font:inherit; font-size:12.500px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23999' stroke-width='1.6'%3E%3Cpath d='M2 3.500l3 3 3-3'/%3E%3C/svg%3E") right 4px center/10px no-repeat; } .cz-pos option{ background:var(--bg-elev); color:var(--text); }
+.cz-del{ width:100%; margin-top:16px; padding:14px; border:0; border-radius:var(--cz-r); background:var(--cz-b); color:var(--danger); font-size:14.500px; font-weight:600; }
+.cz-duo{ margin:6px 0 14px; } .cz-big{ display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:50px; border:0; border-radius:var(--cz-r); background:var(--accent); color:var(--on-accent, #08110f); font-size:14.500px; } .cz-big svg{ width:19px; height:19px; }
+.cz-seg{ display:flex; gap:4px; padding:4px; border-radius:calc(15px*var(--ui-round,1)); background:var(--cz-b); } .cz-seg button{ flex:1; min-width:0; min-height:42px; padding:0 4px; border:0; border-radius:calc(11px*var(--ui-round,1)); background:none; color:var(--text-dim); font-size:13px; font-weight:600; } .cz-seg .on{ background:var(--text); color:var(--bg); }
+.cz-dash{ display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:54px; margin-top:16px; border:1.500px dashed var(--cz-d); border-radius:var(--cz-r); background:none; color:var(--text); font-size:14.500px; font-weight:600; } .cz-dash svg{ width:18px; height:18px; }
+/* borrowed Settings sections sit here without their own box */
+.cz-slot > .settings-section, .cz-style > *{ margin:0 0 6px !important; padding:0 !important; border:0 !important; background:none !important; } .cz-slot:empty{ display:none; } .cz-list + .cz-slot{ margin-top:20px; } .cz-slot + h4{ margin-top:18px; } .cz-slot[data-slot="b"]{ margin-top:18px; }
+.cz-style #customize-modal-body{ overflow:visible; } .cz-style #customize-reset-btn{ width:100%; min-height:48px; border-radius:var(--cz-r) !important; background:var(--cz-b) !important; margin-top:14px !important; }
+
+/* mini player page */
+.cz-shapes{ display:grid; gap:10px; justify-items:start; } .cz-ms{ display:flex; align-items:center; gap:12px; width:100%; box-sizing:border-box; padding:9px 14px 9px 10px; border:0; border-radius:var(--cz-r); background:var(--cz-b); color:var(--text); text-align:left; } .cz-ms.on{ box-shadow:0 0 0 2px var(--accent); } .cz-ms > svg{ flex:none; width:22px; height:22px; }
+.cz-mart{ flex:none; display:grid; place-items:center; width:42px; height:42px; border-radius:calc(10px*var(--ui-round,1)); overflow:hidden; background:var(--cz-b2); color:var(--text-dim); } :is(.cz-mart, .cz-rc, .cz-mfree) img{ width:100%; height:100%; object-fit:cover; display:block; } :is(.cz-mart, .cz-rc) svg{ width:45%; height:45%; }
+.cz-mtx{ flex:1; min-width:0; } .cz-mtx b, .cz-mtx small{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .cz-mtx b{ font-size:14px; font-weight:600; } .cz-mtx small{ margin-top:2px; font-size:12px; color:var(--text-dim); }
+.cz-ms.line{ padding:9px 14px; } .cz-ms.line .cz-mbar{ flex:0 0 38%; margin:0; } .cz-mbar{ display:block; height:4px; margin-top:12px; border-radius:9px; background:var(--cz-b2); overflow:hidden; } .cz-mbar i{ display:block; width:40%; height:100%; background:var(--accent); }
+.cz-ms.big{ padding:12px 16px 12px 12px; } .cz-ms.big .cz-mart{ width:70px; height:70px; } .cz-ms.bub{ width:auto; padding:4px 18px 4px 4px; border-radius:99px; background:none; } .cz-ms.bub .cz-mart{ width:60px; height:60px; border-radius:50%; } .cz-bt{ font-size:13.500px; color:var(--text-dim); }
+.cz-btns{ display:flex; justify-content:space-between; max-width:420px; } .cz-btns button{ display:grid; place-items:center; width:48px; height:48px; padding:0; border:0; border-radius:50%; background:var(--cz-b); color:var(--text-dim); } .cz-btns .on{ background:var(--accent); color:var(--on-accent, #08110f); } .cz-btns svg{ width:21px; height:21px; }
+.cz-mfree-w{ padding:26px 0; margin:0 -10px; border-radius:var(--cz-r); background:var(--cz-b); touch-action:none; } .cz-mfree{ position:relative; margin:0 8px; border-radius:calc(16px*var(--ui-round,1)); background:var(--bg-elev); box-shadow:0 0 0 1px var(--line); overflow:hidden; touch-action:none; }
+.cz-mfree [data-m]{ box-sizing:border-box; } .cz-mfree .pick{ outline:2px solid var(--accent); outline-offset:1px; } .cz-mfree [data-m="art"]{ display:grid; place-items:center; border-radius:calc(9px*var(--ui-round,1)); overflow:hidden; background:var(--cz-b2); } .cz-mfree [data-m="text"] :is(b, small){ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; } .cz-mfree [data-m="text"] small{ color:var(--text-dim); font-weight:400; margin-top:2px; } .cz-mfree [data-m="prog"]{ background:var(--cz-b2); } .cz-mfree [data-m="prog"] i{ display:block; width:40%; height:100%; background:var(--accent); } .cz-mfree button{ display:grid; place-items:center; padding:0; border:0; background:none; color:var(--text); }
+.cz-mctl{ margin-top:14px; } .cz-mctl > b{ font-size:15px; } .cz-rg{ display:flex; align-items:center; gap:12px; min-height:46px; font-size:14px; color:var(--text-dim); } .cz-rg span{ flex:0 0 118px; } .cz-rg input{ flex:1; min-width:0; accent-color:var(--accent); } .cz-rg output{ flex:0 0 32px; text-align:right; font-variant-numeric:tabular-nums; }
+
+/* tab bar page */
+.cz-places{ display:grid; grid-template-columns:repeat(5, 1fr); gap:12px; max-width:440px; margin-top:8px; } .cz-places button{ padding:0; border:0; background:none; color:var(--text-dim); font-size:12px; } .cz-places span{ position:relative; display:block; aspect-ratio:3/5; margin-bottom:7px; border-radius:calc(12px*var(--ui-round,1)); background:var(--cz-b); overflow:hidden; } .cz-places i{ position:absolute; border-radius:calc(9px*var(--ui-round,1)); background:var(--accent); } .cz-places .on{ color:var(--text); font-weight:650; } .cz-places .on span{ box-shadow:0 0 0 2px var(--accent); }
+.cz-tpv{ position:relative; height:118px; margin:16px 0 12px; border-radius:var(--cz-r); background:var(--cz-b); overflow:hidden; } .cz-tpv > div{ position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-around; padding:9px 6px; background:var(--cz-b2); } .cz-tpv.float > div, .cz-tpv.hidden > div{ left:14px; right:14px; bottom:14px; border-radius:calc(24px*var(--ui-round,1)); } .cz-tpv.hidden > div{ opacity:.25; } .cz-tpv.top > div{ top:0; bottom:auto; } .cz-tpv.side > div{ top:0; right:auto; width:74px; flex-direction:column; justify-content:center; gap:5px; padding:4px 0; }
+.cz-tpv span{ display:grid; justify-items:center; gap:4px; min-width:0; color:var(--text-dim); } .cz-tpv .on{ color:var(--accent); } .cz-tpv svg{ width:21px; height:21px; } .cz-tpv em{ font-style:normal; font-size:11px; font-weight:600; } .cz-tpv.icon em, .cz-tpv.name svg{ display:none; } .cz-tpv.side svg{ width:16px; height:16px; } .cz-tpv.side em{ display:none; } .cz-tpv.side.name em{ display:block; font-size:10px; }
+.cz-tabs .cz-row{ min-height:52px; gap:12px; } .cz-tabs .drag{ position:relative; z-index:2; background:var(--bg-elev); box-shadow:0 8px 24px rgba(0,0,0,.4); } .cz-ti{ flex:none; color:var(--accent); } .cz-ti svg{ display:block; width:21px; height:21px; } .cz-grip{ flex:none; margin:-9px -4px -9px -12px; padding:16px 6px 16px 12px; color:var(--text-dim); touch-action:none; cursor:grab; } .cz-grip svg{ display:block; width:18px; height:18px; } .cz-lock{ flex:none; padding-right:9px; color:var(--text-dim); } .cz-lock svg{ display:block; width:19px; height:19px; }
+
+/* song rows page */
+.cz-rpv{ margin-top:6px; padding:6px 14px; border-radius:var(--cz-r); background:var(--cz-b); } .cz-rpv > div{ display:flex; align-items:center; gap:12px; padding:8px 0; } .cz-rpv.compact > div{ padding:4px 0; } .cz-rc{ flex:none; display:grid; place-items:center; width:46px; height:46px; border-radius:calc(9px*var(--ui-round,1)); overflow:hidden; background:var(--cz-b2); color:var(--text-dim); } .cz-rc.s{ width:34px; height:34px; } .cz-rc.l{ width:62px; height:62px; } .cz-rpv.cr .cz-rc{ order:9; }
+.cz-rt{ flex:1; min-width:0; } .cz-rt b, .cz-rt small{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .cz-rt b{ font-size:14px; font-weight:600; } .cz-rt small{ margin-top:2px; font-size:12px; color:var(--text-dim); } .cz-rpv em{ font-style:normal; font-size:12.500px; color:var(--text-dim); font-variant-numeric:tabular-nums; } .cz-rh{ flex:none; color:var(--accent); } .cz-rh svg{ display:block; width:19px; height:19px; }
+.cz-rpv.tiles{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; padding:14px; } .cz-rpv.tiles > div{ position:relative; flex-direction:column; align-items:stretch; gap:7px; padding:0; } .cz-rpv.tiles .cz-rc{ width:100%; height:auto; aspect-ratio:1; order:-1; }
+/* while Customize is open the screens under it are not drawn at all */
+body.cz-open :is(#pl-tabbar, #tb-grip){ visibility:hidden; }
+</style>
+<script id="pp-customize-js">
+// Customize: one place to change the whole app (window.PPCustomize). The front page has a picture of every screen; a tap on
+// one opens the editor on the real screen (pp-widgets-layout.js), and Done there comes back here. The parts that are on every
+// screen have pages of their own (saved by pp-own.js). Settings sections that belong here are borrowed: moved in while their
+// page is open and put back after, so Settings, its search and Customize always show the very same controls.
+(function(){
+  'use strict';
+  if (window.__ppAlarmPage) return;
+  var body = document.body, el = null, main = null, stack = [], back2 = false, homes = [], q = '';
+  var W = function(){ return window.PPWidgets; }, S = function(){ return window.PPStudio; }, K = function(){ return window.__ppHomeKit; }, A = function(){ return window.__ppApi; };
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  function toast(m){ if (window.ppToast) window.ppToast(m); }
+  var IC = {
+    back:'<path d="M15 5l-7 7 7 7"/>', find:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', go:'<path d="M9 6l6 6-6 6"/>', plus:'<path d="M12 5v14M5 12h14"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>', lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+    style:'<path d="M12 3a9 9 0 100 18c1 0 1.500-.7 1.500-1.500 0-.9-.8-1.200-.8-2 0-.8.6-1.500 1.500-1.500H17a4 4 0 004-4c0-5-4-9-9-9z"/><circle cx="7.500" cy="11" r="1"/><circle cx="10.500" cy="7" r="1"/><circle cx="15.500" cy="8" r="1"/>',
+    hand:'<path d="M8 13V5.500a1.500 1.500 0 013 0V12m0-1.500v-6a1.500 1.500 0 013 0V12m0-5.500a1.500 1.500 0 013 0V15a6 6 0 01-6 6h-1a6 6 0 01-5-2.700l-2.600-4a1.500 1.500 0 012.400-1.800L8 15"/>',
+    grid:'<rect x="3" y="3" width="7.500" height="7.500" rx="2"/><rect x="13.500" y="3" width="7.500" height="7.500" rx="2"/><rect x="3" y="13.500" width="7.500" height="7.500" rx="2"/><rect x="13.500" y="13.500" width="7.500" height="7.500" rx="2"/>',
+    pen:'<path d="M12 20h9M16.500 3.500a2.100 2.100 0 013 3L7 19l-4 1 1-4z"/>', drag:'<path d="M5 8h14M5 12h14M5 16h14"/>', heart:'<path d="M12 20s-7.500-4.600-9.200-9.200C1.700 7.600 3.700 5 6.700 5c2.200 0 3.900 1.200 5.300 3.200C13.400 6.200 15.100 5 17.300 5c3 0 5 2.600 3.900 5.800C19.500 15.400 12 20 12 20z"/>',
+    queue:'<path d="M4 6h16M4 12h16M4 18h16"/>', sleep:'<path d="M20 14.500A8.500 8.500 0 019.500 4 8.500 8.500 0 1020 14.500z"/>', music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'
+  };
+  var FI = { play:'<path d="M8 5v14l11-7z"/>', prev:'<path d="M6 6h2v12H6zm3.500 6l8.500 6V6z"/>', next:'<path d="M16 6h2v12h-2zM6 6l8.500 6L6 18z"/>' };
+  function svg(k){ return FI[k] ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + FI[k] + '</svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg>'; }
+
+  // ---------- pictures: [x, y, w, h, round, accent] on a 72 x 68 field ----------
+  function pic(b){ return '<svg class="cz-pic" viewBox="0 0 72 68" aria-hidden="true">' + b.map(function(r){ return r[0] === 'ring' ? '<circle class="r" cx="36" cy="34" r="14"/>' : '<rect' + (r[5] ? ' class="a"' : '') + ' x="' + r[0] + '" y="' + r[1] + '" width="' + r[2] + '" height="' + r[3] + '" rx="' + (r[4] || 1.6) + '"/>'; }).join('') + '</svg>'; }
+  var list4 = [8, 21, 34, 47].map(function(y){ return [[8, y, 10, 10, 3], [22, y + 3.500, 42, 3.500]]; }).reduce(function(a, b){ return a.concat(b); }, []);
+  var P = {
+    player:[[23.500, 10, 25, 25, 12.500, 1], [19, 41, 34, 3.500], [14, 49, 44, 3.500], [23, 57, 6, 6, 3], [33, 57, 6, 6, 3, 1], [43, 57, 6, 6, 3]],
+    home:[[8, 8, 26, 4], [8, 17, 26, 14, 3], [38, 17, 26, 14, 3], [8, 36, 20, 3.500], [8, 44, 16, 14, 3], [28, 44, 16, 14, 3], [48, 44, 16, 14, 3]],
+    library:list4, playlists:[[8, 12, 26, 21, 3], [38, 12, 26, 21, 3], [8, 38, 26, 21, 3], [38, 38, 26, 21, 3]], pendulum:[['ring']],
+    video:[[8, 14, 56, 32, 3], [8, 52, 34, 3.500, 1.600, 1], [44, 52, 20, 3.500]], settings:[10, 24, 38, 52].map(function(y, i){ return [[8, y + 1, 34, 3.500], [52, y, 12, 6.500, 3.200, i !== 2]]; }).reduce(function(a, b){ return a.concat(b); }, []),
+    loading:[24, 30, 36, 42].map(function(x, i){ var h = [14, 26, 18, 10][i]; return [x, 34 - h / 2, 4, h, 2, 1]; }), page:[[8, 9, 56, 15, 3], [8, 29, 26, 30, 3], [38, 29, 26, 13, 3], [38, 46, 26, 13, 3]],
+    mini:[[8, 41, 56, 18, 5], [12, 45, 10, 10, 3, 1], [26, 48.500, 22, 3], [54, 47, 6, 6, 3, 1]], tabs:[[8, 46, 56, 1, 0], [8, 53, 6, 6, 3, 1], [24.500, 53, 6, 6, 3], [41, 53, 6, 6, 3], [58, 53, 6, 6, 3]],
+    rows:[[8, 11, 10, 10, 3], [22, 14.500, 42, 3.500], [8, 27, 10, 10, 3, 1], [22, 30.500, 42, 3.500, 1.600, 1], [8, 43, 10, 10, 3], [22, 46.500, 42, 3.500]],
+    covers:[[8, 9, 23, 23, 3], [41, 9, 23, 23, 11.500, 1], [8, 38, 23, 23, 8], [41, 38, 23, 23, 0.500]], headers:[[8, 9, 32, 5, 2, 1], [50, 7, 14, 9, 4.500], [8, 24, 56, 9, 3], [8, 37, 56, 9, 3], [8, 50, 56, 9, 3]],
+    bubble:[[16, 8, 40, 52, 8], [24, 15, 24, 22, 4, 1], [24, 42, 24, 3], [28, 50, 4, 4, 2], [34, 50, 4, 4, 2], [40, 50, 4, 4, 2]],
+    big:[[8, 9, 20, 20, 4, 1], [33, 17, 31, 3.500], [8, 36, 20, 20, 4, 1], [33, 44, 31, 3.500]], tiles:[[8, 12, 26, 21, 3], [38, 12, 26, 21, 3], [8, 38, 26, 21, 3], [38, 38, 26, 21, 3]]
+  };
+
+  // ---------- small building blocks ----------
+  function tile(act, p, name, sub){ return '<button type="button" class="cz-tile" data-cz="' + esc(act) + '"><span class="cz-box">' + (p === '+' ? '<span class="cz-plus">' + svg('plus') + '</span>' : pic(P[p])) + '</span><b>' + esc(name) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</button>'; }
+  function row(act, name, sub, right){ return '<button type="button" class="cz-row" data-cz="' + esc(act) + '"><span><b>' + esc(name) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' + (right || svg('go')) + '</button>'; }
+  function sw(act, on, name){ return '<label class="settings-switch"><input type="checkbox" data-czs="' + esc(act) + '"' + (on ? ' checked' : '') + ' aria-label="' + esc(name) + '"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label>'; }
+  function seg(act, opts, v){ return '<div class="cz-seg">' + opts.map(function(o){ return '<button type="button" data-cz="' + act + ':' + o[0] + '" aria-pressed="' + (o[0] === v) + '"' + (o[0] === v ? ' class="on"' : '') + '>' + esc(o[1]) + '</button>'; }).join('') + '</div>'; }
+  function h4(t){ return '<h4>' + esc(t) + '</h4>'; }
+  function lite(){ return body.classList.contains('pp-lite'); }
+  function modern(){ return body.classList.contains('player-layout'); }
+  function look(){ var s = S(); if (!s) return ''; var m = s.val('aud', 'mode') || 'classic', d = ((window.PPLayouts || {}).list || []).find(function(x){ return x.id === m; }); return d ? d.name : 'Disc'; }
+
+  // ---------- borrowing a Settings section ----------
+  function borrow(find, to){
+    var s = typeof find === 'string' ? document.getElementById(find) : find; if (!s || !to || el.contains(s)) return;
+    homes.push([s, s.parentNode, s.nextSibling]); to.appendChild(s);
+  }
+  function giveBack(){
+    if (!homes.length) return;
+    homes.splice(0).reverse().forEach(function(h){ if (!h[1]) return; h[1].insertBefore(h[0], h[2] && h[2].parentNode === h[1] ? h[2] : null); });
+    if (window.__ppSettings) window.__ppSettings.run();
+  }
+  function retro(){ var t = document.getElementById('player-layout-toggle'); return t && t.closest('.settings-section'); }
+
+  // ---------- pages ----------
+  var PAGES = {
+    home: { title:'Customize', html:function(){
+      var w = W(), h = '';
+      if (!modern()) h += '<p class="cz-p">Retro layout is on. Turn it off to change screens, the mini player and the tab bar.</p><div data-slot="retro"></div>';
+      else {
+        h += h4('Screens') + '<div class="cz-grid">' + tile('go:player', 'player', 'Player', look()) + tile('edit:home', 'home', 'Home') + tile('edit:library', 'library', 'Library') + tile('edit:playlists', 'playlists', 'Playlists') +
+          (lite() ? '' : tile('edit:pendulum', 'pendulum', 'Pendulum')) + tile('edit:video', 'video', 'Video') + tile('edit:settings', 'settings', 'Settings') + tile('loading', 'loading', 'Loading') +
+          (w ? w.pages() : []).map(function(p){ return tile('go:page/' + p.id, 'page', p.name); }).join('') + tile('newpage', '+', 'Add a page') + '</div>' +
+          h4('On every screen') + '<div class="cz-grid">' + tile('go:mini', 'mini', 'Mini player') + tile('go:tabs', 'tabs', 'Tab bar') + tile('go:rows', 'rows', 'Song rows') + tile('go:covers', 'covers', 'Covers') + tile('go:headers', 'headers', 'Headers') + tile('bubble', 'bubble', 'Beat Bubble') + '</div>';
+      }
+      return h + '<div class="cz-quick">' + [['go:style', 'style', 'Style'], ['set:gest', 'hand', 'Gestures'], ['set:feat', 'grid', 'Features']].map(function(x){ return '<button type="button" data-cz="' + x[0] + '">' + svg(x[1]) + '<b>' + x[2] + '</b></button>'; }).join('') + '</div>' +
+        '<div class="cz-list">' + row('go:files', 'Files and resets', 'Save your layout, open one, or put things back') + '</div>';
+    }, after:function(m){ var r = m.querySelector('[data-slot="retro"]'); if (r) borrow(retro(), r); } },
+
+    player: { title:'Player', html:function(){
+      var mine = S() && S().val('aud', 'mode') === 'mine', G = [['rows', 'Rows'], ['transport', 'Main buttons'], ['tools', 'Tools row'], ['seek', 'Times and volume'], ['video', 'Video buttons']];
+      return '<div class="cz-duo"><button type="button" class="cz-big" data-cz="edit:player">' + svg('pen') + '<b>Change it on the player</b></button></div><div class="cz-slot" data-slot="a"></div>' +
+        h4('Order, and what shows') + '<div class="cz-list">' + (mine ? G.slice(4) : G).map(function(g){ return row('arr:' + g[0], g[1]); }).join('') + '</div><div class="cz-slot" data-slot="b"></div>';
+    }, after:function(m){ borrow('player-layouts-section', m.querySelector('[data-slot="a"]')); borrow(retro(), m.querySelector('[data-slot="b"]')); } },
+
+    homelook: { title:'Home', html:function(){ return '<div class="cz-slot" data-slot="a"></div>'; }, after:function(m){ borrow('home-layouts-section', m.querySelector('[data-slot="a"]')); } },
+    covers: { title:'Covers', html:function(){ return '<div class="cz-slot" data-slot="a"></div>'; }, after:function(m){ borrow('thumbs-section', m.querySelector('[data-slot="a"]')); } },
+    headers: { title:'Headers', html:function(){
+      return '<div class="cz-list">' + W().header().map(function(x){ return '<div class="cz-row"><span><b>' + esc(x.name) + '</b><small>' + esc(x.sub) + '</small></span>' + sw('hdr:' + x.key, x.on, x.name) + '</div>'; }).join('') + '</div><div class="cz-slot" data-slot="a"></div>';
+    }, after:function(m){ borrow('tab-headers-section', m.querySelector('[data-slot="a"]')); } },
+
+    style: { title:'Style', html:function(){ return '<div class="cz-style"></div>'; }, after:function(m){
+      // the theme and background controls live here for good: their window is gone, their elements are the same
+      var box = m.querySelector('.cz-style'), b = document.getElementById('customize-modal-body'), r = document.getElementById('customize-reset-btn');
+      if (b) borrow(b, box); if (r) borrow(r, box); if (window.__ppBgControls) window.__ppBgControls();
+    } },
+
+    page: { title:function(id){ var p = W().pages().find(function(x){ return x.id === id; }); return p ? p.name : 'Page'; }, html:function(id){
+      var p = W().pages().find(function(x){ return x.id === id; }); if (!p) return '<p class="cz-p">That page no longer exists.</p>';
+      return '<div class="cz-duo"><button type="button" class="cz-big" data-cz="edit:page:' + esc(id) + '">' + svg('pen') + '<b>Change it on the screen</b></button></div>' +
+        '<div class="cz-list"><label class="cz-row"><span><b>Name</b></span><input type="text" class="cz-in" maxlength="24" data-czn="' + esc(id) + '" value="' + esc(p.name) + '"></label>' +
+        '<div class="cz-row"><span><b>On the tab bar</b></span>' + sw('ptab:' + id, p.tab, 'On the tab bar') + '</div>' + row('openpage:' + id, 'Open it') + '</div>' +
+        '<button type="button" class="cz-del" data-cz="delpage:' + esc(id) + '">Delete this page</button>';
+    } },
+
+    files: { title:'Files and resets', html:function(){
+      var own = W().own();
+      return '<div class="cz-list">' + row('export', 'Save your layout to a file', 'Screens, pages, tabs and widgets') + row('import', 'Open a layout file', 'Replaces what you have now') + '</div><input type="file" accept="application/json,.json" hidden data-czf>' +
+        h4('Put back to normal') + '<div class="cz-list">' + own.map(function(z){ return row('rz:' + z.zone, z.name, '', '<i class="cz-reset">Reset</i>'); }).join('') +
+        row('rzmini', 'Mini player', '', '<i class="cz-reset">Reset</i>') + row('rztabs', 'Tab bar', '', '<i class="cz-reset">Reset</i>') + row('rzrows', 'Song rows', '', '<i class="cz-reset">Reset</i>') + row('rzall', 'Every layout', 'All screens, pages and tabs', '<i class="cz-reset">Reset</i>') + '</div>';
+    } },
+
+    // ---------- mini player ----------
+    mini: { title:'Mini player', html:function(){
+      var m = PPMini.get(), c = '<span class="cz-mart">' + art() + '</span>', t = '<span class="cz-mtx"><b>' + esc(now().t) + '</b><small>' + esc(now().a) + '</small></span>';
+      var shape = function(id, inner, cls){ return '<button type="button" class="cz-ms ' + cls + (m.shape === id ? ' on' : '') + '" data-cz="ms:' + id + '" aria-pressed="' + (m.shape === id) + '" aria-label="' + { card:'Card', line:'Slim line', big:'Big card', bubble:'Bubble', free:'Your own design' }[id] + '">' + inner + '</button>'; };
+      var h = h4('Shape') + '<div class="cz-shapes">' + shape('card', c + t + svg('prev') + svg('play') + svg('next'), 'card') + shape('line', svg('play') + '<span class="cz-mtx"><b>' + esc(now().t) + '</b></span><span class="cz-mbar"><i></i></span>', 'line') +
+        shape('big', c + '<span class="cz-mtx"><b>' + esc(now().t) + '</b><small>' + esc(now().a) + '</small><span class="cz-mbar"><i></i></span></span>' + svg('play'), 'big') + shape('bubble', c + '<span class="cz-bt">A bubble you can drag anywhere</span>', 'bub') + '</div>';
+      if (m.shape !== 'bubble'){
+        var arr = W().arrange.list('mini') || [], on = function(k){ var x = arr.find(function(y){ return y.key === 'pl-mini-' + k; }); return x ? x.shown : true; };
+        h += h4('Buttons') + '<div class="cz-btns">' + [['prev', 'Previous'], ['play', 'Play'], ['next', 'Next'], ['heart', 'Like'], ['queue', 'Up next'], ['sleep', 'Sleep timer']].map(function(b){
+          var ex = ['heart', 'queue', 'sleep'].indexOf(b[0]) >= 0, v = b[0] === 'play' ? true : ex ? m.more.indexOf(b[0]) >= 0 : on(b[0]);
+          return '<button type="button" data-cz="mb:' + b[0] + '" aria-pressed="' + v + '" aria-label="' + b[1] + '"' + (v ? ' class="on"' : '') + '>' + svg(b[0]) + '</button>'; }).join('') + '</div>';
+        if (m.shape !== 'free') h += '<div class="cz-list" style="margin-top:14px">' + row('arr:mini', 'Order, cover and progress line') + '</div>';
+      }
+      if (m.shape === 'free') h += h4('Your design') + '<p class="cz-p">Drag the parts. Tap one to change its size.</p><div class="cz-mfree-w"><div class="cz-mfree"></div></div><div class="cz-mctl"></div>';
+      else h += '<button type="button" class="cz-dash" data-cz="ms:free">' + svg('pen') + 'Design it freely</button>';
+      return h;
+    }, after:function(m){ if (m.querySelector('.cz-mfree')) freeDraw(m); } },
+
+    // ---------- tab bar ----------
+    tabs: { title:'Tab bar', html:function(){
+      var b = PPTabBar.get(), t = W().tabs(), on = t.filter(function(x){ return x.on; }), bx = { bottom:'<i style="left:2px;right:2px;bottom:2px;height:14%"></i>', float:'<i style="left:14%;right:14%;bottom:12%;height:13%;border-radius:99px"></i>', side:'<i style="left:2px;top:2px;bottom:2px;width:22%"></i>', top:'<i style="left:2px;right:2px;top:2px;height:14%"></i>', hidden:'' };
+      return '<div class="cz-places">' + [['bottom', 'Bottom'], ['float', 'Floating'], ['side', 'Side'], ['top', 'Top'], ['hidden', 'Hidden']].map(function(p){ return '<button type="button" data-cz="tp:' + p[0] + '" aria-pressed="' + (b.place === p[0]) + '"' + (b.place === p[0] ? ' class="on"' : '') + '><span>' + bx[p[0]] + '</span>' + p[1] + '</button>'; }).join('') + '</div>' +
+        '<div class="cz-tpv ' + b.place + ' ' + b.label + '"><div>' + on.slice(0, 5).map(function(x, i){ return '<span' + (i ? '' : ' class="on"') + '>' + x.svg + '<em>' + esc(x.label) + '</em></span>'; }).join('') + '</div></div>' +
+        (b.place === 'hidden' ? '<p class="cz-p">Swipe between screens, or tap the small grip at the bottom edge to bring the bar up.</p>' : '') +
+        seg('tl', [['both', 'Icon and name'], ['icon', 'Icon only'], ['name', 'Name only']], b.label) +
+        h4('Tabs') + '<div class="cz-list cz-tabs">' + t.map(function(x){ return '<div class="cz-row' + (x.on ? '' : ' off') + '" data-tk="' + esc(x.key) + '">' + (x.on ? '<span class="cz-grip" aria-label="Drag to move">' + svg('drag') + '</span>' : '') + '<span class="cz-ti">' + x.svg + '</span><span><b>' + esc(x.label) + '</b></span>' + (x.lock ? '<span class="cz-lock" title="Settings always stays">' + svg('lock') + '</span>' : sw('tab:' + x.key, x.on, x.label)) + '</div>'; }).join('') + '</div>' +
+        '<div class="cz-list" style="margin-top:12px">' + row('tabsheet', 'Names, icons and more tabs') + '</div>';
+    }, after:tabDrag },
+
+    // ---------- song rows ----------
+    rows: { title:'Song rows', html:function(){
+      var s = S(), r = PPRows.get(), v = function(k){ return s.val('lib', k); }, T = tracksFor(), view = v('view'), th = v('thumb'), dt = A() && A().detailedMode ? A().detailedMode() : true;
+      var cover = dt && th !== 'off', sub = v('sub'), len = r.len || (dt ? 'off' : 'right'), pre = view === 'grid2' || view === 'grid3' ? 'tiles' : view === 'compact' ? 'compact' : th === 'l' ? 'big' : '';
+      var cv = function(t, i){ return '<span class="cz-rc ' + th + '">' + (t.art ? '<img src="' + esc(t.art) + '" alt="">' : svg('music')) + '</span>'; }, under = function(t){ return [sub !== 'off' ? t.a : '', len === 'under' ? t.d : '', r.mood === 'under' ? t.m : ''].filter(Boolean).join(' \u00b7 '); }, hrt = '<span class="cz-rh">' + svg('heart') + '</span>';
+      var one = function(n, name, isOn, place, off){ return '<div class="cz-row' + (isOn ? '' : ' off') + '"><span><b>' + name + '</b>' + (place || '') + '</span>' + sw('rw:' + n, isOn, name) + '</div>'; };
+      var pos = function(n, opts, cur){ return opts.length > 1 ? '<select class="cz-pos" data-czp="' + n + '" aria-label="Where">' + opts.map(function(o){ return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' : '<small>' + opts[0][1] + '</small>'; };
+      return '<div class="cz-rpv ' + (pre === 'tiles' ? 'tiles' : pre) + (r.cover === 'right' ? ' cr' : '') + '">' + T.map(function(t, i){ return '<div>' + (r.heart === 'left' ? hrt : '') + (cover ? cv(t, i) : '') + '<span class="cz-rt"><b>' + esc(t.t) + '</b>' + (under(t) ? '<small>' + esc(under(t)) + '</small>' : '') + '</span>' + (len === 'right' ? '<em>' + t.d + '</em>' : '') + (r.heart === 'right' ? hrt : '') + '</div>'; }).join('') + '</div>' +
+        h4('Start from') + '<div class="cz-grid">' + [['big', 'big', 'Big cover'], ['compact', 'library', 'Compact'], ['tiles', 'tiles', 'Tiles']].map(function(x){ return tile('rp:' + x[0], x[1], x[2]).replace('class="cz-tile"', 'class="cz-tile' + (pre === x[0] ? ' on' : '') + '" aria-pressed="' + (pre === x[0]) + '"'); }).join('') + '</div>' +
+        h4('On the row') + '<div class="cz-list">' +
+          one('cover', 'Cover', cover, pos('cover', [['left', 'Left'], ['right', 'Right']], r.cover)) + one('artist', 'Artist', sub !== 'off', pos('artist', [['under', 'Under the title']])) +
+          one('len', 'Length', len !== 'off', pos('len', [['right', 'Right'], ['under', 'Under the title']], len === 'under' ? 'under' : 'right')) + one('heart', 'Heart', r.heart !== 'off', pos('heart', [['right', 'Right'], ['left', 'Left']], r.heart === 'left' ? 'left' : 'right')) +
+          (window.__ppTagMood ? one('mood', 'Mood', r.mood !== 'off', pos('mood', [['under', T.some(function(t){ return t.m; }) ? 'Under the title' : 'Shows on songs that AI tagging has been through']])) : '') +
+          one('meta', 'File details', sub === 'all', pos('meta', [['under', 'Size and picture size']])) + one('num', 'Number', v('num') !== 'off', pos('num', [['left', 'Left']])) + one('acts', 'Edit buttons', v('acts') !== 'off', pos('acts', [['show', 'Always'], ['tap', 'After a tap']], v('acts') === 'tap' ? 'tap' : 'show')) + '</div>' +
+        h4('Size') + seg('rs', [['s', 'Small'], ['m', 'Normal'], ['l', 'Large'], ['xl', 'Huge']], W().songSize()) + '<div class="cz-list" style="margin-top:14px">' + row('rowlook', 'Lines, colours and more', 'Everything about the list') + '</div>';
+    } }
+  };
+
+  // what the pictures show: your own songs when there are some
+  function trackInfo(t){ var d = t && t.duration ? Math.round(t.duration) : 0; return { t:(t && t.title) || '', a:(t && t.artist) || '', art:(t && t.artUrl) || '', d:d ? Math.floor(d / 60) + ':' + ('0' + d % 60).slice(-2) : '', m:t && window.PPRows ? PPRows.mood(t) : '' }; }
+  function now(){ var a = A(), t = a && a.tracks()[a.currentIndex()]; return t ? trackInfo(t) : { t:'Song title', a:'Artist', art:'' }; }
+  function tracksFor(){ var a = A(), l = a ? a.tracks().filter(function(t){ return !t.stem; }).slice(0, 3).map(trackInfo) : [], d = [['Song title', '3:24'], ['Another song', '3:31'], ['One more song', '3:38']]; while (l.length < 3) l.push({ t:d[l.length][0], a:'Artist', d:d[l.length][1], art:'', m:'' }); return l; }
+  function art(){ var i = document.querySelector('#pl-mini-art.has-art img'); return i && i.src ? '<img src="' + esc(i.src) + '" alt="">' : svg('music'); }
+
+  // ---------- the mini player's own design: a live copy of the bar, its parts dragged with a finger ----------
+  var pickM = 'art', freeSt = document.createElement('style');
+  function freeDraw(m){
+    var M = PPMini.get(), f = M.free, box = m.querySelector('.cz-mfree'), src = document.getElementById('pl-mini'); if (!f || !box) return;
+    var arr = W().arrange.list('mini') || [], shown = {}; arr.forEach(function(x){ shown[x.key.replace('pl-mini-', '')] = x.shown; }); M.more.forEach(function(k){ shown[k] = true; });
+    box.innerHTML = ['art', 'text', 'prev', 'play', 'next', 'heart', 'queue', 'sleep', 'prog'].filter(function(k){ return shown[k]; }).map(function(k){ var c = k === pickM ? ' class="pick"' : '';
+      return k === 'art' ? '<span data-m="art"' + c + '>' + art() + '</span>' : k === 'text' ? '<span data-m="text"' + c + '><b>' + esc(now().t) + '</b><small>' + esc(now().a) + '</small></span>' : k === 'prog' ? '<span data-m="prog"' + c + '><i></i></span>' : '<button type="button" tabindex="-1" data-m="' + k + '"' + c + '>' + svg(k) + '</button>'; }).join('');
+    if (!freeSt.parentNode) document.head.appendChild(freeSt); freeSt.textContent = PPMini.rules(f, '.cz-mfree');
+    if (!shown[pickM]) pickM = 'art';
+    var it = f.items[pickM], z = PPMini.sizes[pickM] || [24, 72], N = { art:'Cover', text:'Title', prev:'Previous', play:'Play', next:'Next', heart:'Heart', queue:'Up next', sleep:'Sleep timer', prog:'Progress' };
+    var rg = function(k, l, a, b, v){ return '<label class="cz-rg"><span>' + l + '</span><input type="range" data-czm="' + k + '" min="' + a + '" max="' + b + '" value="' + Math.round(v) + '"><output>' + Math.round(v) + '</output></label>'; };
+    m.querySelector('.cz-mctl').innerHTML = '<b>' + N[pickM] + '</b>' + rg('s', pickM === 'prog' ? 'Thickness' : 'Size', z[0], z[1], it.s) + (it.w ? rg('w', 'Width', 10, 100, it.w) : '') + rg('h', 'Height of the bar', 44, 180, f.h);
+  }
+  var md = null;
+  document.addEventListener('pointerdown', function(e){
+    var b = e.target.closest && e.target.closest('.cz-mfree'); if (!b) return; e.preventDefault();
+    var p = e.target.closest('[data-m]'); if (!p) return;
+    pickM = p.dataset.m; var M = PPMini.get(); md = { box:b, M:M, k:pickM, x:e.clientX, y:e.clientY, x0:M.free.items[pickM].x, y0:M.free.items[pickM].y };
+    freeDraw(main); try { b.setPointerCapture(e.pointerId); } catch(err){globalThis.ppCaught&&ppCaught(err);}
+  });
+  document.addEventListener('pointermove', function(e){
+    if (!md) return; var r = md.box.getBoundingClientRect(), it = md.M.free.items[md.k], snap = function(v, a){ var best = v; a.forEach(function(t){ if (Math.abs(v - t) < 1.6) best = t; }); return best; };
+    var others = Object.keys(md.M.free.items).filter(function(k){ return k !== md.k && md.box.querySelector('[data-m="' + k + '"]'); }).map(function(k){ return md.M.free.items[k].y; });
+    it.x = Math.max(0, Math.min(100, md.x0 + (e.clientX - md.x) / r.width * 100)); it.y = snap(Math.max(0, Math.min(100, md.y0 + (e.clientY - md.y) / r.height * 100)), [50].concat(others));
+    freeSt.textContent = PPMini.rules(md.M.free, '.cz-mfree');
+  });
+  ['pointerup', 'pointercancel'].forEach(function(n){ document.addEventListener(n, function(){ if (!md) return; var d = md; md = null; PPMini.set(d.M); freeDraw(main); }); });
+
+  // ---------- dragging a tab to another place ----------
+  function tabDrag(m){
+    m.querySelectorAll('.cz-grip').forEach(function(g){ g.addEventListener('pointerdown', function(e){
+      e.preventDefault(); var r = g.closest('.cz-row'), list = r.parentNode, y0 = e.clientY, key = r.dataset.tk; r.classList.add('drag'); g.setPointerCapture(e.pointerId);
+      var mv = function(ev){
+        var d = ev.clientY - y0, up = r.previousElementSibling, dn = r.nextElementSibling, H = r.offsetHeight; r.style.translate = '0 ' + d + 'px';
+        if (d < -H / 2 && up){ list.insertBefore(r, up); y0 -= up.offsetHeight; r.style.translate = '0 ' + (ev.clientY - y0) + 'px'; }
+        else if (d > H / 2 && dn && dn.querySelector('.cz-grip')){ list.insertBefore(dn, r); y0 += dn.offsetHeight; r.style.translate = '0 ' + (ev.clientY - y0) + 'px'; }
+      }, end = function(){ g.removeEventListener('pointermove', mv); W().tabMove(key, [].indexOf.call(list.children, r)); draw(true); };
+      g.addEventListener('pointermove', mv); g.addEventListener('pointerup', end, { once:true }); g.addEventListener('pointercancel', end, { once:true });
+    }); });
+  }
+
+  // ---------- search ----------
+  function finds(){
+    var o = [['Player', 'player layout disc artwork cover my player', 'go:player'], ['Player: change it on the screen', 'edit move buttons title', 'edit:player'], ['Home', 'widgets move', 'edit:home'], ['Home: ready-made layouts', 'folders video music tab', 'go:homelook'], ['Library', 'songs list', 'edit:library'], ['Playlists', '', 'edit:playlists'],
+      ['Pendulum', 'alarm pomodoro clock', 'edit:pendulum'], ['Over the video', 'video buttons widgets', 'edit:video'], ['Settings page', 'sections order', 'edit:settings'], ['Loading screen', 'start scene', 'loading'], ['Add a page', 'new own screen', 'newpage'],
+      ['Mini player', 'bubble slim line big card buttons heart sleep queue', 'go:mini'], ['Tab bar', 'floating side top hidden tabs icons names', 'go:tabs'], ['Song rows', 'artist length heart mood cover size compact tiles', 'go:rows'], ['Covers', 'thumbnails shape size art', 'go:covers'], ['Headers', 'title games button tagline mode name', 'go:headers'], ['Beat Bubble', 'hold card island info bubbles', 'bubble'],
+      ['Colours and themes', 'theme accent preset dark light', 'go:style'], ['Font', 'text size headings', 'go:style'], ['Corners and shadows', 'round shape', 'go:style'], ['Backgrounds', 'picture gradient oled black image', 'bg'], ['Gestures', 'tap hold swipe wheel', 'set:gest'], ['Features', 'turn off modules', 'set:feat'],
+      ['Main buttons', 'shuffle repeat previous next order', 'arr:transport'], ['Tools row', 'speed bookmarks sleep', 'arr:tools'], ['Video buttons', 'subtitles rotate fullscreen', 'arr:video'], ['Save or open a layout file', 'export import share', 'go:files'], ['Put things back to normal', 'reset default', 'go:files']]
+      .concat((W() ? W().pages() : []).map(function(p){ return [p.name, 'page', 'go:page/' + p.id]; }));
+    var ws = q.toLowerCase().split(/\s+/).filter(Boolean);
+    o = o.filter(function(x){ var t = (x[0] + ' ' + x[1]).toLowerCase(); return ws.every(function(w){ return t.indexOf(w) >= 0; }) && !(lite() && x[2] === 'edit:pendulum'); });
+    return o.length ? '<div class="cz-list">' + o.map(function(x){ return row(x[2], x[0]); }).join('') + '</div>' : '<p class="cz-p">Nothing by that name.</p>';
+  }
+
+  // ---------- drawing ----------
+  function cur(){ return stack[stack.length - 1]; }
+  function build(){
+    el = document.createElement('div'); el.id = 'pp-customize'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Customize');
+    el.innerHTML = '<div class="cz-top"><button type="button" class="cz-ib" data-czb="back" aria-label="Back">' + svg('back') + '</button><h3></h3><input type="search" class="cz-q" placeholder="What do you want to change?" aria-label="Search Customize" hidden><button type="button" class="cz-ib" data-czb="find" aria-label="Search">' + svg('find') + '</button></div><div class="cz-main"></div>';
+    body.appendChild(el); main = el.querySelector('.cz-main');
+    el.addEventListener('click', tap); el.addEventListener('change', changed); el.addEventListener('input', typed);
+    var qi = el.querySelector('.cz-q'); qi.addEventListener('input', function(){ q = qi.value.trim(); if (q) main.innerHTML = finds(); else draw(true); });
+  }
+  function draw(keep){
+    var c = cur(), i = c.indexOf('/'), id = i < 0 ? c : c.slice(0, i), arg = i < 0 ? '' : c.slice(i + 1), p = PAGES[id], y = keep ? main.scrollTop : 0;
+    giveBack(); el.dataset.page = id; el.querySelector('h3').textContent = typeof p.title === 'function' ? p.title(arg) : p.title;
+    var qi = el.querySelector('.cz-q'), f = el.querySelector('[data-czb="find"]'); if (id !== 'home' || !q){ qi.hidden = true; qi.value = ''; q = ''; el.querySelector('h3').hidden = false; } f.hidden = id !== 'home';
+    main.innerHTML = p.html(arg); if (p.after) p.after(main, arg); main.scrollTop = y;
+  }
+  function go(p){ q = ''; stack.push(p); draw(); }
+  function open(page){
+    if (!el) build();
+    if (window.closeMenu) try { window.closeMenu(); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    var mc = document.getElementById('menu-close-btn'); if (mc && mc.offsetParent) mc.click();
+    var cs = getComputedStyle(body); el.style.fontFamily = cs.fontFamily;
+    back2 = false; stack = page && page !== 'home' ? ['home', page] : ['home']; el.hidden = false; body.classList.add('cz-open'); draw();
+  }
+  function close(){ if (!el || el.hidden) return; giveBack(); el.hidden = true; body.classList.remove('cz-open'); main.innerHTML = ''; stack = []; q = ''; }
+  function back(){ if (!el || el.hidden) return false; if (q || !el.querySelector('.cz-q').hidden){ q = ''; draw(); } else if (stack.length > 1){ stack.pop(); draw(); } else close(); return true; }
+  // The editor on a real screen closes this page by itself once it can start; when it is done, this comes back.
+  function edit(z){ var from = stack.slice(); W().edit(z); if (el.hidden) back2 = from; }
+  window.addEventListener('ppeditend', function(){ var s = back2; back2 = false; if (!s) return; setTimeout(function(){ if (body.classList.contains('pw-editing')) return; open(); stack = s; draw(); }, 0); });
+
+  function lib(k, v){ S().setOpt('lib', k, v); }
+  function detailed(){ var t = document.getElementById('detailed-mode-toggle'); if (t && t.checked) t.click(); }   // the switch is "simple list"
+  function rowsSet(o){ PPRows.set(Object.assign(PPRows.get(), o)); }
+  var armed = '';
+  function sure(b, act){ if (armed === act) { armed = ''; return true; } armed = act; var i = b.querySelector('.cz-reset') || b, t = i.textContent; i.textContent = 'Tap again'; setTimeout(function(){ if (armed === act) armed = ''; if (i.isConnected) i.textContent = t; }, 3000); return false; }
+
+  function tap(e){
+    var t = e.target.closest('[data-czb]');
+    if (t){ if (t.dataset.czb === 'back') back(); else { var qi = el.querySelector('.cz-q'); qi.hidden = !qi.hidden; el.querySelector('h3').hidden = !qi.hidden; if (!qi.hidden) qi.focus(); else { q = ''; draw(); } } return; }
+    if (e.target.closest('[data-pls-studio]')){ close(); return; }   // its sheet opens over the player
+    t = e.target.closest('[data-cz]'); if (!t) return;
+    var a = t.dataset.cz, i = a.indexOf(':'), k = i < 0 ? a : a.slice(0, i), v = i < 0 ? '' : a.slice(i + 1), M;
+    if (k === 'go') go(v);
+    else if (k === 'edit') edit(v);
+    else if (k === 'bg'){ go('style'); var b = main.querySelector('.ppth-switch [data-p="bg"]'); if (b) b.click(); }
+    else if (k === 'newpage'){ var from = stack.slice(); W().newPage(); if (el.hidden) back2 = from; }
+    else if (k === 'loading') window.PPLoaderStudio.open();
+    else if (k === 'bubble') window.PPBeatBubble.open();
+    else if (k === 'set'){ close(); if (K() && K().playerOpen && K().playerOpen() && K().closePlayer) K().closePlayer(); W().run('settings'); setTimeout(function(){ if (window.__ppSettings) window.__ppSettings.open(v); }, 60); }
+    else if (k === 'arr') W().arrangeSheet(v);
+    else if (k === 'openpage'){ close(); if (K() && K().closePlayer && K().playerOpen()) K().closePlayer(); W().openPage(v); }
+    else if (k === 'delpage'){ if (sure(t, a)){ W().deletePage(v); toast('Page deleted.'); back(); } }
+    else if (k === 'export') W().exportFile();
+    else if (k === 'import') main.querySelector('[data-czf]').click();
+    else if (k === 'rz'){ if (sure(t, a)){ W().resetZone(v); draw(true); toast('Back to normal.'); } }
+    else if (k === 'rzall'){ if (sure(t, a)){ W().resetAll(); draw(true); } }
+    else if (k === 'rzmini'){ if (sure(t, a)){ PPMini.set(null); W().arrange.reset('mini'); toast('Back to normal.'); } }
+    else if (k === 'rztabs'){ if (sure(t, a)){ PPTabBar.set(null); W().tabsReset(); toast('Back to normal.'); } }
+    else if (k === 'rzrows'){ if (sure(t, a)){ PPRows.set(null); S().usePreset('lib', 'detailed'); W().songSize('m'); toast('Back to normal.'); } }
+    else if (k === 'ms'){ M = PPMini.get(); M.shape = v; PPMini.set(M); draw(true); if (v === 'free'){ var fb = main.querySelector('.cz-mfree-w'); if (fb) fb.scrollIntoView({ block:'center' }); } }
+    else if (k === 'mb'){
+      if (v === 'play'){ toast('Play always stays.'); return; }
+      if (v === 'prev' || v === 'next') W().arrange.toggle('pl-mini-' + v);
+      else { M = PPMini.get(); var at = M.more.indexOf(v); if (at >= 0) M.more.splice(at, 1); else { M.more.push(v); if (M.shape === 'free' && M.free.h < 104) M.free.h = 104; } PPMini.set(M); }   // room for a second row
+      draw(true);
+    }
+    else if (k === 'tp'){ M = PPTabBar.get(); M.place = v; PPTabBar.set(M); draw(true); }
+    else if (k === 'tl'){ M = PPTabBar.get(); M.label = v; PPTabBar.set(M); draw(true); }
+    else if (k === 'tabsheet') W().editTabs();
+    else if (k === 'rp'){ if (v !== 'tiles') detailed(); lib('view', { big:'rows', compact:'compact', tiles:'grid2' }[v]); lib('thumb', { big:'l', compact:'s', tiles:'m' }[v]); lib('acts', v === 'big' ? 'off' : 'show'); draw(true); }   // a big cover leaves no room for the edit buttons (one switch below brings them back)
+    else if (k === 'rs'){ W().songSize(v); draw(true); }
+    else if (k === 'rowlook') S().lookSheet('lib');
+  }
+  function changed(e){
+    var t = e.target, a = t.dataset.czs, i, v = t.checked;
+    if (t.dataset.czf != null && t.files && t.files[0]){ W().importFile(t.files[0], function(){ draw(true); }); t.value = ''; return; }
+    if (t.dataset.czp){ var o = {}; if (t.dataset.czp === 'acts'){ lib('acts', t.value); } else { o[t.dataset.czp] = t.value; if (t.dataset.czp === 'cover' && main.querySelector('[data-czs="rw:cover"]').checked === false){ detailed(); lib('thumb', 'm'); o.hide = false; } rowsSet(o); } draw(true); return; }
+    if (t.dataset.czm){ return; }
+    if (!a) return; i = a.indexOf(':'); var k = a.slice(0, i), x = a.slice(i + 1);
+    if (k === 'hdr') W().header(x);
+    else if (k === 'ptab') W().pageTab(x);
+    else if (k === 'tab'){ W().tabToggle(x); draw(true); }
+    else if (k === 'rw'){
+      if (x === 'cover'){ if (v) detailed(); lib('thumb', v ? 'm' : 'off'); rowsSet({ hide:!v }); }
+      else if (x === 'artist'){ lib('sub', v ? 'artist' : 'off'); rowsSet({ artist:v ? 'under' : 'off' }); }
+      else if (x === 'meta') lib('sub', v ? 'all' : 'artist');
+      else if (x === 'num') lib('num', v ? 'show' : 'off');
+      else if (x === 'acts') lib('acts', v ? 'show' : 'off');
+      else if (x === 'len') rowsSet({ len:v ? 'right' : 'off' });
+      else if (x === 'heart') rowsSet({ heart:v ? 'right' : 'off' });
+      else if (x === 'mood') rowsSet({ mood:v ? 'under' : 'off' });
+      draw(true);
+    }
+  }
+  function typed(e){
+    var t = e.target;
+    if (t.dataset.czn){ W().renamePage(t.dataset.czn, t.value); el.querySelector('h3').textContent = t.value.trim() || 'Page'; return; }
+    if (t.dataset.czm){ var M = PPMini.get(), k = t.dataset.czm; if (k === 'h') M.free.h = +t.value; else M.free.items[pickM][k] = +t.value; PPMini.set(M); t.nextElementSibling.textContent = t.value; freeSt.textContent = PPMini.rules(M.free, '.cz-mfree'); }
+  }
+  // A sheet opened over this page (tabs, order, looks) changed something: show it.
+  new MutationObserver(function(){ var s = document.getElementById('pw-sheet'); if (el && !el.hidden && s && s.hidden && !q && ['mini', 'tabs'].indexOf(el.dataset.page) >= 0) draw(true); }).observe(document.getElementById('pw-sheet') || body, { attributes:true, attributeFilter:['hidden'] });
+  document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('[data-cz-open]')) open(); });
+  window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && el && !el.hidden){ var s = document.getElementById('pw-sheet'); if (!s || s.hidden) back(); } });
+
+  window.PPCustomize = { open:open, close:close, back:back, isOpen:function(){ return !!el && !el.hidden; } };
 })();
 </script>
 <!-- The phone's Back button: closes the top-most layer, one per press (MainActivity calls window.ppBack) -->
@@ -59917,6 +60476,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
           HIST_LAYERS.forEach(function(id){ var e = document.getElementById(id); if (e && shown(e) && (!hl || above(e, hl))) hl = e; });
           if (hl && (!layer || above(hl, layer))){ history.back(); return did('history #' + hl.id); }
         }
+        if (layer && layer.id === 'pp-customize' && window.PPCustomize){ window.PPCustomize.back(); return did('customize'); }   // one page up, then out
         if (layer){ closeLayer(layer); return did('layer ' + (layer.id ? '#' + layer.id : layer.className)); }
         if (body.classList.contains('ls-open') || body.classList.contains('pw-editing')){
           escapeOnWindow(); return did('editor');
@@ -60876,20 +61436,20 @@ window.__ppTutDefine(function(CH, T){
 
   // ---------- 7. Look & layout ----------
   CH.push({ id: 'look', name: 'Look & layout', desc: 'Colors, backgrounds, Layout Studio, visualizers', restore: true,
-    cleanup: function(){ try { if (window.PPStudio) PPStudio.close(); } catch(e){globalThis.ppCaught&&ppCaught(e);} if (vis(find('#customize-modal', true))) click('#customize-done-btn'); },
+    cleanup: function(){ try { if (window.PPStudio) PPStudio.close(); } catch(e){globalThis.ppCaught&&ppCaught(e);} if (window.PPCustomize) PPCustomize.close(); },
     steps: [
       { say: 'Time to make it yours!', face: 'excited', pre: async function(ctx){ var h = document.documentElement; ctx.noHead = h.classList.contains('bl-nohead'); h.classList.remove('bl-nohead'); await T.tab('Library'); await T.demo(); T.playDemo(0); await T.sleep(300); await T.openPlayer(); } },
       { at: function(){ return T.menuOpen() ? '#customize-btn' : '#menu-btn'; }, say: 'Open the menu and tap **Customize**.',
         onTick: function(ctx){ if (T.menuOpen() && !ctx.sc){ ctx.sc = 1; T.scrollTo('#customize-btn'); } },
-        wait: function(){ return vis(find('#customize-modal', true)); },
+        wait: function(){ return vis(find('#pp-customize', true)); },
         doit: async function(){ await T.openMenu(); T.scrollTo('#customize-btn'); await T.sleep(200); click('#customize-btn'); } },
-      { at: '#customize-modal', say: 'Paint every part of the app! Pick an area, then give it a **color**, a **gradient**, or one of your own **pictures**.',
-        pre: async function(){ click('#customize-modal [data-p="bg"]'); await T.sleep(250); } },
-      { at: '#customize-modal', free: true, say: 'Try one!' },
-      { at: '#customize-modal [data-type="oled"]', say: 'Got an OLED screen? **OLED black** makes it deep, true black, and saves battery too!' },
+      { at: '#pp-customize .cz-grid', say: 'Every screen has its picture here. Tap one to change that screen, right on the screen itself!' },
+      { at: '#pp-customize .cz-quick', say: '**Style** has the colors, fonts and backgrounds. Paint every part of the app with a **color**, a **gradient**, or one of your own **pictures**.',
+        pre: async function(){ T.scrollTo('#pp-customize .cz-quick'); await T.sleep(250); } },
+      { at: '#pp-customize [data-type="oled"]', pre: async function(){ PPCustomize.open('style'); click('#pp-customize [data-p="bg"]'); await T.sleep(250); T.scrollTo('#pp-customize [data-type="oled"]'); await T.sleep(250); }, say: 'Got an OLED screen? **OLED black** makes it deep, true black, and saves battery too!' },
       { at: '#customize-button-color-row', free: true, say: 'Change the **button color** to match.' },
       { at: '#ls-edbar', face: 'excited', say: 'This is **Layout Studio**! Every screen is made of parts, and you choose how each one looks.',
-        pre: async function(){ click('#customize-done-btn'); await T.sleep(250); await T.closeLayers(); try { PPStudio.open(); } catch(e){globalThis.ppCaught&&ppCaught(e);} await T.sleep(500); } },
+        pre: async function(){ PPCustomize.close(); await T.sleep(250); await T.closeLayers(); try { PPStudio.open(); } catch(e){globalThis.ppCaught&&ppCaught(e);} await T.sleep(500); } },
       { at: '#ls-edbar [data-lb="presets"] || #ls-edbar', say: 'Pick a **preset** for a whole new look in one tap, then tweak any part you like.' },
       { at: '#viz-style-seg || #viz-sens-btn', free: true, say: 'Watch your music move with a **visualizer**! Pick one!',
         pre: async function(){ try { PPStudio.close(); } catch(e){globalThis.ppCaught&&ppCaught(e);} await T.sleep(300); await T.openMenu(); if (!vis(find('#viz-style-seg', true))) click('#viz-sens-btn'); await T.sleep(200); T.scrollTo('#viz-style-seg'); await T.sleep(250); } },
