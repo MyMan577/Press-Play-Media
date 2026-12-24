@@ -23874,7 +23874,57 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (shown === ppListShown) for (const [el, y] of spots) if (el.scrollTop !== y) el.scrollTop = y;
     ppListShown = shown;
   }
+  // What the Library shows, worked out in one place for the list itself (buildPlaylist) and for Pod mode's Library, so the
+  // two are always the same: the view (all, split tracks, a playlist), the opened group, the sort and the search box.
+  // key: the group to look in; left out, it is the one opened in the Library, and null is the list of groups itself.
+  //   list     the tracks shown. With br set and key null they are what the groups are made of (ppShownGroups)
+  //   context  what a tapped track plays on through: the same, before the search box narrowed it down
+  var ppListVer = 0;   // goes up whenever the Library is drawn again; var: the list can be drawn before this line is reached
+  function ppLibraryNow(key){
+    const view = effectiveView(), stems = view === STEMS_VIEW;
+    const pl = view !== '__all__' && !stems ? playlists.find(p => p.id === view) : null;
+    let list = tracks.map((_, i) => i).filter(i => ppTutKeep(tracks[i]));   // the tutorial can hide the user's own tracks (29c)
+    if (stems) list = list.filter(i => tracks[i].stem);
+    else if (view !== '__all__') list = orderIndicesForPlaylist(list.filter(i => (tracks[i].playlistIds||[]).includes(view)), pl);
+    else list = list.filter(i => !tracks[i].stem);
+    // Albums / Artists / Genres / Folders: either the list of groups, or the tracks of the one that was opened.
+    const br = ppBrowseActive(stems), own = key === undefined;
+    if (own) key = br ? br.key : null;
+    if (br && key != null){
+      const inGroup = list.filter(i => ppInGroup(tracks[i], br.mode, key));
+      if (inGroup.length) list = inGroup; else key = null;
+    }
+    if (br && key == null) return { stems, pl, br, key, list, context: list, sort: null, searching: false };
+    // Title/artist/duration sorts are a view over the saved order, never a
+    // rewrite of it, so "Default order" always brings the original back.
+    const sort = activeSortMode();
+    if (sort){
+      const cmp = sortCompareFor(sort);
+      list = list.slice().sort((a, b) => cmp(tracks[a], tracks[b]));
+    } else if (br && br.mode === 'albums'){
+      list = list.map((i, n) => [i, n]).sort((a, b) => ppAlbumOrder(tracks[a[0]], tracks[b[0]]) || (a[1] - b[1])).map(x => x[0]);
+    }
+    // Snapshot the ordered list before the search box narrows things down
+    // further - this is the actual queue a click should start playing
+    // through, so a track started mid-search still plays out the whole
+    // playlist afterward rather than just the search results.
+    const context = list.slice(), searching = trackSearchQuery.length > 0 && (own || key == null);
+    if (searching){
+      const words = trackSearchQuery.split(/\s+/);
+      list = list.filter(i => {
+        const t = tracks[i];
+        const hay = (t.title + ' ' + t.artist + ' ' + (window.__ppTagText ? window.__ppTagText(t.dbId) : '')).toLowerCase();
+        return words.every(w => hay.includes(w));
+      });
+    }
+    if (stems && stemSections){          // keep each song's stems together, groups in order of first appearance
+      const order = new Map(); list.forEach(i => { const k = stemKey(tracks[i]); if (!order.has(k)) order.set(k, order.size); });
+      list = list.map((i, n) => [i, n]).sort((a, b) => (order.get(stemKey(tracks[a[0]])) - order.get(stemKey(tracks[b[0]]))) || (a[1] - b[1])).map(x => x[0]);
+    }
+    return { stems, pl, br, key, list, context, sort, searching };
+  }
   function buildPlaylist(){
+    ppListVer = (ppListVer || 0) + 1;
     if (window.__ppOnChange) window.__ppOnChange();
     if (selectMode){
       for (const st of [...selectedTracks]) if (!tracks.includes(st)) selectedTracks.delete(st);
@@ -23890,50 +23940,13 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       return;
     }
 
-    let indices = tracks.map((_, i) => i);
-    indices = indices.filter(i => ppTutKeep(tracks[i]));   // the tutorial can hide the user's own tracks (29c)
-    const filteringByPlaylist = curView !== '__all__';
-    const activePl = (filteringByPlaylist && !stemsView) ? playlists.find(p => p.id === curView) : null;
-    if (stemsView){
-      indices = indices.filter(i => tracks[i].stem);
-    } else if (filteringByPlaylist){
-      indices = indices.filter(i => (tracks[i].playlistIds||[]).includes(curView));
-      indices = orderIndicesForPlaylist(indices, activePl);
-    } else {
-      indices = indices.filter(i => !tracks[i].stem);
-    }
-    // Albums / Artists / Genres / Folders: either the list of groups, or the tracks of the one that was opened.
-    const br = ppBrowseActive(stemsView);
-    if (br && br.key != null){
-      const inGroup = indices.filter(i => ppInGroup(tracks[i], br.mode, br.key));
-      if (inGroup.length) indices = inGroup; else br.key = null;   // the group is gone (its last track was removed)
-    }
+    const lib = ppLibraryNow(), br = lib.br, activePl = lib.pl, sortMode = lib.sort, searching = lib.searching;
+    const filteringByPlaylist = curView !== '__all__', indices = lib.list, contextIndices = lib.context;
+    if (br) br.key = lib.key;   // (null when the opened group is gone: its last track was removed)
     if (br && br.key == null){ selectContextIndices = []; dragScopeIndices = []; markActiveSort(); ppRenderGroups(indices, br.mode); return; }
-    // Snapshot the playlist-ordered indices before the search box narrows
-    // things down further - this is the actual queue a click should start
-    // playing through, so a track started mid-search still plays out the
-    // whole playlist afterward rather than just the search results.
-    // Title/artist/duration sorts are a view over the saved order, never a
-    // rewrite of it, so "Default order" always brings the original back.
-    const sortMode = activeSortMode();
-    if (sortMode){
-      const cmp = sortCompareFor(sortMode);
-      indices = indices.slice().sort((a, b) => cmp(tracks[a], tracks[b]));
-    } else if (br && br.mode === 'albums'){
-      indices = indices.map((i, n) => [i, n]).sort((a, b) => ppAlbumOrder(tracks[a[0]], tracks[b[0]]) || (a[1] - b[1])).map(x => x[0]);
-    }
     markActiveSort();
-    const contextIndices = indices.slice();
     selectContextIndices = contextIndices;
     if (br) playlistEl.appendChild(ppGroupHeader(br, contextIndices));
-    const searching = trackSearchQuery.length > 0;
-    if (searching){
-      indices = indices.filter(i => {
-        const t = tracks[i];
-        const hay = (t.title + ' ' + t.artist + ' ' + (window.__ppTagText ? window.__ppTagText(t.dbId) : '')).toLowerCase();
-        return trackSearchQuery.split(/\s+/).every(w => hay.includes(w));
-      });
-    }
 
     trackCount.textContent = stemsView
       ? `${indices.length}${searching ? ' of ' + tracks.filter(t => t.stem).length : ''} split track${indices.length!==1?'s':''}`
@@ -23956,10 +23969,6 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     // Reordering by drag needs a stable, unambiguous list of positions -
     // that holds for the full library or a single playlist, just not
     // while a text search is narrowing things down.
-    if (stemsView && stemSections){          // keep each song's stems together, groups in order of first appearance
-      const order = new Map(); indices.forEach(i => { const k = stemKey(tracks[i]); if (!order.has(k)) order.set(k, order.size); });
-      indices = indices.map((i, n) => [i, n]).sort((a, b) => (order.get(stemKey(tracks[a[0]])) - order.get(stemKey(tracks[b[0]]))) || (a[1] - b[1])).map(x => x[0]);
-    }
     let lastStemKey = null, stemSecHidden = false;
     const dragEnabled = !searching && !sortMode && !stemsView && !br;
     dragScopeIndices = indices;
@@ -25544,6 +25553,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     tracks: () => tracks,
     // Home's Folders and New widgets: where each file sits, and what waits in New on this phone
     trackFolder: t => ppTrackFolder(t),
+    // The Library as it is set right now, for Pod mode. key null: its list, or its groups when it is browsed by album, artist...;
+    // a group's key: that group's tracks. queue is what a tap plays on through, as in the Library itself.
+    library: key => {
+      const l = ppLibraryNow(key);
+      if (l.br && l.key == null) return { list: [], queue: [], groups: key == null ? ppShownGroups(ppBuildGroups(l.list, l.br.mode)).map(g => ({ key: g.key, name: g.name })) : [] };
+      return { list: l.list, queue: l.context, sort: l.sort, groups: null };
+    },
+    libraryVersion: () => ppListVer,   // another number: ask again
     found: () => ppFoundList(),
     openFound: () => ppFoundShow(),
     takeFound: entries => ppFoundTake(entries, true),   // add these to the library
@@ -27207,8 +27224,10 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       : tracks.map((_, i) => i).filter(i => !tracks[i].stem);
   }
   function sortCompareFor(mode){
-    if (mode === 'title') return (a,b) => a.title.localeCompare(b.title, undefined, {sensitivity:'base'});
-    if (mode === 'artist') return (a,b) => a.artist.localeCompare(b.artist, undefined, {sensitivity:'base'});
+    // One collator for the whole sort: the same order as localeCompare, many times quicker on a long library
+    const word = new Intl.Collator(undefined, {sensitivity:'base'}).compare;
+    if (mode === 'title') return (a,b) => word(a.title, b.title);
+    if (mode === 'artist') return (a,b) => word(a.artist, b.artist);
     return (a,b) => (a.duration||0) - (b.duration||0);
   }
 
@@ -30451,14 +30470,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       x.classList.toggle('active', on); x.setAttribute('aria-selected', on ? 'true' : 'false');
     });
   }
+  function ppShownGroups(all){   // the groups the search box leaves
+    if (!trackSearchQuery) return all;
+    const ws = trackSearchQuery.split(/\s+/);
+    return all.filter(g => { const hay = (g.name + ' ' + g.sub).toLowerCase(); return ws.every(w => hay.includes(w)); });
+  }
   function ppRenderGroups(indices, mode){
     const words = { albums: 'album', artists: 'artist', genres: 'genre', folders: 'folder' }[mode];
-    let groups = ppBuildGroups(indices, mode);
-    const total = groups.length;
-    if (trackSearchQuery){
-      const ws = trackSearchQuery.split(/\s+/);
-      groups = groups.filter(g => { const hay = (g.name + ' ' + g.sub).toLowerCase(); return ws.every(w => hay.includes(w)); });
-    }
+    const all = ppBuildGroups(indices, mode), total = all.length, groups = ppShownGroups(all);
     trackCount.textContent = (trackSearchQuery ? groups.length + ' of ' : '') + total + ' ' + words + (total === 1 ? '' : 's');
     if (!groups.length){
       const empty = document.createElement('div');
@@ -63145,6 +63164,10 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     return o.sort(function(a, b){ return last(a) - last(b) || word(a.name, b.name); });
   }); }
   function ofList(id){ return kept('pl' + id, function(){ var o = []; T().forEach(function(t, i){ if ((t.playlistIds || []).indexOf(id) >= 0) o.push(i); }); var s = A.orderFor ? A.orderFor(o, id) : o; return Array.isArray(s) ? s : o; }); }
+  // The app's Library as it is set now, asked for again only when the app has drawn it again
+  var libAt = {}, libV = '';
+  function lib(a){ var v = A.libraryVersion() + ':' + sig(), k = a == null ? '' : 'k' + a; if (v !== libV){ libAt = {}; libV = v; } return libAt[k] || (libAt[k] = A.library(a == null ? null : a)); }
+  function libTop(){ stack.forEach(function(e){ if (e.id === 'lib'){ e.sel = 1; e.off = 0; } }); }   // sorted or filtered anew: back to the first song
   function likedId(){ try { return localStorage.getItem('ppLikedPl') || ''; } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; } }
 
   function start(i, list){
@@ -63152,11 +63175,20 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     A.play(i, list.slice()); target = i;
     push(t.kind === 'video' ? 'video' : 'now');
   }
-  function songs(list, side){ return list.map(function(i){ var t = T()[i] || {}; return { name:t.title || 'Untitled', side:side ? side(t, i) : t.kind === 'video' ? 'Video' : '', song:i, act:function(){ start(i, list); } }; }); }
+  function songs(list, side, queue){ return list.map(function(i){ var t = T()[i] || {}; return { name:t.title || 'Untitled', side:side ? side(t, i) : t.kind === 'video' ? 'Video' : '', song:i, act:function(){ start(i, queue || list); } }; }); }
   function go(name, id, arg, side){ return { name:name, side:side || '>', act:function(){ push(id, arg, name); } }; }
   function choice(name, list, now, set){ var at = list.indexOf(now), s = String(at < 0 ? now : list[at]); return { name:name, side:s.length > 12 ? s.slice(0, 11) + '..' : s, act:function(){ set(list[(at + 1) % list.length]); } }; }
   function onoff(name, on, set){ return choice(name, ['Off', 'On'], on ? 'On' : 'Off', function(v){ set(v === 'On'); }); }
   function mine(name, key){ return onoff(name, !!P[key], function(v){ P[key] = v; save(); }); }
+  // The Library opens on its first song, with Sort and filter one step above it.
+  function libraryRow(){ return { name:'Library', side:'>', act:function(){ push('lib', null, 'Library'); top().sel = 1; render(); } }; }
+  function shown(o){ var m = /^(.*) \((\d+)\)$/.exec(o.textContent.trim()); return { name:m ? m[1] : o.textContent.trim(), n:m ? m[2] : '' }; }   // "Name (12)"
+  // A row of the Library's own buttons, one of them active, as a choice
+  function buttons(name, list){
+    var b = [].slice.call(list); if (!b.length) return null;
+    var l = b.map(function(x){ return x.textContent.replace(/ order$| \(.*$/, '').trim(); }), i = b.findIndex(function(x){ return x.classList.contains('active'); });
+    return choice(name, l, l[Math.max(0, i)], function(v){ b[l.indexOf(v)].click(); libTop(); });
+  }
   // A switch or a list of the app's own settings, used through its own control: null where this phone does not have it.
   function sw(name, id){ var c = $(id); return c ? onoff(name, c.checked, function(){ c.click(); }) : null; }
   function pick(name, id, short){
@@ -63220,7 +63252,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
 
   // ---------- the lists ----------
   var LISTS = {
-    main:function(){ return [go('Home', 'home'), go('Music', 'music'), go('Videos', 'videos'), go('Search', 'letters'), go('Sound', 'sound'), go('Add music', 'add'), go('Settings', 'settings'),
+    main:function(){ return [go('Home', 'home'), libraryRow(), go('Music', 'music'), go('Videos', 'videos'), go('Search', 'letters'), go('Sound', 'sound'), go('Add music', 'add'), go('Settings', 'settings'),
       { name:'Shuffle songs', side:'', act:function(){ var q = all('audio').slice(); if (!q.length) return say('No songs yet'); for (var i = q.length - 1; i > 0; i--){ var r = Math.floor(Math.random() * (i + 1)), x = q[i]; q[i] = q[r]; q[r] = x; } start(q[0], q); } }].concat(song() ? [go('Now playing', 'now')] : []); },
     home:function(){ return (song() ? [{ name:'Continue', side:clock(time().t), act:function(){ push(song().kind === 'video' ? 'video' : 'now'); } }] : []).concat([go('Recently played', 'recent'), go('Recently added', 'newest'), go('Most played', 'most'), go('Liked songs', 'pl', likedId() || '-')]); },
     recent:function(){ var at = {}; T().forEach(function(t, i){ at[t.dbId] = i; }); return songs((H.history ? H.history() : []).map(function(h){ return at[h.id]; }).filter(function(i){ return i != null; })); },
@@ -63228,6 +63260,20 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     most:function(){ var p = plays(), t = T(), l = t.map(function(x, i){ return i; }).filter(function(i){ return count(p[t[i].dbId]) > 0; }).sort(function(a, b){ return count(p[t[b].dbId]) - count(p[t[a].dbId]); }).slice(0, 50); return songs(l, function(x){ return String(count(p[x.dbId])); }); },
     music:function(){ return [go('Playlists', 'playlists'), go('Artists', 'by', 'artist'), go('Albums', 'by', 'album'), go('Songs', 'songs'), go('Genres', 'by', 'genre'), go('Folders', 'by', 'folder')]; },
     songs:function(){ return songs(all('audio')); },
+    // The app's own Library: its list, order and filters, or its albums, artists, genres or folders. a: the group that is open
+    lib:function(a){
+      if (!T().length) return [];
+      var L = lib(a), l = L.groups ? L.groups.map(function(g){ return go(g.name, 'lib', g.key); }) : songs(L.list, L.sort === 'duration' ? function(t){ return t.duration ? clock(t.duration) : ''; } : null, L.queue);
+      return a != null ? l : [go('Sort and filter', 'libset')].concat(l.length ? l : [{ name:'Nothing here', side:'', act:function(){} }]);
+    },
+    libset:function(){
+      var s = $('playlist-view-select'), row = $('browse-row'), q = $('track-search'), at = s && s.options[s.selectedIndex], l = [];
+      if (at && s.options.length > 1) l.push(go('Show', 'libview', null, shown(at).name.slice(0, 14)));
+      l.push(buttons('Browse by', row && row.classList.contains('active') ? row.querySelectorAll('[data-browse]') : []), buttons('Sort by', document.querySelectorAll('#sort-dropdown [data-sort]:not([data-sort="manual"])')));
+      if (q && q.value.trim()) l.push({ name:'Clear search', side:q.value.trim().slice(0, 14), act:function(){ q.value = ''; q.dispatchEvent(new Event('input', { bubbles:true })); libTop(); } });
+      return l;
+    },
+    libview:function(){ var s = $('playlist-view-select'); return [].map.call(s.options, function(o, i){ var v = shown(o); return { name:v.name, side:i === s.selectedIndex ? 'On' : v.n, act:function(){ s.value = o.value; s.dispatchEvent(new Event('change', { bubbles:true })); libTop(); } }; }); },
     videos:function(){ return songs(all('video'), function(t){ return t.duration ? clock(t.duration) : ''; }); },
     playlists:function(){ return A.playlists().filter(function(p){ return !p.libOnly; }).map(function(p){ return go(p.name, 'pl', p.id); }); },
     pl:function(a){ return songs(ofList(a)); },
@@ -63257,7 +63303,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     presets:function(){ return [].slice.call(document.querySelectorAll('#eq-preset-row [data-eq-preset]')).filter(function(b){ return !/^\ud83d\udd12/.test(b.textContent.trim()); }).map(function(b){ return { name:b.textContent.trim(), side:b.classList.contains('active') ? 'On' : '', act:function(){ b.click(); } }; }); },
     add:function(){ return [{ name:'Files', side:'', act:function(){ click('add-files-btn'); } }, { name:'Folder', side:'', act:function(){ click('add-folder-btn'); } }].concat(window.PPNative && PPNative.enabled ? [{ name:'Scan this phone', side:'', act:function(){ click('add-device-btn'); } }] : [], A.found().length ? [go('New on this phone', 'found', null, String(A.found().length))] : []); },
     found:function(){ var f = A.found(); return (f.length ? [{ name:'Add them all', side:String(f.length), act:function(){ A.takeFound(f.slice()); say('Added'); back(); } }] : []).concat(f.map(function(x){ return { name:x.title || x.name, side:x.kind === 'video' ? 'Video' : 'Add', act:function(){ A.takeFound([x]); say('Added'); } }; })); },
-    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), choice('Screen color', Object.keys(SCREENS), screenName(), function(v){ P.scr = SCREENS[v] === skin() ? '' : v; save(); dress(); }), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave Pod mode', 'note', 'leave')]; },
+    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), choice('Screen color', Object.keys(SCREENS), screenName(), function(v){ P.scr = SCREENS[v] === skin() ? '' : v; save(); dress(); }), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library settings', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave Pod mode', 'note', 'leave')]; },
     wheel:function(){ return [choice('Wheel speed', ['Slow', 'Normal', 'Fast'], P.speed, function(v){ P.speed = v; save(); }), mine('Wheel clicks', 'clicks'), mine('Vibrate', 'vib'), choice('Hold center for', ['Options', 'Seek', 'Screen'], P.hold, function(v){ P.hold = v; save(); }), choice('Wheel side', ['Right', 'Left'], P.side, function(v){ P.side = v; save(); place(); }), mine('Touch screen', 'touch')]; },
     playback:function(){ var x = $('xf-mode'); return [shuffleRow(), repeatRow(), pick('Between songs', 'xf-mode'), x && x.value === 'crossfade' ? dial('Crossfade', 'fade') : null, sw('Keep my place', 'remember-position-toggle'), sw('Even loudness', 'rg-toggle'), sw('Hi-res output', 'hires-toggle'), sw('Upconvert 16-bit', 'up16-toggle'), sw('USB DAC direct', 'bitperfect-toggle'), pick('Audio decoder', 'adec-select')]; },
     picture:function(){ return [choice('Picture shape', ['Fit', 'Fill'], P.fit, function(v){ P.fit = v; save(); }), mine('Subtitles', 'subs'), dial('Latency', 'latency'), sw('Lossless latency', 'lossless-latency-toggle'), pick('Video decoder', 'vdec-select')]; },
@@ -63286,7 +63332,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
   // (one object a song) and only the rows on screen become HTML.
   var rowsAt = null, rowsKey = '';
   function rows(){
-    var e = top(), k = e.id === 'songs' || e.id === 'videos' || e.id === 'group' || e.id === 'by' ? e.id + '\n' + e.arg + sig() : '';
+    var e = top(), k = e.id === 'lib' ? 'lib\n' + (e.arg == null ? '' : 'k' + e.arg) + '\n' + A.libraryVersion() + sig() : e.id === 'songs' || e.id === 'videos' || e.id === 'group' || e.id === 'by' ? e.id + '\n' + e.arg + sig() : '';
     if (k && k === rowsKey) return rowsAt;
     rowsAt = (LISTS[e.id] ? LISTS[e.id](e.arg) : []).filter(Boolean); rowsKey = k; return rowsAt;
   }
@@ -63642,7 +63688,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
   // ---------- going in and out ----------
   function begin(){
     if (!el) build();
-    P.on = true; ROOT.classList.add('pp-pod'); el.hidden = false; stack = [{ id:'main', sel:1 }]; mode = 'time'; msg = '';
+    P.on = true; ROOT.classList.add('pp-pod'); el.hidden = false; stack = [{ id:'main', sel:2 }]; mode = 'time'; msg = '';   // (on Music)
     if (song() && playing()) stack.push({ id:'now', sel:0 });
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
     dress(); place();
