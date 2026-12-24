@@ -36143,9 +36143,49 @@ async function ppMp4Chapters(blob){
     const A = window.__ppApi;
     return on && !body.hasAttribute('data-pl-player') && !(A && A.sel && A.sel.active()) && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   };
-  // One slide: the pane slides out, apply() switches what it shows, the pane slides in from the other side.
+  // One slide: the page you leave and the page you go to move together, side by side, like one strip. The browser keeps
+  // a picture of the old page (a view transition), so it stays on screen while apply() builds the new one, and both are
+  // then moved by the graphics chip. (The old page used to leave first, over an empty screen, and the new one was nearly
+  // in place by its third frame: it read as a snap.) The look is in pp-refined.css, "sliding between pages".
   // dir: 1 = going forward (new page comes from the right), -1 = going back.
+  let slideVT = null;                                          // the slide on screen: { vt, applied }
   function slideRun(dir, outEl, apply, inElFn){
+    window.__ppSliding = performance.now();                    // pp-refined.js: no second entrance on top of the slide
+    if (!document.startViewTransition) return slideTurns(dir, outEl, apply, inElFn);
+    const root = document.documentElement, me = { vt: null, applied: false }, named = [];
+    const name = (el, n) => { el.style.viewTransitionName = n; named.push(el); };
+    if (slideVT){ const o = slideVT; o.vt.skipTransition(); o.clean(); }     // a new tap or swipe takes over at once
+    slideVT = me; slideBusy = true;
+    me.clean = () => { named.forEach(el => { el.style.viewTransitionName = ''; }); named.length = 0; };
+    // what sits over the pages (tab bar, mini-player, messages) stays put and on top
+    document.querySelectorAll('body > *, #app > *').forEach((el, i) => {
+      if (el === outEl || el.id === 'main' || el.id === 'app' || !el.offsetWidth || /^(sidebar|pl-home|pw-page)$/.test(el.id)) return;
+      const cs = getComputedStyle(el);
+      if (cs.position === 'fixed' && cs.visibility === 'visible' && +cs.zIndex > 30) name(el, 'pp-over-' + i);
+    });
+    name(outEl, 'pp-page');
+    root.classList.add('pp-slide'); root.style.setProperty('--slide', dir);
+    me.vt = document.startViewTransition(() => {
+      outEl.style.viewTransitionName = '';
+      me.applied = true;
+      try { apply(); }
+      finally {
+        const inEl = inElFn(); if (inEl && slideVT === me) name(inEl, 'pp-page');
+        if (slidePending){ const f = slidePending; slidePending = null; setTimeout(f, 0); }
+      }
+    });
+    const quiet = () => {};                                    // cut short by the next slide, or the app left the screen
+    me.vt.ready.catch(quiet);
+    me.vt.updateCallbackDone.catch(e => { if (typeof ppCaught === "function") ppCaught(e); });
+    const done = () => {
+      if (slideVT !== me) return;
+      me.clean(); slideVT = null; slideBusy = false;
+      root.classList.remove('pp-slide');
+    };
+    me.vt.finished.then(done, done);
+  }
+  // Without view transitions (an old WebView): out, then in.
+  function slideTurns(dir, outEl, apply, inElFn){
     slideBusy = true;
     const prevOverflow = body.style.overflowX; body.style.overflowX = 'hidden';
     const done = () => {
@@ -36154,14 +36194,14 @@ async function ppMp4Chapters(blob){
     };
     const out = outEl.animate(
       [{ transform: 'translateX(0)', opacity: 1 }, { transform: 'translateX(' + (-dir * 100) + '%)', opacity: 0 }],
-      { duration: 150, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+      { duration: 180, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
     out.onfinish = () => {
       apply();
       const inEl = inElFn();
       if (!inEl || !inEl.animate){ out.cancel(); done(); return; }
       const inn = inEl.animate(
         [{ transform: 'translateX(' + (dir * 100) + '%)', opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }],
-        { duration: 230, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        { duration: 340, easing: 'cubic-bezier(.25,.5,.2,1)' });
       out.cancel();
       inn.onfinish = inn.oncancel = done;
     };
@@ -36169,7 +36209,7 @@ async function ppMp4Chapters(blob){
   function slideTo(v){
     if (v === view){ setView(v); return; }
     const outEl = tabPane(view);
-    if (slideBusy){ slidePending = () => { if (v !== view) slideTo(v); }; return; }
+    if (slideBusy && !(slideVT && slideVT.applied)){ slidePending = () => { if (v !== view) slideTo(v); }; return; }
     if (!canSlide() || !outEl || !outEl.animate){ setView(v); return; }
     slideRun(TAB_ORDER.indexOf(v) > TAB_ORDER.indexOf(view) ? 1 : -1, outEl, () => setView(v), () => tabPane(v));
   }
@@ -36219,7 +36259,7 @@ async function ppMp4Chapters(blob){
     const nx = list[cur + step];
     if (!nx) return true;
     const outEl = pg ? W.pageEl : tabPane(view);
-    const anim = canSlide() && !slideBusy && outEl && outEl.animate;
+    const anim = canSlide() && (!slideBusy || (slideVT && slideVT.applied)) && outEl && outEl.animate;
     if (nx.view){
       const go = () => { W.closePage(); if (nx.view === 'playlists'){ openPlId = null; plSelIds = null; } setView(nx.view); };
       if (!pg){ goTab(nx.view); return true; }
@@ -36243,7 +36283,7 @@ async function ppMp4Chapters(blob){
     document.addEventListener('touchstart', e => {
       ok = false;
       if (e.ppNoTabSwipe) return;                               // a fidget took this touch (pp-widgets-fidgets.js)
-      if (e.touches.length !== 1 || !canSlide() || slideBusy) return;
+      if (e.touches.length !== 1 || !canSlide() || (slideBusy && !(slideVT && slideVT.applied))) return;
       if (blocked(e.target)) return;
       ok = true; tx = e.touches[0].clientX; ty = e.touches[0].clientY; tt = performance.now();
     }, { passive: true });
@@ -41712,7 +41752,7 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
   html:has(body.pp-refined), body.pp-refined{ font-family:'Plus Jakarta Sans','Inter',-apple-system,'Segoe UI',Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
   body.pp-refined{ --line:var(--g-2b2d35,#2b2d35); --r-line:rgba(255,255,255,.09); --r-line-strong:rgba(255,255,255,.14);
     --r-card:linear-gradient(180deg,var(--g-1d1f26,#1d1f26) 0%,var(--g-16171c,#16171c) 100%); --r-shadow:0 1px 0 rgba(255,255,255,.05) inset, 0 12px 32px -12px rgba(0,0,0,.65);
-    --r-spring:cubic-bezier(.3,1.45,.45,1); --r-ease:cubic-bezier(.2,.8,.2,1); }
+    --r-spring:cubic-bezier(.3,1.45,.45,1); --r-ease:cubic-bezier(.25,.5,.2,1); }
   body.pp-refined .ph-app-title{ font-size:24px; font-weight:800; letter-spacing:-.025em; }
   body.pp-refined #sidebar-header h1{ font-size:20px; font-weight:800; letter-spacing:-.02em; padding-right:110px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   body.pp-refined .ph-sec-head h2{ font-size:18px; font-weight:750; letter-spacing:-.015em; }
@@ -41830,6 +41870,20 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
   @starting-style{
     body.pp-refined.player-layout[data-pl-player] #pl-back, body.pp-refined.player-layout[data-pl-player] #menu-btn, body.pp-refined.player-layout[data-pl-player] #immersive-btn{ opacity:0; scale:.5; }
   }
+
+  /* the music page comes up from further down (a video keeps to a short rise: its picture is drawn by Android, which does not move with the page) */
+  body.pp-refined.player-layout:not(.pl-video):not([data-pl-player]) #main{ translate:0 32%; transition-duration:.28s, .34s, 0s; transition-delay:0s, 0s, .34s; }
+  @starting-style{ body.pp-refined.player-layout:not(.pl-video)[data-pl-player] #main{ opacity:0; translate:0 32%; } }
+
+  /* sliding between pages (slideRun in player-layout.js): the old page and the new one side by side; all else stays put */
+  html.pp-slide::view-transition{ pointer-events:none; }
+  html.pp-slide::view-transition-group(*), html.pp-slide::view-transition-new(*){ animation:none; }
+  html.pp-slide::view-transition-old(*){ animation:none; display:none; }
+  html.pp-slide::view-transition-image-pair(pp-page){ isolation:auto; }
+  html.pp-slide::view-transition-old(pp-page){ display:block; mix-blend-mode:normal; animation:pp-slide-out .38s cubic-bezier(.3,.35,.15,1) both; }
+  html.pp-slide::view-transition-new(pp-page){ mix-blend-mode:normal; animation:pp-slide-in .38s cubic-bezier(.3,.35,.15,1) both; }
+  @keyframes pp-slide-out{ to{ transform:translateX(calc(var(--slide) * -100%)); } }
+  @keyframes pp-slide-in{ from{ transform:translateX(calc(var(--slide) * 100%)); } }
 
   /* tab bar and mini-player slide away and back instead of blinking */
   body.pp-refined.player-layout #pl-tabbar{ transition:translate .42s var(--r-ease), opacity .25s, display .32s allow-discrete; }
@@ -42825,13 +42879,13 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   // The little entrance motions, run with the Web Animations API. Restarting a CSS class needed a forced re-layout
   // for every element (a long stall before a list could start moving); these start without one, and only touch
   // opacity and movement, so the phone's GPU runs them even while the page script is busy.
-  var OUT = 'cubic-bezier(.2,.8,.2,1)';
+  var OUT = 'cubic-bezier(.25,.5,.2,1)';   // starts gently: (.2,.8,.2,1) was half done after two frames, which read as a snap
   var FX = {
     'pp-r-in':   [[{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }], 380],
     'pp-r-stag': [[{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }], 420],
     'pp-r-rise': [[{ opacity: 0, translate: '0 24px', scale: '.96' }, { opacity: 1, translate: '0 -3px', scale: '1.01', offset: .7 }, { opacity: 1, translate: '0 0', scale: '1' }], 550],
-    'pp-r-fwd':  [[{ opacity: 0, translate: '30px 0' }, { opacity: 1, translate: '0 0' }], 340],
-    'pp-r-back': [[{ opacity: 0, translate: '-30px 0' }, { opacity: 1, translate: '0 0' }], 340],
+    'pp-r-fwd':  [[{ opacity: 0, translate: '30% 0' }, { opacity: 1, translate: '0 0' }], 400],
+    'pp-r-back': [[{ opacity: 0, translate: '-30% 0' }, { opacity: 1, translate: '0 0' }], 400],
     'pp-r-pop':  [[{ scale: '.55', opacity: .2, rotate: '-25deg' }, { scale: '1.14', opacity: 1, rotate: '0deg', offset: .6 }, { scale: '1', opacity: 1, rotate: '0deg' }], 380],
     'pp-r-swap': [[{ opacity: 0, translate: '0 7px' }, { opacity: 1, translate: '0 0' }], 320],
     'pp-r-zin':  [[{ scale: '.8', opacity: .5 }, { scale: '1', opacity: 1 }], 500],
@@ -42864,6 +42918,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   }
   function onView(){
     if (!body.classList.contains('pp-refined') || !body.classList.contains('player-layout')) return;
+    if (performance.now() - (window.__ppSliding || -1e4) < 900) return;   // the page is sliding in already
     var v = body.dataset.plView;
     requestAnimationFrame(function(){ requestAnimationFrame(function(){   // after the screen has rendered
       if (v === 'home' || v === 'playlists'){
@@ -43036,7 +43091,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       if (el.__ppA) el.__ppA.cancel();
       var small = { opacity: 0, transform: 'scale(.55)' }, full = { opacity: 1, transform: 'none' };
       el.__ppA = open
-        ? el.animate([small, { opacity: 1, offset: .45 }, full], { duration: 460, easing: OUT })
+        ? el.animate([small, { opacity: 1, offset: .45 }, full], { duration: 500, easing: OUT })
         : el.animate([full, { opacity: 1, offset: .3 }, small], { duration: 320, easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' });
       if (!open) el.__ppA.onfinish = function(){ this.cancel(); };
     };
@@ -43087,7 +43142,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     st.transformOrigin = t[0] + 'px ' + t[1] + 'px'; st.visibility = 'visible';
     if (body.classList.contains('pl-video')) st.backgroundColor = '#000';
     var a = mAnim = opening
-      ? mainEl.animate([small, { opacity: 1, offset: .4 }, full], { duration: 480, easing: OUT })
+      ? mainEl.animate([small, { opacity: 1, offset: .4 }, full], { duration: 520, easing: OUT })
       : mainEl.animate([full, { opacity: 1, offset: .35 }, small], { duration: 360, easing: 'cubic-bezier(.4,0,.8,.4)' });
     a.onfinish = a.oncancel = function(){
       if (mAnim !== a) return;
@@ -43732,6 +43787,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 
   /* pages the user made */
   #pw-page{ display:none; }
+  .pw-page-out{ display:none; } body[data-tb="hidden"]:not(.pw-editing) .pw-page-out{ display:grid; place-items:center; width:46px; height:46px; margin:-8px 0 4px 12px; padding:0; border:0; background:none; color:var(--text); } .pw-page-out svg{ width:24px; height:24px; }
   body.player-layout[data-pw-page] #pw-page{
     display:block; position:fixed; left:0; right:0; top:0; z-index:31; overflow-y:auto; overflow-x:hidden; background:var(--bg);
     bottom:calc(var(--pl-bar) + env(safe-area-inset-bottom, 0px));
@@ -52428,6 +52484,8 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     openPageId = id; body.setAttribute('data-pw-page', id);
     renderPage(); pageEl.scrollTop = 0; syncTabs();
   }
+  // With the tab bar hidden, an arrow at the top leads out (CSS shows it only then)
+  pageEl.addEventListener('click', function(e){ if (e.target.closest('.pw-page-out') && window.ppBack) window.ppBack(); });
   function closePage(){
     if (!openPageId) return;
     openPageId = null; body.removeAttribute('data-pw-page'); pageEl.innerHTML = ''; pageEl.style.background = ''; syncTabs(); poWake();
@@ -52437,7 +52495,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     if (openPageId === POMO_ID){ pageBg(); pomoPage(pageEl); poWake(); return; }   // Press Play Pendulum (pp-widgets-pendulum.js)
     var top = pageEl.scrollTop;
     var editingThis = editing === 'page:' + openPageId, empty = !(L.zones['page:' + openPageId] || []).length;
-    pageEl.innerHTML = renderZone('page:' + openPageId, null) +
+    pageEl.innerHTML = (editingThis ? '' : '<button type="button" class="pw-page-out" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>') + renderZone('page:' + openPageId, null) +
       (empty && !editingThis ? '<div class="pw-page-empty">' + svg('page') + '<b>This page is empty</b><span>Long-press an empty spot here, or use Your pages in Customize, to add a clock, buttons, rows of videos and more.</span></div>' : '');
     pageEl.scrollTop = top; pageBg();
     if (kit()) kit().observe(pageEl);
@@ -61492,9 +61550,13 @@ body.cz-open :is(#pl-tabbar, #tb-grip){ visibility:hidden; }
     back2 = false; stack = page && page !== 'home' ? ['home', page] : ['home']; el.hidden = false; body.classList.add('cz-open'); draw();
   }
   function close(){ if (!el || el.hidden) return; giveBack(); el.hidden = true; body.classList.remove('cz-open'); main.innerHTML = ''; stack = []; q = ''; }
-  function back(){ if (!el || el.hidden) return false; if (q || !el.querySelector('.cz-q').hidden){ q = ''; draw(); } else if (stack.length > 1){ stack.pop(); draw(); } else close(); return true; }
+  function back(){ if (!el || el.hidden) return false; if (q || !el.querySelector('.cz-q').hidden){ q = ''; draw(); } else if (stack.length > 1){ stack.pop(); draw(); } else { close(); goWas(); } return true; }
   // The editor on a real screen closes this page by itself once it can start; when it is done, this comes back.
-  function edit(z){ var from = stack.slice(); W().edit(z); if (el.hidden) back2 = from; }
+  // Leaving Customize after that goes back to the screen (or the player) it was opened from, not to the one that was edited.
+  var was = null;
+  function whereWas(){ if (was) return; var t = document.querySelector('#pl-tabbar button.active'), k = K(); was = { tab:t && (t.dataset.pwTab ? '[data-pw-tab="' + t.dataset.pwTab + '"]' : t.dataset.plView ? '[data-pl-view="' + t.dataset.plView + '"]' : ''), player:!!(k && k.playerOpen && k.playerOpen()) }; }
+  function goWas(){ var w = was, k = K(); was = null; if (!w) return; var t = w.tab && document.querySelector('#pl-tabbar button' + w.tab); if (t && !t.classList.contains('active')) t.click(); if (w.player && k && k.openPlayer && !k.playerOpen()) k.openPlayer(); }
+  function edit(z){ var from = stack.slice(); whereWas(); W().edit(z); if (el.hidden) back2 = from; }
   window.addEventListener('ppeditend', function(){ var s = back2; back2 = false; if (!s) return; setTimeout(function(){ if (body.classList.contains('pw-editing')) return; open(); stack = s; draw(); }, 0); });
 
   function lib(k, v){ S().setOpt('lib', k, v); }
@@ -61513,12 +61575,12 @@ body.cz-open :is(#pl-tabbar, #tb-grip){ visibility:hidden; }
     if (k === 'go') go(v);
     else if (k === 'edit') edit(v);
     else if (k === 'bg'){ go('style'); var b = main.querySelector('.ppth-switch [data-p="bg"]'); if (b) b.click(); }
-    else if (k === 'newpage'){ var from = stack.slice(); W().newPage(function(){ if (el.hidden) back2 = from; }); }
+    else if (k === 'newpage'){ var from = stack.slice(); whereWas(); W().newPage(function(){ if (el.hidden) back2 = from; }); }
     else if (k === 'loading') window.PPLoaderStudio.open();
     else if (k === 'bubble') window.PPBeatBubble.open();
-    else if (k === 'set'){ close(); if (K() && K().playerOpen && K().playerOpen() && K().closePlayer) K().closePlayer(); W().run('settings'); setTimeout(function(){ if (window.__ppSettings) window.__ppSettings.open(v); }, 60); }
+    else if (k === 'set'){ was = null; close(); if (K() && K().playerOpen && K().playerOpen() && K().closePlayer) K().closePlayer(); W().run('settings'); setTimeout(function(){ if (window.__ppSettings) window.__ppSettings.open(v); }, 60); }
     else if (k === 'arr') W().arrangeSheet(v);
-    else if (k === 'openpage'){ close(); if (K() && K().closePlayer && K().playerOpen()) K().closePlayer(); W().openPage(v); }
+    else if (k === 'openpage'){ was = null; close(); if (K() && K().closePlayer && K().playerOpen()) K().closePlayer(); W().openPage(v); }
     else if (k === 'delpage'){ if (sure(t, a)){ W().deletePage(v); toast('Page deleted.'); back(); } }
     else if (k === 'export') W().exportFile();
     else if (k === 'import') main.querySelector('[data-czf]').click();
@@ -61615,7 +61677,7 @@ body.cz-open :is(#pl-tabbar, #tb-grip){ visibility:hidden; }
 .su-add{ display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:52px; border:0; background:none; color:var(--accent); font-size:14.500px; font-weight:650; } .su-add svg{ width:18px; height:18px; } .cz-hr .settings-switch{ margin-right:4px; }
 body.su-meas #pp-customize{ z-index:1; } body.su-meas.cz-open #main{ visibility:visible; }
 /* what you see when it happens */
-#su-msg{ position:fixed; z-index:100000; left:50%; top:calc(env(safe-area-inset-top, 0px) + 12px); display:flex; align-items:center; gap:14px; width:min(calc(100vw - 28px), 440px); box-sizing:border-box; min-height:58px; padding:9px 8px 9px 17px; border:1px solid var(--line); border-radius:calc(17px*var(--ui-round,1)); background:var(--bg-elev); color:var(--text); box-shadow:0 10px 34px rgba(0,0,0,.42); translate:-50% calc(-100% - 60px); visibility:hidden; transition:translate .28s cubic-bezier(.2,.8,.2,1), visibility 0s .28s; }
+#su-msg{ position:fixed; z-index:100000; left:50%; top:calc(env(safe-area-inset-top, 0px) + 64px); display:flex; align-items:center; gap:14px; width:min(calc(100vw - 28px), 440px); box-sizing:border-box; min-height:58px; padding:9px 8px 9px 17px; border:1px solid var(--line); border-radius:calc(17px*var(--ui-round,1)); background:var(--bg-elev); color:var(--text); box-shadow:0 10px 34px rgba(0,0,0,.42); translate:-50% calc(-100% - 110px); visibility:hidden; transition:translate .28s cubic-bezier(.2,.8,.2,1), visibility 0s .28s; }
 #su-msg.on{ translate:-50% 0; visibility:visible; transition:translate .28s cubic-bezier(.2,.8,.2,1); } #su-msg > svg{ flex:none; width:23px; height:23px; color:var(--accent); } #su-msg span{ flex:1; min-width:0; } #su-msg b{ display:block; font-size:14.500px; font-weight:650; } #su-msg small{ display:block; margin-top:2px; font-size:12.500px; line-height:1.35; color:var(--text-dim); } #su-msg button{ flex:none; min-height:42px; padding:0 13px; border:0; background:none; color:var(--accent); font:inherit; font-size:14.500px; font-weight:650; }
 @media (prefers-reduced-motion:reduce){ #su-msg, .su-card{ transition:none !important; } }
 @media (orientation:landscape) and (max-height:520px){ .su-card{ flex-basis:120px; } .su-swipe{ padding-left:calc(50% - 42px); padding-right:calc(50% - 42px); } .su-ph.big{ border-radius:17px; } .su-card{ border-radius:21px; } }
@@ -62195,9 +62257,12 @@ body.su-meas #pp-customize{ z-index:1; } body.su-meas.cz-open #main{ visibility:
         var qb = window.__ppQueueBoard;
         if (qb && qb.flipped && qb.flipped()){ qb.flip(false); return did('up next'); }
         var tabs = document.getElementById('pl-tabbar');
-        if (tabs && shown(tabs)){
+        // (Home counts even when the row of tabs has it scrolled out of sight, or the whole bar is hidden: a page of your own
+        // must never be a place with no way out.)
+        if (tabs && !body.hasAttribute('data-pl-player') && (shown(tabs) || body.getAttribute('data-tb') === 'hidden')){
           var on = tabs.querySelector('button.active'), home = tabs.querySelector('[data-pl-view="home"]');
-          if (on && home && on !== home && shown(home)){ home.click(); return did('home tab'); }
+          if (!home || getComputedStyle(home).display === 'none') home = [].find.call(tabs.querySelectorAll('button'), function(b){ return getComputedStyle(b).display !== 'none' && !b.hasAttribute('data-pw-tab'); });
+          if (home && on !== home){ home.click(); return did('home tab'); }
         }
       } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); }
       return did('') && false;

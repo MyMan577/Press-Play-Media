@@ -1085,7 +1085,7 @@
   html:has(body.pp-refined), body.pp-refined{ font-family:'Plus Jakarta Sans','Inter',-apple-system,'Segoe UI',Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
   body.pp-refined{ --line:var(--g-2b2d35,#2b2d35); --r-line:rgba(255,255,255,.09); --r-line-strong:rgba(255,255,255,.14);
     --r-card:linear-gradient(180deg,var(--g-1d1f26,#1d1f26) 0%,var(--g-16171c,#16171c) 100%); --r-shadow:0 1px 0 rgba(255,255,255,.05) inset, 0 12px 32px -12px rgba(0,0,0,.65);
-    --r-spring:cubic-bezier(.3,1.45,.45,1); --r-ease:cubic-bezier(.2,.8,.2,1); }
+    --r-spring:cubic-bezier(.3,1.45,.45,1); --r-ease:cubic-bezier(.25,.5,.2,1); }
   body.pp-refined .ph-app-title{ font-size:24px; font-weight:800; letter-spacing:-.025em; }
   body.pp-refined #sidebar-header h1{ font-size:20px; font-weight:800; letter-spacing:-.02em; padding-right:110px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   body.pp-refined .ph-sec-head h2{ font-size:18px; font-weight:750; letter-spacing:-.015em; }
@@ -1203,6 +1203,20 @@
   @starting-style{
     body.pp-refined.player-layout[data-pl-player] #pl-back, body.pp-refined.player-layout[data-pl-player] #menu-btn, body.pp-refined.player-layout[data-pl-player] #immersive-btn{ opacity:0; scale:.5; }
   }
+
+  /* the music page comes up from further down (a video keeps to a short rise: its picture is drawn by Android, which does not move with the page) */
+  body.pp-refined.player-layout:not(.pl-video):not([data-pl-player]) #main{ translate:0 32%; transition-duration:.28s, .34s, 0s; transition-delay:0s, 0s, .34s; }
+  @starting-style{ body.pp-refined.player-layout:not(.pl-video)[data-pl-player] #main{ opacity:0; translate:0 32%; } }
+
+  /* sliding between pages (slideRun in player-layout.js): the old page and the new one side by side; all else stays put */
+  html.pp-slide::view-transition{ pointer-events:none; }
+  html.pp-slide::view-transition-group(*), html.pp-slide::view-transition-new(*){ animation:none; }
+  html.pp-slide::view-transition-old(*){ animation:none; display:none; }
+  html.pp-slide::view-transition-image-pair(pp-page){ isolation:auto; }
+  html.pp-slide::view-transition-old(pp-page){ display:block; mix-blend-mode:normal; animation:pp-slide-out .38s cubic-bezier(.3,.35,.15,1) both; }
+  html.pp-slide::view-transition-new(pp-page){ mix-blend-mode:normal; animation:pp-slide-in .38s cubic-bezier(.3,.35,.15,1) both; }
+  @keyframes pp-slide-out{ to{ transform:translateX(calc(var(--slide) * -100%)); } }
+  @keyframes pp-slide-in{ from{ transform:translateX(calc(var(--slide) * 100%)); } }
 
   /* tab bar and mini-player slide away and back instead of blinking */
   body.pp-refined.player-layout #pl-tabbar{ transition:translate .42s var(--r-ease), opacity .25s, display .32s allow-discrete; }
@@ -1419,6 +1433,7 @@
 
   /* pages the user made */
   #pw-page{ display:none; }
+  .pw-page-out{ display:none; } body[data-tb="hidden"]:not(.pw-editing) .pw-page-out{ display:grid; place-items:center; width:46px; height:46px; margin:-8px 0 4px 12px; padding:0; border:0; background:none; color:var(--text); } .pw-page-out svg{ width:24px; height:24px; }
   body.player-layout[data-pw-page] #pw-page{
     display:block; position:fixed; left:0; right:0; top:0; z-index:31; overflow-y:auto; overflow-x:hidden; background:var(--bg);
     bottom:calc(var(--pl-bar) + env(safe-area-inset-bottom, 0px));
@@ -8827,6 +8842,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     openPageId = id; body.setAttribute('data-pw-page', id);
     renderPage(); pageEl.scrollTop = 0; syncTabs();
   }
+  // With the tab bar hidden, an arrow at the top leads out (CSS shows it only then)
+  pageEl.addEventListener('click', function(e){ if (e.target.closest('.pw-page-out') && window.ppBack) window.ppBack(); });
   function closePage(){
     if (!openPageId) return;
     openPageId = null; body.removeAttribute('data-pw-page'); pageEl.innerHTML = ''; pageEl.style.background = ''; syncTabs(); poWake();
@@ -8836,7 +8853,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (openPageId === POMO_ID){ pageBg(); pomoPage(pageEl); poWake(); return; }   // Press Play Pendulum (pp-widgets-pendulum.js)
     var top = pageEl.scrollTop;
     var editingThis = editing === 'page:' + openPageId, empty = !(L.zones['page:' + openPageId] || []).length;
-    pageEl.innerHTML = renderZone('page:' + openPageId, null) +
+    pageEl.innerHTML = (editingThis ? '' : '<button type="button" class="pw-page-out" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>') + renderZone('page:' + openPageId, null) +
       (empty && !editingThis ? '<div class="pw-page-empty">' + svg('page') + '<b>This page is empty</b><span>Long-press an empty spot here, or use Your pages in Customize, to add a clock, buttons, rows of videos and more.</span></div>' : '');
     pageEl.scrollTop = top; pageBg();
     if (kit()) kit().observe(pageEl);
