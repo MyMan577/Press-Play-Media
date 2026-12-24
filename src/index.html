@@ -63036,15 +63036,18 @@ html.pp-pod #toast-stack{ visibility:hidden; }
 
   // ---------- the three looks ----------
   var SKINS = {
-    classic:{ label:'Classic', pal:[[32,39,31],[88,100,84],[143,156,135],[195,205,185]], v:{ pb:'#f0f0ec', pz:'#c9cac4', pl:'#c3cdb9', pi:'#20271f', ps:'#20271f', psink:'inset 0 2px 4px rgba(0,0,0,.35), 0 1px 0 #fff', pwell:'#b4b5af', pwelle:'0 1px 0 rgba(255,255,255,.8)', pw:'linear-gradient(180deg, #d9dad5, #cfd0cb)', pwe:'inset 0 1px 1px rgba(255,255,255,.45), inset 0 -1px 2px rgba(0,0,0,.1)', pc:'linear-gradient(180deg, #e6e6e2, #ddded9)', pce:'inset 0 1px 1px rgba(255,255,255,.45), inset 0 -1px 2px rgba(0,0,0,.1)', pcp:'#cbccc6', pd0:'rgba(50,52,46,.46)', pd1:'rgba(50,52,46,.09)', pm:'#555751', pg:'.34' } },
+    classic:{ label:'Classic', pal:[[66,66,64],[120,119,116],[173,173,169],[227,226,221]], v:{ pb:'#f0f0ec', pz:'#c9cac4', pl:'#e3e2dd', pi:'#424240', ps:'#424240', psink:'inset 0 2px 4px rgba(0,0,0,.35), 0 1px 0 #fff', pwell:'#b4b5af', pwelle:'0 1px 0 rgba(255,255,255,.8)', pw:'linear-gradient(180deg, #d9dad5, #cfd0cb)', pwe:'inset 0 1px 1px rgba(255,255,255,.45), inset 0 -1px 2px rgba(0,0,0,.1)', pc:'linear-gradient(180deg, #e6e6e2, #ddded9)', pce:'inset 0 1px 1px rgba(255,255,255,.45), inset 0 -1px 2px rgba(0,0,0,.1)', pcp:'#cbccc6', pd0:'rgba(50,52,46,.46)', pd1:'rgba(50,52,46,.09)', pm:'#555751', pg:'.34' } },
     color:{ label:'Color', pal:null, dark:1, v:{ pb:'#1d1e21', pz:'#050506', pl:'#f4f6f8', pi:'#15212e', ps:'#1f63c9', psink:'inset 0 2px 4px #000, 0 1px 0 #3a3c40', pwell:'#0a0a0b', pwelle:'0 1px 0 rgba(255,255,255,.07)', pw:'linear-gradient(180deg, #393b40, #303236)', pwe:'inset 0 1px 1px rgba(255,255,255,.09), inset 0 -1px 2px rgba(0,0,0,.3)', pc:'linear-gradient(180deg, #2b2d31, #25272a)', pce:'inset 0 1px 1px rgba(255,255,255,.09), inset 0 -1px 2px rgba(0,0,0,.3)', pcp:'#1c1d20', pd0:'rgba(0,0,0,.78)', pd1:'rgba(0,0,0,.2)', pm:'#e4e5e7', pg:'.3' } },
     coral:{ label:'Coral', pal:[[13,47,74],[54,103,137],[108,163,194],[169,220,242]], v:{ pb:'#e8614d', pz:'#8f3022', pl:'#a9dcf2', pi:'#0d2f4a', ps:'#0d2f4a', psink:'inset 0 2px 4px rgba(0,0,0,.45), 0 1px 0 #f58a78', pwell:'#a8402f', pwelle:'0 1px 0 rgba(255,255,255,.2)', pw:'linear-gradient(180deg, #f6ebe3, #ecdfd6)', pwe:'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(120,60,40,.14)', pc:'linear-gradient(180deg, #e8644f, #dd5a46)', pce:'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(120,60,40,.14)', pcp:'#c94c39', pd0:'rgba(110,50,30,.46)', pd1:'rgba(110,50,30,.09)', pm:'#8a2c1d', pg:'.3' } }
   };
   function skin(){ return SKINS[P.look] || SKINS.classic; }
-  // The screen's colors are its look's, or chosen on their own: one of the two set ones, green or blue, which draw everything
-  // on it in their four shades (covers and video too), or full color.
-  var SCREENS = { Green:'classic', Blue:'coral', 'Full color':'color' };
-  function screen(){ return SKINS[SCREENS[P.scr]] || skin(); }
+  // The screen's colors are its look's, or chosen on their own. Original is the first iPod's screen, a warm gray measured from
+  // product photos of it (Apple's for the paper); it, Blue and Green draw everything on the screen in their four shades, covers
+  // and video too.
+  var GREEN = { pal:[[32,39,31],[88,100,84],[143,156,135],[195,205,185]], v:{ pl:'#c3cdb9', pi:'#20271f', ps:'#20271f' } };
+  var SCREENS = { Original:SKINS.classic, 'Full color':SKINS.color, Blue:SKINS.coral, Green:GREEN };
+  function screen(){ return SCREENS[P.scr] || skin(); }
+  function screenName(){ return Object.keys(SCREENS).filter(function(k){ return SCREENS[k] === screen(); })[0]; }
   // The case can have a color of its own; its shades, the wheel's marks and the center are made from that one color.
   var CASES = [['As the look'], ['White', 'classic'], ['Black', 'color'], ['Silver', '#c3c7cb'], ['Blue', '#5f9fd0'], ['Green', '#8fbf5a'], ['Pink', '#e58bb0'], ['Gold', '#d3b26a'], ['Orange', '#ee8a33'], ['Coral', 'coral'], ['Red', '#c22a35'], ['Purple', '#8765b5']];
   function mix(c, to, k){ return '#' + [1, 3, 5].map(function(i){ return Math.round(parseInt(c.substr(i, 2), 16) * (1 - k) + to * k).toString(16).padStart(2, '0'); }).join(''); }
@@ -63058,7 +63061,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
   }
 
   // ---------- the screen: how fine pictures and video are, and how many frames a second ----------
-  // The last of a generation is how many colors a full color screen shows at it; a green or blue screen keeps its four shades.
+  // The last of a generation is how many colors a full color screen shows at it; the others keep their four shades.
   // Frames are a setting of their own (0: as many as the video has).
   var GENS = [['First', 160, '512'], ['Photo', 220, '65K'], ['Video', 320, '65K'], ['Touch', 480, 'All']], RATES = [12, 15, 24, 30, 0];
   function gen(){ return P.full ? null : GENS.filter(function(g){ return g[1] === P.px; })[0] || null; }
@@ -63254,7 +63257,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     presets:function(){ return [].slice.call(document.querySelectorAll('#eq-preset-row [data-eq-preset]')).filter(function(b){ return !/^\ud83d\udd12/.test(b.textContent.trim()); }).map(function(b){ return { name:b.textContent.trim(), side:b.classList.contains('active') ? 'On' : '', act:function(){ b.click(); } }; }); },
     add:function(){ return [{ name:'Files', side:'', act:function(){ click('add-files-btn'); } }, { name:'Folder', side:'', act:function(){ click('add-folder-btn'); } }].concat(window.PPNative && PPNative.enabled ? [{ name:'Scan this phone', side:'', act:function(){ click('add-device-btn'); } }] : [], A.found().length ? [go('New on this phone', 'found', null, String(A.found().length))] : []); },
     found:function(){ var f = A.found(); return (f.length ? [{ name:'Add them all', side:String(f.length), act:function(){ A.takeFound(f.slice()); say('Added'); back(); } }] : []).concat(f.map(function(x){ return { name:x.title || x.name, side:x.kind === 'video' ? 'Video' : 'Add', act:function(){ A.takeFound([x]); say('Added'); } }; })); },
-    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), choice('Screen color', ['As the look'].concat(Object.keys(SCREENS)), P.scr || 'As the look', function(v){ P.scr = SCREENS[v] ? v : ''; save(); dress(); }), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave Pod mode', 'note', 'leave')]; },
+    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), choice('Screen color', Object.keys(SCREENS), screenName(), function(v){ P.scr = SCREENS[v] === skin() ? '' : v; save(); dress(); }), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave Pod mode', 'note', 'leave')]; },
     wheel:function(){ return [choice('Wheel speed', ['Slow', 'Normal', 'Fast'], P.speed, function(v){ P.speed = v; save(); }), mine('Wheel clicks', 'clicks'), mine('Vibrate', 'vib'), choice('Hold center for', ['Options', 'Seek', 'Screen'], P.hold, function(v){ P.hold = v; save(); }), choice('Wheel side', ['Right', 'Left'], P.side, function(v){ P.side = v; save(); place(); }), mine('Touch screen', 'touch')]; },
     playback:function(){ var x = $('xf-mode'); return [shuffleRow(), repeatRow(), pick('Between songs', 'xf-mode'), x && x.value === 'crossfade' ? dial('Crossfade', 'fade') : null, sw('Keep my place', 'remember-position-toggle'), sw('Even loudness', 'rg-toggle'), sw('Hi-res output', 'hires-toggle'), sw('Upconvert 16-bit', 'up16-toggle'), sw('USB DAC direct', 'bitperfect-toggle'), pick('Audio decoder', 'adec-select')]; },
     picture:function(){ return [choice('Picture shape', ['Fit', 'Fill'], P.fit, function(v){ P.fit = v; save(); }), mine('Subtitles', 'subs'), dial('Latency', 'latency'), sw('Lossless latency', 'lossless-latency-toggle'), pick('Video decoder', 'vdec-select')]; },
@@ -63447,7 +63450,7 @@ html.pp-pod #toast-stack{ visibility:hidden; }
     return pic.img && pic.img._ok ? pic.img : null;
   }
   function cover(c){
-    var im = art(), w = c.width, k = [pic.src, !!im, w, screen().label, P.full || depth()].join('|'); if (c._k === k) return; c._k = k;
+    var im = art(), w = c.width, k = [pic.src, !!im, w, screenName(), P.full || depth()].join('|'); if (c._k === k) return; c._k = k;
     var g = c.getContext('2d', { willReadFrequently:true }); g.imageSmoothingQuality = 'high';
     if (im){ var s = Math.min(im.naturalWidth, im.naturalHeight); g.drawImage(im, (im.naturalWidth - s) / 2, (im.naturalHeight - s) / 2, s, s, 0, 0, w, w); }
     else { var u = w / 58; g.fillStyle = '#d5d8d2'; g.fillRect(0, 0, w, w); g.fillStyle = '#20302f'; [[20, 14, 4, 26], [38, 10, 4, 26], [20, 12, 22, 6], [12, 36, 12, 8], [30, 32, 12, 8]].forEach(function(r){ g.fillRect(r[0] * u, r[1] * u, r[2] * u, r[3] * u); }); }
