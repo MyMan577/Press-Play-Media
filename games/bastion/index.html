@@ -1555,7 +1555,7 @@ function renderScale() {
     scale = canvas.width / minVisibleW;
   }
   // Wider than the whole arena (laptops, desktops, tablets in landscape): keep
-  // the full height in view and centre the arena with room at the sides. (It
+  // the full height in view and center the arena with room at the sides. (It
   // used to fill the width instead, which zoomed in ~3x and cropped away both
   // ends of the arena and the card bar.)
   const wide = visW > SIM_W;
@@ -1663,7 +1663,7 @@ canvas.addEventListener('contextmenu', (e) => {
 
 // layout() is the single function called throughout the codebase.
 // In multiplayer it returns the fixed sim layout; in singleplayer it also
-// uses the fixed layout so behaviour is consistent. Rendering code uses
+// uses the fixed layout so behavior is consistent. Rendering code uses
 // renderScale() to map to screen pixels.
 function layout() {
   return simLayout();
@@ -1824,7 +1824,7 @@ const CARDS = [
   },
 
   // ── NEW CARDS ──────────────────────────────────────────────────
-  // Prince: 5 elixir, melee ground, charges after travelling 2.5 tiles → double damage.
+  // Prince: 5 elixir, melee ground, charges after traveling 2.5 tiles → double damage.
   // Lv11: HP 1749, DMG 245 (490 on charge), Hit Speed 1.4s, Medium speed, Melee Long range.
   // Buffed: +50% on both basic attack and charge damage (368 / 735).
   { id:'prince', name:'Prince', emoji:'🤴⚔️', cost:5, hp:1749, dmg:368, speed:0.67, attackSpeed:1.4, range:1.8, type:'melee', color:'#c8a060', size:16, deployDelay:1.0, windup:0.4,
@@ -2966,7 +2966,7 @@ const MUTATIONS = {
     type:'melee', color:'#cc44ff', size:16, deployDelay:1.0, windup:0.3,
     ignoreTroops:true, jumpsRiver:true,
     isMutated:true, mutatedFrom:'skelbarrel', isGhostRider:true,
-    // package throw: hits troops while travelling
+    // package throw: hits troops while traveling
     packageInterval:2.5, packageDmg:100, packageAoeRadius:1.8,
     // charge: on reaching a tower/building
     chargeDmg:500,
@@ -3381,7 +3381,7 @@ function activateLittlePrinceAbility(lp) {
     x: spawnX, y: spawnY, team: lp.team,
     attackCd: 0, deployCd: 0, target: null, lane: lp.lane || null,
     isGuardienne: true,
-    _guardTarget: lp,          // kept for reference (knockback radius centre)
+    _guardTarget: lp,          // kept for reference (knockback radius center)
     _guardDestX: lp.x,         // fixed charge destination — never changes
     _guardDestY: chargeDestY,
     _guardCharging: true,
@@ -4229,7 +4229,7 @@ function closeBotDeckModal() {
 }
 
 function randomBotDeck() {
-  // Keep chosen tower troop but randomise deck
+  // Keep chosen tower troop but randomize deck
   botDeckOverride = null;
   botDeckPending = [];
   closeBotDeckModal();
@@ -4807,7 +4807,7 @@ function buildTowerTroopState(tt) {
 //
 // After picking the core 8, the AI has a 50/50 chance to swap one of
 // {single-target ranged, small spell, large spell, building} with a card
-// from the miscellaneous pool (prioritising spirits, Ice Golem, Skeletons).
+// from the miscellaneous pool (prioritizing spirits, Ice Golem, Skeletons).
 
 function buildSmartAiDeck() {
   function pick(arr) { return arr[Math.floor(rng() * arr.length)]; }
@@ -4897,7 +4897,7 @@ function buildSmartAiDeck() {
 
   // Miscellaneous: spirits, small swarms, utility cards, Ice Golem, and all
   // remaining spells/mutations that don't cleanly fit a core role.
-  // Prioritised entries (tried first in 50/50 swap) are listed first.
+  // Prioritized entries (tried first in 50/50 swap) are listed first.
   const MISC_PRIORITY_IDS = [
     'icespirit', 'firespirit', 'voidspirit', 'shadowspirit', 'ironspirit',
     'giant',      // Ice Golem — kite tank
@@ -4952,7 +4952,7 @@ function buildSmartAiDeck() {
   const winCon      = pickFrom(WIN_CON_IDS);
 
   // ── 50/50 miscellaneous swap ──────────────────────────────────
-  // Pick a misc card (prioritising the priority list), then replace one of
+  // Pick a misc card (prioritizing the priority list), then replace one of
   // the swappable slots at random if a coin flip succeeds.
   if (rng() < 0.5) {
     const miscAvail = MISC_IDS.filter(id => !used.has(id) && CARDS.some(c => c.id === id));
@@ -5443,7 +5443,7 @@ function startGame(playerPool, isMultiplayer) {
   document.getElementById('leaveBtn').style.display = isMultiplayer ? 'none' : 'flex';
   // In multiplayer, the host runs gameLoop directly. The joiner runs joinerLoop.
   // Do NOT schedule gameLoop here — one rogue rAF frame would advance timeSec/elixir
-  // by a real dt before being cancelled, immediately desyncing the two clients.
+  // by a real dt before being canceled, immediately desyncing the two clients.
   if (!isMultiplayer) {
     if (state.loop) cancelAnimationFrame(state.loop);
     state.loop = requestAnimationFrame(gameLoop);
@@ -5552,7 +5552,7 @@ function playEmote(emoteId, team) {
     king_thumbsup:   '#2ecc71',
     goblin_laugh:    '#88cc22',
     goblin_raspberry:'#ff8844',
-    // New emote colours
+    // New emote colors
     shocked_scream:  '#ffffff',
     clap:            '#f5c842',
     sleep:           '#aaaaff',
@@ -7310,7 +7310,7 @@ function playCard(card, x, y, team, mirrorSpread = false) {
       return;
     }
 
-    // ── Rocket: slow-travelling projectile with 2s travel time ──
+    // ── Rocket: slow-traveling projectile with 2s travel time ──
     if (card.isRocket) {
       SFX.play('fireball');
       const L_r = layout();
@@ -8261,7 +8261,7 @@ function playCard(card, x, y, team, mirrorSpread = false) {
   if (card.isDarkPrince) {
     spawnParticles(x, y, '#5522aa', 20);
     addFloatText(x, y, '🛡️ DARK PRINCE!', '#aa55ff');
-    // Initialise shield and charge state on just-spawned units
+    // Initialize shield and charge state on just-spawned units
     for (let m = state.units.length - (card.count||1); m < state.units.length; m++) {
       state.units[m]._shieldHp     = card.shieldHp;
       state.units[m]._maxShieldHp  = card.shieldHp;
@@ -8637,7 +8637,7 @@ function aiPlay(dt) {
   const quiet = bigThreat.length === 0 && enemyUnits.filter(u => !u.isBuilding).length < 2;
 
   // ── Counter-push awareness ───────────────────────────────────
-  // AI troops alive near our bridge = they just survived a defence — push NOW.
+  // AI troops alive near our bridge = they just survived a defense — push NOW.
   const moveTileSizeEarly = L.ARENA_H / 18;
   const aiNearRiver = enemyUnits.filter(u =>
     !u.isBuilding && u.y > L.RIVER_Y - 4 * moveTileSizeEarly && u.y < L.RIVER_Y
@@ -8889,7 +8889,7 @@ function aiPlay(dt) {
       if (playerGiants.length > 0) score += 45; // buildings distract Giants
       if (playerBalloons.length > 0 && (card.hitsAir || card.isBuilding)) score += 50; // air-targeting buildings vs balloon
       if (bigThreat.length >= 2) score += 20;
-      // Penalise building vs regular troops that don't target buildings —
+      // Penalize building vs regular troops that don't target buildings —
       // a Tesla won't help much against a Knight or Goblin push.
       const ignoreTroopsCount = bigThreat.filter(u => u.ignoreTroops).length;
       if (ignoreTroopsCount === 0) score -= 15; // regular troops mostly ignore buildings
@@ -8911,7 +8911,7 @@ function aiPlay(dt) {
     if (hasSingleTargetTank) {
       const isSwarm = card.count >= 3 || (card.hp < 400 && card.type !== 'spell' && !card.isBuilding);
       if (isSwarm) score += 55 + singleTargetTanks.length * 15;
-      // Also penalise playing another single-target unit into a tank — waste of elixir
+      // Also penalize playing another single-target unit into a tank — waste of elixir
       if (card.hp >= 800 && card.type === 'melee' && !card.isAoe && !card.isSpinAoe && !card.ignoreTroops) score -= 20;
     }
 
@@ -8991,7 +8991,7 @@ function aiPlay(dt) {
       if (bestClumpCount >= 2) score += 20;
     }
 
-    // Guards: good cheap defence with shields
+    // Guards: good cheap defense with shields
     if (card.isGuard) {
       if (bigThreat.length >= 1) score += 30 + bigThreat.length * 8;
       if (quiet) score += 15; // decent counter-push value
@@ -9034,7 +9034,7 @@ function aiPlay(dt) {
     if (elixirOverflowing && bigThreat.length === 0 && _isAnchor)  score += 55;
     if (elixirOverflowing && bigThreat.length === 0 && _isSupport) score += 30;
 
-    // ── Desperation: tower almost dead → prioritise defence ───────
+    // ── Desperation: tower almost dead → prioritize defense ───────
     if (aiTowersDying) {
       if (card.type !== 'spell' && !card.isBuilding && !card.ignoreTroops) score += 30;
       if (card.isBuilding) score += 20; // drop a building to distract
@@ -9194,7 +9194,7 @@ function aiPlay(dt) {
       if (c.isBuilding && c.hitsAir) counterBoosts[c.id] = (counterBoosts[c.id]||0) + 70;      // tesla hard-counters balloon
       if (c.isZap) counterBoosts[c.id] = (counterBoosts[c.id]||0) + 40;                        // zap balloon fuse
     });
-    // Penalise ground-only cards — useless vs balloon
+    // Penalize ground-only cards — useless vs balloon
     state.aiHand.forEach(c => {
       if (c && c.groundOnly) counterBoosts[c.id] = (counterBoosts[c.id]||0) - 60;
     });
@@ -9373,7 +9373,7 @@ function aiPlay(dt) {
   } else if (card.isMiner || card.isGoblinDrill) {
     // Miner and Goblin Burrow can be placed anywhere on the map.
     // Target the weakest player tower, but land on its OUTER edge (away from
-    // the arena centre) so the card avoids the cone where both princess towers
+    // the arena center) so the card avoids the cone where both princess towers
     // can fire simultaneously. Left tower → hug the left wall; right → right wall.
     const t = weakestPlayerTower();
     const isLeftTower  = t === state.towers.playerLeft;
@@ -9385,7 +9385,7 @@ function aiPlay(dt) {
       targetX = t.x;
       targetY = t.y;
     } else {
-      // Place on the outer flank: left tower → left of centre, right → right of centre
+      // Place on the outer flank: left tower → left of center, right → right of center
       const towerSize = t.size || 16;
       const outerOffset = towerSize * 0.8; // stay just outside the tower body
       targetX = isLeftTower
@@ -9447,7 +9447,7 @@ function aiPlay(dt) {
     }
 
   } else if (card.isRage) {
-    // Drop Rage on our troops — prioritise ones already crossing the river or at bridge.
+    // Drop Rage on our troops — prioritize ones already crossing the river or at bridge.
     // Guaranteed by score gate: rageable > 0, so at least one of these pools is non-empty.
     const allAiTroops = enemyUnits.filter(u => !u.isBuilding && u.hp > 0);
     const crossingTroops = allAiTroops.filter(u => u.y > L.RIVER_Y);
@@ -9691,7 +9691,7 @@ function aiPlay(dt) {
     }
 
   } else if (card.isPrincess) {
-    // Far corner of threatened lane — out of tower range, maximise chip angle
+    // Far corner of threatened lane — out of tower range, maximize chip angle
     const pLane = threatenedLane === 'left' ? L.LANE_L : L.LANE_R;
     ax = pLane + jit(12);
     ay = L.ENEMY_KING_Y + (L.RIVER_Y - L.ENEMY_KING_Y) * 0.12;
@@ -9788,12 +9788,12 @@ function aiPlay(dt) {
   // Miner and Goblin Burrow are exempt — they already target optimally above.
   if (!card.isLog && !card.isBerserkerBarrel && !card.isGoblinBarrel
       && !card.isMiner && !card.isGoblinDrill
-      && !card.isBuilding && !card.isElixirCollector // buildings stay on AI side for defence
+      && !card.isBuilding && !card.isElixirCollector // buildings stay on AI side for defense
       && card.type !== 'spell' && exposedLane) {
     const pocketLaneOpen = (exposedLane === 'left' && leftPocketAI)
                         || (exposedLane === 'right' && rightPocketAI);
     if (pocketLaneOpen) {
-      // Place at the centre of the pocket: just below the destroyed tower
+      // Place at the center of the pocket: just below the destroyed tower
       const pocketMidY = (pocketTopAI + pocketBotAI) / 2;
       const pocketX    = exposedLane === 'left' ? L.LANE_L : L.LANE_R;
       ax = pocketX + jit(14);
@@ -10186,7 +10186,7 @@ function updateUnits(dt) {
     // Must run before any early return so spells like Fireball can't pause decay.
     if (u.isBuilding && u.lifetime && !u.isPhoenixEgg) {
       const baseMaxHp = u.baseMaxHp || u.maxHp;
-      // Initialise lifetimeLeft on first tick
+      // Initialize lifetimeLeft on first tick
       if (u.lifetimeLeft === undefined) u.lifetimeLeft = u.lifetime;
 
       // If external damage (e.g. Fireball) has pushed hp below what the current
@@ -11582,7 +11582,7 @@ function updateUnits(dt) {
       u._prevAttackCd = u.attackCd;
     }
 
-    // -- Guards: initialise per-unit shield on first tick --
+    // -- Guards: initialize per-unit shield on first tick --
     if (u.isGuard && u._shieldHp === undefined) {
       u._shieldHp = u.shieldHp || 240;
       // ── Chaos: Guard Captain — one guard becomes a Captain ──
@@ -13170,7 +13170,7 @@ function updateUnits(dt) {
     // (handled via isElectroWizard flag in the attack section below — 
     //  the hitCount:2 and stunDur:0.5 props are read there)
 
-    // ── Ghost Rider: throw skeleton packages at troops while travelling,
+    // ── Ghost Rider: throw skeleton packages at troops while traveling,
     //    charge-slam a tower/building on contact, then siege it forever ──
     if (u.isGhostRider && u.hp > 0) {
       const ts_gr = L.ARENA_H / 32;
@@ -13210,7 +13210,7 @@ function updateUnits(dt) {
         }
       }
 
-      // ── Package throw timer (while travelling) ──
+      // ── Package throw timer (while traveling) ──
       if (u._packageTimer === undefined) u._packageTimer = u.packageInterval;
       u._packageTimer -= dt;
       if (u._packageTimer <= 0) {
@@ -13341,7 +13341,7 @@ function updateUnits(dt) {
 
       // ── Elixir Well: passive elixir generation ──
       if (u.isElixirCollector) {
-        // Initialise timer
+        // Initialize timer
         if (u._elixirTimer === undefined) u._elixirTimer = u.elixirInterval;
         u._elixirTimer -= dt;
         if (u._elixirTimer <= 0) {
@@ -13498,7 +13498,7 @@ function updateUnits(dt) {
     if (u.isMinigunner && u.hp > 0 && u.deployCd <= 0) {
       const ts_mg = L.ARENA_H / 32;
 
-      // Initialise state
+      // Initialize state
       if (u._mgAmmo === undefined) {
         u._mgAmmo = u.minigunMag; // start with full mag
         u._mgReloadCd = u.minigunReloadTime; // first reload after 5s
@@ -13866,7 +13866,7 @@ function updateUnits(dt) {
           if (o.team !== friendTeam || o.hp <= 0 || o === u) return;
           if (FRAIL.has(o.name)) return;
           const hpPct = o.hp / o.maxHp;
-          // If this unit is significantly more wounded than baseline, prioritise it
+          // If this unit is significantly more wounded than baseline, prioritize it
           const isMoreWounded = hpPct <= 0.7;
           const score = isMoreWounded ? hpPct : (o.maxHp / 100000); // wounded sorts first
           if (score < bestScore) { bestScore = score; bestAlly = o; }
@@ -13937,7 +13937,7 @@ function updateUnits(dt) {
       }
     }
 
-    // ── Heavy Miner: drill ramp — runs AFTER u.target is finalised ────────
+    // ── Heavy Miner: drill ramp — runs AFTER u.target is finalized ────────
     if (u.isMightyMiner && u.hp > 0 && u.deployCd <= 0 && !u._mmTunneling) {
       // Ramp up drill damage while attacking same/any target — only reset
       // if the unit has had no target at all for a sustained period
@@ -14137,7 +14137,7 @@ function updateUnits(dt) {
       }
 
       // Apply separation — no clamping based on walk speed, so heavy units can
-      // actually shove light ones. Cap per-frame displacement to prevent tunnelling.
+      // actually shove light ones. Cap per-frame displacement to prevent tunneling.
       const SEP_CAP = 8.0; // px per frame absolute max
 
       // Blizzard Barry: enemies he sucked in shouldn't push him backward.
@@ -16262,7 +16262,7 @@ function updateUnits(dt) {
             u._beaconBaseSpeed = u._beaconBaseSpeed  || u.speed;
             u.dmg   = u._beaconBaseDmg   * (1 + dmgBoost);
             u.speed = u._beaconBaseSpeed  * (1 + spdBoost);
-            // Initialise empowered shot counter
+            // Initialize empowered shot counter
             if (u._beaconEmpCounter === undefined) u._beaconEmpCounter = 0;
           }
           u._beaconFreshTimer = 0.25;
@@ -17591,7 +17591,7 @@ function updateUnits(dt) {
       spawnParticles(u.x, u.y, '#cc44ff', 30);
       spawnParticles(u.x, u.y, '#ffffff', 12);
       addFloatText(u.x, u.y, isSuper ? '😡 SUPER RAGE!' : '😡 RAGE DROP!', '#cc44ff');
-      // Simulate dropping a Rage spell centred on the Lumberjack's position
+      // Simulate dropping a Rage spell centered on the Lumberjack's position
       const L_lj = layout();
       const tileScale_lj = L_lj.ARENA_H / 32;
       const rageRadius = 3.0 * tileScale_lj * (isSuper ? 2.0 : 1.0);
@@ -19216,7 +19216,7 @@ function drawSpellPreview() {
     }
   });
 
-  // ── Range circle: max(aggro range, attack range), drawn once at placement centre ──
+  // ── Range circle: max(aggro range, attack range), drawn once at placement center ──
   // Aggro range mirrors the in-game logic: max(6 tiles, card.range) for units,
   // full card.range for buildings/siege (canTargetTower). Attack range adds +10px buffer.
   if (card.range > 0) {
@@ -19928,7 +19928,7 @@ function drawEmotes(L) {
 }
 
 // ── Health bars ──────────────────────────────────────────────────
-// Rounded bar with a dark rim and a glossy fill in the team's colour (blue = you, red = the enemy). Damage leaves a
+// Rounded bar with a dark rim and a glossy fill in the team's color (blue = you, red = the enemy). Damage leaves a
 // pale chunk that drains away a moment later, so hits read at a glance. The trail lives in a WeakMap: nothing is
 // added to the unit/tower objects (they're synced in multiplayer).
 const _hpTrail = new WeakMap();
@@ -21404,7 +21404,7 @@ function drawUnit(u) {
       ctx.globalAlpha = 0.55 + 0.3 * pulse;
       ctx.font = `${s * 0.85}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('⚡', u.x, u.y - s * 0.05);
-      // Team-coloured dot
+      // Team-colored dot
       ctx.globalAlpha = 0.45 * pulse;
       ctx.fillStyle = u.team === 'player' ? '#3a8eff' : '#e8304a';
       ctx.beginPath(); ctx.arc(u.x, u.y + s * 0.55, s * 0.22, 0, Math.PI * 2); ctx.fill();
@@ -21642,7 +21642,7 @@ function drawUnit(u) {
     ctx.save();
 
     if (u._blizzardActive) {
-      // ── Active: spinning rings + orbiting snowflakes, centred on the eye ──
+      // ── Active: spinning rings + orbiting snowflakes, centered on the eye ──
       const eyeOffY = ts_bbd * 1.0 * (u.team === 'player' ? 1 : -1);
       const eyeX2 = u.x, eyeY2 = u.y + eyeOffY;
       for (let ring = 0; ring < 3; ring++) {
@@ -22338,7 +22338,7 @@ function drawHud(remaining) {
   ctx.font='bold 9px Exo 2'; ctx.fillStyle='rgba(255,255,255,0.7)'; ctx.textAlign='right';
   ctx.fillText(`${Math.floor(state.aiElixir)}/${state.maxElixir}`, W-22, AEY+AEH/2+1);
 
-  // Timer centred at top of HUD
+  // Timer centered at top of HUD
   const mins=Math.floor(remaining/60), secs=Math.floor(remaining%60);
   const timeStr=`${mins}:${secs.toString().padStart(2,'0')}`;
   ctx.font='bold 22px Exo 2';
@@ -22693,7 +22693,7 @@ function daVinciVolley(u, target) {
   addFloatText(u.x, u.y - 18, '\u2699\uFE0F VOLLEY!', '#c0a060');
 }
 
-// Themed shots by card id: [subtype, colour, speed px/s]
+// Themed shots by card id: [subtype, color, speed px/s]
 const THEMED_SHOTS = {
   speargoblins:     ['spear',      '#c9a26b', 430],
   dartgoblin:       ['dart',       '#aadd22', 620],
@@ -24989,7 +24989,7 @@ function drawProjectiles() {
       ctx.font = '16px serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      // Spin effect based on distance travelled
+      // Spin effect based on distance traveled
       const ang = p.elapsed * 12;
       ctx.translate(p.x, p.y);
       ctx.rotate(ang);
@@ -26758,7 +26758,7 @@ function mpRound(k, v) {
   return (typeof v === 'number' && !Number.isInteger(v)) ? Math.round(v * 100) / 100 : v;
 }
 
-// If a snapshot ever fails to serialise, find which unit fields caused it and
+// If a snapshot ever fails to serialize, find which unit fields caused it and
 // leave them out from then on.
 function mpLearnBadKeys() {
   for (const u of state.units) for (const k in u) {
@@ -27219,7 +27219,7 @@ function toggleMute() {
 }
 
 // ── Deck picker auto-fit ─────────────────────────────────────────
-// Keeps the picker vertically centred when content fits, and scrollable
+// Keeps the picker vertically centered when content fits, and scrollable
 // from the top when it doesn't — Battle / Multiplayer buttons are ALWAYS
 // reachable without manual CSS tweaks, regardless of screen size, zoom
 // level, orientation change, or soft-keyboard pop-up.
@@ -27229,7 +27229,7 @@ function fitDeckPicker() {
   el.style.paddingTop = '20px';          // reset so scrollHeight is accurate
   const gap = el.clientHeight - el.scrollHeight;
   if (gap > 0) {
-    // Enough room — add top padding to vertically centre the content
+    // Enough room — add top padding to vertically center the content
     el.style.paddingTop = (20 + Math.floor(gap / 2)) + 'px';
   }
   // gap <= 0: picker taller than viewport; overflow-y:auto lets user

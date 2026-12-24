@@ -747,7 +747,7 @@ $('#again').onclick=()=>{$('#end').hidden=true;$('#menu').hidden=false;$('#resum
 let ckSub=0;
 function seenKey(x){return x.tag?'t'+x.tag+x.ev+(x.ref?'r':''):'c'+x.c+x.v+(x.ev||'seen')+(x.id??'')}
 function seenLost(i,x){return x.id!==undefined&&!!G.p[i]&&!G.p[i].hand.some(h=>h.id===x.id)}
-/* claim: claimed, not yet confirmed (badge) | ok | grey: seen only, or lost | bad: claim proven false or voided */
+/* claim: claimed, not yet confirmed (badge) | ok | gray: seen only, or lost | bad: claim proven false or voided */
 function seenState(i,x){const r=x.ref;if(r&&r.state==='open')return'claim';if(r&&r.state!=='true')return'bad';if(x.ev==='no')return'ok';if(x.ev==='seen'||seenLost(i,x))return'grey';return'ok'}
 function ckSeenHTML(){const esc=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;');
  return G.p.map((q,i)=>{const all=(G.svc&&G.svc[i])||[],uniq=new Map();all.forEach(x=>{const k=seenKey(x);if(!uniq.has(k))uniq.set(k,x)});

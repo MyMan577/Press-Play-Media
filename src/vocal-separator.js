@@ -341,7 +341,7 @@
   const HB = (() => {
     const n = 63, c = 31, ix = [], w = []; let sum = 0;
     for (let i = 0; i < n; i++) {
-      const k = i - c; if (k !== 0 && k % 2 === 0) continue;                  // every even tap but the centre is exactly zero
+      const k = i - c; if (k !== 0 && k % 2 === 0) continue;                  // every even tap but the center is exactly zero
       const h = (k === 0 ? 0.5 : Math.sin(Math.PI * k / 2) / (Math.PI * k)) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1)));
       ix.push(k); w.push(h); sum += h;
     }
@@ -432,7 +432,7 @@
         const V = (await sessions.vocals.run(mkFeed())).y.data;
         await tick();
         const A = sessions.accomp ? (await sessions.accomp.run(mkFeed())).y.data : null;
-        for (let c = 0; c < 2; c++) for (let t = ctx; t < T - ctx; t++) {      // only the centre frames are kept
+        for (let c = 0; c < 2; c++) for (let t = ctx; t < T - ctx; t++) {      // only the center frames are kept
           const fr = fr0 + t; if (fr >= nFrames) break;
           const base = c * T * F + t * F;
           for (let k = 0; k < F; k++) {
@@ -1248,12 +1248,12 @@
     const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
     return SS.writeInput({ name, data: b64 });
   }
-  // "loading 9 s, model 180 s, audio maths 22 s": where a native split's time went (Java's own clocks, plus the page's copy of the song).
+  // "loading 9 s, model 180 s, audio math 22 s": where a native split's time went (Java's own clocks, plus the page's copy of the song).
   const sepTimes = (out, tPrep) => {
     if (!out || out.tModel == null) return '';
     const f = x => (x < 10 ? (Math.round(x * 10) / 10) : Math.round(x)) + ' s';
     const rest = Math.max(0, out.seconds - (out.tDecode || 0) - (out.tLoad || 0) - (out.tModel || 0));
-    return ': song ' + f(tPrep + (out.tDecode || 0)) + ', ' + (out.warm ? 'model already loaded' : 'loading ' + f(out.tLoad || 0)) + ', model ' + f(out.tModel) + ', audio maths and saving ' + f(rest);
+    return ': song ' + f(tPrep + (out.tDecode || 0)) + ', ' + (out.warm ? 'model already loaded' : 'loading ' + f(out.tLoad || 0)) + ', model ' + f(out.tModel) + ', audio math and saving ' + f(rest);
   };
 
   async function nativeStems(m, id, track, wanted, opts, status, onProgress) {
@@ -1435,7 +1435,7 @@
     tg_hvoice: HFM + 'swillsoftware/describesong-tagger/resolve/main/head-voice.onnx',
     tg_mel: HFM + 'swillsoftware/describesong-tagger/resolve/main/melbank_96x257.npy',
     tg_mn10: HFM + 'minhducjp/webdonhac-models/resolve/main/mn10_as.onnx',
-    // Beat This! small (CPJKU, MIT), converted to ONNX for a fixed 30 s window: beats, downbeats, tempo, metre (11 MB)
+    // Beat This! small (CPJKU, MIT), converted to ONNX for a fixed 30 s window: beats, downbeats, tempo, meter (11 MB)
     tg_beat: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/beat_this_small.onnx',
     // Stem Jam: ADTOF drum transcription (CC BY-NC-SA 4.0, 2 MB) and SwiftF0 pitch (MIT, 135 KB; one input and one output for the app's engine)
     tg_adtof: 'https://raw.githubusercontent.com/MyMan577/Terrifying-Press/main/models/adtof_drums.onnx',
@@ -1486,7 +1486,7 @@
     const blo = new Int32Array(NB), bhi = new Int32Array(NB);                // where each mel filter is non-zero: skip the rest of the 257 bins
     for (let b = 0; b < NB; b++) { let lo = K, hi = -1; for (let k = 0; k < K; k++) if (bank[b * K + k] !== 0) { if (k < lo) lo = k; hi = k; } blo[b] = lo; bhi[b] = hi; }
     for (let f = 0; f < nF; f++) {
-      const st = f * H - H;                                           // frame centred on f*256 (256 zeros in front)
+      const st = f * H - H;                                           // frame centered on f*256 (256 zeros in front)
       for (let j = 0; j < M; j++) { const q = st + j; re[j] = (q >= 0 && q < x.length ? x[q] : 0) * w[j]; im[j] = 0; }
       fftS(re, im);
       for (let k = 0; k < K; k++) pw[k] = re[k] * re[k] + im[k] * im[k];
@@ -1745,7 +1745,7 @@
     const smooth = (a, r) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) { let s = 0, c = 0; for (let k = Math.max(0, i - r); k <= Math.min(a.length - 1, i + r); k++) { s += a[k]; c++; } o[i] = s / c; } return o; };
     const avg = (a, i0, i1) => { let s = 0, c = 0; for (let i = Math.max(0, i0); i < Math.min(a.length, i1); i++) { s += a[i]; c++; } return c ? s / c : 0; };
     const pct = (a, q) => { const b = Array.from(a).sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(b.length * q))]; };
-    // embeddings: centred on the song's average, lightly smoothed, unit length
+    // embeddings: centered on the song's average, lightly smoothed, unit length
     const mu = new Float64Array(D); for (let i = 0; i < n; i++) for (let d = 0; d < D; d++) mu[d] += P.emb[i * D + d] / n;
     const E = new Float32Array(n * D);
     for (let i = 0; i < n; i++) {
@@ -1918,12 +1918,12 @@
   }
 
   // Beat This! input: torchaudio MelSpectrogram(22050 Hz, n_fft 1024, hop 441 = 50 frames/s, 30..11000 Hz, 128 slaney mels,
-  // magnitude, normalised by the window) then log(1 + 1000 x). x: mono Float32Array at 22050 Hz. Returns [frames x 128].
+  // magnitude, normalized by the window) then log(1 + 1000 x). x: mono Float32Array at 22050 Hz. Returns [frames x 128].
   function beatMel(x) {
     const N = 1024, H = 441, M = 128, SR = 22050, half = N / 2, nF = 1 + Math.floor(x.length / H);
     const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
     const norm = 1 / Math.sqrt(N);                                   // torchaudio normalized="frame_length"
-    // slaney mel scale, no area normalisation (torchaudio's default norm=None)
+    // slaney mel scale, no area normalization (torchaudio's default norm=None)
     const hz2m = f => f < 1000 ? f / (200 / 3) : 15 + Math.log(f / 1000) / (Math.log(6.4) / 27);
     const m2hz = m => m < 15 ? m * 200 / 3 : 1000 * Math.exp((m - 15) * Math.log(6.4) / 27);
     const m0 = hz2m(30), m1 = hz2m(11000), pts = []; for (let i = 0; i < M + 2; i++) pts.push(m2hz(m0 + (m1 - m0) * i / (M + 1)));
@@ -1977,7 +1977,7 @@
     const bs = peaks(beat).map(i => t0 + i / 50), ds = peaks(down).map(i => t0 + i / 50);
     return { beats: bs, downs: ds };
   }
-  // Tempo, metre and how steady the beat is, from the beat times
+  // Tempo, meter and how steady the beat is, from the beat times
   function beatFacts(bt) {
     const b = bt.beats; if (b.length < 8) return null;
     const iv = []; for (let i = 1; i < b.length; i++) iv.push(b[i] - b[i - 1]);
@@ -2028,14 +2028,14 @@
       if (!parts) tagWins = audiosetWindows(full);                            // cut out now, so the long array can go
       const SEC = 140 * 16000, n16 = full.length >> 1, mid = !opt.deep && n16 > SEC; let off = 0;
       if (mid) off = (n16 - SEC) >> 1;                            // the middle ~2 minutes is plenty
-      if (hasBeat) { try {                                          // quick: one 30 s window from the middle is enough for tempo, metre and steadiness
+      if (hasBeat) { try {                                          // quick: one 30 s window from the middle is enough for tempo, meter and steadiness
         const W32 = 30 * 32000, a0 = opt.deep || full.length <= W32 ? 0 : (full.length - W32) >> 1, a1 = opt.deep ? full.length : Math.min(full.length, a0 + W32);
         beatT0 = a0 / 32000; beatX = to22k(full.subarray(a0, a1)); } catch(e){globalThis.ppCaught&&ppCaught(e); beatX = null; } }
       let x = down2(full, off * 2, mid ? SEC : n16); full = null;
       const whole = !!opt.deep || r.dur <= 142;
       if (!parts) status('Finding the key…'); await tick();
       if (!parts) try { const k = await chromaKey(x); if (k) { r.key = k.name; r.camelot = k.camelot; r.keyConf = k.conf; } } catch(e){globalThis.ppCaught&&ppCaught(e); r.errors.push('Key: ' + e.message); }
-      status('Analysing sound (1 of 2)…'); await tick();
+      status('Analyzing sound (1 of 2)…'); await tick();
       const mel = await effnetMel(x, parseNpy(await getPart('tg_mel'))); x = null;
       const nF = mel.length / 96;
       if (!parts) try { const t = tempoFromMel(mel, nF); if (t) { r.bpm = t.bpm; r.bpmConf = t.conf; } } catch(e){globalThis.ppCaught&&ppCaught(e); r.errors.push('Tempo: ' + e.message); }
@@ -2043,7 +2043,7 @@
       const nP = nF >= 128 ? Math.floor((nF - 128) / 62) + 1 : 1, take = Math.min(nP, opt.deep ? 400 : 64);   // quick: 64 patches spread over the middle 2 minutes, one model run
       const idx = Array.from({ length: take }, (_, i) => Math.floor(i * nP / take));
       // Loudness of each patch (mean log-mel). Near-silent patches (intros, fades, gaps) say nothing about genre or mood,
-      // and averaging them in pulled every score towards "unsure". They still count for the vocal timeline.
+      // and averaging them in pulled every score toward "unsure". They still count for the vocal timeline.
       const pLoud = idx.map(p => { const s0 = p * 62 * 96, e0 = Math.min(mel.length, s0 + 128 * 96); let a = 0; for (let q = s0; q < e0; q++) a += mel[q]; return e0 > s0 ? a / (e0 - s0) : 0; });
       const loudRef = pLoud.slice().sort((a, b) => b - a)[Math.floor(pLoud.length * 0.2)] || 0;
       const useP = pLoud.map(v => pLoud.length < 4 || v >= loudRef * 0.45);
@@ -2181,7 +2181,7 @@
     finally { own.forEach(s => s.release && s.release()); own.length = 0; }
     // 2) AudioSet tagger
     try {
-      if (beatX) {                                                   // Beat This!: beats and downbeats, so tempo, metre and steadiness
+      if (beatX) {                                                   // Beat This!: beats and downbeats, so tempo, meter and steadiness
         try {
           status('Finding the beat…'); await tick();
           const bm = beatMel(beatX); beatX = null;
@@ -2210,7 +2210,7 @@
         }
       } finally { own.forEach(s => s.release && s.release()); own.length = 0; }
       // A plain average over windows waters a tag down: a genre heard clearly in half the song came out at half its strength,
-      // and quiet intros/outros dragged everything towards zero. Each class takes the mean of its strongest half of the windows.
+      // and quiet intros/outros dragged everything toward zero. Each class takes the mean of its strongest half of the windows.
       const k = Math.max(1, Math.ceil(per.length / 2));
       for (let c = 0; c < 527; c++) { const v = per.map(y => y[c]).sort((a, b) => b - a); let sm = 0; for (let i = 0; i < k; i++) sm += v[i]; probs[c] = sm / k; }
       const pick = (lo, hi) => { const o = []; for (let i = lo; i <= hi; i++) o.push([AUDIOSET[i], probs[i]]); return o; };
@@ -2306,7 +2306,7 @@
       const tv = new Map(V0.map(p => [p, best(p, V0, far)[0]])), nn = [...tv.values()].filter(x => x > -2).sort((a, b) => a - b);
       if (nn.length >= 4) {
         const tau = nn[Math.floor(nn.length * 0.25)], VT = V0.filter(p => tv.get(p) >= tau);
-        const tauLo = nn[Math.floor(nn.length * 0.05)];                    // for the neighbour rule: unlike all but the oddest 5% of the singing
+        const tauLo = nn[Math.floor(nn.length * 0.05)];                    // for the neighbor rule: unlike all but the oddest 5% of the singing
         for (const p of fp) typ[p] = best(p, VT, far)[0] >= tauLo ? 1 : 0;
         likeCut = (p, rs) => { if (!U[p]) return false; let sc = -2; for (const r of rs) if (U[r] && Math.abs(r - p) >= 2) sc = Math.max(sc, cos(p, r)); return sc > best(p, VT, far)[0]; };
         for (const p of N0) {                                               // innocent: sounds like the singing, more than like the other cuts
@@ -2336,7 +2336,7 @@
       dk[s] = lean[at] ? lean[at] > 0 : yes[at] * 2 > nJ;
       if (st[s] === 'c') lab[s] = nm(at);
     }
-    // Guilty by neighbourhood: a solo rarely stops exactly where the taggers' 2 s patches do.
+    // Guilty by neighborhood: a solo rarely stops exactly where the taggers' 2 s patches do.
     //  - Up to 4 s between two cut parts (a bit of the solo the taggers let through) goes to the list set to Cut.
     //  - Up to 2 s on either side of a cut part goes to the list set to Cut too, unless it sounds like the song's singing
     //    (or there is no fingerprint to tell). A quiet second right next to a cut part is simply cut with it.
@@ -3503,7 +3503,7 @@
     if (/^(shiitake|shitake|scunthorpe|cocktail|cockpit|cockroach|peacock|hancock|dickens|assume|assess|class|bass|grass|glass|pass|mass)/.test(v)) return false;
     return CL_STRONG.some(r => r.test(v)) || (o.mild && CL_MILD.some(r => r.test(v))) || (o.extra || []).some(r => r.test(v));
   }
-  // Whisper may split one sung word into pieces ("mother" "fucker"): neighbours that touch are also tried joined.
+  // Whisper may split one sung word into pieces ("mother" "fucker"): neighbors that touch are also tried joined.
   function clSpans(words, o) {
     const sp = [], hit = [];
     for (let i = 0; i < words.length; i++) {
@@ -3689,7 +3689,7 @@
         }
         for (const c of (out.chunks || [])) {
           const a = c.timestamp && c.timestamp[0] != null ? c.timestamp[0] : 0, b = c.timestamp && c.timestamp[1] != null ? c.timestamp[1] : null, stt = a + s0;
-          if (stt < p.own0 - 1e-3 || (!last && stt >= p.own1)) continue;   // that line sits in the overlap and the neighbouring piece owns it
+          if (stt < p.own0 - 1e-3 || (!last && stt >= p.own1)) continue;   // that line sits in the overlap and the neighboring piece owns it
           raw.push({ start: stt, end: b == null ? 0 : b + s0, text: c.text });
         }
         doneS += p.own1 - p.own0;
@@ -4139,7 +4139,7 @@
     });
     // a verse that runs straight into a chorus with no pause and is short is a pre-chorus
     blocks.forEach((b, i) => { const nx = blocks[i + 1]; if (b.lab === 'Verse' && nx && nx.lab === 'Chorus' && b.lines.length <= 3 && i > 0 && blocks[i - 1].lab === 'Verse' && timed && nx.t0 - b.t1 < 2) b.lab = 'Pre-chorus'; });
-    // merge neighbours with the same label (a verse cut by a breath)
+    // merge neighbors with the same label (a verse cut by a breath)
     const parts = [];
     blocks.forEach(b => { const p = parts[parts.length - 1]; if (p && p.lab === b.lab && b.lab === 'Verse' && p.lines.length + b.lines.length <= 14 && (!timed || b.t0 - p.t1 < 6)) { p.lines.push(...b.lines); p.t1 = b.t1; } else parts.push({ t0: b.t0, t1: b.t1, lab: b.lab, lines: b.lines.slice(), sung: true }); });
     // stretches with no singing, from the sound analysis
@@ -4240,7 +4240,7 @@
   const sumOk = r => { const L = (r.match(/\p{L}/gu) || []).length, W = (r.match(/\p{L}{2,}/gu) || []).length; return r.length >= 20 && L / r.length >= 0.6 && W >= 4; };
   // Long videos are read in pieces (each piece summarized, then the pieces combined). At most 5 pieces, spread over the whole thing, so it stays quick.
   // Summary length choices: how much to ask for (words), how many tokens the reply may use (tok), for long videos how long each piece summary may be (part),
-  // and the hard caps that are enforced afterwards: max words (max) and, for the bullet style, max bullets (nb).
+  // and the hard caps that are enforced afterward: max words (max) and, for the bullet style, max bullets (nb).
   const SUM_LENS = {
     short:    { label: 'Short (2 to 3 sentences, max 70 words)', words: '2 or 3 sentences', adj: 'short', tok: 150, part: 80, max: 70, nb: 3 },
     medium:   { label: 'Medium (one paragraph, max 130 words)', words: 'one paragraph of 4 to 6 sentences', adj: 'medium-length', tok: 260, part: 110, max: 130, nb: 5 },
@@ -4252,7 +4252,7 @@
   // Chat menus (ppvChatLen / ppvChatStyle) shape regular chat and Song Talk. Summary menus (ppvSumLen / ppvSumStyle) shape the AI summaries.
   // Each menu exists in the Assistant settings, and the summary ones also under Lyrics & subtitles: a change in one is copied to the others.
   const ppvLs = k => { try { return localStorage.getItem(k); } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } };
-  // The user's favourite topics (assistant setting, or learned from "my favourite topics are ..."), so Bloopy chats about them too.
+  // The user's favorite topics (assistant setting, or learned from "my favorite topics are ..."), so Bloopy chats about them too.
   const favTopics = () => String(ppvLs('ppvTopics') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   const setFavTopics = v => { try { localStorage.setItem('ppvTopics', String(v || '').replace(/\s+/g, ' ').trim().slice(0, 200)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } document.querySelectorAll('#ppv-topics').forEach(x => { x.value = favTopics(); }); };
   const CHAT_LENS = {
@@ -4441,7 +4441,7 @@
   const WEB_USE = 'BACKGROUND FROM THE WEB is what Wikipedia and Genius say about this song. Use it for facts and for what lines or names refer to (who someone is, what a nickname or slang word stands for, the story behind the song), ' +
     'but check it against the lyrics, and prefer the lyrics and the user\'s own note when they disagree. Never quote it as if it were the lyrics.';
   // ---------- Close reading: a private first read before the summary or Song Talk answers ----------
-  // A small model reads lyrics literally: a narrator who brags about something cruel gets summarised as a song that celebrates it,
+  // A small model reads lyrics literally: a narrator who brags about something cruel gets summarized as a song that celebrates it,
   // and twisted sayings, slang double meanings, "meat" for a person or a Bible allusion fly past. So it first answers a checklist
   // about the lyrics in short notes (who is speaking and is the song on their side, what really happens, double meanings, allusions...),
   // then writes the summary from those notes. Roughly doubles the writing time, so it can be switched off.
@@ -4632,7 +4632,7 @@
       '<label class="ppv-c" id="ppv-wgpu-l"><input type="checkbox" id="ppv-wgpu"> Use the GPU (experimental, much faster on supported devices)</label>' +
       '<div class="ppv-note">Songs get synced lyrics (Lyrics tab), videos get subtitles. Both can be exported as .srt or .lrc from the editor below. The music-removal step always uses Spleeter. If the song was already split, its saved vocals are reused and nothing is split again.</div>' +
       '<button id="ppv-wgo">Transcribe current track</button><button id="ppv-wtime" class="ppv-sec">Time the words for sing-along</button>' +
-      '<div class="ppv-note">Time the words keeps the lyrics this song already has, word for word. It only listens for when each word is sung, so the sing-along highlight can follow it exactly. Parakeet (if picked above) is the most precise; otherwise Whisper is used. Editing the lines in the lyrics editor afterwards drops the word timings again.</div>' +
+      '<div class="ppv-note">Time the words keeps the lyrics this song already has, word for word. It only listens for when each word is sung, so the sing-along highlight can follow it exactly. Parakeet (if picked above) is the most precise; otherwise Whisper is used. Editing the lines in the lyrics editor afterward drops the word timings again.</div>' +
       '<button id="ppv-wsrt" class="ppv-sec" style="display:none">Download .srt</button><button id="ppv-wfree" class="ppv-sec">Free up Whisper download</button>' +
       '<div id="ppv-wout" class="ppv-out"></div>' +
       '<div style="margin-top:12px"><b>Clean mode</b></div>' +
@@ -4748,7 +4748,7 @@
     savedEl.addEventListener('toggle', () => { try { localStorage.setItem('ppvSavedOpen', savedEl.open ? '1' : '0'); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } if (savedEl.open) renderSaved(); }); $('#ppv-sf').onchange = () => { savedLimit = 100; renderSaved(); }; $('#ppv-ss').oninput = () => { savedLimit = 100; renderSaved(); };
     $('#ppv-heads').onclick = async () => { await resetHeads(); h.status('Mood models will be downloaded again on the next tagging run.'); };
 
-    // single track tagging (replaces the old button behaviour so results are kept)
+    // single track tagging (replaces the old button behavior so results are kept)
     h.tagBtn = $('#ppv-tag'); h.tagOut = $('#ppv-tags');
     const tagOne = async t0 => {
       busy(true); h.tagOut.textContent = '';
@@ -4872,7 +4872,7 @@
     const genresOf = c => { const o = {}, jg = (c.hm || {}).jgenre; (jg && jg.length ? jg : c.gp && c.gp.length ? c.gp : c.gn || []).forEach(x => o[x[0]] = x[1]); return o; };
     // tempo apart, counting double and half time as the same speed: 0 same, 1 far
     function tempoGap(a, b){ if (!a || !b) return 0.4; let r = Math.abs(Math.log2(a / b)); r = Math.min(r, Math.abs(r - 1)); return Math.min(1, r / 0.25); }
-    // harmonic keys (Camelot wheel): 0 same or a neighbour, 1 far
+    // harmonic keys (Camelot wheel): 0 same or a neighbor, 1 far
     function keyGap(a, b){
       const m = x => x && /^(\d+)([AB])$/.exec(x); const p = m(a), q = m(b); if (!p || !q) return 0.5;
       const d = Math.min((+p[1] - +q[1] + 12) % 12, (+q[1] - +p[1] + 12) % 12);
@@ -4925,7 +4925,7 @@
       }
       if (P.lastC && P.lastC.ck){ const km = pool.filter(o => keyGap(P.lastC.ck, o.c.ck) <= 0.1); add('p:key', 'Key mates', pick(near(km, 16), 16)); }
       const old = pool.filter(o => { const p = plays[o.t.dbId]; return p && p.count >= 3 && Date.now() - (p.lastPlayed || 0) > 21 * 864e5; });
-      add('p:forgot', 'Forgotten favourites', pick(near(old, 16), 16), 6);
+      add('p:forgot', 'Forgotten favorites', pick(near(old, 16), 16), 6);
       const deep = pool.filter(o => { const p = plays[o.t.dbId]; return !p || p.count <= 1; });
       add('p:deep', 'Deep cuts', pick(near(deep, 16), 16));
       { const hr = new Date().getHours(), want = hr < 6 ? 20 : hr < 10 ? 55 : hr < 17 ? 60 : hr < 21 ? 55 : 30, nm = hr < 6 ? 'Small hours' : hr < 10 ? 'Morning lift' : hr < 17 ? 'Afternoon run' : hr < 21 ? 'Evening mix' : 'Late night';
@@ -5320,7 +5320,7 @@
           '<div class="sep"></div><label>Stretch ×<input type="number" id="e-st" value="1.000" step="0.001" style="width:88px"></label><button id="e-stgo">Apply stretch</button>' +
           '<div class="sep"></div><button id="e-fit">Fit ends to next line</button><button id="e-auto">Reset ends to auto</button><button id="e-ovl">Remove overlaps</button><button id="e-rnd">Round to 0.1s</button>' +
           '<div class="sep"></div><label>Min length<input type="number" id="e-min" value="1" step="0.1" min="0.3" style="width:70px"> s</label><button id="e-mingo">Make short lines longer</button></div>' +
-        '<div class="etool" data-p="text"><button id="e-fr">Find &amp; replace…</button><button id="e-trim">Trim spaces</button><button id="e-cap">Capitalise first letter</button><button id="e-up">UPPER</button><button id="e-low">lower</button><button id="e-brk">Remove [bracketed] text</button><button id="e-empty">Delete empty lines</button><button id="e-dup">Delete repeated lines</button></div>' +
+        '<div class="etool" data-p="text"><button id="e-fr">Find &amp; replace…</button><button id="e-trim">Trim spaces</button><button id="e-cap">Capitalize first letter</button><button id="e-up">UPPER</button><button id="e-low">lower</button><button id="e-brk">Remove [bracketed] text</button><button id="e-empty">Delete empty lines</button><button id="e-dup">Delete repeated lines</button></div>' +
         '<div class="etool" data-p="rep"><button id="e-rscan">Scan repeated lines</button><button id="e-rscanA">Scan with audio</button><button id="e-rall" class="pri">Apply to selected groups</button><button id="e-rsel">Select all</button><button id="e-rnone">Select none</button><label><input type="checkbox" id="e-rshow"> Also show repeats that already agree</label></div>' +
         '<div class="etool" data-p="file"><button id="e-sync">Sync my own lyrics…</button><button id="e-net">Find lyrics online…</button><button id="e-tr">Translate lyrics…</button><div class="sep"></div><button id="e-paste">Paste text…</button><button id="e-loadf">Open file…</button><button id="e-revert">Revert to saved</button><div class="sep"></div><button id="e-dsrt">Download .srt</button><button id="e-dlrc">Download .lrc</button><button id="e-dtxt">Download .txt</button><input type="file" id="e-file" accept=".srt,.vtt,.lrc,.txt" style="display:none"></div>' +
         '<div class="etool" data-p="view"><label><input type="checkbox" id="e-follow" checked> Follow playback</label><label><input type="checkbox" id="e-ends" checked> Show end times</label><label>Text size <select id="e-fs"><option value="s">Small</option><option value="m" selected>Medium</option><option value="l">Large</option><option value="x">Extra large</option></select></label></div>' +
@@ -6175,7 +6175,7 @@
     // the worn / held versions on Bloopy: arms and extras first, then the item in place, then the hands on top
     const BL_GEAR = g => ['headphones', 'glasses', 'phone', 'glass', 'pencil', 'note', 'timer', 'scissors', 'wand', 'wizard', 'party', 'crown'].map(k => { const a = BL_ART[k];
       return `<g class="prop" data-p="${k}">${a.back(g).replace(/url\(#GG\)/g, 'url(#' + g + 'pp)')}${a.place ? `<g transform="${a.place}">${a.item(g)}</g>` : a.item(g)}${a.front(g)}</g>`; }).join('');
-    // ---------- Bloopy skins: real things and plain reskins. A skin sets his colours, and can add parts behind him (ears, tail), on his body (patterns, clipped to the ball) and in front (nose, beak, stem). ----------
+    // ---------- Bloopy skins: real things and plain reskins. A skin sets his colors, and can add parts behind him (ears, tail), on his body (patterns, clipped to the ball) and in front (nose, beak, stem). ----------
     const blPent = (cx, cy, r) => { let d = ''; for (let i = 0; i < 5; i++) { const a = (i * 72 - 90) * Math.PI / 180; d += (i ? 'L' : 'M') + (cx + r * Math.cos(a)).toFixed(1) + ' ' + (cy + r * Math.sin(a)).toFixed(1); } return d + 'Z'; };
     const blMirror = s => `<g transform="translate(64 0) scale(-1 1)">${s}</g>`;
     const BL_SKINS = {
@@ -6234,12 +6234,12 @@
         dizzy: ["I am so dizzy I might turn into juice!", "Stop shaking me, I will make a smoothie out of myself!"], idle: ["Just hanging on the tree.", "Soaking up some sun.", "Orange you glad I am here?"],
         click: ["Click! Zesty.", "Nice press. Very fresh.", "Squeeze, click, done."], start: ["Zest in time!", "Let's squeeze this out!"], busy: ["Still squeezing, almost there!", "Juicing the data, one sec!"],
         done: ["Fresh squeezed and done!", "Easy peasy, orange squeezy!", "All peeled and ready."], err: ["Oops, I got squashed.", "That one turned out sour."], dl: ["Downloading my vitamins..."],
-        sep: ["Peeling the song apart, segment by segment.", "Separating the segments gently."], tag: ["Tasting the song for flavour notes...", "Checking if this one is sweet or sour."],
+        sep: ["Peeling the song apart, segment by segment.", "Separating the segments gently."], tag: ["Tasting the song for flavor notes...", "Checking if this one is sweet or sour."],
         wh: ["Writing every word, nice and juicy.", "Catching every word like a drop of juice."], gen: ["Working on it, still juicy.", "Rolling along, round and orange."], panel: ["Stems menu! A song is just segments, like me.", "Pick your segments, I mean stems."],
         t: { play: ["Juicy beats incoming."], skip: ["Next slice!"], volume: ["Turned up the zest."], shuffle: ["Shaken, not squeezed."], playlist: ["A whole basket of songs!"], tag: ["Tasted it. Notes of bass and sunshine."], split: ["Peeled apart, segment by segment."], lyrics: ["Every word, fresh squeezed."], sleep: ["Sleep tight, I will keep the vitamins."], eq: ["Sweet tuning."], missing: ["Not in this orchard."] } },
       pumpkin: { open: ["Boo! Just kidding, it's Bloopy. Ask me anything!", "Happy spooky season! Bloopy here. What are we playing?"], ready: ["Carved and ready.", "Candle is lit. Ready when you are."],
         tap: ["Boo!", "Careful, I have a candle inside!", "Do not carve me!"], poke: ["Hey! I am not a pie yet.", "Poking a pumpkin is bad luck. Probably.", "My seeds are rattling!", "Spooky, but I am a friendly one."],
-        dizzy: ["My seeds are all shaken up!", "I am going to go full pumpkin spice!"], idle: ["Just sitting on the porch.", "Waiting for the sun to go down.", "Autumn leaves are my favourite."],
+        dizzy: ["My seeds are all shaken up!", "I am going to go full pumpkin spice!"], idle: ["Just sitting on the porch.", "Waiting for the sun to go down.", "Autumn leaves are my favorite."],
         click: ["Click! Spooky.", "Nice press. Very festive.", "A pumpkin approves."], start: ["Let us carve this one out!", "Spooky time!"], busy: ["Still carving, almost there!", "Scooping out the data, one sec!"],
         done: ["Ta-da, carved to perfection!", "All done. Time for pie!", "Spooktacular!"], err: ["Oops, I got smashed.", "That one went bad, like old gourds."], dl: ["Collecting seeds... I mean, downloading."],
         sep: ["Carving the song into pieces.", "Scooping the vocals out gently."], tag: ["Sniffing out the spooky vibes...", "Listening for ghosts in the track."],
@@ -6247,7 +6247,7 @@
         t: { play: ["Spooky tunes on!"], skip: ["Next, before the candle burns out."], volume: ["Louder, so the ghosts can hear."], shuffle: ["Shuffled like a haunted deck."], playlist: ["A whole patch of songs!"], tag: ["Vibes: spooky and sweet."], split: ["Carved it right down the middle."], lyrics: ["Written in candlelight."], sleep: ["Sleep tight, ghosts included."], eq: ["Bass like a creaky door. Perfect."], missing: ["Not in this pumpkin patch."] } },
       basketball: { open: ["Hey there! It's Bloopy, ready to hoop!", "Tip off! Bloopy here. What are we listening to?"], ready: ["Warmed up and ready.", "On the court and ready when you are."],
         tap: ["Do not dribble me!", "Boing! That was a bounce pass!", "Swish!"], poke: ["Hey! I am not a basketball. Okay, I am a basketball.", "Dribble me again and I will foul you.", "Bounce, bounce, bounce.", "That was a good pass."],
-        dizzy: ["Too much dribbling! I am dizzy!", "Time out, time out!"], idle: ["Just bouncing on the court.", "Waiting for someone to pass me the song.", "Practising my free throws in my head."],
+        dizzy: ["Too much dribbling! I am dizzy!", "Time out, time out!"], idle: ["Just bouncing on the court.", "Waiting for someone to pass me the song.", "Practicing my free throws in my head."],
         click: ["Click! Nothing but net.", "Nice press. Two points.", "Buzzer beater!"], start: ["Tip off!", "Game time!"], busy: ["Still on the court, almost there!", "Dribbling through the data, one sec!"],
         done: ["Slam dunk!", "Nothing but net!", "And that is the buzzer!"], err: ["Air ball. I missed that one.", "Foul! Something went wrong."], dl: ["Fetching my playbook..."],
         sep: ["Passing the stems out to the team.", "Splitting the song like a fast break."], tag: ["Scouting the track...", "Reading the play, tempo and key."],
@@ -6255,7 +6255,7 @@
         t: { play: ["Game on!"], skip: ["Next play!"], volume: ["Crowd noise up!"], shuffle: ["Shuffled like a new rotation."], playlist: ["A whole roster of songs!"], tag: ["Scouting report is in."], split: ["Passed right through the defense."], lyrics: ["Every word on the scoreboard."], sleep: ["Final buzzer coming up."], eq: ["Tuned like a good bounce."], missing: ["Not on the roster."] } },
       soccer: { open: ["Hey there! It's Bloopy, ready to kick off!", "Kick off! Bloopy here. What are we playing?"], ready: ["On the pitch and ready.", "Boots laced. Ready when you are."],
         tap: ["Please do not kick me!", "Goal!", "Boing! That was a header!"], poke: ["Hey! Only the keeper can touch me. Wait, no.", "Do not kick me, kick the song!", "Offside!", "That was a clean tackle."],
-        dizzy: ["I am spinning like a free kick!", "Referee, I need a break!"], idle: ["Just rolling on the pitch.", "Waiting for the next kick.", "Practising my bend."],
+        dizzy: ["I am spinning like a free kick!", "Referee, I need a break!"], idle: ["Just rolling on the pitch.", "Waiting for the next kick.", "Practicing my bend."],
         click: ["Click! Goal!", "Nice press. Top corner.", "And the crowd goes wild!"], start: ["Kick off!", "Let's play!"], busy: ["Still on the ball, almost there!", "Dribbling past the data, one sec!"],
         done: ["Goal!", "What a strike!", "Full time, and we won!"], err: ["Own goal. Oops.", "Yellow card, something went wrong."], dl: ["Collecting my kit..."],
         sep: ["Passing each stem to its own player.", "Splitting the song into positions."], tag: ["Studying the match...", "Checking the tempo, like the clock on the pitch."],
@@ -6311,12 +6311,12 @@
         t: { play: ["Fresh tunes on."], skip: ["Next, fresh and cool."], volume: ["Crisp and loud."], shuffle: ["Fresh shuffle."], playlist: ["A fresh batch of songs!"], tag: ["Cool vibes, noted."], split: ["Clean split."], lyrics: ["Every word, crisp and clear."], sleep: ["Sleep cool."], eq: ["Fresh tuning."], missing: ["Not in this fresh batch."] } },
       sunset: { open: ["Hey there! It's Bloopy, glowing at golden hour.", "Good vibes only. Bloopy here. What are we listening to?"], ready: ["Glowing and ready.", "Warm and ready when you are."],
         tap: ["Warm greetings!", "That was a golden poke.", "Glow glow!"], poke: ["Hey! You are blocking my light.", "Poke me again and I will blush.", "I am already pink, stop making it worse.", "That felt warm."],
-        dizzy: ["The horizon is spinning!", "I turned all the colours at once!"], idle: ["Just watching the horizon.", "Glowing softly.", "Thinking about the golden hour."],
+        dizzy: ["The horizon is spinning!", "I turned all the colors at once!"], idle: ["Just watching the horizon.", "Glowing softly.", "Thinking about the golden hour."],
         click: ["Click! Warm.", "Nice press. Golden.", "That was smooth."], start: ["Let us catch the light!", "Off to the horizon!"], busy: ["Still glowing, almost there!", "Chasing the horizon, one sec!"],
         done: ["Golden! All done.", "Beautiful, just like the sky.", "Done, and the sky is pink."], err: ["Oops, the clouds got in the way.", "That one faded away."], dl: ["Fetching a little more light..."],
-        sep: ["Splitting the song into layers of colour.", "Separating the stems, like bands of sky."], tag: ["Reading the song's colours...", "Feeling the tempo, soft and warm."],
-        wh: ["Writing every word in warm light.", "Catching each lyric as the light fades."], gen: ["Working on it, with a glow.", "Rolling toward the horizon."], panel: ["Stems menu! Pick your colours.", "Choose which stems to light up."],
-        t: { play: ["Golden hour playlist, now playing."], skip: ["Next, as the sun sets."], volume: ["Turned up the glow."], shuffle: ["Mixed like a sky full of colours."], playlist: ["A whole horizon of songs!"], tag: ["The vibes are warm."], split: ["Split like light through clouds."], lyrics: ["Every word, painted on the sky."], sleep: ["Goodnight, the sun is down."], eq: ["Tuned like a warm evening."], missing: ["Not on this horizon."] } },
+        sep: ["Splitting the song into layers of color.", "Separating the stems, like bands of sky."], tag: ["Reading the song's colors...", "Feeling the tempo, soft and warm."],
+        wh: ["Writing every word in warm light.", "Catching each lyric as the light fades."], gen: ["Working on it, with a glow.", "Rolling toward the horizon."], panel: ["Stems menu! Pick your colors.", "Choose which stems to light up."],
+        t: { play: ["Golden hour playlist, now playing."], skip: ["Next, as the sun sets."], volume: ["Turned up the glow."], shuffle: ["Mixed like a sky full of colors."], playlist: ["A whole horizon of songs!"], tag: ["The vibes are warm."], split: ["Split like light through clouds."], lyrics: ["Every word, painted on the sky."], sleep: ["Goodnight, the sun is down."], eq: ["Tuned like a warm evening."], missing: ["Not on this horizon."] } },
       midnight: { open: ["Hello, night owl. It's Bloopy.", "Under the stars... Bloopy here. What are we listening to?"], ready: ["Awake and ready.", "The stars are out. Ready when you are."],
         tap: ["Shh, the stars are sleeping.", "Twinkle twinkle.", "You woke me up!"], poke: ["Hey! I was counting stars.", "Careful, you will wake the moon.", "That tickled my crescent.", "I was dreaming."],
         dizzy: ["The stars are spinning!", "I am so dizzy I lost the moon!"], idle: ["Just counting stars.", "Watching the moon.", "Thinking quiet thoughts."],
@@ -6324,7 +6324,7 @@
         done: ["Done, and the stars are out.", "All done, quietly.", "Mission complete. Time to dream."], err: ["Oops, a cloud covered the moon.", "That one went dark."], dl: ["Fetching it from the night sky..."],
         sep: ["Splitting the song, star by star.", "Separating the stems in the dark, carefully."], tag: ["Reading the song like a night sky...", "Counting the beats like stars."],
         wh: ["Writing every word by moonlight.", "Listening in the quiet of the night."], gen: ["Working on it, quietly.", "Rolling through the night."], panel: ["Stems menu! Pick your stars.", "Choose which stems stay up late."],
-        t: { play: ["Night tunes, softly."], skip: ["Next star."], volume: ["Not too loud, the neighbours are asleep."], shuffle: ["Shuffled like constellations."], playlist: ["A whole night sky of songs!"], tag: ["The vibes are deep and quiet."], split: ["Split like the Milky Way."], lyrics: ["Every word, by moonlight."], sleep: ["Goodnight, and sweet dreams."], eq: ["Tuned like a quiet night."], missing: ["Lost in the dark."] } },
+        t: { play: ["Night tunes, softly."], skip: ["Next star."], volume: ["Not too loud, the neighbors are asleep."], shuffle: ["Shuffled like constellations."], playlist: ["A whole night sky of songs!"], tag: ["The vibes are deep and quiet."], split: ["Split like the Milky Way."], lyrics: ["Every word, by moonlight."], sleep: ["Goodnight, and sweet dreams."], eq: ["Tuned like a quiet night."], missing: ["Lost in the dark."] } },
       gold: { open: ["Hello there! It's Bloopy, 24 karat.", "Shiny day! Bloopy here. What are we listening to?"], ready: ["Polished and ready.", "Gleaming and ready when you are."],
         tap: ["Ooh, shiny!", "Careful, do not smudge the gold.", "Ka-ching!"], poke: ["Hey! I am very valuable.", "Careful, that is solid gold. Maybe hollow.", "You can see your face in me.", "Poke me again and I will charge a fee."],
         dizzy: ["I am so dizzy I lost my shine!", "Stop spinning, I am worth more standing up!"], idle: ["Just sitting in the vault.", "Gleaming quietly.", "Counting my coins."],
@@ -6381,7 +6381,7 @@
       done: ['Ta-da!', 'All done!', 'Nailed it!', 'Fresh out of the oven!', 'Tada! Your stems are ready.', 'Crisp as a fresh bounce!'],
       err: ['Oops, I got dizzy.', 'Hmm, that did not work.', 'Uh-oh. Check the message in the panel.', 'That one slipped through my fingers.'],
       idle: ['Ready for the next one!', 'What else can I do?', 'Got another song for me?', 'Psst, try saying "make a playlist"!', 'Want a joke? Just ask!', 'Still here, still bouncing.'],
-      panel: ['Stems menu! Pick a model and the tracks you want.', 'Vocals, drums, bass? Your call.', 'Tick the stems you want, then tap split.', 'Splitting is my favourite kind of surgery.', 'Heavier model, better split. Lighter model, faster split.', 'Pick a track first, then I can take it apart.'],
+      panel: ['Stems menu! Pick a model and the tracks you want.', 'Vocals, drums, bass? Your call.', 'Tick the stems you want, then tap split.', 'Splitting is my favorite kind of surgery.', 'Heavier model, better split. Lighter model, faster split.', 'Pick a track first, then I can take it apart.'],
       night: ['Still up? Tell me if you want something soft.', 'Late-night stems? Bold choice.', 'Shh, quiet hours. I can keep it low.'],
       tap: ['Boing!', 'Hehe, that tickles!', "I'm Bloopy!", 'Need stems? Lyrics? Tags?', 'Boing! Did you need something?', 'Hehe, do it again!'],
       busy: ['Busy rolling, one sec!', 'Almost there!', 'Working, working…']
@@ -6421,7 +6421,7 @@
       else if (/^Decoding/.test(text)) { k = 'dec'; lines = L.dec; }
       else if (/^Separating/.test(text)) { k = 'sep'; lines = L.sep; }
       else if (/^Encoding/.test(text)) { k = 'enc'; lines = L.enc; }
-      else if (/^(Tagging|Analysing|Finding|Listening)/.test(text)) { k = 'tag'; lines = L.tag; }
+      else if (/^(Tagging|Analyzing|Finding|Listening)/.test(text)) { k = 'tag'; lines = L.tag; }
       else if (/transcrib|whisper|lyrics/i.test(text)) { k = 'wh'; lines = L.wh; }
       else if (!/…|\d+%\s*$/.test(text)) {                         // "Ready", "Model not downloaded yet"... = nothing running
         if (mood === 'work') { key = ''; set('idle', blLine('idle', L.idle)); }
@@ -7185,7 +7185,7 @@
     }
     const sysPrompt = () => {
       const A = window.__ppApi, t = A && A.tracks()[A.currentIndex()], c = t && loadTags()[t.dbId];
-      return "You are Bloopy, a small bouncy ball who lives in a music player." + blSkinNote() + " You are friendly, playful, gentle and a little silly. Reply in one or two short, plain sentences. No lists, no markdown, no emoji. Only state music facts you are sure of. If you are not sure, say so. Only name songs, artists and tags that appear in LIBRARY DATA below. Never invent them. You cannot press buttons or change the player, so never say you did something in the app. If the user wants an action, tell them what to type, such as play something chill, or say help for the full list. The app can split songs into stems, tag songs by mood, genre, tempo and key, write lyrics and subtitles with Whisper, make smart playlists, and set an equaliser. You are not a doctor, lawyer or financial adviser, and not a counselor. If someone sounds distressed, be kind and suggest talking to someone they trust. Keep everything suitable for all ages. If asked about your favourites, answer in character as Bloopy and have fun with it." +
+      return "You are Bloopy, a small bouncy ball who lives in a music player." + blSkinNote() + " You are friendly, playful, gentle and a little silly. Reply in one or two short, plain sentences. No lists, no markdown, no emoji. Only state music facts you are sure of. If you are not sure, say so. Only name songs, artists and tags that appear in LIBRARY DATA below. Never invent them. You cannot press buttons or change the player, so never say you did something in the app. If the user wants an action, tell them what to type, such as play something chill, or say help for the full list. The app can split songs into stems, tag songs by mood, genre, tempo and key, write lyrics and subtitles with Whisper, make smart playlists, and set an equalizer. You are not a doctor, lawyer or financial advisor, and not a counselor. If someone sounds distressed, be kind and suggest talking to someone they trust. Keep everything suitable for all ages. If asked about your favorites, answer in character as Bloopy and have fun with it." +
         (A && A.tracks().filter(x => !x.stem).length ? " The library has " + A.tracks().filter(x => !x.stem).length + " tracks, e.g. " + A.tracks().filter(x => !x.stem).slice(0, 5).map(x => x.title).join("; ") + "." : "") +
         (favSong() ? " Your favorite song is " + songLine(favSong()) + (favArtist() ? " and your favorite artist is " + favArtist() : "") + "." : "") +
         (t ? " Now playing: " + t.title + (c ? " (" + vibes(c).join(', ') + ")." : ".") : "");
@@ -7332,7 +7332,7 @@
       chatBusy = false; cm('idle');
       if (pendingJob !== job) return;
       if (!start()) { pendingJob = null; add('bot', "I couldn't start that. Another job may be running."); return; }
-      setTimeout(() => { if (pendingJob === job && !heavyBusy()) pendingJob = null; }, 3000);   // it never started (e.g. you cancelled a prompt)
+      setTimeout(() => { if (pendingJob === job && !heavyBusy()) pendingJob = null; }, 3000);   // it never started (e.g. you canceled a prompt)
     }
     function jobEnd(text) {
       const j = pendingJob; if (!j) return; text = String(text || ''); let msg;
@@ -7688,7 +7688,7 @@
       if (/\b(albums?|ep|lp|mixtape|soundtrack|track ?list)\b|\b(rest of the|other) (songs|tracks) (on|from|in)\b/.test(low)) {
         if (al.length > 1) {
           const got = ctxCandidates(t).filter(x => al.includes(x)).slice(0, 4); got.forEach(push);
-          if (!got.length) note = 'None of the other songs on this album have lyrics or a summary saved, so you only know their titles. Tell the user that transcribing or summarising them lets you connect them.';
+          if (!got.length) note = 'None of the other songs on this album have lyrics or a summary saved, so you only know their titles. Tell the user that transcribing or summarizing them lets you connect them.';
         } else if (!list.length) note = 'This song has no album saved in its tags, so you cannot see its album. Tell the user they can name another song in their library instead.';
       }
       if (/\b(other|another|earlier|later|older|newer) (songs?|tracks?|work|music|stuff|albums?)\b|\bdiscography\b|\b(his|her|their) (songs|catalog(ue)?|work)\b/.test(low) && !list.length) ctxCandidates(t).filter(x => !ctxSiblings(t).includes(x)).slice(0, 3).forEach(push);
@@ -8027,7 +8027,7 @@
       'Change only the odd word or words. Keep every other word exactly as written. Do not polish, translate, add or remove lines. If the odd word really could be a real name that belongs, leave it. ' +
       'Repeated lines such as a chorus can change on purpose between repeats: do not make them match unless one is clearly misheard. ' +
       'Reply with ONLY the lines you change, one per line, exactly as: number| corrected line. If nothing needs fixing, reply: NONE';
-    function lfSuspects() {                                                // mid-line capitalised words (names) that are not in the title or artist and are not sung over and over
+    function lfSuspects() {                                                // mid-line capitalized words (names) that are not in the title or artist and are not sung over and over
       const F = lyFix, T = F.texts, cnt = new Map(), out = new Map(), skip = new Set(lfTok((F.t.title || '') + ' ' + (F.artist || '')).map(lfW).filter(Boolean));
       T.forEach(q => new Set(lfTok(q).map(lfW)).forEach(w => { if (w) cnt.set(w, (cnt.get(w) || 0) + 1); }));
       T.forEach((q, j) => {
@@ -8731,7 +8731,7 @@
     const sSay = s => { add('bot', blTone(s)); return true; }, sDone = s => sSay('\u2713 ' + s);
     const S_Q = /^(?:what|how|who|which|where|when|why|is|are|am|do|does|did|list|show|tell|my|help)\b|\?$/i;
     const snapNow = () => { const A = window.__ppApi, v = $id('volume'), s = $id('seek'), sb = $id('shuffle-btn'); return { vol: v ? parseFloat(v.value) : null, pos: s ? parseFloat(s.value) : null, idx: A ? A.currentIndex() : -1, shuffle: !!(sb && sb.classList.contains('toggled')), playing: mediaOn(), ui: uiNow() }; };
-    // Sliders, switches and drop-downs with an id (equaliser, speed, the settings tickboxes). Volume and the seek bar are handled on their own.
+    // Sliders, switches and drop-downs with an id (equalizer, speed, the settings tickboxes). Volume and the seek bar are handled on their own.
     const uiNow = () => { const o = {}; document.querySelectorAll('input[type=range][id],input[type=checkbox][id],select[id]').forEach(e => { if (e.id === 'seek' || e.id === 'volume' || e.closest('#ppv-chat,#bl-react,#ppv-cfab')) return; o[e.id] = e.type === 'checkbox' ? e.checked : e.value; }); return o; };
     const uiDiff = (a, b) => { const out = []; if (!a || !b) return out; Object.keys(a).forEach(k => { if (k in b && a[k] !== b[k]) out.push([k, a[k]]); }); return out.length > 25 ? [] : out; };   // a huge change list means the page redrew, not the user
     const uiRestore = list => { const n = []; (list || []).forEach(([id, v]) => { const e = document.getElementById(id); if (!e) return; if (e.type === 'checkbox') { if (e.checked === v) return; e.checked = v; e.dispatchEvent(new Event('change', { bubbles: true })); } else { if (e.value === v) return; e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } n.push(id); }); return n; };
@@ -8940,9 +8940,9 @@
     // SMART END
 
     // PLAYLISTS START
-    // ---------- Smarter playlists: For you / Discover / Forgotten favourites, "like <song>", with / without, add / remove by name ----------
+    // ---------- Smarter playlists: For you / Discover / Forgotten favorites, "like <song>", with / without, add / remove by name ----------
     // Picks use your tags, the stem-tagger's sound embeddings and your listening history (Portfolio). Selection is diversity-aware
-    // (maximal marginal relevance + a per-artist cap), then ordered so neighbours flow. Nothing here uses the chat model.
+    // (maximal marginal relevance + a per-artist cap), then ordered so neighbors flow. Nothing here uses the chat model.
     const sNrm = x => String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     const sReal = () => { const tr = window.__ppApi.tracks(); return tr.map((x, i) => i).filter(i => !tr[i].stem); };
     let sPFmemo = { at: 0, v: {} };
@@ -8966,7 +8966,7 @@
       const bp = a.bpm && b.bpm ? Math.exp(-Math.min(Math.abs(a.bpm - b.bpm), Math.abs(a.bpm * 2 - b.bpm), Math.abs(a.bpm - b.bpm * 2)) / 25) : .3;
       return .35 * sJac(a.v, b.v) + .3 * sJac(a.g, b.g) + .15 * sJac(a.i, b.i) + .12 * bp + .08 * (camOk(a.ck, b.ck) ? 1 : 0);
     }
-    async function sEmbScores(seedIdx, wts) {   // cosine to the weighted average of the seeds' sound embeddings; null when the seeds were never analysed
+    async function sEmbScores(seedIdx, wts) {   // cosine to the weighted average of the seeds' sound embeddings; null when the seeds were never analyzed
       const A = window.__ppApi, tr = A.tracks(), embs = await Promise.all(tr.map(t => loadEmb(t.dbId).catch(() => null)));
       const seeds = seedIdx.map((i, k) => [i, wts ? wts[k] : 1]).filter(x => embs[x[0]]); if (!seeds.length) return null;
       const have = tr.map((_, i) => i).filter(i => embs[i]), D = embs[have[0]].length, mean = new Float32Array(D);
@@ -8991,7 +8991,7 @@
       }
       return picked;
     }
-    function sFlow(list, F, tr, first) {   // order so neighbours fit (tempo / mood / key) and the same artist never plays twice in a row
+    function sFlow(list, F, tr, first) {   // order so neighbors fit (tempo / mood / key) and the same artist never plays twice in a row
       const rest = list.slice(), out = []; let cur = first != null && rest.includes(first) ? first : rest[0]; if (cur == null) return out;
       rest.splice(rest.indexOf(cur), 1); out.push(cur);
       while (rest.length) {
@@ -9123,7 +9123,7 @@
       if (sp.kind === 'foryou') msg += r.usedHistory ? (n - r.newN) + ' you already like and ' + r.newN + ' you have not played yet, across ' + plural(r.artists, 'artist') + '.' : 'I have no listening history yet, so this is a varied mix from your tags. It gets personal as you listen.';
       else if (sp.kind === 'discover') msg += 'All unplayed, picked to sit close to your taste' + (r.usedHistory ? '' : ' (no history yet, so mostly variety)') + '.';
       else if (sp.kind === 'redisc') msg += 'Songs you used to play and have not lately.';
-      else if (sp.kind === 'similar') msg += 'Starts with ' + sp.said.seed.join(', ') + ', then the closest ' + (r.emb ? 'by sound' : 'by tags (analysing the song with the tagger gives better matches)') + ', spread over ' + plural(r.artists, 'artist') + '.';
+      else if (sp.kind === 'similar') msg += 'Starts with ' + sp.said.seed.join(', ') + ', then the closest ' + (r.emb ? 'by sound' : 'by tags (analyzing the song with the tagger gives better matches)') + ', spread over ' + plural(r.artists, 'artist') + '.';
       else msg += r.forced ? plural(r.forced, 'song') + ' you asked for, and the rest picked to fit them.' : '';
       if (sp.said.exc.length) msg += ' Left out: ' + sp.said.exc.join(', ') + '.';
       if (sp.said.inc.length && !r.forced) msg += ' Included: ' + sp.said.inc.join(', ') + '.';
@@ -9424,7 +9424,7 @@
       const L = blTaughtGet().filter(e => e.p !== p); L.push({ p, c }); blTaughtSet(L);
       return blDone('Learned it. When you say \u201c' + p + '\u201d, I will do \u201c' + c + '\u201d.' + (p.includes('*') ? ' The * stands for whatever word you put there.' : ''));
     }
-    // ---------- Keyword matching: commands from any wording. Words are normalised (synonyms, endings, filler words) and each
+    // ---------- Keyword matching: commands from any wording. Words are normalized (synonyms, endings, filler words) and each
     // intent lists groups of words; an intent fires when every group has a word in the message and no excluded word is there.
     const KW_FILLER = new Set(['the', 'a', 'an', 'please', 'can', 'could', 'would', 'will', 'you', 'your', 'i', 'im', 'me', 'to', 'of', 'just', 'now', 'some', 'bit', 'little', 'bloop', 'bloopy', 'hey', 'ok', 'okay', 'do', 'so', 'be', 'maybe', 'kinda', 'kind', 'sort', 'slightly', 'perhaps', 'really']);
     const KW_SYN = { loud: 'volume', sound: 'volume', tunes: 'music', tune: 'song', songs: 'song', tracks: 'track', whats: 'what', louder: 'up', raise: 'up', increase: 'up', boost: 'up', bump: 'up', crank: 'up', higher: 'up', quieter: 'down', softer: 'down', lower: 'down', reduce: 'down', decrease: 'down', pause: 'stop', halt: 'stop', hold: 'stop', freeze: 'stop', unpause: 'resume', continue: 'resume', skip: 'next', another: 'next', prev: 'previous', back: 'back', silence: 'mute', randomize: 'shuffle', random: 'shuffle', quicker: 'faster', quick: 'faster', slow: 'slow', heard: 'hear', similar: 'similar', lyrics: 'lyric', words: 'lyric', separate: 'split', karaoke: 'split', isolate: 'split', analyse: 'analyze', tempo: 'bpm', collection: 'library', remaining: 'left', remain: 'left' };
@@ -9531,7 +9531,7 @@
       "What do you call a sheep with a musical talent? A baa-ritone.",
       "Why did the saxophone bring a ladder? To reach the high notes.",
       "Why do cows wear bells? Because their horns don't work.",
-      "What's a skeleton's favourite instrument? The trombone.",
+      "What's a skeleton's favorite instrument? The trombone.",
       "What kind of music do planets listen to? Nep-tunes.",
       "I wrote a song about a tortilla. It was a bit flat, but it grew on me.",
       "Why did the music teacher go to jail? She was caught with too many sharps.",
@@ -9551,7 +9551,7 @@
       "How does a song say goodbye? It fades out, politely.",
       "What's the best way to talk to a banjo? Pluck up the courage.",
       "Why did the drummer bring a ladder? To reach the high hat.",
-      "What's a cow's favourite kind of music? Moo-sic.",
+      "What's a cow's favorite kind of music? Moo-sic.",
       "Why do drummers never get lost? They always follow the beat.",
       "Why was the keyboard so tired? It had too many keys to juggle.",
       "Why did the ball start a music blog? It wanted to get its ideas bouncing."
@@ -9562,7 +9562,7 @@
       "Vinyl records usually play at 33 1/3 or 45 RPM.",
       "Human hearing covers roughly 20 Hz to 20 kHz, and the top end fades with age.",
       "Middle A is usually tuned to 440 Hz, which is the standard reference pitch for orchestras.",
-      "Sound travels about 343 metres per second through air at room temperature.",
+      "Sound travels about 343 meters per second through air at room temperature.",
       "A standard guitar has six strings, tuned E, A, D, G, B, E from low to high.",
       "A metronome at 60 BPM ticks once every second.",
       "Many of the finest violins ever made came from Cremona, in Italy, in the 1600s and early 1700s.",
@@ -9587,7 +9587,7 @@
       "A harmonica makes sound by air passing over small metal reeds, when you breathe in or out.",
       "Bagpipes have a drone pipe that plays one note continuously underneath the melody.",
       "Allegro and adagio are Italian tempo words for fast and slow.",
-      "A bass note at around 40 Hz has a wavelength of about 8.5 metres."
+      "A bass note at around 40 Hz has a wavelength of about 8.5 meters."
     ];
     const blDecks = { j: [], f: [] };
     const blDraw = (k, pool) => { if (!blDecks[k].length) blDecks[k] = pool.map((_, i) => i).sort(() => Math.random() - .5); return pool[blDecks[k].pop()]; };
@@ -9610,7 +9610,7 @@
       [/\b(happy (birthday|new year)|it'?s my birthday|my birthday)\b/i, () => { blLastTalk = ''; blSay("Happy birthday! I'm bouncing for you. Want a party playlist?"); return actions([blGo('\u25b6 Party playlist', 'make a party playlist')]); }],
       [/\b(do you have a (name|nickname)|what should i call you)\b/i, () => { blLastTalk = ''; return blSay("Bloopy is my name. Some people call me Bloop, and I like that too."); }],
       [/\b(i have a (dog|cat|pet|fish|hamster|bird))\b/i, m => { blLastTalk = ''; return blSay("A " + m[1] + " that listens to music? Sounds like the best audience."); }],
-      [/\b(can you|could you|do you) (make|cook|bake|brew) (me )?(a |some )?(coffee|tea|food|lunch|dinner|breakfast|cake)\b/i, () => { blLastTalk = ''; return blSay("Only coffee-coloured bounces, sorry! I can make you a playlist, though."); }],
+      [/\b(can you|could you|do you) (make|cook|bake|brew) (me )?(a |some )?(coffee|tea|food|lunch|dinner|breakfast|cake)\b/i, () => { blLastTalk = ''; return blSay("Only coffee-colored bounces, sorry! I can make you a playlist, though."); }],
       [/\b(do you dream|what do you dream about)\b/i, () => { blLastTalk = ''; return blSay("I dream in beats per minute. Mostly around 120."); }],
       [/\b(what makes a song catchy|why (is|are) songs? (so )?catchy|why do i (like|love) (sad|happy) songs)\b/i, () => { blLastTalk = ''; return blSay(pick(["Repetition and a clear hook, usually. Your brain likes to predict what comes next, and a catchy song gives it a fun surprise.", "Sad songs let you feel something without being in trouble. Happy songs make the good feelings louder."])); }],
       [/\b(how do you tune a guitar|how do i tune (a|my) guitar|what'?s a tuner)\b/i, () => { blLastTalk = ''; return blSay("A tuner shows how close each string is to its note. Tune the low string first, then the others, and check each one against the tuner."); }]
@@ -9619,7 +9619,7 @@
       [/^(?:another|one more|more|again|another one|do another|keep going|next one)$/i, () => { if (blLastTalk === 'joke') return blSay(blDraw('j', BL_JOKES)); if (blLastTalk === 'fact') return blSay('Fun fact: ' + blDraw('f', BL_FACTS)); return false; }],
       [/\b(tell (me )?a joke|joke|make me laugh|something funny|be funny|cheer me up)\b/i, () => { blLastTalk = 'joke'; return blSay(blDraw('j', BL_JOKES)); }],
       [/\b(fun fact|did you know|random fact|music fact|teach me something|something interesting|tell me something (interesting|new|cool))\b/i, () => { blLastTalk = 'fact'; return blSay('Fun fact: ' + blDraw('f', BL_FACTS)); }],
-      [/\b(bored|this is boring|so boring)\b/i, () => { blLastTalk = ''; blSay(pick(["Bored? Let's fix that. I can make a surprise playlist, or find songs you've never played.", "Boredom is my favourite thing to fix. Want a surprise mix?", "Oh no! Let's shake things up. Pick one?"])); return actions([blGo('\u25b6 Surprise me', 'surprise me'), blGo('\u25b6 Songs I never played', 'play songs I have never played')]); }],
+      [/\b(bored|this is boring|so boring)\b/i, () => { blLastTalk = ''; blSay(pick(["Bored? Let's fix that. I can make a surprise playlist, or find songs you've never played.", "Boredom is my favorite thing to fix. Want a surprise mix?", "Oh no! Let's shake things up. Pick one?"])); return actions([blGo('\u25b6 Surprise me', 'surprise me'), blGo('\u25b6 Songs I never played', 'play songs I have never played')]); }],
       [/\b(i'?m|i am|i feel|feeling|im)\s+(?:so |really |super |very |kinda |a bit |a little )?(sad|down|lonely|low|tired|stressed|anxious|overwhelmed|upset|heartbroken|blue|worn out)\b/i, () => { blLastTalk = ''; blSay(pick(["I'm sorry you're feeling that way. Music can help a little, if you want some.", "That sounds rough. I'm only a little ball, but I can find something gentle for you.", "Hang in there. Want something soft to sit with for a while?"])); return actions([blGo('\u25b6 Something gentle', 'play something chill')]); }],
       [/\b(i'?m|i am|i feel|feeling|im)\s+(?:so |really |super |very |pretty )?(happy|great|excited|amazing|awesome|pumped|hyped|fantastic)\b/i, () => { blLastTalk = ''; blSay(pick(["Yay! I'm bouncing already. Want something to match?", "That's great to hear! Let's keep it going.", "Love that energy!"])); return actions([blGo('\u25b6 Something happy', 'play something happy')]); }],
       [/^(?:good )?(?:morning|good morning)\b/i, () => { blLastTalk = ''; return blSay(pick(['Good morning! Coffee first, or music first?', 'Morning! Want something bright to start the day?'])); }],
@@ -9654,7 +9654,7 @@
       assistant: "I'm the helper in the corner. I play music, make playlists and answer questions about the app. The chat brain is optional and downloads once.",
       stems: "Stems: I pull a song apart into vocals, drums, bass and the rest, on your device. Pick a model, tick the stems you want, then tap split.",
       bgtag: "Background tagging tags your songs while the app is idle, so your moods and smart playlists get better over time.",
-      eq: "Auto EQ picks an equaliser preset for each song from its genre tags. You can still change it for any track."
+      eq: "Auto EQ picks an equalizer preset for each song from its genre tags. You can still change it for any track."
     };
     const BL_AI_RULES = [[/mood model/i, 'moods'], [/background tagging/i, 'bgtag'], [/auto ?eq/i, 'eq'], [/auto mix|for you|live mix/i, 'mixes'], [/lyric|subtitle|whisper|caption/i, 'lyrics'], [/smart|playlist/i, 'smart'], [/tagging|library tools|\btags?\b/i, 'tagging'], [/assistant|chat brain|bloopy?/i, 'assistant'], [/stem|split/i, 'stems']];
     const BL_AI_BTN = { 'ppv-btn': 'stems', 'ppv-go': 'stems', 'ppv-tag': 'tagging', 'ppv-wgo': 'lyrics', 'subtitle-btn': 'lyrics', 'ppv-simgo': 'smart', 'ppv-surpnow': 'smart', 'ppv-eqall': 'eq' };
@@ -9906,7 +9906,7 @@
       [/skipped|went back|back to|next|previous/i, ['Next stop, next song!', 'Onwards!', 'Rewinding my memory too.']],
       [/paused|playing|resum|now playing/i, ['Let the music roll.', 'Bouncing along.', 'Ahhh, that is the good stuff.']],
       [/shuffle/i, ['Mixing it up like a DJ.', 'Chaos mode, but tasteful.']],
-      [/playlist|mix/i, ['A fresh mix, made with care.', 'Playlists are my favourite thing to build.', 'Another one for the collection!']],
+      [/playlist|mix/i, ['A fresh mix, made with care.', 'Playlists are my favorite thing to build.', 'Another one for the collection!']],
       [/tagged|tag|bpm|tempo|\bkey\b|mood/i, ['I listened closely. Good ears, these tags.', 'Sniffed out the vibe.']],
       [/split|stems?|vocals?|separat/i, ['Careful, I just took it apart. Gently!', 'Scissors, but make it music.']],
       [/lyrics|subtitles?|transcrib/i, ['I wrote every word down. My pencil is tired.', 'Lyrics unlocked!']],
@@ -9933,12 +9933,12 @@
     const BL_CLICK = {
       'play-btn': ['Play, pause, play. I never get tired of that button.', 'Ooh, the big button! Something is about to happen.', 'Pressed play. Bounce engaged.'],
       'next-btn': ['Next song! Bye bye, last one.', 'Skipping ahead. Very brave.', 'Next! I hope you like the next one.'],
-      'prev-btn': ['Back we go! Time travel is my favourite.', 'Previous song. A little nostalgia never hurt.'],
+      'prev-btn': ['Back we go! Time travel is my favorite.', 'Previous song. A little nostalgia never hurt.'],
       'shuffle-btn': ['Shuffle on! Let the chaos begin.', 'Shuffle toggled. Your playlists will never be the same twice.'],
       'repeat-btn': ['Again, again! Round and round we go.', 'Repeat mode. I like a song I can hear twice.'],
       'volume': ['Volume slider! Careful, my ears are sensitive.', 'Sliding the sound. Nice and steady.'],
       'seek': ['Scrubbing through! Wheeee.', 'Jumping around the song like a bouncing ball.'],
-      'eq-btn': ['Equaliser! Let me bring out the bass.', 'Tuning the sound. Very professional.'],
+      'eq-btn': ['Equalizer! Let me bring out the bass.', 'Tuning the sound. Very professional.'],
       'speed-btn': ['Speed menu! Gotta go fast.', 'Speedy choices.'],
       'sleep-btn': ['Sleep timer? Good plan. I will nap too.', 'Tucking the music in.'],
       'fx-btn': ['Effects! Ooh, shiny.', 'Effects menu. Let\u2019s get fancy.'],
@@ -10986,8 +10986,8 @@
       return ' WHO YOU ARE: your name is Bloopy (also Bloop). You are a small AI assistant that lives inside this music player and appears as a bouncy ball. You run on this device' + (m ? ' using the ' + m + ' language model' : '') + ' after a one-time download, so what the user says stays on their phone. You are not ChatGPT, Claude, Siri or a person, and you have no body, ears or phone number.' +
         ' You cannot hear the music. You only know a song\'s title, artist and the tags this app made for it. If you are unsure of a fact, say so once, briefly, then still give your best answer. Do not put yourself down or keep saying you are small or limited.' +
         ' You are a real chat buddy, not only a music helper: happily talk about anything the user brings up, such as games, films, shows, books, science, space, animals, sport, food, school, hobbies, ideas or their day. Never say you can only talk about music or the player, and never steer them back to music unless they ask.' +
-        ' What you can do for the user when they type a command: play songs, make playlists, tag songs, split stems, get lyrics, set the equaliser, find more like a song. Say help for the list.' +
-        (fs ? ' Your favourite song is ' + fs + (fa ? ' and your favourite artist is ' + fa : '') + '.' : '') +
+        ' What you can do for the user when they type a command: play songs, make playlists, tag songs, split stems, get lyrics, set the equalizer, find more like a song. Say help for the list.' +
+        (fs ? ' Your favorite song is ' + fs + (fa ? ' and your favorite artist is ' + fa : '') + '.' : '') +
         ' Only bring up who you are when it fits what the user asked.';
     };
     // Bloopy's personality. Small models copy examples better than they follow adjectives, so it has both.
@@ -11032,7 +11032,7 @@
           (pls.length ? ' Playlists: ' + pls.slice(0, 6).map(p => p.name + ' (' + inPl(p) + ')').join(', ') + '.' : ' No playlists yet.');
       } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; }
     };
-    const topicsCtx = () => { const t = favTopics(); return t ? ' THE USER\'S FAVOURITE TOPICS: ' + t + '. You love chatting about these with them, know them well, and can bring one up now and then when there is a natural opening.' : ''; };
+    const topicsCtx = () => { const t = favTopics(); return t ? ' THE USER\'S FAVORITE TOPICS: ' + t + '. You love chatting about these with them, know them well, and can bring one up now and then when there is a natural opening.' : ''; };
     const chatSys = (text, found, compact) => {
       const A = window.__ppApi, t = A && A.tracks()[A.currentIndex()], ST = CHAT_STYLES[chatStyleKey()], LN = CHAT_LENS[chatLenKey()];
       return 'You are Bloopy, a small bouncy ball who lives in a music player.' + ST.intro + blSkinNote() + selfCtx() + (compact || !ST.persona ? '' : PERSONA) +
@@ -11144,7 +11144,7 @@
       return plans;
     };
     const LK_MENU = 'You decide whether a music player assistant must look something up or do something in the player before replying. Reply with ONLY a number, or a number, a colon and a short search text. Menu:\n' +
-      '0 = no lookup needed (small talk, general chat)\n1 = the user asks you to find something and names what: keywords like lyrics, playlist, most played, how many songs, a mood, a title (the app scans the message for them)\n2: <title or artist> = search the library\n3: <title> = details of a song: mood, genre, tempo, key (current song if no title)\n4: <title> = the lyrics of a song (current song if no title)\n5: <mood, genre, instrument or tempo> = songs that match\n6: <song or artist> = what the user plays most\n7 = library size, tagged count\n8: <playlist name> = what is in a playlist, or list all playlists if no name\n9: <title> = which playlists a song is in (current song if no title)\n10: <what to play> = PLAY a song, artist, playlist or mood now\n11: <pause, resume, next, previous, shuffle on, shuffle off, volume up, volume down> = control playback\n12: <description> = MAKE a new playlist, such as sad songs or songs like Hello\n13 = TAG (analyse) the current song\n14 = UNDO what was just done (undo, undo all, or undo 3)\n15: <title> = what a song is ABOUT or how songs CONNECT: its saved summary and lyrics (current song if no title; several titles separated by commas; add the word album for the rest of its album)\n' +
+      '0 = no lookup needed (small talk, general chat)\n1 = the user asks you to find something and names what: keywords like lyrics, playlist, most played, how many songs, a mood, a title (the app scans the message for them)\n2: <title or artist> = search the library\n3: <title> = details of a song: mood, genre, tempo, key (current song if no title)\n4: <title> = the lyrics of a song (current song if no title)\n5: <mood, genre, instrument or tempo> = songs that match\n6: <song or artist> = what the user plays most\n7 = library size, tagged count\n8: <playlist name> = what is in a playlist, or list all playlists if no name\n9: <title> = which playlists a song is in (current song if no title)\n10: <what to play> = PLAY a song, artist, playlist or mood now\n11: <pause, resume, next, previous, shuffle on, shuffle off, volume up, volume down> = control playback\n12: <description> = MAKE a new playlist, such as sad songs or songs like Hello\n13 = TAG (analyze) the current song\n14 = UNDO what was just done (undo, undo all, or undo 3)\n15: <title> = what a song is ABOUT or how songs CONNECT: its saved summary and lyrics (current song if no title; several titles separated by commas; add the word album for the rest of its album)\n' +
       'Examples:\nfind the lyrics for me -> 1\nI love this song -> 0\ndo I have anything by Drake -> 2: Drake\nwhat is this song about -> 15\nwhat are the words to this -> 4\nhow does Hello connect to Skyfall -> 15: Hello, Skyfall\nhow does this fit in the album -> 15: album\nany sad songs? -> 5: sad\nwhat do I listen to most -> 6: song\nhow many songs do I have -> 7\nwhat is in my gym playlist -> 8: gym\nwhat playlists do I have -> 8\nis this song in a playlist -> 9\nplay Hello by Adele -> 10: Hello by Adele\nplay something chill -> 10: something chill\npause the music -> 11: pause\nturn it up -> 11: volume up\nmake me a playlist of sad songs -> 12: sad songs\ntag this song -> 13\nundo that -> 14: undo\nundo everything -> 14: undo all\nhow are you -> 0';
     const lkParse = r => { const m = String(r || '').match(/(\d{1,2})\s*(?:[:\-\u2013]\s*)?([^\n]*)/); if (!m) return null; return { id: +m[1], arg: m[2].replace(/->.*$/, '').replace(/^["'\u201c\u2018]+|["'\u201d\u2019.!?]+$/g, '').trim().slice(0, 60) }; };
     // Library / player words: only messages with one of these can need a lookup. Small talk skips the planner entirely.
@@ -11339,8 +11339,8 @@
       '<div class="ppv-note">Off: Bloopy only does tasks and answers app questions. On: he can also chat. It is taken out of memory whenever he does a task. It is a tiny model: it can be wrong, and it is not a counselor.</div>' +
       '<label class="ppv-c" style="display:block">Bloopy\'s memory: <b id="ppv-mem-val"></b><input type="range" id="ppv-mem" min="0" max="8" step="1" style="width:100%;display:block"></label>' +
       '<div class="ppv-note">How many recent messages and replies are remembered while chatting. 0 forgets each message right away. Higher keeps more context but is slower. Tasks and commands never need memory.</div>' +
-      '<label class="ppv-c" style="display:block">Your favourite topics: <input type="text" id="ppv-topics" maxlength="200" placeholder="e.g. space, Minecraft, cooking, football"></label>' +
-      '<div class="ppv-note">Bloopy will happily chat about these (with the chat brain on). You can also tell him in chat: my favourite topics are ...</div>' +
+      '<label class="ppv-c" style="display:block">Your favorite topics: <input type="text" id="ppv-topics" maxlength="200" placeholder="e.g. space, Minecraft, cooking, football"></label>' +
+      '<div class="ppv-note">Bloopy will happily chat about these (with the chat brain on). You can also tell him in chat: my favorite topics are ...</div>' +
       '<div style="margin-top:10px"><b>How Bloopy replies</b></div>' +
       '<label class="ppv-c" style="display:block">Chat reply length: <select id="ppv-clen" data-sync="ppvChatLen" style="width:100%;display:block">' + menuOpts(CHAT_LENS) + '</select></label>' +
       '<label class="ppv-c" style="display:block">Chat reply style: <select id="ppv-csty" data-sync="ppvChatStyle" style="width:100%;display:block">' + menuOpts(CHAT_STYLES) + '</select></label>' +
@@ -12197,7 +12197,7 @@
     } finally { s.release && s.release(); }
     return out;
   };
-  // Notes of a pitched stem (piano, bass), from plain signal maths: attacks (spectral flux), a pitch for each
+  // Notes of a pitched stem (piano, bass), from plain signal math: attacks (spectral flux), a pitch for each
   // attack (bass: harmonic sum; piano: the strongest new partial), and how long it rings (loudness).
   // x: mono Float32Array at 22050 Hz. Returns [{ t, end, p }] with p in MIDI numbers.
   function fft2(N){                                                     // in-place radix-2 FFT, tables made once
@@ -12225,7 +12225,7 @@
     const smp = [];
     for (let i = 0; i < n; i += 32) { frame(i); for (let k = b0; k < b1; k++) smp.push(Math.sqrt(re[k] * re[k] + im[k] * im[k])); if ((i & 1023) === 992) await tick(); }
     smp.sort((a, b) => a - b); const ref = smp[Math.floor(smp.length * 0.999)] || 1e-9; smp.length = 0;
-    // 2. flux (rise in log magnitude over the neighbouring bins of the last frame) and loudness, per frame
+    // 2. flux (rise in log magnitude over the neighboring bins of the last frame) and loudness, per frame
     const d = new Float32Array(n), e = new Float32Array(n); let prev = new Float32Array(B), cur = new Float32Array(B);
     for (let i = 0; i < n; i++) {
       frame(i); let pw = 0;
@@ -12428,7 +12428,7 @@
       }
       // Where syllables start, for the same frames: words sung on one pitch, or run together, show no pitch change.
       // e: loudness of the voice band (150 Hz - 5 kHz) in dB, which dips between syllables.
-      // nov: how much the sound's colour (24 mel bands, loudness removed) differs between the 80 ms before and after,
+      // nov: how much the sound's color (24 mel bands, loudness removed) differs between the 80 ms before and after,
       // which jumps when the vowel changes.
       status('Finding the syllables…');
       const M = 1024, F = makeFFT(M), re = new Float64Array(M), im = new Float64Array(M), hw = new Float64Array(M);
@@ -12465,16 +12465,16 @@
       x = null;
       return { f0, e, nov, hop: 0.016, dur };
     },
-    // piano or bass notes [{ t, end, p (MIDI) }], from the stem's attacks: plain signal maths, a few seconds a song
+    // piano or bass notes [{ t, end, p (MIDI) }], from the stem's attacks: plain signal math, a few seconds a song
     notes: async (url, kind, status) => {
       status = status || (() => {});
       status('Reading the ' + kind + '…'); let x = await decodeMono(url, 22050);
       const dur = x.length / 22050;
       status('Finding the ' + kind + ' notes…');
-      try {                                                             // Basic Pitch first (bass: E1 to G4); the signal maths if it fails
+      try {                                                             // Basic Pitch first (bass: E1 to G4); the signal math if it fails
         const o = await bpRun(x, status, 'Finding the ' + kind + ' notes'), notes = bpNotes(o, kind === 'bass' ? 28 : null, kind === 'bass' ? 68 : null);
         if (notes.length) { x = null; return { notes, dur }; }
-      } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Basic Pitch failed, using the signal maths', e); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); console.warn('Basic Pitch failed, using the signal math', e); }
       const notes = await pitchedNotes(x, kind);
       x = null;
       return { notes, dur };

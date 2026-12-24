@@ -148,7 +148,7 @@
       }
       if (q.t > 0.5) { S.petals = 0; S.seq = null; }
     },
-    twirl(p, dt, S, q) {   // RIBBON TWIRL: a spin with the ribbon spiralling round her
+    twirl(p, dt, S, q) {   // RIBBON TWIRL: a spin with the ribbon spiraling round her
       S.target = PO.twirl; S.rate = 50; S.spinT = q.t;
       p.vy = Math.min(p.vy, 1.5);
       if (Math.floor(q.t / 0.1) !== q.n) { q.n = Math.floor(q.t / 0.1); q.hits.clear(); FK.whoosh(false, false); }

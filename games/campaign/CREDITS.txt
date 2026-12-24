@@ -1,4 +1,4 @@
-Campaign Table uses these, each under its own licence (texts in lib/ and fonts/):
+Campaign Table uses these, each under its own license (texts in lib/ and fonts/):
 
 - JSZip 3.10.1 (Stuart Knightley and contributors): reads and writes .docx and .zip files. MIT or GPLv3 (used under MIT).
 - Mammoth 1.8.0 (Michael Williamson): turns Word documents into HTML. BSD 2-Clause.

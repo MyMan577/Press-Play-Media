@@ -479,7 +479,7 @@
     ctx.fillText(['♠', '♥', '♣', '♦'][suit % 4], 0, s * 0.03);
     ctx.restore();
   }
-  // the magician: a big round face with a monocle and a curled moustache, a tall top hat, a chunky tux,
+  // the magician: a big round face with a monocle and a curled mustache, a tall top hat, a chunky tux,
   // a violet-lined cape, white gloves and a cane
   function drawMagician(ctx, px, py, pw, ph, t, q) {
     const s = ph / U, cx = px + pw / 2, fy = py + ph, K = FK.skel(P, q, cx, fy, s);
@@ -512,7 +512,7 @@
     FK.eyes(ctx, hr * 0.02, hr * 0.02, hr * 0.19, hr * 0.48, { pupil: '#3b1c6b' });
     ctx.strokeStyle = C_GOLD; ctx.lineWidth = 0.7 * s; ctx.beginPath(); ctx.arc(hr * 0.5, hr * 0.02, hr * 0.27, 0, Math.PI * 2); ctx.stroke();       // monocle
     ctx.beginPath(); ctx.moveTo(hr * 0.5, hr * 0.29); ctx.quadraticCurveTo(hr * 0.42, hr * 0.7, hr * 0.15, hr * 0.85); ctx.stroke();
-    ctx.strokeStyle = '#2a2236'; ctx.lineWidth = 1.2 * s;                                                                       // a curled moustache
+    ctx.strokeStyle = '#2a2236'; ctx.lineWidth = 1.2 * s;                                                                       // a curled mustache
     ctx.beginPath(); ctx.moveTo(hr * 0.3, hr * 0.48); ctx.quadraticCurveTo(hr * 0.1, hr * 0.6, hr * 0.0, hr * 0.42); ctx.moveTo(hr * 0.3, hr * 0.48); ctx.quadraticCurveTo(hr * 0.55, hr * 0.62, hr * 0.68, hr * 0.42); ctx.stroke();
     // the top hat, tall and tilted
     ctx.save(); ctx.rotate(-0.12);

@@ -646,7 +646,7 @@ $('place').addEventListener('click', function(e){
 });
 function own(run){ var o = {}; run.band.forEach(function(b){ if (S.b[b.id]) o[b.id] = S.b[b.id].mv; }); return o; }
 function clear(){ S.run.pend = null; save(); }
-function face(c){                                                           // what is on a card: { c: colour, a: song, k: small line, n: title, d: text }
+function face(c){                                                           // what is on a card: { c: color, a: song, k: small line, n: title, d: text }
   var run = S.run, b = c.b != null && run.band[c.b], q = c.k === 'up' && b.mv[c.i];
   if (c.k === 'perk') return { c:'#ffd84a', k:'Perk', n:B.PERKS[c.id].n, d:B.PERKS[c.id].d }; if (c.k === 'heal') return { c:'#55d66b', k:'Rest', n:'Heal ' + Math.round(c.f * 100) + '%', d:'For the whole band. Knocked-out songs come back.' };
   if (c.k === 'up') return { c:B.TYPE[q.ty].c, a:b.id, k:'Upgrade', n:q.name, d:M[q.id].c === 'X' ? 'Goes before other moves.' : q.p ? 'Power ' + pow(q) + ' becomes ' + Math.round(M[q.id].p * (1 + .15 * ((q.up || 0) + 1))) + '.' : '15% stronger.' };

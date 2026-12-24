@@ -1045,7 +1045,7 @@ body.landscape .pack-hand-card .pack-card { zoom: .66 !important; }
 .pchoice.picked .pchoice-face.full-face { box-shadow: none; filter: drop-shadow(0 0 3px #FFD45E) drop-shadow(0 0 12px #FFD45E); }
 .pchoice.legendary .pchoice-face.full-face { background: none; box-shadow: none; filter: drop-shadow(0 0 10px #E8743B) drop-shadow(0 8px 12px #000b); }
 /* ----- artifact sleeves ----- */
-/* Negative: a true colour negative of the card (red turns cyan, cream turns
+/* Negative: a true color negative of the card (red turns cyan, cream turns
    navy). The sleeve and stamp on top are left as they are. */
 .card.card-negative > :not(.card-sleeve):not(.card-stamp) { filter: invert(1); }
 .card.card-negative { background: linear-gradient(160deg, #040917 0%, #0c1326 55%, #131d3a 100%) !important; }
@@ -3634,7 +3634,7 @@ const CHARM_DEFS = [
     type: "charm",
     effect: { type: "gildedHeldX", value: 1.3 }
   },
-  // ----- modelled on the genre's best-known jokers, under our own names -----
+  // ----- modeled on the genre's best-known jokers, under our own names -----
   { id: "carbonCopy", name: "Carbon Copy", desc: "Copies the scoring ability of the artifact to its right", price: 10, color: "#4A90D9", type: "charm", effect: { type: "copyRight" } },
   { id: "echoChamber", name: "Echo Chamber", desc: "Copies the scoring ability of your leftmost artifact", price: 10, color: "#E35D5B", type: "charm", effect: { type: "copyLeftmost" } },
   { id: "understudy", name: "Understudy", desc: "Effects of cards held in your hand fire twice", price: 6, color: "#e6eef2", type: "charm", effect: { type: "mimeHeld" } },
@@ -3844,7 +3844,7 @@ const ITEM_DEFS = [
   },
   {
     id: "judgement",
-    name: "Judgement",
+    name: "Judgment",
     desc: "Use: adds a random charm to your charm slots (if you have room)",
     price: 8,
     color: "#D4AF37",
@@ -4917,7 +4917,7 @@ function MainMenu() {
   }
   wrap.appendChild(bar);
   if (MENU.panel) {
-    // Same centred overlay as the pause menu, so the panel sits over the title
+    // Same centered overlay as the pause menu, so the panel sits over the title
     // screen instead of being pushed below the buttons (and off-screen in portrait).
     const back = document.createElement("div");
     back.className = "pause-back";
@@ -5096,7 +5096,7 @@ function drawInto(hand, deck) {
 }
 
 /* ============================== NEWER ARTIFACTS ==============================
-   Helpers for the artifacts modelled on the genre's best-known jokers. */
+   Helpers for the artifacts modeled on the genre's best-known jokers. */
 function isFace(card) {
   return ["J", "Q", "K"].includes(card.rank) || hasCharm("pareidoliaFaces");
 }
@@ -9237,7 +9237,7 @@ function renderScreen() {
     if (hadPause) next.querySelectorAll(":scope > .pause-back").forEach((el) => el.classList.add("stay"));
     const old = app.querySelector(":scope > .main-menu");
     if (old && app.children.length === 1) {
-      // A new card-face skin recolours the suits, so the title cards are redrawn.
+      // A new card-face skin recolors the suits, so the title cards are redrawn.
       if (old.dataset.face !== next.dataset.face) {
         const oc = old.querySelector(".mm-cards"), nc = next.querySelector(".mm-cards");
         if (oc && nc) oc.replaceWith(nc);
@@ -10267,7 +10267,7 @@ function ShopOverlay() {
         : (!isVoucher && !isPack && state.items.length >= getEffectiveItemSlots());
 
       // Set all static content in a single innerHTML assignment first — appending
-      // the close button afterwards (rather than before, via +=) avoids the whole
+      // the close button afterward (rather than before, via +=) avoids the whole
       // card being re-serialized and re-parsed, which would silently strip any
       // JS-assigned onclick handler already attached to a live child element.
       card.innerHTML = `

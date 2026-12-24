@@ -92,7 +92,7 @@
       (o.tag ? '<div class="pga-tag">' + o.tag + '</div>' : '') + '</div>';
   }
 
-  /* ------------------------------------------------------------------ the maths */
+  /* ------------------------------------------------------------------ the math */
   function power(){
     var p = 0;
     Object.keys(A.c).forEach(function(id){ var c = BY[id]; if (c) p += RAR[c.r].pow * A.c[id].lv; });

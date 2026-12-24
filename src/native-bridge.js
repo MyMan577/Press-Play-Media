@@ -684,14 +684,14 @@
   function syncViz() {
     // Only while something reads it (the player's visualizer, a widget, haptics): on Home or in the Library the phone
     // used to work out the spectrum 60 times a second and hand it over for nobody.
-    // a video's sound feeds the bars too while a Visualiser widget is on screen (it stamps __ppVizWant), else only songs do
+    // a video's sound feeds the bars too while a Visualizer widget is on screen (it stamps __ppVizWant), else only songs do
     var t = now(), wid = (window.__ppVizWant || 0) > t - 1500;
     var want = !!(cur && cur.active && (cur.kind === 'audio' || wid) && cur.playing && !document.hidden && readAt > t - 1500);
     if (want === vizOn) return; vizOn = want;
     if (!want) fftF = fftT = null;                         // old levels must not show when it starts again
     call(function () { return Player.setViz({ on: want, leadMs: VIZ_LEAD_MS - vizTrim }); });
   }
-  setInterval(syncViz, 1000);   // a Visualiser widget can appear or go away over a playing video
+  setInterval(syncViz, 1000);   // a Visualizer widget can appear or go away over a playing video
   N.decorateAnalyser = function (an) {
     var of = an.getByteFrequencyData.bind(an), ot = an.getByteTimeDomainData.bind(an);
     an.getByteFrequencyData = function (arr) {
@@ -715,7 +715,7 @@
   // ---------- video surface placement ----------
   var rectRaf = 0, lastRect = '', lastBoxKey = '', rectTimer = 0, holeNodes = [], hiddenNodes = [], lastBackdrop = '', lastShow = false, hideAgain = 0, settleUntil = 0;
   // The page must be see-through above the video box: clear the backgrounds of everything that contains it,
-  // and give the window itself the page colour so the rest of the screen looks unchanged.
+  // and give the window itself the page color so the rest of the screen looks unchanged.
   // Anything painted UNDER the video box (e.g. the home screen behind the full-screen player) would show through the
   // cleared backgrounds and cover the native picture, so it is hidden while the native video is on screen.
   // Returns false when the video box was not among the layers yet (the player still opening): try again later.
@@ -809,7 +809,7 @@
         : (bs.visibility !== 'hidden' && +bs.opacity > 0 && bs.display !== 'none');
       var onScreen = b.right > 2 && b.bottom > 2 && b.left < window.innerWidth - 2 && b.top < window.innerHeight - 2;   // a player slid away counts as closed
       // Media player layout: the video box belongs to the full-screen player page. Once that page is closed (Back, the
-      // back arrow), the box drops into the closed page's small centred layout, and that page stays on screen for a moment
+      // back arrow), the box drops into the closed page's small centered layout, and that page stays on screen for a moment
       // while it sinks away. A look taken then put the native picture in the middle of the screen and made the page
       // see-through around it: a frozen frame on a black screen over the Library. A closed player never shows video.
       var bd = document.body, playerClosed = !!bd && bd.classList.contains('player-layout') && !bd.hasAttribute('data-pl-player');

@@ -984,7 +984,7 @@
       if (q && q.kind === 'sunrise' && q.t > 0.08 && q.t < 0.3) FK.crescent(ctx, V.SX(pcx(p)), V.SY(pcy(p)), T * 1.6, -Math.PI / 2 - 1.2, -Math.PI / 2 + 0.8, T * 0.4, C_SUN, 0.7);
       if (q && q.kind === 'parry') { const x = V.SX(pcx(p) + FK.face(p) * 0.5), y = V.SY(pcy(p)); crescent(ctx, x, y, T * 0.9, -Math.PI / 2, C_SILVER); ctx.beginPath(); ctx.arc(x, y, T * (0.7 + 0.1 * Math.sin(V.now * 30)), 0, Math.PI * 2); FK.glow(ctx, C_MOON, 0.4); ctx.lineWidth = 2; ctx.stroke(); }
       if (q && (q.kind === 'supernova') && q.t < 0.3) { ctx.beginPath(); ctx.arc(V.SX(pcx(p)), V.SY(pcy(p)), T * (2.6 - 7 * q.t), 0, Math.PI * 2); FK.glow(ctx, C_SUN, 0.6); ctx.lineWidth = 3; ctx.stroke(); }
-      // the swap: a quick ring in the new soul's colour
+      // the swap: a quick ring in the new soul's color
       if (S.swFx > 0) { const u = 1 - S.swFx / 0.35; ctx.beginPath(); ctx.arc(V.SX(pcx(p)), V.SY(pcy(p)), T * (0.5 + u * 1.2), 0, Math.PI * 2); FK.glow(ctx, S.form === 'sun' ? C_SUN : C_MOON, 1 - u); ctx.lineWidth = 4; ctx.stroke(); }
       // the Totality meter under her feet (and the ECLIPSE timer)
       const bx = V.SX(pcx(p)) - T * 0.55, by = V.SY(p.y + p.h) + 7, bw = T * 1.1, k2 = S.ecl > 0 ? S.ecl / (S.eclMax || ECL_T) : S.tot / 100;

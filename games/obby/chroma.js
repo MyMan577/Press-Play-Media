@@ -25,7 +25,7 @@
  *            Sanctuary ♥ (a circle that mends him while he stands in it and burns foes; recharges).
  *    Air:    Halo Spin (many hits) / Dove Dash ♥ (dash through foes) / Ascension / Benediction ♥ (dive burst).
  *
- * A FULL charge (any form) is a PRISM special that uses all five colours (ground / air): neutral PRISM BEAM / PRISM ORBIT,
+ * A FULL charge (any form) is a PRISM special that uses all five colors (ground / air): neutral PRISM BEAM / PRISM ORBIT,
  *  side SPECTRUM RUSH / REFRACTION, up RAINBOW GEYSER / AURORA RISE, down CHROMATIC NOVA (cashes in every mark) / SPECTRUM CRASH.
  *
  * Works for a second fighter (Smash CPU) through window._fighterPlugins, like Gale and the Ace.
@@ -480,7 +480,7 @@
         }]) },
       ground_side: { name: 'Bolt Blink', big: 'THUNDERCLAP BLINK', cd: 0.55, dur: 0.14, pose: 'rush', root: false,
         ev: [[0, (p, m) => { blink(p, m, m.f * R(m, 5), 0, D(m, 1.8), { kx: 0, ky: -8, stun: 0.5, big: true }); }]] },
-      ground_up: { name: 'Thunder Call', big: 'JUDGEMENT', cd: 0.8, dur: 0.34, pose: 'raise', w: 0.08,
+      ground_up: { name: 'Thunder Call', big: 'JUDGMENT', cd: 0.8, dur: 0.34, pose: 'raise', w: 0.08,
         ev: [[0, (p, m) => {
           const marked = FK.foes().filter(e => e._chStatic > 0 && Math.hypot(ex(e) - pcx(p), ey(e) - pcy(p)) < 11).slice(0, 4);
           let list = marked;
@@ -604,24 +604,24 @@
   }
   const NOEV = [];
   function endMove(p) { S.mv = null; S.tongue = null; S.invis = 0; S.cs = null; }
-  // ---- CHARGED SPECIALS (hold S to full): PRISM moves that use all five colours at once, whatever form he is in ----
+  // ---- CHARGED SPECIALS (hold S to full): PRISM moves that use all five colors at once, whatever form he is in ----
   const ELS = [['burn', 'ember'], ['chill', 'frost'], ['poison', 'venom'], ['static', 'volt'], ['light', 'lumen']];
   const CHARGED = { neutral: ['beam', 'orbit'], side: ['rush', 'refract'], up: ['geyser', 'aurora'], down: ['nova', 'crash'] };
   const CS_NAME = { beam: 'PRISM BEAM', orbit: 'PRISM ORBIT', rush: 'SPECTRUM RUSH', refract: 'REFRACTION', geyser: 'RAINBOW GEYSER', aurora: 'AURORA RISE', nova: 'CHROMATIC NOVA', crash: 'SPECTRUM CRASH' };
   const elHit = (e, dmg, i, o) => hit(e, dmg, Object.assign({ el: ELS[i % 5][0], form: ELS[i % 5][1], n: 1 }, o));
   function stepCS(p, m, dt) {
     const f = m.f; S.cs = m;
-    if (m.cs === 'beam') {   // PRISM BEAM: a rainbow beam straight ahead; every tick paints the next colour's mark on whoever it touches
+    if (m.cs === 'beam') {   // PRISM BEAM: a rainbow beam straight ahead; every tick paints the next color's mark on whoever it touches
       p.vx = 0; if (!p.onGround) p.vy = Math.min(p.vy, 0.5);
       let L = 0; while (L < 8 && !FK.blocked(pcx(p) + f * (L + 0.3) - 0.1, pcy(p) - 0.1, 0.2, 0.2)) L += 0.25; m.L = L;
       if (Math.floor(m.t / 0.08) !== m.n) { m.n = Math.floor(m.t / 0.08); for (const e of box(p, f, 0, L, 0.6)) elHit(e, 0.5, m.n, { kx: f * 1.5, ky: -1, stun: 0.25 }); }
       if (m.t > 0.6) { for (const e of box(p, f, 0, L, 0.7)) hit(e, 3, { kx: f * 11, ky: -7, stun: 0.5, big: true, form: 'lumen' }); endMove(p); }
-    } else if (m.cs === 'rush') {   // SPECTRUM RUSH: five passes back and forth through everything in front, each a different colour
+    } else if (m.cs === 'rush') {   // SPECTRUM RUSH: five passes back and forth through everything in front, each a different color
       const i = Math.floor(m.t / 0.12); S.selfMove = true;
       if (i !== m.n && i < 5) { m.n = i; m.hs.clear(); m.dir = i % 2 ? -f : f; }
       if (i < 5) { FK.moveX(p, m.dir * 26 * dt); p.vy = Math.min(p.vy, 0); for (const e of circ(pcx(p), pcy(p), 0.9)) if (!m.hs.has(e)) { m.hs.add(e); elHit(e, 1.2, i, { kx: m.dir * 3, ky: -3, stun: 0.35 }); } push({ k: 'ghost', x: p.x, y: p.y, w: p.w, h: p.h, c: FORMS[i].c, life: 0.2 }); }
       else { for (const e of circ(pcx(p), pcy(p), 2)) hit(e, 3, { kx: f * 12, ky: -9, stun: 0.5, big: true }); endMove(p); }
-    } else if (m.cs === 'geyser') {   // RAINBOW GEYSER: five bands of colour burst up ahead, one after another; each throws and marks
+    } else if (m.cs === 'geyser') {   // RAINBOW GEYSER: five bands of color burst up ahead, one after another; each throws and marks
       p.vx = 0; m.x = m.x || pcx(p) + f * 2;
       const i = Math.floor((m.t - 0.1) / 0.09);
       if (m.t > 0.1 && i !== m.n && i < 5) { m.n = i; for (const e of FK.foes()) if (Math.abs(ex(e) - m.x) < 0.9 && ey(e) < m.fy + 0.3 && ey(e) > m.fy - 4.5) elHit(e, 1.5, i, { kx: 0, ky: -10 - i * 2, stun: 0.4, big: i === 4 }); }
@@ -634,12 +634,12 @@
           const n = (e._chBurn > 0 ? 1 : 0) + (e._chChill > 0 || e._ppFrozen > 0 ? 1 : 0) + (e._chPoisN > 0 ? 1 : 0) + (e._chStatic > 0 ? 1 : 0) + (e._chLight > 0 ? 1 : 0);
           e._chBurn = 0; e._chChill = 0; e._ppFrozen = 0; e._chPoisN = 0; e._chPois = 0; e._chStatic = 0; e._chLight = 0;
           hit(e, 2 + n * 1.6, { kx: (Math.sign(ex(e) - pcx(p)) || f) * (6 + n * 2), ky: -8 - n * 1.5, stun: 0.5 + n * 0.1, big: true });
-          if (n >= 2) lbl(e, n + ' COLOURS!', GOLD);
+          if (n >= 2) lbl(e, n + ' COLORS!', GOLD);
         }
         push({ k: 'ring', x: pcx(p), y: pcy(p), R: 4, c: GOLD, life: 0.45 }); chime(); FK.shake(8);
       }
       if (m.t > 0.5) endMove(p);
-    } else if (m.cs === 'orbit') {   // PRISM ORBIT (air): five coloured orbs circle him, then each flies at the nearest foe with its colour
+    } else if (m.cs === 'orbit') {   // PRISM ORBIT (air): five colored orbs circle him, then each flies at the nearest foe with its color
       p.vy = Math.min(p.vy, 1);
       if (!m.orbs) m.orbs = ELS.map((el, i) => ({ i, a: i / 5 * Math.PI * 2, x: pcx(p), y: pcy(p), go: false, done: false }));
       for (const o of m.orbs) {
@@ -651,7 +651,7 @@
         if (d < 0.6) { elHit(b, 2, o.i, { kx: Math.sign(dx || 1) * 6, ky: -6, stun: 0.4, big: o.i === 4 }); o.done = true; }
       }
       if (m.t > 1.6 || m.orbs.every(o => o.done)) endMove(p);
-    } else if (m.cs === 'refract') {   // REFRACTION (air): he splits into three coloured copies that dash out in a fan
+    } else if (m.cs === 'refract') {   // REFRACTION (air): he splits into three colored copies that dash out in a fan
       if (!m.cp) { m.cp = [-0.5, 0, 0.5].map((a, i) => ({ x: pcx(p), y: pcy(p), vx: Math.cos(a) * f * 20, vy: Math.sin(a) * 20, i: [0, 3, 1][i], hs: new Set() })); FK.whoosh(false, true); S.invis = 0.3; }
       p.vx = 0; p.vy = Math.min(p.vy, 0.3);
       for (const c of m.cp) { c.x += c.vx * dt; c.y += c.vy * dt; push({ k: 'ghost', x: c.x - p.w / 2, y: c.y - p.h / 2, w: p.w, h: p.h, c: FORMS[c.i].c, life: 0.18 }); for (const e of circ(c.x, c.y, 0.8)) if (!c.hs.has(e)) { c.hs.add(e); elHit(e, 2.5, c.i, { kx: Math.sign(c.vx) * 9, ky: -6, stun: 0.45, big: true }); } }
@@ -660,7 +660,7 @@
       p.vy = -11 + m.t * 8; p.onGround = false; S.airUp = true;
       if (Math.floor(m.t / 0.15) !== m.n) { m.n = Math.floor(m.t / 0.15); heal(p, 0.6); for (const e of FK.foes()) if (Math.abs(ex(e) - pcx(p)) < 1.2 && ey(e) > pcy(p) && ey(e) < pcy(p) + 4) elHit(e, 1, 1, { kx: 0, ky: -4, stun: 0.3 }); }
       if (m.t > 0.8) endMove(p);
-    } else if (m.cs === 'crash') {   // SPECTRUM CRASH (air): a plunge; on impact five coloured shockwaves ring out, each wider than the last
+    } else if (m.cs === 'crash') {   // SPECTRUM CRASH (air): a plunge; on impact five colored shockwaves ring out, each wider than the last
       if (m.t < 0.12) { p.vy = -1; p.vx = 0; return; }
       if (!m.landed) {
         p.vy = 25; p.vx = 0;
@@ -1215,7 +1215,7 @@
     try { drawBody(ctx, px, py, pw, ph, now2 || Date.now() / 1000, live, live ? P() : null); } catch (e) { oops(e); }
     ctx.restore();
   };
-  // the body is posed here, move by move: the strike engine only adds the charge-up colours
+  // the body is posed here, move by move: the strike engine only adds the charge-up colors
   if (window.PPStrikeStyles && window.PPStrikeStyles[ID]) Object.assign(window.PPStrikeStyles[ID], { ownAim: true, live: () => ({}), endlag: () => ({}) });
 
   // A second fighter (Smash CPU) playing Chroma keeps its own form, moves, shots and zones.

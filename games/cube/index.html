@@ -2763,7 +2763,7 @@ function boxReveal(){
 }
 function stars(r){var s='';for(var i=0;i<5;i++)s+=i<=r?'★':'☆';return s;}
 function closeBox(){BX.open=false;$('#sBox').hidden=true;if(curTab==='box')renderBoxes();else if(curTab==='knights')renderShop();$('#tCoins').textContent=save.coins;}
-// a toy chest: lid, iron bands and a lock, in the box's colours
+// a toy chest: lid, iron bands and a lock, in the box's colors
 function drawChest(x,cx,cy,s,col,lid,glowC,glowA,t){
   var lw=Math.max(3,s*0.035);x.lineWidth=lw;x.strokeStyle=INK;x.lineJoin='round';
   if(glowA>0){var gr=x.createRadialGradient(cx,cy-s*0.2,0,cx,cy-s*0.2,s*1.6);gr.addColorStop(0,glowC);gr.addColorStop(1,'rgba(0,0,0,0)');x.globalAlpha=glowA;x.fillStyle=gr;x.fillRect(cx-s*2,cy-s*2,s*4,s*4);x.globalAlpha=1;}
@@ -3697,8 +3697,8 @@ var STORY={
     ['me','Huh? Who are you? And why is the sky flickering?'],
     ['pip',"I'm Pip, keeper of the Prism Crown's light. Or I was. Someone smashed the Crown last night!"],
     ['hollow','Hah! Twelve shards, twelve rulers, twelve curses. Cubeland is MINE now.'],
-    ['pip',"That's Lord Hollow. He's hollow all the way through. No colour. No heart."],
-    ['hollow','Colour is overrated. Every ruler is my puppet now. Good luck, little cube!'],
+    ['pip',"That's Lord Hollow. He's hollow all the way through. No color. No heart."],
+    ['hollow','Color is overrated. Every ruler is my puppet now. Good luck, little cube!'],
     ['pip','Each ruler was cursed by a shard. Beat them, free them, and we can mend the Crown. Come on!']]},
   b0:{w:0,cast:['me','pip','king'],lines:[
     ['king','Ow, my crown... Did I just set goblins on you?'],
@@ -3796,7 +3796,7 @@ var STORY={
   w11:{w:11,cast:['me','pip','hollow'],lines:[
     ['hollow','Welcome to my Keep, knight. Every gear in here turns for me.'],
     ['me','Why do you even want the Crown?'],
-    ['hollow','Everyone in Cubeland has colour. Everyone but me.'],
+    ['hollow','Everyone in Cubeland has color. Everyone but me.'],
     ['pip','Laser gates blink red before they fire, and saws roll to and fro. Be careful... and be kind.']]},
   b11:{w:11,cast:['me','pip','hollow'],lines:[
     ['hollow','I... lost. Fine. The last shard. Take it.'],
@@ -3845,7 +3845,7 @@ function drawStory(ts){
   var u=Math.min(w*0.22,h*0.14),gy=h*0.6;
   x.lineJoin='round';x.strokeStyle=INK;
   if(WD.sun){x.fillStyle=WD.sun[1];x.beginPath();x.arc(w*0.8,h*0.13,u*0.9,0,6.283);x.fill();x.fillStyle=WD.sun[0];x.beginPath();x.arc(w*0.8,h*0.13,u*0.55,0,6.283);x.fill();x.lineWidth=3;x.stroke();}
-  // far hills and floating rocks in the world's colours
+  // far hills and floating rocks in the world's colors
   [[0.3,WD.far[0]],[0.45,WD.far[1]]].forEach(function(F,k){
     for(var i=0;i<4;i++){var fx=((i*0.33+k*0.17+t*0.004*(k+1))%1.3-0.15)*w,fy=gy-u*(1.6-k*0.6)+((i*37)%3)*u*0.15,fw=u*(1.6+(i%2)*0.8);
       x.fillStyle=F[1];x.beginPath();x.moveTo(fx,fy);x.lineTo(fx+fw,fy);x.lineTo(fx+fw*0.6,fy+u*0.9);x.lineTo(fx+fw*0.4,fy+u*0.7);x.closePath();x.fill();x.fillStyle=F[0];x.fillRect(fx,fy-u*0.12,fw,u*0.15);}
@@ -4606,7 +4606,7 @@ function knightDraw(k,x0,y0,pw,ph,o){
     for(var sr=0;sr<8;sr++){var sa2=sr*0.785;ctx.beginPath();ctx.moveTo(X(0.5)+Math.cos(sa2)*pw*0.16,Y(0.78)+Math.sin(sa2)*pw*0.16);ctx.lineTo(X(0.5)+Math.cos(sa2)*pw*0.24,Y(0.78)+Math.sin(sa2)*pw*0.24);ctx.stroke();}
     ctx.strokeStyle=GOLD;ctx.lineWidth=lw*1.4;ctx.beginPath();ctx.ellipse(X(0.5),Y(-0.16+fl*0.3),pw*0.36,pw*0.1,0,0,6.283);ctx.stroke();ctx.lineWidth=lw;ctx.strokeStyle=INK;
   }else if(k==='dragonknight'){
-    // green scale armour, a dragon-snout helm with horns, and small wings
+    // green scale armor, a dragon-snout helm with horns, and small wings
     P('#1f6a42',[[0.05,0.2],[-(0.35+0.3*run),-0.1-F*0.15],[-(0.15+0.2*run),0.25],[-(0.4+0.3*run),0.25-F*0.1],[0.05,0.55]]);
     base('#2f8a5a');
     ctx.fillStyle='#3fae72';for(var dr2=0;dr2<3;dr2++)for(var dc2=0;dc2<4;dc2++){ctx.beginPath();ctx.arc(X(0.14+dc2*0.24+(dr2%2)*0.12),Y(0.62+dr2*0.12),pw*0.07,0,Math.PI);ctx.fill();}

@@ -356,7 +356,7 @@ function split(sc){
 function kind(mv){
   var y = (M[mv.id] || {}).x; if (/^(pass|out)$/.test(y || '')) return 'Swap'; if (y === 'burst' || y === 'unleash' || y === 'finale' || y === 'endchain') return 'Payoff'; if (/^(mystage|cue)$/.test(y || '')) return 'Stage'; if (y === 'chain') return 'Chain'; if (y === 'bank') return 'Counter'; if (y === 'copy') return 'Copy';
   var q = M[mv.id]; if (!q) return 'Weak hit'; if (q.x === 'turn') return 'Two-Faced'; if (q.sh) return 'Showtime'; var has = function(k){ return q.fx.some(function(e){ return e[k]; }); };
-  if (q.c === 'X') return has('sg') ? 'Stage' : has('wl') || has('sb') || /^(protect|sub|spike|brace|decoy|dodge)$/.test(q.x || '') ? 'Defence' : has('hl') || /^(rest|wish|sip|lift)$/.test(q.x || '') ? 'Heal' : has('st') || has('cu') || /^(leech|poison|spread)$/.test(q.x || '') ? 'Condition' : has('en') ? 'Energy' : has('up') || /^(type|aim|shuffle)$/.test(q.x || '') ? 'Boost' : has('dn') ? 'Weaken' : 'Trick';
+  if (q.c === 'X') return has('sg') ? 'Stage' : has('wl') || has('sb') || /^(protect|sub|spike|brace|decoy|dodge)$/.test(q.x || '') ? 'Defense' : has('hl') || /^(rest|wish|sip|lift)$/.test(q.x || '') ? 'Heal' : has('st') || has('cu') || /^(leech|poison|spread)$/.test(q.x || '') ? 'Condition' : has('en') ? 'Energy' : has('up') || /^(type|aim|shuffle)$/.test(q.x || '') ? 'Boost' : has('dn') ? 'Weaken' : 'Trick';
   if (q.x === 'ko') return 'Long shot'; if (q.x === 'coin') return 'Gamble'; if (q.x === 'mirror') return 'Copy'; if (/^counter/.test(q.x || '')) return 'Counter'; if (q.x === 'future') return 'Delayed hit'; if (/^(fly|solar)$/.test(q.x || '')) return 'Charged hit'; if (q.r > 0) return 'Quick hit'; if (has('dr')) return 'Drain';
   var n = parts(mv, q).length; if (!mv.at && q.t === 'rise') return 'Build-up'; return n > 1 ? 'Multi-hit' : q.p >= 90 ? 'Heavy hit' : 'Hit';
 }
@@ -476,7 +476,7 @@ function make(id, clip){
   return o;
 }
 // n moves a clip can learn: attacks and tricks both, so there is always a choice. With two judges, first what they agree on, then each
-// one's own favourites in turn, so neither can drown out the other.
+// one's own favorites in turn, so neither can drown out the other.
 function learnable(clip, n, pool){
   var r = rank(clip, pool), out = [], X = 0, A = 0, cap = Math.ceil(n * .6);
   if (clip.pick) {
@@ -513,7 +513,7 @@ function moveset(clips, own, pool){
 
 // ---------------- stats ----------------
 // p: where the song stands in the library, 0 to 1, for each stat. Every song gets as much as the next, only shared out differently: a point
-// of attack is worth more in a fight than one of defence, so COST makes up for that.
+// of attack is worth more in a fight than one of defense, so COST makes up for that.
 var KEYS = ['hp', 'pow', 'grd', 'sol', 'spi', 'spd'], COST = [1.12, 1.15, .72, 1.1, .75, 1.05];
 function stats(p, style){
   var up = STYLE[style] ? STYLE[style].up : {}, w = KEYS.map(function(k){ return .62 + .76 * clamp(p[k] == null ? .5 : p[k], 0, 1) + (up[k] || 0); }), t = w.reduce(function(a, b, i){ return a + b * COST[i]; }, 0), o = {};

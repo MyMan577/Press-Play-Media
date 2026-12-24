@@ -188,7 +188,7 @@
     },
     aegis: {
       ground_neutral: { seq: 'aegiswall', name: 'Aegis Wall', icon: '🧱', desc: 'A wall of light in front for 2.5 s: it shoves foes away and keeps them out.' },
-      ground_side: { seq: 'titanthrow', name: 'Titan Throw', icon: '🛡️', desc: 'Hurls a giant Aegis that ploughs through everything and comes back.' },
+      ground_side: { seq: 'titanthrow', name: 'Titan Throw', icon: '🛡️', desc: 'Hurls a giant Aegis that plows through everything and comes back.' },
       ground_up: { seq: 'skyfortress', name: 'Sky Fortress', icon: '🏰', desc: 'A dome of shield overhead blocks everything, then bursts upward.' },
       ground_down: { seq: 'earthseal', name: 'Earth Seal', icon: '🌊', desc: 'Slams the shield: shockwaves run along the floor both ways and stun.' },
       air_neutral: { seq: 'aegisnova', name: 'Aegis Nova', icon: '💥', desc: 'The shield flares: blocks, and blasts away everything near.' },
@@ -344,14 +344,14 @@
       ],
       ground_side: [
         { id: 'c_dozer', seq: 'dozer', name: 'Bulldozer', icon: '🚜', desc: 'Behind a giant shield he marches 6 tiles, piling foes up in front, then crushes the pile (more foes, more damage).' },
-        { id: 'c_lure', seq: 'lure', name: 'Magnet Lure', icon: '🧲', desc: 'The shield flies 9 tiles, then magnetises and drags everyone near it back to him.' },
+        { id: 'c_lure', seq: 'lure', name: 'Magnet Lure', icon: '🧲', desc: 'The shield flies 9 tiles, then magnetizes and drags everyone near it back to him.' },
       ],
       ground_up: [
         { id: 'c_tower', seq: 'tower', name: 'Watchtower', icon: '🗼', desc: 'Raises a tower of shields in front that keeps foes back, then topples it forward onto them.' },
         { id: 'c_aurora', seq: 'aurora', name: 'Aurora Curtain', icon: '🌌', desc: 'A curtain of light rises along the floor ahead, near to far, launching everything on it.' },
       ],
       ground_down: [
-        { id: 'c_slab', seq: 'slab', name: 'Tectonic Lift', icon: '🪨', desc: 'The floor ahead heaves up as a slab and throws foes up and back towards him.' },
+        { id: 'c_slab', seq: 'slab', name: 'Tectonic Lift', icon: '🪨', desc: 'The floor ahead heaves up as a slab and throws foes up and back toward him.' },
         { id: 'c_after', seq: 'aftershock', name: 'Aftershock', icon: '〰️', desc: 'Three shockwaves run along the floor, one after another, each one wider and harder.' },
       ],
       air_neutral: [
@@ -622,7 +622,7 @@
     S.rot = 0; S.hook = null;
     S.seq = Object.assign({ kind, t: 0, hits: new Set(), n: 0, landed: false, W: 0, pw: 0, k: 1 }, o || {});
   }
-  // a move that has landed (or, with Cancel Master, is 60% done) can be cancelled into another
+  // a move that has landed (or, with Cancel Master, is 60% done) can be canceled into another
   function canCancel(S) {
     const q = S.seq; if (!q) return true;
     if (q.noCancel) return false;
@@ -1309,7 +1309,7 @@
       if (!q.done) { q.done = 1; S.walls.push({ x: pcx(p) + q.f * 1.6, fy: p.y + p.h, f: q.f, t: 0, life: 2.5, hit: new Set() }); FK.thud(false); FK.tone(440, { dur: 0.3, vol: 0.1, slide: 660 }); }
       if (q.t > 0.25) S.seq = null;
     },
-    titanthrow(p, dt, S, q) {   // TITAN THROW: hurls a giant Aegis that ploughs through everything and comes back
+    titanthrow(p, dt, S, q) {   // TITAN THROW: hurls a giant Aegis that plows through everything and comes back
       S.target = q.t < 0.08 ? PO.throwW : PO.throwR; S.rate = 60;
       if (!q.done && q.t >= 0.08) { q.done = 1; shot(S, { k: 'giant', x: pcx(p) + q.f, y: pcy(p) - 0.1, vx: q.f * 15, vy: 0, life: 1.1, ret: 0.5, dmg: 3.5, R: 0.95, pierce: true, o: { kx: q.f * 9, ky: -6, stun: 0.6 } }); FK.whoosh(false, true); }
       if (q.t > 0.3) S.seq = null;
@@ -1658,7 +1658,7 @@
       for (const e of box(p, q.f, -0.2, 1.5, 1.6)) if (!q.hits.has(e)) { q.hits.add(e); hit(S, p, e, 2, { kx: q.f * 8, ky: -8, stun: 0.5 }); FK.smack(false); }
       if (!moved || (p.onGround && q.t > 0.1) || q.t > 1.0) S.seq = null;
     },
-    prism(p, dt, S, q) {   // PRISM (heavy): three coloured beams sweep from ahead to straight down
+    prism(p, dt, S, q) {   // PRISM (heavy): three colored beams sweep from ahead to straight down
       if (q.t < q.W) { S.target = PO.wind; S.rate = 18; hang(p); chargeTick(S, p, q); return; }
       if (!q.go) { q.go = 1; release(S, p); q.hb = [new Set(), new Set(), new Set()]; FK.tone(1200, { dur: 0.5, vol: 0.08, slide: 600, type: 'sawtooth' }); }
       const u = (q.t - q.W) / 0.45;
@@ -1929,7 +1929,7 @@
       }
       S.seq = null;
     },
-    lure(p, dt, S, q) {   // MAGNET LURE: the shield flies out, magnetises, drags them back
+    lure(p, dt, S, q) {   // MAGNET LURE: the shield flies out, magnetizes, drags them back
       S.target = q.t < 0.08 ? PO.throwW : PO.cast; S.rate = 60; if (p.onGround) p.vx = 0;
       if (!q.done && q.t >= 0.08) { q.done = 1; ent(S, { k: 'lure', x: pcx(p) + q.f * 0.6, y: pcy(p), vx: q.f * 22, st: 'out', d: 0, held: [], life: 3, sh: 1 }); FK.whoosh(false, true); }
       if (q.t > 0.3) S.seq = null;
@@ -2905,7 +2905,7 @@
       else if (f.i === 1) { ctx.beginPath(); ctx.arc(x - s * T * 0.3, y - T * 0.2, T * 0.75, -Math.PI / 2 + (s > 0 ? 0 : Math.PI), Math.PI / 2 + (s > 0 ? 0 : Math.PI), s < 0); FK.glow(ctx, C_GOLD, a); ctx.lineWidth = 5 * a + 1; ctx.stroke(); for (let k = 0; k < 3; k++) { const yy = y + T * (0.5 + k * 0.25 + u * 0.4); ctx.beginPath(); ctx.moveTo(x - T * 0.2, yy - T * 0.12); ctx.lineTo(x, yy); ctx.lineTo(x + T * 0.2, yy - T * 0.12); FK.glow(ctx, CA, a); ctx.lineWidth = 2; ctx.stroke(); } }
       else { ctx.beginPath(); ctx.arc(x - s * T * 0.5, y + T * 0.4, T * 0.9, s > 0 ? Math.PI * 0.9 : Math.PI * 0.1, s > 0 ? Math.PI * 1.9 : -Math.PI * 0.9, s < 0); FK.glow(ctx, '#e8fbff', a); ctx.lineWidth = 6 * a + 1; ctx.stroke(); FK.star(ctx, x, y - T * (0.6 + u * 0.8), T * 0.3, u * 4, C_GOLD, a, 5); }
     },
-    mirrorbeam(ctx, V, f, u, a, T) {   // Mirror Guard's reflected beam: split into colour bands
+    mirrorbeam(ctx, V, f, u, a, T) {   // Mirror Guard's reflected beam: split into color bands
       const x0 = V.SX(f.x0), y = V.SY(f.y0), x1 = V.SX(f.x1);
       [['#ff6b9d', -0.22], ['#9dffc8', 0], ['#7cb8ff', 0.22]].forEach(([c, o]) => gl(ctx, x0, y + o * T, x1, y + o * T * (1 + u * 3), c, a, T * 0.22 * a + 1));
       gl(ctx, x0, y, x1, y, '#ffffff', a, T * 0.1 + 1);
@@ -3587,7 +3587,7 @@
       const o = optFor(S, key);
       if (o && o.once && S[o.once]) return o.name + ' comes back when you land';
       if (o && S.cds[o.seq] > 0) return o.name + ' recharging (' + S.cds[o.seq].toFixed(1) + 's)';
-      if (o && S.seq && S.seq.kind === o.seq && o.seq !== 'edge') return 'finish the ' + o.name + ' first';   // no cancelling a move into itself (Edge Rush's 3 cuts are one string)
+      if (o && S.seq && S.seq.kind === o.seq && o.seq !== 'edge') return 'finish the ' + o.name + ' first';   // no canceling a move into itself (Edge Rush's 3 cuts are one string)
       return null;
     },
     act: ACT,
@@ -3955,7 +3955,7 @@
   }
 
   // ------------------------------------------------------------------ drawing parts
-  function sword(ctx, s, t, gold, G, swinging, blitz) {   // his blade, along -y from the grip: hilt, grey guard, a long glowing blade (orange in Blitz)
+  function sword(ctx, s, t, gold, G, swinging, blitz) {   // his blade, along -y from the grip: hilt, gray guard, a long glowing blade (orange in Blitz)
     const L = 24 * s;
     ctx.save();
     ctx.shadowColor = gold ? C_GOLD : blitz ? C_BLITZ : C_BLADE; ctx.shadowBlur = (gold ? 14 : swinging || blitz ? 8 : 5) * s * 0.8 + G * 12 * s;
@@ -4026,7 +4026,7 @@
   // ------------------------------------------------------------------ hooks the game calls
   // he beat a level: XP
   window.__protagOnWin = function () { addXP(20 + 3 * PROG.lv, '🗡️ +' + Math.round((20 + 3 * PROG.lv) * (PROG.tal.training ? 1.3 : 1)) + ' Hero XP'); };
-  // he is about to lose a heart (main game): Hype, and Plot Armor. true = the hit is cancelled
+  // he is about to lose a heart (main game): Hype, and Plot Armor. true = the hit is canceled
   window.__protagHurt = function (player) {
     const S = liveState(); if (!S || !S.active) return false;
     gainHype(S, 10);
@@ -4170,7 +4170,7 @@
         h += `<div class="pp2-det" style="--c:${n.br.c}"><div><b>${n.icon} ${esc(n.name)}</b> <span class="pp2-tag" style="background:${n.br.c}">${n.br.name.toUpperCase()}</span></div>
           <div class="pp2-sub" style="opacity:.9;font-size:12px">${esc(n.desc)}</div>
           ${own ? '<div class="pp2-sub" style="opacity:1;color:#9cff9a;font-weight:800">✓ Unlocked</div>' : `<button class="pp2-btn" style="width:100%;margin-top:6px" data-buy="${n.id}" ${why ? 'disabled' : ''}>${why ? esc(why) : 'Unlock for ⭐ ' + n.cost}</button>`}</div>`;
-      } else h += '<div class="pp2-det"><div class="pp2-sub" style="font-size:12px;opacity:.9">Tap a node to see it. Each branch grows outward from the hub: a node needs the one before it. Stars come from levelling up (6 a level, 12 on every 5th).</div></div>';
+      } else h += '<div class="pp2-det"><div class="pp2-sub" style="font-size:12px;opacity:.9">Tap a node to see it. Each branch grows outward from the hub: a node needs the one before it. Stars come from leveling up (6 a level, 12 on every 5th).</div></div>';
       h += `<div class="pp2-legend">${TREE.map(b => `<span style="color:${b.c}">${b.icon} ${b.name}${b.lv ? ' (Lv ' + b.lv + ')' : ''}</span>`).join('')}</div>`;
       if (nOwned()) h += '<button class="pp2-btn" style="width:100%;margin-top:10px" data-reset="1">↺ Reset the tree (every Star back)</button>';
     } else h += movesHtml();
@@ -4195,7 +4195,7 @@
   }
   function movesHtml() {
     let h = `<div class="pp2-slot-t" style="color:${C_EDGE}">🗡️ SWORD FORM · tap to unlock (⭐) or equip</div>
-      <div class="pp2-sub">Each slot holds 4 moves with different jobs. A move that lands can be cancelled into the next. Hold S to power any move up.</div>`;
+      <div class="pp2-sub">Each slot holds 4 moves with different jobs. A move that lands can be canceled into the next. Hold S to power any move up.</div>`;
     for (const sl of SLOTS) h += slotHtml(sl.k, sl.label + (sl.k === 'dash' ? ' (every form)' : ''));
     {
       const F = FORM_INFO.aegis, open = !!PROG.tal.aegisform;

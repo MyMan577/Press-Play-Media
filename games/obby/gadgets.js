@@ -670,7 +670,7 @@
   };
 
   // ------------------------------------------------------------------ the classic blocks, redrawn
-  // Same colours and hitboxes as always. Shop block skins still win (the game asks for these only without one).
+  // Same colors and hitboxes as always. Shop block skins still win (the game asks for these only without one).
   const SOLIDISH = new Set(['solid']);
   const art = PPG.art = {
     // blocks side by side join into one wall with a lit edge along the top

@@ -1,10 +1,10 @@
 PRESS PLAY CREDITS
 
 Press Play is built on the work of a lot of people. Everything the app uses is
-listed here: who made it, what Press Play uses it for, and its licence.
+listed here: who made it, what Press Play uses it for, and its license.
 Thank you to all of them.
 
-Part 1 lists the credits. Part 2 holds the licence texts that these projects
+Part 1 lists the credits. Part 2 holds the license texts that these projects
 ask to be shipped with the app.
 
 ###########################################################################
@@ -18,33 +18,33 @@ The app itself
 * Capacitor (core, Android, CLI)
     By: Ionic and contributors
     Why: Runs Press Play's interface as an Android app and connects it to the native code.
-    Licence: MIT
+    License: MIT
     https://capacitorjs.com
 
 * Capacitor Filesystem and Share plugins
     By: Ionic and contributors
     Why: Saving exports and backups, and the Android share sheet.
-    Licence: MIT
+    License: MIT
 
 * Capacitor Assets
     By: Ionic and contributors
     Why: Makes the app icon in every size Android needs (at build time).
-    Licence: MIT
+    License: MIT
 
 * AndroidX / Jetpack libraries
     By: Google and the Android Open Source Project
     Why: The standard building blocks of an Android app.
-    Licence: Apache 2.0
+    License: Apache 2.0
 
 * Kotlin
     By: JetBrains and contributors
     Why: The language of the native player layer.
-    Licence: Apache 2.0
+    License: Apache 2.0
 
 * Gradle, the Android Gradle plugin, Node.js and npm, GitHub Actions
     By: Gradle Inc., Google, the OpenJS Foundation, GitHub
     Why: The tools that build the APK and publish each release.
-    Licence: Apache 2.0 (Gradle, Android Gradle plugin), MIT (Node.js, npm); GitHub Actions is a service
+    License: Apache 2.0 (Gradle, Android Gradle plugin), MIT (Node.js, npm); GitHub Actions is a service
 
 ===========================================================================
 Playing music and video
@@ -53,60 +53,60 @@ Playing music and video
 * AndroidX Media3 (ExoPlayer, MediaSession)
     By: Google and the Android Open Source Project
     Why: The main player: music and video playback, gapless and crossfade, the media notification, lock screen, Bluetooth buttons, Android Auto, and HLS / DASH / RTSP / Smooth Streaming streams.
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://github.com/androidx/media
 
 * FFmpeg audio decoders for Media3 (media3-ffmpeg-decoder)
     By: the FFmpeg developers; Media3's FFmpeg extension by Google and the Android Open Source Project; built and published by the Jellyfin project
     Why: Plays Dolby and DTS soundtracks (AC-3, E-AC-3, TrueHD, DTS, DTS-HD) in the main player on phones that have no decoder for them, with the EQ and effects.
-    Licence: FFmpeg: LGPL 2.1 or later; the extension: Apache 2.0. Source: https://github.com/jellyfin/jellyfin-androidx-media and https://ffmpeg.org
+    License: FFmpeg: LGPL 2.1 or later; the extension: Apache 2.0. Source: https://github.com/jellyfin/jellyfin-androidx-media and https://ffmpeg.org
     https://ffmpeg.org
 
 * LibRtmp-Client for Android (librtmp)
     By: Ant Media, on librtmp by the RTMPDump project
     Why: Playing RTMP streams (through Media3's RTMP module).
-    Licence: librtmp: LGPL 2.1
+    License: librtmp: LGPL 2.1
 
 * libVLC (VLC for Android's engine)
     By: VideoLAN and the VLC contributors
     Why: Plays the files and streams nothing else can (WMV, WMA, APE, RealMedia, VC-1, DTS and more), converts such audio for the normal player, browses network shares (SMB, UPnP/DLNA, NFS, FTP, SFTP), casts to Chromecast, and powers the VLC player (deinterlacing, 360 degree video, passthrough).
-    Licence: LGPL 2.1 or later. libVLC bundles many other open-source libraries (among them FFmpeg, libass, libsmb2, libdsm, libupnp, live555, libmicrodns, libbluray, libdvdread, TagLib, libxml2, FreeType, HarfBuzz, Opus, Vorbis, FLAC), each under its own licence (LGPL, GPL, BSD, MIT, zlib and others). Their full list and texts are in VLC's source. The source code of the libVLC build used is available from VideoLAN at https://code.videolan.org/videolan/vlc-android and as the libvlc-all package on Maven Central.
+    License: LGPL 2.1 or later. libVLC bundles many other open-source libraries (among them FFmpeg, libass, libsmb2, libdsm, libupnp, live555, libmicrodns, libbluray, libdvdread, TagLib, libxml2, FreeType, HarfBuzz, Opus, Vorbis, FLAC), each under its own license (LGPL, GPL, BSD, MIT, zlib and others). Their full list and texts are in VLC's source. The source code of the libVLC build used is available from VideoLAN at https://code.videolan.org/videolan/vlc-android and as the libvlc-all package on Maven Central.
     https://www.videolan.org
 
 * Material Design icons
     By: Google
     Why: The buttons of the VLC player (play, skip, audio track, subtitles, picture size, brightness, volume and others) and of the home screen widgets (shuffle, resume, random, sleep, library, queue).
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://fonts.google.com/icons
 
 * lamejs (LAME MP3 encoder in JavaScript)
     By: Zhuker, on LAME by the LAME project
     Why: Turns songs, stems and videos into MP3 files.
-    Licence: LGPL 3.0 (LAME: LGPL). LAME: http://lame.sourceforge.net
+    License: LGPL 3.0 (LAME: LGPL). LAME: http://lame.sourceforge.net
     https://github.com/zhuker/lamejs
 
 * Mediabunny
     By: Vanilagy
     Why: Reading and writing audio and video files in the page (clip cutter, conversions, and the smaller Opus split tracks).
-    Licence: MPL 2.0. Its source: https://github.com/Vanilagy/mediabunny
+    License: MPL 2.0. Its source: https://github.com/Vanilagy/mediabunny
     https://mediabunny.dev
 
 * mp4-muxer
     By: Vanilagy
     Why: Writes MP4 files for exported clips.
-    Licence: MIT
+    License: MIT
     https://github.com/Vanilagy/mp4-muxer
 
 * jsmediatags
     By: Antonio Gomes and contributors
     Why: Reads song tags and cover art from your files.
-    Licence: BSD 3-Clause
+    License: BSD 3-Clause
     https://github.com/aadsm/jsmediatags
 
 * JSZip
     By: Stuart Knightley and contributors
     Why: Packs and unpacks backups.
-    Licence: MIT (dual licensed MIT or GPL 3; used under MIT)
+    License: MIT (dual licensed MIT or GPL 3; used under MIT)
     https://stuk.github.io/jszip
 
 ===========================================================================
@@ -116,38 +116,38 @@ AI on your phone: the engines
 * ONNX Runtime (Android and Web)
     By: Microsoft and contributors
     Why: Runs most of the AI models: stem splitting, tagging, Parakeet, wake word, upscaling helpers.
-    Licence: MIT
+    License: MIT
     https://onnxruntime.ai
 
 * Qualcomm AI Runtime (QNN, QAIRT 2.33)
     By: Qualcomm Technologies
     Why: Runs models on the Snapdragon NPU through ONNX Runtime. Its SDK also compiles the ready-made NPU versions of
          Demucs and SCNet the app downloads on Snapdragon 8 Gen 3 phones, so they skip the long on-phone compile.
-    Licence: Qualcomm's own licence for the AI Runtime SDK (proprietary; the runtime libraries may be shipped in apps)
+    License: Qualcomm's own license for the AI Runtime SDK (proprietary; the runtime libraries may be shipped in apps)
     https://www.qualcomm.com/developer/software/qualcomm-ai-engine-direct-sdk
 
 * Transformers.js
     By: Hugging Face
     Why: Runs Whisper, Moonshine, the MiniLM embeddings and small chat models inside the app.
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://github.com/huggingface/transformers.js
 
 * LiteRT-LM
     By: Google
     Why: Runs the bigger chat models behind Bloopy, the assistant, and the Hy-MT translators.
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://github.com/google-ai-edge/LiteRT-LM
 
 * ML Kit Translation and Language Identification
     By: Google
-    Why: Translates lyrics on the phone and recognises their language. Language packs download on first use.
-    Licence: ML Kit Terms of Service (not open source)
+    Why: Translates lyrics on the phone and recognizes their language. Language packs download on first use.
+    License: ML Kit Terms of Service (not open source)
     https://developers.google.com/ml-kit/terms
 
 * kokoro-js
     By: Joshua Lochner (Xenova) and contributors
     Why: Runs the Kokoro voice for Bloopy.
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://github.com/hexgrad/kokoro
 
 ===========================================================================
@@ -157,49 +157,49 @@ AI on your phone: the models
 * Whisper (tiny, base, small, medium, large-v3-turbo)
     By: OpenAI; ONNX versions by Xenova and the onnx-community on Hugging Face
     Why: Writes synced lyrics for songs and subtitles for videos.
-    Licence: MIT
+    License: MIT
     https://github.com/openai/whisper
 
 * Distil-Whisper (distil-small.en, distil-medium.en)
     By: Hugging Face
     Why: Faster English transcription.
-    Licence: MIT
+    License: MIT
     https://github.com/huggingface/distil-whisper
 
 * Moonshine Tiny
     By: Useful Sensors
     Why: Very fast speech recognition for talking to Bloopy.
-    Licence: MIT
+    License: MIT
     https://github.com/usefulsensors/moonshine
 
 * Parakeet TDT 0.6B v2
     By: NVIDIA; ONNX version by istupakov
     Why: Fast, accurate English transcription for lyrics and subtitles.
-    Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+    License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
     https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2
 
 * Demucs (htdemucs, htdemucs_6s)
     By: Meta AI (Alexandre Defossez and others)
     Why: Splits songs into vocals, drums, bass, guitar, piano and the rest.
-    Licence: MIT
+    License: MIT
     https://github.com/facebookresearch/demucs
 
 * Spleeter (4 stems)
     By: Deezer Research; ONNX version by Best-Practice
     Why: Fast stem splitting.
-    Licence: MIT
+    License: MIT
     https://github.com/deezer/spleeter
 
 * UVR-MDX-NET models (Voc_FT, MDX-Net 1, Karaoke 1 and 2, Inst HQ 3, 4 and 5, Kim Vocal 2, Kim Inst, Crowd HQ 1, Reverb HQ)
     By: The Ultimate Vocal Remover project (Anjok07, aufr33, Kimberley Jensen, FoxJoy and others)
     Why: High-quality vocal / instrumental splitting, karaoke, crowd and reverb removal.
-    Licence: MIT (Ultimate Vocal Remover)
+    License: MIT (Ultimate Vocal Remover)
     https://github.com/Anjok07/ultimatevocalremovergui
 
 * MDX-Net (kuielab, leaderboard A and B models)
     By: Minseok Kim, Woosung Choi, Jaehwa Chung, Daewon Lee and Soonyoung Jung (KUIELab); files from the UVR model release
     Why: The quick 4-stem sets (vocals, drums, bass, other).
-    Licence: MIT
+    License: MIT
     https://github.com/kuielab/mdx-net
 
 * Demucs, half-precision file (htdemucs fp16 weights)
@@ -210,14 +210,14 @@ AI on your phone: the models
 * Demucs FT (htdemucs_ft: four fine-tuned Demucs models, one per stem)
     By: Meta (Demucs, MIT); ONNX export by StemSplitio
     Why: The slow, best-quality Demucs 4-stem set.
-    Licence: MIT
+    License: MIT
     https://huggingface.co/StemSplitio/htdemucs-ft-onnx
 
 * DrumSep v2 (splits drums into kick, snare, cymbals and toms)
     By: inagoy (drumsep, a Hybrid Demucs fine-tune); v2 fine-tune by Gridshift Studio; 10-second fp16 re-export by Acapellas;
         Hybrid Demucs by Meta (Alexandre Defossez)
     Why: The Drum kit set: drum parts for drummers and remixes.
-    Licence: MIT. The training audio's rights are not documented by the authors.
+    License: MIT. The training audio's rights are not documented by the authors.
     https://github.com/inagoy/drumsep
     https://huggingface.co/gridshiftstudio/drumsep-onnx
     https://huggingface.co/Acapellas/drumsep-v2-onnx
@@ -228,7 +228,7 @@ AI on your phone: the models
         publishes with its SHA-256
     Why: The Drum kit, 6 parts set and the DrumSep MDX23C step of Custom blend: cleaner drum parts than DrumSep v2. Rewritten for the
         app's MDX-Net path by tools/npu/mdx23c_export.py and published on this project's "rofo-cpu-1" release.
-    Licence: none stated by the authors; used here for non-commercial purposes only.
+    License: none stated by the authors; used here for non-commercial purposes only.
     https://github.com/openmirlab/mdxnet-infer/releases/tag/weights-drumsep-v1
     https://mvsep.com/algorithms/29
     https://github.com/ZFTurbo/Music-Source-Separation-Training
@@ -241,8 +241,8 @@ AI on your phone: the models
         drum splitters here. jarredou's own checkpoint is no longer online, so the weights are read from Intel's copy by
         tools/npu/ov_import.py (checked against OpenVINO), rewritten for the app's MDX-Net path by tools/npu/mdx23c_export.py and
         published on this project's "rofo-cpu-1" release.
-    Licence: Intel's copy: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/); jarredou states none.
-        Non-commercial use: Press Play is free. The app's files made from it are shared under the same licence.
+    License: Intel's copy: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/); jarredou states none.
+        Non-commercial use: Press Play is free. The app's files made from it are shared under the same license.
     https://huggingface.co/Intel/drumsep_mdx23c_jarredou_openvino
     https://mvsep.com/algorithms/29
     https://github.com/ZFTurbo/Music-Source-Separation-Training
@@ -251,14 +251,14 @@ AI on your phone: the models
     By: Kimberley Jensen (KimberleyJSN/melbandroformer); Mel-Band RoFormer architecture by Ju-Chiang Wang, Wei-Tsung Lu and Minz Won
         (ByteDance); code by Phil Wang (lucidrains) and Roman Solovyev (ZFTurbo, Music-Source-Separation-Training)
     Why: The cleanest vocal / instrumental split, exported for the app by tools/npu/rofo_export.py.
-    Licence: MIT
+    License: MIT
     https://huggingface.co/KimberleyJSN/melbandroformer
 
 * BS-RoFormer karaoke and Mel-Band RoFormer dereverb (anvuew)
     By: anvuew (karaoke dataset by becruily; the dereverb model is fine-tuned from Kim's Mel-Band RoFormer)
     Why: Karaoke (lead vocal only) and reverb removal, exported for the app by tools/npu/rofo_export.py. The converted files are
         published on this project's "rofo-cpu-1" release; the original checkpoints are at the addresses below.
-    Licence: GPL-3.0 (https://www.gnu.org/licenses/gpl-3.0.html)
+    License: GPL-3.0 (https://www.gnu.org/licenses/gpl-3.0.html)
     https://huggingface.co/anvuew/karaoke_bs_roformer
     https://huggingface.co/anvuew/dereverb_mel_band_roformer
 
@@ -267,7 +267,7 @@ AI on your phone: the models
         Music-Source-Separation-Training (the crowd weights re-uploaded by oulianov, the denoise weights by poiqazwsx)
     Why: A second very clean vocal model, and crowd and noise removal, exported for the app by tools/npu/rofo_export.py. The
         converted files are published on this project's "rofo-cpu-1" release; the original checkpoints are at the addresses below.
-    Licence: none stated by the authors; released freely for use with UVR and Music-Source-Separation-Training.
+    License: none stated by the authors; released freely for use with UVR and Music-Source-Separation-Training.
     https://github.com/TRvlvr/model_repo/releases/tag/all_public_uvr_models
     https://huggingface.co/oulianov/mel_band_roformer_crowd_aufr33_viperx
     https://huggingface.co/poiqazwsx/melband-roformer-denoise
@@ -278,7 +278,7 @@ AI on your phone: the models
         (KUIELab, Sound Demixing Challenge 2023); training code by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training)
     Why: Clean vocals and instrumental, quicker than the RoFormers. Rewritten for the app's MDX-Net path by tools/npu/mdx23c_export.py
         and published on this project's "rofo-cpu-1" release.
-    Licence: MIT (Ultimate Vocal Remover)
+    License: MIT (Ultimate Vocal Remover)
     https://github.com/TRvlvr/model_repo/releases/tag/all_public_uvr_models
     https://github.com/kuielab/sdx23
 
@@ -286,7 +286,7 @@ AI on your phone: the models
     By: Sucial (fine-tuned from BS-RoFormer ViperX 1297 on the opencpop and M4Singer datasets)
     Why: Splits a vocal into its male and female voices, exported for the app by tools/npu/rofo_export.py (published on
         "rofo-cpu-1").
-    Licence: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
+    License: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
     https://huggingface.co/Sucial/Chorus_Male_Female_BS_Roformer
 
 * MVSep Mega (53 instruments)
@@ -295,7 +295,7 @@ AI on your phone: the models
     Why: Splits out instruments no other model here does (strings, brass, woodwinds, saxophone, synth, organ and more). Cut by
         tools/npu/rofo_export.py into a shared part and one small part per instrument, so each instrument downloads on its own
         (published on "mega-cpu-1", NPU versions on "npu-mega-1").
-    Licence: MIT (the weights, as ZFTurbo stated for this model). The MIT licence text is in Part 2.
+    License: MIT (the weights, as ZFTurbo stated for this model). The MIT license text is in Part 2.
     https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21
 
 * UVR VR models: De-Echo Normal and Aggressive, DeEcho-DeReverb, BVE (lead / backing vocals)
@@ -303,7 +303,7 @@ AI on your phone: the models
         (vocal-remover); ONNX files by LeeAeron
     Why: Echo and reverb removal and splitting lead from backing vocals. UVR's band pipeline is rewritten in Java
         (StemNative.vr) around the ONNX mask networks.
-    Licence: MIT (Ultimate Vocal Remover, vocal-remover; the ONNX files are published under MIT)
+    License: MIT (Ultimate Vocal Remover, vocal-remover; the ONNX files are published under MIT)
     https://github.com/Anjok07/ultimatevocalremovergui
     https://github.com/tsurumeso/vocal-remover
     https://huggingface.co/LeeAeron/uvr_vr
@@ -311,7 +311,7 @@ AI on your phone: the models
 * SCNet (SCNet stem model)
     By: Weinan Tong et al. (starrytong/SCNet, ICASSP 2024); checkpoints as released by Roman Solovyev (ZFTurbo, Music-Source-Separation-Training); ONNX int8 export by audiojs
     Why: Fast, good 4-stem split (vocals, drums, bass, other), run on the phone's NPU when that is quicker.
-    Licence: MIT. Trained on MUSDB18-HQ, which is licensed for educational use.
+    License: MIT. Trained on MUSDB18-HQ, which is licensed for educational use.
     https://github.com/starrytong/SCNet
 
 * BS-RoFormer SW (6-stem model: bass, drums, other, vocals, guitar, piano)
@@ -319,7 +319,7 @@ AI on your phone: the models
         BS-RoFormer architecture by Wei-Tsung Lu, Ju-Chiang Wang, Qiuqiang Kong and Yun-Ning Hung (ByteDance, ICASSP 2024);
         code by Phil Wang (lucidrains/BS-RoFormer) and Roman Solovyev (ZFTurbo, Music-Source-Separation-Training)
     Why: The cleanest 6-stem split in the app, rewritten here (tools/npu/rofo_export.py) to run on the phone's NPU.
-    Licence: Model: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
+    License: Model: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
         Code: MIT.
     https://huggingface.co/jarredou/BS-ROFO-SW-Fixed
     https://github.com/ZFTurbo/Music-Source-Separation-Training
@@ -328,7 +328,7 @@ AI on your phone: the models
     By: Roman Solovyev (ZFTurbo, Music-Source-Separation-Training, release v1.0.18); BS-RoFormer band split by Wei-Tsung Lu, Ju-Chiang Wang,
         Qiuqiang Kong and Yun-Ning Hung (ByteDance, ICASSP 2024); Conformer blocks after Anmol Gulati et al. (Google, Interspeech 2020)
     Why: A clean 4-stem split at about a quarter of Demucs FT's download, rewritten here (tools/npu/rofo_export.py) to run on the phone's NPU.
-    Licence: MIT. The MIT licence text is in Part 2.
+    License: MIT. The MIT license text is in Part 2.
     https://github.com/ZFTurbo/Music-Source-Separation-Training
 
 * BandIt v2, multilingual (cinematic model: speech, music, effects)
@@ -336,28 +336,28 @@ AI on your phone: the models
         Dataset with Multilingual Support", 2024)
     Why: Splits the sound of a film or video into speech, music and effects. Its model code is rewritten here (tools/npu/bandit_export.py)
         into one graph the app runs on the CPU; the weights are the authors' own (checkpoint-multi), only stored in half precision.
-    Licence: Weights under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); the converted model file the app downloads is
-        shared under the same licence. Model code under the Apache License 2.0, whose text is in Part 2.
+    License: Weights under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); the converted model file the app downloads is
+        shared under the same license. Model code under the Apache License 2.0, whose text is in Part 2.
     https://github.com/kwatcharasupat/bandit-v2
     https://zenodo.org/records/12701995
 
 * Discogs-EffNet, genre (Discogs 400, MTG-Jamendo genre) and mood models
     By: Music Technology Group, Universitat Pompeu Fabra (Essentia)
     Why: Tags songs with genre and mood for smart playlists and summaries.
-    Licence: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
+    License: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
     https://essentia.upf.edu/models.html
 
 * EfficientAT (mn10_as)
     By: Florian Schmid, Khaled Koutini and Gerhard Widmer (JKU Linz)
-    Why: Recognises sounds and instruments in a song.
-    Licence: MIT
+    Why: Recognizes sounds and instruments in a song.
+    License: MIT
     https://github.com/fschmid56/EfficientAT
 
 * Beat This! (small0)
     By: Francesco Foscarin, Jan Schlüter and Gerhard Widmer (Institute of Computational Perception, JKU Linz)
     Why: Finds the beats and downbeats in a song, for its tempo, time signature and how steady the beat is.
     Converted to ONNX for the app (fixed 30-second window).
-    Licence: MIT
+    License: MIT
     https://github.com/CPJKU/beat_this
 
 * CLAP2-M (clap2-medium-audioxl-s1B)
@@ -366,27 +366,27 @@ AI on your phone: the models
     "LAION-Audio-XL: A Web-Scale Corpus and Scaling Studies for Contrastive Language-Audio Pretraining", arXiv 2611.11592, 2026.
     Changed for the app: exported to ONNX with its sound front end inside, weights stored in 16-bit, built with OpenCLIP (MIT) and
     timm (Apache License 2.0).
-    Licence: Apache License 2.0
+    License: Apache License 2.0
     https://huggingface.co/laion/clap2-medium-audioxl-s1B
 
 * CLAP2-M Music Emotion-40 + Arousal & Valence
     By: LAION
     Why: Sound Search's Mood map and the feelings shown under each song.
     Changed for the app: built into the CLAP2-M listening file, weights stored in 16-bit, answers given as z-scores.
-    Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+    License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
     https://huggingface.co/laion/clap2m-music-emotion40-arousal-valence
 
 * GPT-2 byte-pair word list (r50k_base)
     By: OpenAI
     Why: Splits what you type into the pieces CLAP2 reads.
-    Licence: MIT
+    License: MIT
     https://github.com/openai/tiktoken
 
 * ADTOF Frame_RNN (drum transcription)
     By: Mickaël Zehren, Marco Alunno and Paolo Bientinesi. ONNX conversion by the Silly MIDI Tools project (thebluescreen).
     Why: Stem Jam's drum game: finds every kick, snare, hi-hat, tom and cymbal hit in a song, to make the notes you play.
     "High-Quality and Reproducible Automatic Drum Transcription from Crowdsourced Data", Signals 2023.
-    Licence: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
+    License: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Non-commercial use: Press Play is free.
     https://github.com/MZehren/ADTOF
     https://huggingface.co/thebluescreen/adtof-drums-onnx
 
@@ -394,99 +394,99 @@ AI on your phone: the models
     By: Lars Nieradzik
     Why: Stem Jam's vocal game: follows the singer's pitch in the Vocals stem, to place the notes you play.
     Changed for the app: its pitch range is fixed to the model's full range, and its two outputs are joined into one.
-    Licence: MIT
+    License: MIT
     https://github.com/lars76/swift-f0
 
 * Basic Pitch (note transcription)
     By: Spotify's Audio Intelligence Lab
     Why: Writes down the notes of a split stem: "Also save the notes as MIDI", and the piano and bass parts of Stem Jam.
     Changed for the app: none. The ONNX file is the project's own; its note maker is rewritten in JavaScript.
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://github.com/spotify/basic-pitch
 
 * all-MiniLM-L6-v2
     By: The sentence-transformers project (Nils Reimers and others), on MiniLM by Microsoft
     Why: Understands song descriptions and requests: similar songs, smart playlists, the assistant.
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2
 
 * Kokoro-82M
     By: hexgrad
     Why: Bloopy's natural-sounding voice.
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://huggingface.co/hexgrad/Kokoro-82M
 
 * openWakeWord (feature models, "Hey Jarvis" and "Hey Bloop" wake words)
     By: David Scripka; wake word files from the speechkit-wakeword-models collection on Hugging Face
     Why: Hearing "Hey Bloop" when the wake word is switched on.
-    Licence: Code: Apache 2.0. Pre-trained models: CC BY-NC-SA 4.0. Non-commercial use: Press Play is free.
+    License: Code: Apache 2.0. Pre-trained models: CC BY-NC-SA 4.0. Non-commercial use: Press Play is free.
     https://github.com/dscripka/openWakeWord
 
 * Gemma 4 (E2B, E4B)
     By: Google DeepMind; LiteRT versions by the litert-community on Hugging Face
     Why: Chat models for Bloopy, the assistant.
-    Licence: Gemma licence and terms of use (see the model's page)
+    License: Gemma license and terms of use (see the model's page)
     https://ai.google.dev/gemma
 
 * Qwen2.5 Instruct (0.5B, 1.5B)
     By: The Qwen team, Alibaba Cloud
     Why: Smaller chat models for Bloopy.
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://github.com/QwenLM/Qwen2.5
 
 * Ministral 3 3B
     By: Mistral AI; LiteRT-LM build by the LiteRT community (Google)
     Why: Another chat model for Bloopy, run on the phone GPU.
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512
 
 * LFM2.5 1.2B Instruct
     By: Liquid AI; LiteRT-LM build by the LiteRT community (Google)
     Why: A fast, small chat model for Bloopy, run on the phone GPU or CPU.
-    Licence: LFM Open License v1.0 (text in Part 2). Press Play is free, not commercial use.
+    License: LFM Open License v1.0 (text in Part 2). Press Play is free, not commercial use.
     https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct
 
 * Hy-MT3 1.8B and Hy-MT2 1.8B
     By: Tencent (Tencent Hy team); LiteRT-LM builds by the LiteRT community (Google)
     Why: Translate lyrics and captions on the phone (Translate to English, the lyrics editor and video subtitles).
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://huggingface.co/tencent/Hy-MT3-1.8B
     https://huggingface.co/tencent/Hy-MT2-1.8B
 
 * Qwen3 and Qwen3.5 (0.6B, 0.8B, 1.7B, 4B, 4B Instruct 2507)
     By: The Qwen team, Alibaba Cloud; LiteRT-LM builds by the LiteRT community (Google)
     Why: Faster and smarter chat models for Bloopy.
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://huggingface.co/Qwen
 
 * Gemma 3 1B
     By: Google DeepMind; LiteRT version by the litert-community on Hugging Face
     Why: A quick, small chat model for Bloopy.
-    Licence: Gemma terms of use (https://ai.google.dev/gemma/terms)
+    License: Gemma terms of use (https://ai.google.dev/gemma/terms)
     https://huggingface.co/litert-community/Gemma3-1B-IT
 
 * Phi-4-mini-instruct
     By: Microsoft; LiteRT version by the litert-community on Hugging Face
     Why: The smartest chat model for Bloopy, for strong phones.
-    Licence: MIT
+    License: MIT
     https://huggingface.co/microsoft/Phi-4-mini-instruct
 
 * Llama 3.2 1B Instruct
     By: Meta
     Why: A small chat model for Bloopy. Built with Llama.
-    Licence: Llama 3.2 Community License (https://www.llama.com/llama3_2/license/)
+    License: Llama 3.2 Community License (https://www.llama.com/llama3_2/license/)
     https://www.llama.com
 
 * LiteRT-LM model files (litert-lm-unity-quantized)
     By: leuconoe on Hugging Face, from the original model makers
     Why: Ready-to-run chat model files for phones.
-    Licence: The licence of each original model (see the repository)
+    License: The license of each original model (see the repository)
     https://huggingface.co/leuconoe/litert-lm-unity-quantized
 
 * Split model mirror
     By: Press Play (Myman577 on Hugging Face)
     Why: Hosts copies of the stem-splitting models above for download.
-    Licence: Each model keeps its own licence, as listed above.
+    License: Each model keeps its own license, as listed above.
 
 ===========================================================================
 Picture: artwork and video upscalers
@@ -587,7 +587,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Picture enhance: edge-adaptive upscaling and contrast-adaptive sharpening are
-Press Play's own shaders, modelled on the ideas of AMD FidelityFX Super
+Press Play's own shaders, modeled on the ideas of AMD FidelityFX Super
 Resolution 1.0 (EASU and RCAS).
 
 ===========================================================================
@@ -597,59 +597,59 @@ Online services (only when you use the feature)
 * LRCLIB (lrclib.net)
     By: The LRCLIB project
     Why: Synced lyrics lookups, when background lyric fetching is on.
-    Licence: A free service; lyrics belong to their rights holders.
+    License: A free service; lyrics belong to their rights holders.
 
 * lyrics.ovh and Textyl
     By: Their maintainers
     Why: More lyrics sources when LRCLIB has none.
-    Licence: Free services; lyrics belong to their rights holders.
+    License: Free services; lyrics belong to their rights holders.
 
 * corsproxy.io, AllOrigins and codetabs
     By: Their maintainers
     Why: Relay model downloads (the Essentia genre and mood models) when the
          model host does not allow apps to download directly. Only the public
          model file passes through them.
-    Licence: Free services.
+    License: Free services.
 
 * Wikipedia (en.wikipedia.org)
     By: The Wikimedia Foundation and Wikipedia's editors
     Why: Song background lookup (off by default): what a song is about, so AI
          summaries and Song Talk understand it. Only the title and artist are sent.
-    Licence: Text under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+    License: Text under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
          It is read by the on-device AI, not shown or copied into the app.
 
 * Genius API (api.genius.com)
     By: Genius Media Group
     Why: Song background lookup with your own Genius token: song descriptions and
          line-by-line annotations written by Genius contributors.
-    Licence: Genius API Terms of Service; content belongs to Genius and its
+    License: Genius API Terms of Service; content belongs to Genius and its
          contributors. Used only with a token you create yourself.
 
 * Hugging Face
     By: Hugging Face
     Why: Hosts the AI models you choose to download.
-    Licence: A service; each model keeps its own licence.
+    License: A service; each model keeps its own license.
 
 * Essentia model hosting (essentia.upf.edu)
     By: Music Technology Group, Universitat Pompeu Fabra
     Why: Hosts the genre and mood models.
-    Licence: See the models above.
+    License: See the models above.
 
 * jsDelivr and cdnjs
     By: jsDelivr (Prospect One) and cdnjs (Cloudflare)
     Why: Deliver some libraries and the game music the first time they are needed.
-    Licence: Free services.
+    License: Free services.
 
 * GitHub
     By: GitHub
     Why: Hosts Press Play's source and releases, and the daily update check.
-    Licence: A service.
+    License: A service.
 
 * Google and Cloudflare public STUN servers, PeerJS cloud broker (0.peerjs.com)
     By: Google, Cloudflare, the PeerJS project
     Why: Let two phones find each other for games played together. After that the
          phones talk directly.
-    Licence: Free services. (The PeerJS library itself is MIT, see the games.)
+    License: Free services. (The PeerJS library itself is MIT, see the games.)
 
 ===========================================================================
 Games
@@ -658,89 +658,89 @@ Games
 * three.js
     By: The three.js authors
     Why: 3D graphics in the games.
-    Licence: MIT (copyright 2010-2023 three.js authors; its licence is in games/nebula/three.LICENSE)
+    License: MIT (copyright 2010-2023 three.js authors; its license is in games/nebula/three.LICENSE)
     https://threejs.org
 
 * PeerJS
     By: Michelle Bu, Eric Zhang and contributors
     Why: Connects two phones directly for games played together.
-    Licence: MIT (its licence is in games/qrlink/peerjs.LICENSE)
+    License: MIT (its license is in games/qrlink/peerjs.LICENSE)
     https://peerjs.com
 
 * qrcode-generator
     By: Kazuhiko Arase
     Why: Shows the QR code that links two phones.
-    Licence: MIT
+    License: MIT
     https://github.com/kazuhikoarase/qrcode-generator
 
 * jsQR
     By: Cosmo Wolfe and contributors
     Why: Reads that QR code with the camera.
-    Licence: Apache 2.0
+    License: Apache 2.0
     https://github.com/cozmo/jsQR
 
 * Lucide icons
     By: Lucide Contributors; some icons from Feather by Cole Bemis
     Why: Card symbols in Last Card (Shield, Insurance, Freeze, Truth Syringe, Spy Glass and others).
-    Licence: ISC (Lucide), MIT (Feather)
+    License: ISC (Lucide), MIT (Feather)
     https://lucide.dev
 
 * Campaign Table: PDF.js
     By: Mozilla and contributors
     Why: Opens and shows PDFs in Campaign Table's Documents.
-    Licence: Apache 2.0 (its licence is in games/campaign/lib/LICENSE-pdfjs.txt)
+    License: Apache 2.0 (its license is in games/campaign/lib/LICENSE-pdfjs.txt)
     https://mozilla.github.io/pdf.js
 
 * Campaign Table: pdf-lib
     By: Andrew Dillon
     Why: Fills in and saves PDF forms in Campaign Table.
-    Licence: MIT
+    License: MIT
     https://pdf-lib.js.org
 
 * Campaign Table: Mammoth
     By: Michael Williamson
     Why: Turns Word (.docx) campaign documents into pages in Campaign Table.
-    Licence: BSD 2-Clause
+    License: BSD 2-Clause
     https://github.com/mwilliamson/mammoth.js
 
 * Campaign Table: PptxGenJS
     By: Brent Ely
     Why: Saves Campaign Table slides as PowerPoint files.
-    Licence: MIT
+    License: MIT
     https://gitbrent.github.io/PptxGenJS
 
 * Campaign Table: JSZip and PeerJS
     By: the authors listed above
     Why: Reading Word files, and sharing a table between the DM's and players' phones.
-    Licence: MIT
+    License: MIT
 
 * Campaign Table: fonts IM Fell English SC, Alegreya, Alegreya Sans
     By: Igino Marini (IM Fell); Juan Pablo del Peral and Huerta Tipografica (Alegreya, Alegreya Sans); from Fontsource
     Why: Campaign Table's titles, numbers and text.
-    Licence: SIL Open Font License 1.1 (each font's copyright notice and licence text is in games/campaign/fonts/LICENSE-<font>.txt)
+    License: SIL Open Font License 1.1 (each font's copyright notice and license text is in games/campaign/fonts/LICENSE-<font>.txt)
 
 * Campaign Table: Firebase (Authentication and Cloud Firestore)
     By: Google
     Why: Campaign Table accounts, saving campaigns online, and shared tables. Only used in Campaign Table.
-    Licence: SDK: Apache 2.0 (games/campaign/lib/LICENSE-firebase.txt). The service: Firebase terms, free Spark plan.
+    License: SDK: Apache 2.0 (games/campaign/lib/LICENSE-firebase.txt). The service: Firebase terms, free Spark plan.
     https://firebase.google.com
 
 * Campaign Table: Google Docs, Slides and Drive sync
     By: Google (Google Identity Services, the Drive, Docs and Slides APIs, the Google Picker and Apps Script)
     Why: Keeps a Campaign Table doc or presentation in step with Google Docs or Google Slides, both ways, when you link it. Only used in Campaign Table, and only after you connect Google or set up your own Google link.
-    Licence: Google APIs Terms of Service and Google's own terms. No Google code is bundled; it loads from Google when you connect.
+    License: Google APIs Terms of Service and Google's own terms. No Google code is bundled; it loads from Google when you connect.
     https://developers.google.com/workspace
 
 * Campaign Table: rules reference
     By: Wizards of the Coast (System Reference Document 5.2.1); ordinary gear descriptions from the copy at Open5e (open5e.com)
     Why: The free 5e rules, monsters, gear and magic items Campaign Table looks up.
-    Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+    License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
     https://www.dndbeyond.com/srd
 
 * Game music
     By: Press Play (the Game-audio collection on GitHub)
     Why: Music and sounds for the games.
-    Licence: Part of Press Play.
+    License: Part of Press Play.
 
 ===========================================================================
 Fonts
@@ -753,16 +753,16 @@ Fredoka, Oswald, Bebas Neue, Lora, Playfair Display, Dancing Script, Caveat,
 Pacifico, JetBrains Mono, Space Mono, Orbitron, Press Start 2P:
 licensed under the SIL Open Font License, Version 1.1.
 Coming Soon: licensed under the Apache License, Version 2.0.
-Each font's copyright notice and full licence text is in fonts/<font>-LICENSE.txt.
+Each font's copyright notice and full license text is in fonts/<font>-LICENSE.txt.
 
 Why: the text styles you can pick in Customize, and the app's own look.
 
 ###########################################################################
-PART 2. LICENCE TEXTS
+PART 2. LICENSE TEXTS
 ###########################################################################
 
-These are the licence texts the projects above ask to be included. Where many
-projects share one licence (MIT, Apache 2.0), the text appears once and the
+These are the license texts the projects above ask to be included. Where many
+projects share one license (MIT, Apache 2.0), the text appears once and the
 credits above name each project's copyright holders. Creative Commons
 licences are linked above, as their terms allow.
 

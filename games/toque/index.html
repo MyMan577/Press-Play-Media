@@ -1671,7 +1671,7 @@ function drawFrontierTrailBackground(t){
 }
 
 function drawRiverCrossingBackground(t){
-  // Sky - overcast grey-blue
+  // Sky - overcast gray-blue
   const g = sctx.createLinearGradient(0,0,0,H);
   g.addColorStop(0,'#455a64');
   g.addColorStop(0.5,'#78909c');
@@ -2388,10 +2388,10 @@ function drawIronworksBackground(t){
 }
 
 // ---------- Frozen shore background (Chapter 5 battle scene) ----------
-// A stark winter coastline: cracked sea ice, a grey-white sky, snow-dusted
+// A stark winter coastline: cracked sea ice, a gray-white sky, snow-dusted
 // pine silhouettes, and a wrecked longboat frozen in the shallows.
 function drawFrozenShoreBackground(t){
-  // Sky - pale arctic grey-white
+  // Sky - pale arctic gray-white
   const g = sctx.createLinearGradient(0,0,0,H);
   g.addColorStop(0,'#c8d8e8');
   g.addColorStop(0.4,'#a8bcd0');
@@ -2492,7 +2492,7 @@ function drawFrozenShoreBackground(t){
 // ---------- Far Frontier background (Chapter 3 side fights) ----------
 // Deep wilderness: dense pine forest, misty morning light, mossy rocks.
 function drawFarFrontierBackground(t){
-  // Sky - misty morning teal-grey
+  // Sky - misty morning teal-gray
   const g = sctx.createLinearGradient(0,0,0,H);
   g.addColorStop(0,'#2d4d4d');
   g.addColorStop(0.5,'#4d6d6d');
@@ -2526,10 +2526,10 @@ function drawFarFrontierBackground(t){
 }
 
 // ---------- Highland Pass background (Chapter 6 area / boss) ----------
-// Grey-purple mountain sky, stone fortress walls, wind-swept pine silhouettes,
+// Gray-purple mountain sky, stone fortress walls, wind-swept pine silhouettes,
 // distant snow-capped peaks, cold torchlight.
 function drawHighlandPassBackground(t){
-  // Sky - cold mountain twilight purple-grey
+  // Sky - cold mountain twilight purple-gray
   const g = sctx.createLinearGradient(0,0,0,H);
   g.addColorStop(0,'#2a2038');
   g.addColorStop(0.35,'#4a3858');
@@ -2621,7 +2621,7 @@ function drawHighlandPassBackground(t){
 // ---------- River Delta background (Chapter 7 area / boss) ----------
 // Thick coastal fog, marsh grasses, river reflections, naval ship silhouettes.
 function drawRiverDeltaBackground(t){
-  // Sky - foggy grey-green dusk
+  // Sky - foggy gray-green dusk
   const g = sctx.createLinearGradient(0,0,0,H);
   g.addColorStop(0,'#1a2a1e');
   g.addColorStop(0.4,'#2a3a28');
@@ -3035,7 +3035,7 @@ function drawChapter5Intro(t){
 
 // ---------- General Blackmoor silhouette (Chapter 6 boss) ----------
 // A tall, imposing general in a full dress uniform with epaulettes, a bicorne
-// hat, and a cavalry sabre. Moves with rigid military authority.
+// hat, and a cavalry saber. Moves with rigid military authority.
 function drawEnemyBlackmoor(t){
   if(enemy.dead>=1) return;
   const s = enemy.scale*1.20;
@@ -3078,13 +3078,13 @@ function drawEnemyBlackmoor(t){
   sctx.fillStyle = '#1a1828';
   drawLimb(-10,-64,-22,-38,7);
 
-  // sabre arm - lunges forward
+  // saber arm - lunges forward
   const sabreAng = lerp(-0.2, 0.15, lunge);
   const sabreReach = lerp(28, 54, lunge);
   const sx2 = 10+Math.cos(sabreAng)*sabreReach;
   const sy2 = -62+Math.sin(sabreAng)*10;
   drawLimb(10,-64, sx2, sy2, 7);
-  // sabre blade
+  // saber blade
   sctx.save();
   sctx.translate(sx2, sy2);
   sctx.rotate(sabreAng + 0.2);
@@ -3887,7 +3887,7 @@ function drawGreatBisonSpirit(t){
 // ancient stag that never fled the fires the Surveyor set - its antlers
 // caught the blaze and never stopped smoldering. Built on elk anatomy
 // (quadruped, wide rack) but noticeably bulkier than the area's Giant Moose,
-// with a charred, ash-grey hide and antlers that glow like dying coals
+// with a charred, ash-gray hide and antlers that glow like dying coals
 // instead of bone-tan. A slow ember trail drifts up off the rack every
 // frame, tying it visually to the Grove's burned setting even at rest.
 function drawEnemyCinderhornElder(t){
@@ -3904,7 +3904,7 @@ function drawEnemyCinderhornElder(t){
   const charge = enemy.bayonetCharge;
   const swing = enemy.gunFlash;
 
-  // legs - charred ash-grey
+  // legs - charred ash-gray
   sctx.fillStyle = '#3a3530';
   drawLimb(-20,-16,-24,20,9);
   drawLimb(-6,-18,-9,20,9);
@@ -4280,7 +4280,7 @@ function drawCougarSpirit(t){
 }
 
 // Press Play Panther - Press Play exclusive spirit: a charcoal panther in black
-// and grey headphones, with violet eyes and a violet spirit glow.
+// and gray headphones, with violet eyes and a violet spirit glow.
 function drawPantherSpirit(t){
   if(beaver.active<=0) return;
   const s = beaver.scale * beaver.active * 1.15;
@@ -4299,7 +4299,7 @@ function drawPantherSpirit(t){
   sctx.save(); sctx.translate(-22,-18); sctx.rotate(-0.4+Math.sin(t*0.003)*0.15+lunge*0.2);
   sctx.strokeStyle = '#1c1d24'; sctx.lineWidth = 5; sctx.lineCap = 'round';
   sctx.beginPath(); sctx.moveTo(0,0); sctx.quadraticCurveTo(-18,-4,-24,-18); sctx.stroke(); sctx.restore();
-  // grey sheen along the back
+  // gray sheen along the back
   sctx.strokeStyle = 'rgba(140,145,160,0.45)'; sctx.lineWidth = 2;
   sctx.beginPath(); sctx.ellipse(-lunge*8,-21,20,6,0,Math.PI*1.1,Math.PI*1.9); sctx.stroke();
   // head
@@ -4310,7 +4310,7 @@ function drawPantherSpirit(t){
   sctx.beginPath(); sctx.moveTo(8,-5); sctx.lineTo(6,-14); sctx.lineTo(1,-7); sctx.fill();
   // violet eyes
   sctx.fillStyle = '#b79bff'; sctx.beginPath(); sctx.ellipse(-3.5,-1,1.8,2.4,0,0,Math.PI*2); sctx.ellipse(4.5,-1,1.8,2.4,0,0,Math.PI*2); sctx.fill();
-  // headphones: black band over the head, black and grey ear cup on the near side
+  // headphones: black band over the head, black and gray ear cup on the near side
   sctx.strokeStyle = '#0d0e12'; sctx.lineWidth = 3;
   sctx.beginPath(); sctx.arc(0,1,12,Math.PI*1.12,Math.PI*1.88); sctx.stroke();
   sctx.strokeStyle = '#5c606b'; sctx.lineWidth = 1;
@@ -8283,7 +8283,7 @@ const TROPHY_DEFS = {
     desc: '+4 Max HP.', effect: ()=>{ state.hpBonus += 4; log("The bristles are tough as wire. +4 Max HP."); } },
   foundry_raccoon:{ name: "Greasy Bandit Mask", icon:'🦝', dropChance: 0.45,
     desc: '+1 Max HP.', effect: ()=>{ state.hpBonus += 1; log("The mask is stained with machine oil. +1 Max HP."); } },
-  smoke_heron:  { name: "Ash-Grey Plume", icon:'🪶', dropChance: 0.45,
+  smoke_heron:  { name: "Ash-Gray Plume", icon:'🪶', dropChance: 0.45,
     desc: '+2 Max HP.', effect: ()=>{ state.hpBonus += 2; log("The plume is soft and soot-stained. +2 Max HP."); } },
   sentinel:     { name: "Sentinel\'s Pike Head", icon:'🔱', dropChance: 0.6,
     desc: '+3 Max HP.', effect: ()=>{ state.hpBonus += 3; log("The pike head is chipped but strong. +3 Max HP."); } },
@@ -8557,8 +8557,8 @@ const ENEMY_DEFS = {
     ],
     rangedLog: 'Captain Ashworth draws his pistol, unhurried!',
     rangedBrace: 'You brace behind the spear. The shot cracks past your ear!',
-    lungeLog: 'He draws his sabre and closes the distance!',
-    lungeBrace: 'You catch the sabre on your spear shaft!',
+    lungeLog: 'He draws his saber and closes the distance!',
+    lungeBrace: 'You catch the saber on your spear shaft!',
     victoryLog: 'Captain Ashworth goes down into the ash he made.'
   },
   surveyor: {
@@ -8670,18 +8670,18 @@ const ENEMY_DEFS = {
     dmgMult: 1.0,
     shakeRanged: 9,
     draw: drawEnemy,
-    encounterLog: 'A Redcoat Dragoon strides in, sabre drawn, boots still dusty from the ride...',
+    encounterLog: 'A Redcoat Dragoon strides in, saber drawn, boots still dusty from the ride...',
     wasted: [
-      { txt: 'The Dragoon checks his sabre\u2019s edge, unhurried.', pose:'eye' },
+      { txt: 'The Dragoon checks his saber\u2019s edge, unhurried.', pose:'eye' },
       { txt: 'The Dragoon reloads his carbine with practiced ease.', pose:'reload' },
       { txt: 'The Dragoon\u2019s boot slips on loose gravel.', pose:'stumble' },
       { txt: 'The Dragoon glances at the sky, gauging the light.', pose:'eye' }
     ],
     rangedLog: 'The Dragoon fires his carbine from the hip!',
     rangedBrace: 'You brace behind the spear. The shot glances off!',
-    lungeLog: 'The Dragoon slashes in with his sabre!',
-    lungeBrace: 'You catch the sabre on your spear shaft!',
-    victoryLog: 'The Dragoon staggers back, sabre falling from his grip.'
+    lungeLog: 'The Dragoon slashes in with his saber!',
+    lungeBrace: 'You catch the saber on your spear shaft!',
+    victoryLog: 'The Dragoon staggers back, saber falling from his grip.'
   },
   wolf: {
     element: 'spirit',
@@ -8740,12 +8740,12 @@ const ENEMY_DEFS = {
     element: 'fire',
     name: 'Smoke Heron', hp: 30, dmgMult: 1.0, shakeRanged: 9, draw: drawEnemySmokeHeron,
     encounterLog: 'A heron with feathers like rising smoke stands silent in a pool of cooling runoff...',
-    wasted: [{txt:'The heron stands perfectly still in the haze.',pose:'eye'},{txt:'The heron preens an ash-grey feather.',pose:'eye'}],
-    rangedLog: 'The smoke heron screeches and beats its wide, grey wings!',
+    wasted: [{txt:'The heron stands perfectly still in the haze.',pose:'eye'},{txt:'The heron preens an ash-gray feather.',pose:'eye'}],
+    rangedLog: 'The smoke heron screeches and beats its wide, gray wings!',
     rangedBrace: 'You brace behind the spear. Ash clouds your vision!',
     lungeLog: 'The heron strikes with a beak like a heated needle!',
     lungeBrace: 'You catch the strike on your spear shaft!',
-    victoryLog: 'The smoke heron takes flight, disappearing into the grey sky.'
+    victoryLog: 'The smoke heron takes flight, disappearing into the gray sky.'
   },
   foreman: {
     element: 'fire',
@@ -8762,7 +8762,7 @@ const ENEMY_DEFS = {
     element: 'fire',
     name: 'Soot Scout', hp: 45, dmgMult: 1.15, shakeRanged: 10, draw: drawEnemySootScout,
     encounterLog: 'A scout covered in layers of ash and soot steps from the foundry ruins...',
-    wasted: [{txt:'The scout adjusts his soot-caked mask.',pose:'reload'},{txt:'The scout blends into the grey shadows.',pose:'eye'}],
+    wasted: [{txt:'The scout adjusts his soot-caked mask.',pose:'reload'},{txt:'The scout blends into the gray shadows.',pose:'eye'}],
     rangedLog: 'The scout fires a quick shot from a blackened pistol!',
     rangedBrace: 'You brace behind the spear. The shot glances off!',
     lungeLog: 'The scout rushes in with a soot-stained blade!',
@@ -8818,7 +8818,7 @@ const ENEMY_DEFS = {
     name: 'Naval Sentinel', hp: 65, dmgMult: 1.3, shakeRanged: 13, draw: drawEnemySentinel,
     encounterLog: 'A naval sentinel in a blue greatcoat blocks the shore, boarding pike leveled...',
     wasted: [{txt:'The sentinel steadies his footing on the slick ice.',pose:'eye'},{txt:'The sentinel adjusts the strap of his heavy coat.',pose:'reload'}],
-    rangedLog: 'The sentinel fires a flare into the grey sky!',
+    rangedLog: 'The sentinel fires a flare into the gray sky!',
     rangedBrace: 'You brace behind the spear. The red light blinds you!',
     lungeLog: 'He lunges forward with the long boarding pike!',
     lungeBrace: 'You catch the pike on your spear shaft, arms straining!',
@@ -8873,7 +8873,7 @@ const ENEMY_DEFS = {
     rangedBrace: 'You brace behind the spear. The talons rake past!',
     lungeLog: 'The hawk swoops low and strikes!',
     lungeBrace: 'You catch its talons on your spear shaft!',
-    victoryLog: 'The hawk wheels away, climbing back into the grey sky.'
+    victoryLog: 'The hawk wheels away, climbing back into the gray sky.'
   },
   otter: {
     element: 'spirit',
@@ -9295,7 +9295,7 @@ const ENEMY_DEFS = {
     rangedBrace: 'You brace behind the spear. The icy wind buffets you!',
     lungeLog: 'The owl dives in near-silence, talons first!',
     lungeBrace: 'You catch the talons on your spear shaft!',
-    victoryLog: 'The snowy owl wheels away into the grey sky.'
+    victoryLog: 'The snowy owl wheels away into the gray sky.'
   },
   rattlesnake: {
     element: 'spirit',
@@ -9492,14 +9492,14 @@ const ENEMY_DEFS = {
     element: 'normal',
     name: 'General Blackmoor', hp: 125, dmgMult: 1.6, shakeRanged: 16, draw: drawEnemyBlackmoor,
     intro: '"This pass belongs to the Crown. Every stone, every ridge, every breath of cold air. You will not cross it."',
-    encounterLog: 'General Blackmoor steps from the fortress gate, sabre already drawn...',
+    encounterLog: 'General Blackmoor steps from the fortress gate, saber already drawn...',
     wasted: [
       { txt: 'Blackmoor surveys the pass with cold precision, calculating.', pose:'eye' },
       { txt: 'He adjusts his epaulettes, unhurried.', pose:'reload' },
       { txt: 'His boot scrapes the stone. He does not stumble.', pose:'stumble' }
     ],
     rangedLog: 'Blackmoor draws his pistol and fires with practiced calm!', rangedBrace: 'You brace hard - the shot glances off your spear shaft!',
-    lungeLog: 'He lunges with a precise, devastating sabre strike!', lungeBrace: 'You catch the sabre on your spear shaft, arms shaking!',
+    lungeLog: 'He lunges with a precise, devastating saber strike!', lungeBrace: 'You catch the saber on your spear shaft, arms shaking!',
     victoryLog: 'General Blackmoor goes down at the summit, his garrison flag snapping in the wind.'
   },
   mountain_goat: {
@@ -9523,7 +9523,7 @@ const ENEMY_DEFS = {
   highland_wolf: {
     element: 'spirit',
     name: 'Highland Wolf', hp: 65, dmgMult: 1.3, shakeRanged: 11, draw: drawEnemyWolf,
-    encounterLog: 'A large highland wolf, its coat thick and grey, snarls from the rocky slope...',
+    encounterLog: 'A large highland wolf, its coat thick and gray, snarls from the rocky slope...',
     wasted: [{txt:'The wolf circles wide, reading the wind.',pose:'eye'},{txt:'It howls once, low and warning.',pose:'stumble'}],
     rangedLog: 'The highland wolf lunges with a powerful snap!', rangedBrace: 'You brace your spear against the lunge!',
     lungeLog: 'It drives forward with the force of the mountain behind it!', lungeBrace: 'You catch the wolf on your spear shaft!',
@@ -9532,7 +9532,7 @@ const ENEMY_DEFS = {
   stone_bear: {
     element: 'ground',
     name: 'Stone Bear', hp: 85, dmgMult: 1.5, shakeRanged: 14, draw: drawEnemyBear,
-    encounterLog: 'A massive bear, its fur the grey of mountain stone, blocks the pass...',
+    encounterLog: 'A massive bear, its fur the gray of mountain stone, blocks the pass...',
     wasted: [{txt:'The stone bear sniffs the cold air, unhurried.',pose:'eye'},{txt:'It shifts its enormous weight on the rocks.',pose:'stumble'}],
     rangedLog: 'The stone bear charges with bone-shaking force!', rangedBrace: 'You plant your spear and brace for the impact!',
     lungeLog: 'It slams forward with the weight of the mountain itself!', lungeBrace: 'The block nearly drives you off your feet!',
@@ -9541,7 +9541,7 @@ const ENEMY_DEFS = {
   highland_scout: {
     element: 'normal',
     name: 'Highland Scout', hp: 70, dmgMult: 1.3, shakeRanged: 12, draw: drawEnemyRanger,
-    encounterLog: 'A highland scout in grey mountain gear steps from behind a boulder, rifle raised...',
+    encounterLog: 'A highland scout in gray mountain gear steps from behind a boulder, rifle raised...',
     wasted: [{txt:'The scout scans the ridge line, checking for movement.',pose:'eye'},{txt:'He adjusts his footing on the loose stone.',pose:'stumble'}],
     rangedLog: 'The scout fires a precise shot from the high ground!', rangedBrace: 'You roll behind a boulder - the shot sparks off the stone!',
     lungeLog: 'He charges down the slope with a short blade!', lungeBrace: 'You catch the blade on your spear shaft!',
@@ -12741,7 +12741,7 @@ async function playEvolutionCinematic(fromId, toId){
   beaver.hop = 0;
   beaver.tailSlam = 0;
 
-  // Phase 1: Spirit materialises at center, glowing intensely
+  // Phase 1: Spirit materializes at center, glowing intensely
   flashbackTextEl.classList.remove('hidden');
   const beats = [
     'The bond deepens beyond what words can hold...',
@@ -15096,7 +15096,7 @@ registerGuardian({
 });
 
 // ==== NEW GUARDIANS: ART ==================================================
-// Each shape is drawn once, at the origin, facing +x (towards the enemy side
+// Each shape is drawn once, at the origin, facing +x (toward the enemy side
 // it will be mirrored by enemy.facingVis). gtDrawers() wraps one shape into
 // the "enemy" pose (battle boss) and the "spirit" pose (bonded companion), so
 // every Guardian keeps one drawing for both.
@@ -15554,7 +15554,7 @@ registerGuardian({
     ranged: 'Roots burst out of the ground and lash at you!',
     rangedBrace: 'You cut through the roots with the spear!',
     lunge: 'The Rootcrowned Moose lowers its living antlers and charges!',
-    lungeBrace: 'You catch the antlers on the spear shaft - they keep growing towards you!',
+    lungeBrace: 'You catch the antlers on the spear shaft - they keep growing toward you!',
     victory: 'The Rootcrowned Moose kneels in the moss, and the grove lets out its breath.',
     call: 'The Rootcrowned Moose Spirit answers - and the forest rises with it!'
   },
@@ -16342,7 +16342,7 @@ registerMythic({ id:'seraph', area:'ancient_grove', element:'spirit', name:'Sera
     lunge:'The Seraph sweeps down on blazing wings!', lungeBrace:'You catch the blow on your spear - it rings like a bell!',
     victory:'The Seraph lowers its hand and nods, then rises back into the light.' },
   trophy:{ name:'Halo Shard', icon:'😇', dropChance:0.5, desc:'+40% XP for your next 8 battles.', effect:()=>{ setBuff('xp',1.4,8); log('The shard hums softly. Kanata feels he can learn anything.'); } },
-  special:{ name:'Judgement', desc:'Deals 18% of the enemy\'s Max HP as bonus damage and heals Kanata 15%.', apply:()=>{ state.enemyHp = Math.max(0, state.enemyHp - Math.floor(state.enemyMax*0.18)); mythHeal(0.15); log('A pillar of light judges the foe!'); } },
+  special:{ name:'Judgment', desc:'Deals 18% of the enemy\'s Max HP as bonus damage and heals Kanata 15%.', apply:()=>{ state.enemyHp = Math.max(0, state.enemyHp - Math.floor(state.enemyMax*0.18)); mythHeal(0.15); log('A pillar of light judges the foe!'); } },
   moves:[ mythMove('blessing','spirit','Blessing',3,60,'Heals 35% Max HP.', cb=>{ log('Warm light pours over Kanata.'); mythHeal(0.35); wait(600,cb); }),
           mythMove('radiant_lance','spirit','Radiant Lance',7,110,'Deals 10x spear damage and always strikes first.', cb=>{ log('The Seraph Spirit hurls a lance of light!'); executeSpiritMove(kanataSkillDamage(10),cb); }) ] });
 
@@ -18593,7 +18593,7 @@ async function playChapter5Outro(){
 // Opening cinematic: three hard-cut shots.
 //   Shot 1 - Kanata climbs toward the highland pass, wind-swept ridges ahead.
 //   Shot 2 - HARD CUT to the stone fortress gate; garrison flags snap in the wind.
-//   Shot 3 - HARD CUT to Blackmoor stepping from the gate, sabre already drawn.
+//   Shot 3 - HARD CUT to Blackmoor stepping from the gate, saber already drawn.
 async function playChapter6Intro(){
   ch6Shot = 'approach';
   ch6WindGlow = 0;
@@ -18751,14 +18751,14 @@ async function startChapter6(){
 }
 
 // Closing cinematic after General Blackmoor falls.
-// His sabre clatters on the stone. The pass opens.
+// His saber clatters on the stone. The pass opens.
 async function playChapter6Outro(){
   ui.classList.add('hidden');
   setButtonsEnabled(false);
 
   flashbackTextEl.classList.remove('hidden');
   const beats = [
-    'The sabre rings off the stone and lies still.',
+    'The saber rings off the stone and lies still.',
     'The garrison flag tears from its post and tumbles down the far side of the pass.',
     'Kanata steps through the gate. The highland air is cold and clean. The pass is open.'
   ];
@@ -19857,7 +19857,7 @@ async function playChapter12Outro(){
 
 // ---- More creatures: one new bondable creature for each older Area ----
 function cr2Quad(o){
-  // Small generic four-legged body; o sets colours and proportions.
+  // Small generic four-legged body; o sets colors and proportions.
   return function(t, charge, swing){
     const x = charge*14, hop = o.hop ? Math.abs(Math.sin(t*o.hop))*3 : 0;
     sctx.save(); sctx.translate(x, -hop);
@@ -20032,7 +20032,7 @@ cr2('woodpecker','ancient_grove','air','Pileated Woodpecker','🪶','216,32,32',
   [ crMove('bark_shield','air','Bark Shield',3,35,'Auto-guards the next attack.', cb=>{ log('Kanata ducks behind the old bark.'); state.autoGuardNext = true; wait(600,cb); }),
     crMove('drill','air','Drill',7,70,'Deals 7x spear damage and always strikes first.', cb=>{ log('The Woodpecker Spirit drills in!'); executeSpiritMove(kanataSkillDamage(7),cb); }) ]);
 cr2('cave_bat','sunken_mines','air','Cave Bat','🦇','60,44,48','#c8a0ff', 104, 1.6, 85, [42,54,100], CR2_ART.bat,
-  cr2Log('Hundreds of wings rustle in the dark. One bat, bigger than the rest, drops from the ceiling towards you.', ['The bat hangs upside down, watching.','It clicks into the dark, listening.','It circles the lantern.'],
+  cr2Log('Hundreds of wings rustle in the dark. One bat, bigger than the rest, drops from the ceiling toward you.', ['The bat hangs upside down, watching.','It clicks into the dark, listening.','It circles the lantern.'],
     'The bat screeches - the sound rattles your bones!', 'The bat swoops in and bites!', 'The bat flits back up into the dark.'),
   cr2Hp(8, 'A leathery bat wing'),
   { name:'Echolocation', desc:'Kanata dodges the next attack and his next hit deals +60%.', apply:()=>{ state.dodgeGuaranteed = true; state.atkMultNext = 1.6; log('Kanata hears every move the foe makes!'); } },

@@ -5,7 +5,7 @@
  *
  * POWER-UPS: tasks fill up as you play (the rings over his head). A finished task puts a TOOL CRATE over his head: jump up into it and the power-up pops out and slides away;
  * touch it to take that FORM for 24 seconds. Two hits taken knock him back to normal.
- *   🔥 EMBER CORE  (land 6 hits)        -> FORGE form: glowing furnace armour, the wrench throws bouncing hot rivets
+ *   🔥 EMBER CORE  (land 6 hits)        -> FORGE form: glowing furnace armor, the wrench throws bouncing hot rivets
  *   🌀 SPRING COIL (5 s in the air)      -> BOUNCE form: coil boots, a triple jump, stomps that chain sky-high
  *   ⚙️ DRILL BIT   (3 stomps)            -> DRILL form: a power-drill gauntlet; grinding many-hit moves that pin foes and carry them
  *
@@ -76,7 +76,7 @@
   };
 
   function startSeq(S, kind, o) { S.seq = Object.assign({ kind, t: 0, hits: new Set(), n: 0 }, o || {}); }
-  function box(p, f, dx, w, h, dy) {   // foes in a box in front: dx from centre, w deep, h tall, dy up from centre
+  function box(p, f, dx, w, h, dy) {   // foes in a box in front: dx from center, w deep, h tall, dy up from center
     const x0 = f > 0 ? pcx(p) + dx : pcx(p) - dx - w, y0 = pcy(p) - (dy || 0) - h / 2;
     return FK.foes().filter(e => ex(e) + (e.w || 0.9) / 2 > x0 && ex(e) - (e.w || 0.9) / 2 < x0 + w && ey(e) + (e.h || 0.9) / 2 > y0 && ey(e) - (e.h || 0.9) / 2 < y0 + h);
   }

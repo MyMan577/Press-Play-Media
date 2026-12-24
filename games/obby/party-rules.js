@@ -11,7 +11,7 @@
   const PPG = root.PPG || (node ? require('./gadgets.js') : null), Bot = root.PPBot || (node ? require('./party-bot.js') : null);
   const OX = 60, OY = 24;    // where a stage's top-left corner sits in the world
 
-  // mat: what its ground is made of. blocks: [x, y, w, h, type?, settings?]. start: where feet stand. sky: the two background colours
+  // mat: what its ground is made of. blocks: [x, y, w, h, type?, settings?]. start: where feet stand. sky: the two background colors
   const STAGES = [
     { id: 'farm', mat: 'grass', name: 'The Farm', icon: '🌾', desc: 'Two fields and a big gap. The classic.', w: 34, h: 16, start: [2, 11], goal: [31, 9], sky: ['#6fc3f0', '#d9f2c4'],
       blocks: [[0, 11, 9, 5], [15, 12, 3, 1, 'hay'], [24, 10, 10, 6], [11, 8, 1, 1, 'cloud'], [12, 8, 1, 1, 'cloud'], [20, 8, 2, 1, 'cloud']] },

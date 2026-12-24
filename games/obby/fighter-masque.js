@@ -739,7 +739,7 @@
       if (F.id === 'fox') { const hx = K.hip[0], hy = K.hip[1], w = Math.sin(t * 7) * 2 * s;
         ctx.strokeStyle = F.c; ctx.lineWidth = 4.6 * s; ctx.beginPath(); ctx.moveTo(hx - 3 * s, hy - 1 * s); ctx.quadraticCurveTo(hx - 11 * s, hy - 2 * s + w, hx - 12 * s, hy - 9 * s + w); ctx.stroke();
         ctx.strokeStyle = F.c2; ctx.lineWidth = 3.4 * s; ctx.beginPath(); ctx.moveTo(hx - 12 * s, hy - 7.5 * s + w); ctx.lineTo(hx - 12 * s, hy - 9.5 * s + w); ctx.stroke(); }
-      // robe with a sash in the mask's colour
+      // robe with a sash in the mask's color
       ctx.save(); ctx.translate(K.hip[0], K.hip[1]); ctx.rotate(q.lean);
       const Lt = P.torso * s, W = 14.5 * s, swy = Math.sin(t * 5) * s * 0.7;
       const g = ctx.createLinearGradient(-W / 2, 0, W / 2, 0); g.addColorStop(0, C_ROBE2); g.addColorStop(0.6, C_ROBE); g.addColorStop(1, '#5a4390');

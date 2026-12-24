@@ -26,7 +26,7 @@ var P = {
     b:{ bg:'cave', d:'Still asleep. There is a lot more where that came from.', it:[
       { p:'gold', n:'The gold', x:26, y:86, s:42, o:[{ say:'Two more handfuls. How deep a sleeper is it?', tips:35 }, { say:'The snoring stops.', guard:1, go:'c' }] }, { p:'dragon', n:'The dragon', x:60, y:66, s:66, o:[{ say:'It does not like being touched.', guard:1, go:'c' }] }] },
     c:{ bg:'cave', d:'It is all yours now.', it:[{ p:'gold', n:'The gold', x:36, y:82, s:58, o:[{ say:'As much as you can carry.', tips:50 }] }, { p:'crown', n:'The crown', x:74, y:58, s:26, o:[{ say:'It fits.', perk:1 }] }] } },
-  library:{ a:{ bg:'hall', d:'An empty house with a library. Everything is grey with dust, apart from one red book.', it:[
+  library:{ a:{ bg:'hall', d:'An empty house with a library. Everything is gray with dust, apart from one red book.', it:[
       { p:'books', n:'The bookcase', x:36, y:72, s:62, o:[{ w:3, say:'The whole bookcase swings open.', go:'b' }, { say:'You read all night. It was worth it.', up:1 }] }, { p:'painting', n:'The painting', x:78, y:46, s:30, o:[{ say:'There is a hole behind it, and a purse in the hole.', tips:26 }, { say:'The eyes in it move. Then the rest of it does.', foe:1 }] }] },
     b:{ bg:'hall', d:'Behind the bookcase, a narrow stair winds down. Cold air comes up from it.', it:[
       { p:'stairs', n:'The stair', x:50, y:72, s:54, o:[{ say:'Step by step, down into the dark.', sub:'cellar' }] }, { p:'candle', n:'The candle', x:84, y:62, s:22, o:[{ say:'You blow it out. For a moment you hear everything.', up:1 }, { say:'You blow it out. Bad idea.', foe:1 }] }] } },
@@ -74,7 +74,7 @@ var IN = {
   loot:{ a:{ bg:'cave', d:'A chest, all alone in the light.', it:[{ p:'chest', n:'The chest', x:50, y:78, s:48, o:CHEST() }] } },
   hoard:{ a:{ bg:'gold', d:'The treasure room. You can carry one thing.', it:[{ p:'chest', n:'The chest', x:24, y:82, s:36, o:[{ say:'It glows, and then so do you.', perk:1, as:'chest2' }, { say:'Gold, to the very bottom.', tips:70, as:'chest2' }] }, { p:'crown', n:'The crown', x:52, y:60, s:28, o:[{ say:'It fits.', perk:1 }] }, { p:'sword', n:'The sword', x:80, y:78, s:42, o:[{ say:'You can feel it in every note.', up:1, hp:.2 }] }] } }
 };
-// areas: name, colours (floor, line) and what may be in them
+// areas: name, colors (floor, line) and what may be in them
 var SUBS = {
   crypt: { n:'The crypt', c:['#16171f', '#3f4356'], in:['altar', 'coffin', 'levers', 'sleeper'] }, grotto:{ n:'The grotto', c:['#0d1c20', '#2b5a60'], in:['spring', 'egg', 'loot', 'altar'] }, cellar:{ n:'The cellar', c:['#1c1512', '#5a4334'], in:['levers', 'coffin', 'sleeper', 'loot'] },
   roots: { n:'Under the roots', c:['#141a0f', '#48592d'], in:['egg', 'spring', 'loot', 'levers'] }, tower:{ n:'The tower', c:['#17132a', '#51457f'], in:['altar', 'levers', 'sleeper', 'loot'] }, fae:{ n:'The other forest', c:['#1f1026', '#7a4486'], in:['egg', 'altar', 'spring', 'coffin'] }

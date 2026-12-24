@@ -137,7 +137,7 @@
     cb_polar:       { w: 0.88, d: 0.95, k: 1.00 },                        // Polar: charges on foes, cashed in by Repulse and her charged specials (fighter-polar.js)
     cb_bramble:     { w: 0.92, d: 0.95, k: 1.00 },
     cb_eclipse:     { w: 0.95, d: 1.00, k: 1.00 },                        // Eclipse: two souls, brands detonated by switching, ECLIPSE / CORONA (fighter-eclipse.js)                        // Bramble: seeds that bloom into traps, thorn pillars (fighter-bramble.js)
-    pl_grand_pebble: { w: 1.40, d: 1.10, k: 1.10 }                        // Grand Pebble: a heavy stone, armour and quakes
+    pl_grand_pebble: { w: 1.40, d: 1.10, k: 1.10 }                        // Grand Pebble: a heavy stone, armor and quakes
     }
   };
   function ch(id) { return CH[id] || { w: 1, d: 1, k: 1 }; }
@@ -242,7 +242,7 @@
   function sgn(v) { return v < 0 ? -1 : 1; }
   function clampv(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
-  // ---------------------------------------------------------------- launch maths
+  // ---------------------------------------------------------------- launch math
   // strength (ix, iy) is the knockback the game's own attack asked for; percent decides how much of it you get
   function launch(ix, iy, pct, weight, kMul, fromX, victimX, grounded) {
     var mag = Math.hypot(ix, iy);
@@ -684,7 +684,7 @@
     for (var t in tch) prevTch[t] = tch[t];
     // pre() sets a tiny hpInvuln so the game's own damage can't touch you during update(). Clear it again
     // before drawing: the game draws any hpInvuln as the hurt-flash and the emotes read it as "just got hit",
-    // which made you flash all match and cancelled every emote.
+    // which made you flash all match and canceled every emote.
     if (P.hpInvuln > 0 && P.hpInvuln <= 0.011) P.hpInvuln = 0;
   };
 
@@ -1280,7 +1280,7 @@
     m.navOK = L.nav >= 0.9 || Math.random() < L.nav;
   }
 
-  // ---- trajectory maths: where does a launch end up? (margin to the blast zones, <= 0 means a KO)
+  // ---- trajectory math: where does a launch end up? (margin to the blast zones, <= 0 means a KO)
   function simMargin(x, y, vx, vy, stun) {
     var b = stage.blast, dt = 0.05, t = 0, T = stun + 0.55, mg = 1e9;
     while (t < T) {
@@ -2166,7 +2166,7 @@
       else if (e.k === 'ko') { ctx.globalAlpha = 1 - u; ctx.strokeStyle = e.c; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(clampv(x, 20, g.viewW - 20), clampv(y, 20, g.viewH - 20), 10 + u * 160, 0, 6.3); ctx.stroke(); }
       ctx.globalAlpha = 1;
     });
-    // pointers to off-screen opponents (in their colour when there are several)
+    // pointers to off-screen opponents (in their color when there are several)
     if (SM.phase !== 'fight') return;
     (SM.active ? foes : [foe]).forEach(function (f) {
       if (f.out) return;
@@ -2178,7 +2178,7 @@
       ctx.fillStyle = pctColor(f.pct); ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText(Math.round(f.pct) + '%', ex, ey + 4);
     });
   }
-  // the name tag over a CPU: its level (one CPU), or its player number and level (several, in its colour)
+  // the name tag over a CPU: its level (one CPU), or its player number and level (several, in its color)
   function foeLabel(f) {
     f = f || foe;
     if (LVL && !SM.active) return fInfo(f.char).n + (LVL.mode === 'hp' ? ' ❤ ' + Math.max(0, Math.ceil(LVL.hp)) : ' ' + Math.round(f.pct) + '%');
@@ -2203,7 +2203,7 @@
       '#smHud .st{font-size:13px;letter-spacing:2px;min-height:15px}' +
       '#smHud .sh{height:4px;border-radius:3px;background:rgba(255,255,255,.18);margin-top:3px;overflow:hidden}' +
       '#smHud .sh i{display:block;height:100%;background:#7cdbff;width:100%}' +
-      // several fighters: smaller cards, each with its fighter's colour along the top
+      // several fighters: smaller cards, each with its fighter's color along the top
       '#smHud.many .row{justify-content:center;flex-wrap:wrap;gap:4px;padding:4px 6px}' +
       '#smHud.many .card{min-width:64px;padding:3px 7px 4px;border-radius:10px;border-top:3px solid var(--c,#fff)}' +
       '#smHud.many .nm{font-size:9.5px;max-width:92px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
@@ -2470,7 +2470,7 @@
     var md = document.getElementById('smMode');
     if (md) md.addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; sel.mode = b.getAttribute('data-v'); saveSel(); cpuRows(ros); });
     box.querySelectorAll('.tmb').forEach(function (b) {
-      b.addEventListener('click', function () {                        // tap: next team colour
+      b.addEventListener('click', function () {                        // tap: next team color
         var i = +b.getAttribute('data-i');
         if (i < 0) sel.myTeam = (sel.myTeam + 1) % 4; else sel.cpus[i].team = (sel.cpus[i].team + 1) % 4;
         saveSel(); cpuRows(ros);

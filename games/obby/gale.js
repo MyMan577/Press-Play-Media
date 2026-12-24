@@ -795,7 +795,7 @@
     ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     ctx.shadowBlur = 10 + 14 * glowA; ctx.shadowColor = C_GOLD;
-    // four panels in two colours
+    // four panels in two colors
     const P = [[0, -s * 1.15], [s * 0.75, -s * 0.15], [0, s * 0.95], [-s * 0.75, -s * 0.15]];
     const cols = [C_KITE, C_GOLD, C_KITE, C_GOLD];
     for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4]; ctx.beginPath(); ctx.moveTo(0, -s * 0.15); ctx.lineTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.closePath(); ctx.fillStyle = cols[i]; ctx.fill(); }
@@ -831,7 +831,7 @@
     // afterimages
     for (const g of trail) { const u = g.t / 0.22; ghost(ctx, SX(g.x), SY(g.y), g.w * T, g.h * T, 0.35 * (1 - u), u < 0.4 ? C_SKY : C_MINT); }
 
-    // updraft vents: a glowing grate, a column of light and wind spiralling up it, chevrons rising
+    // updraft vents: a glowing grate, a column of light and wind spiraling up it, chevrons rising
     for (const v of vents) {
       const x = SX(v.x), fy = SY(v.fy), H = v.h * T * Math.min(1, v.t * 5), W = v.w * T, fade = Math.min(1, (v.life - v.t) * 2);
       const g = ctx.createLinearGradient(0, fy, 0, fy - H); g.addColorStop(0, 'rgba(94,230,200,0.55)'); g.addColorStop(0.6, 'rgba(143,211,255,0.22)'); g.addColorStop(1, 'rgba(143,211,255,0)');

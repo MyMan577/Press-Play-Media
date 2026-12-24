@@ -1,6 +1,6 @@
 /* Campaign Table overworld art: painted regions, their textures and landmark stamps, in the style of a hand-drawn map.
    CTWorld.defs()      -> <pattern> and <filter> defs (ids wdt-<biome>, wdPaper, wdInk, wdVig)
-   CTWorld.biomes      -> [{k, n, c}]   c: base colour
+   CTWorld.biomes      -> [{k, n, c}]   c: base color
    CTWorld.stamps      -> [{k, n, cat, name?}]   name: suggested label (campaign places)
    CTWorld.svg(k)      -> inner SVG for a stamp, drawn in a 100 by 100 box standing on y = 88 */
 (function(){

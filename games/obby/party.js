@@ -321,7 +321,7 @@ body.pp-party:not(.pp-run) #mobileControls { display:none !important; }
     c.save(); const x = (f[0] + B.W / 2) * T - g.cam.x, y = f[1] * T - g.cam.y - 11; c.fillStyle = p.col; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2; c.globalAlpha = Math.min(1, a + 0.2); c.beginPath(); c.moveTo(x - 7, y - 8); c.lineTo(x + 7, y - 8); c.lineTo(x, y + 2); c.closePath(); c.stroke(); c.fill(); c.restore(); }
   PP.draw = (c, cam) => {
     if (!S) return; const g = G(), A = S.c.area, X = v => v * T - cam.x, Y = v => v * T - cam.y;
-    // whose is it: a small coloured dot on everything placed
+    // whose is it: a small colored dot on everything placed
     if (S.phase !== 'run') { c.save(); for (const t of S.c.tiles.values()) if (t.owner != null) { c.fillStyle = S.players[t.owner].col; c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 1.5; c.beginPath(); c.arc(X(t.x) + 34, Y(t.y) + 6, 4.5, 0, 7); c.fill(); c.stroke(); } c.restore(); }
     c.save(); const ky = Y(A.killY), gr = c.createLinearGradient(0, ky - 50, 0, ky + 30); gr.addColorStop(0, 'rgba(255,60,80,0)'); gr.addColorStop(1, 'rgba(255,60,80,.55)'); c.fillStyle = gr; c.fillRect(0, ky - 50, g.viewW, g.viewH - ky + 60 > 0 ? g.viewH - ky + 60 : 0); c.restore();
     if (S.phase === 'place') { c.save(); c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 2; c.setLineDash([8, 7]); c.strokeRect(X(A.x), Y(A.y), A.w * T, A.h * T); c.setLineDash([]); c.fillStyle = 'rgba(255,90,90,.16)'; const sx = Math.floor(S.c.start.x); c.fillRect(X(sx - 2), Y(S.c.start.y - 3), 5 * T, 3 * T); c.fillRect(X(S.c.goal.x - 1), Y(S.c.goal.y - 1), 3 * T, 2 * T); c.restore(); }

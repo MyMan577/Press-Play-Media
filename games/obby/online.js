@@ -24,7 +24,7 @@
   var remote = null;           // latest state from the other phone
   var prev = null, lastAt = 0, gap = SEND_MS;
   var lastSend = 0, lastMode = null, lastCourseKey = '';
-  var guestOwnCourse = null;   // guest's own course, put back afterwards
+  var guestOwnCourse = null;   // guest's own course, put back afterward
   var incoming = null;         // course pieces being received
   var remoteWon = false;
   var kind = 'play';           // 'play' or 'build' (chosen by the host)
