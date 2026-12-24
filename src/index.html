@@ -31535,13 +31535,16 @@ async function ppMp4Chapters(blob){
           target.n = list.length; gl.drawBuffers(list.map((x, i) => gl.COLOR_ATTACHMENT0 + i));
         };
         const bind = (list) => { for (let i = 0; i < A; i++){ gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, list[i] || null); } gl.activeTexture(gl.TEXTURE0); };
-        gl.viewport(0, 0, w, h);
+        const rows = Math.max(16, Math.floor(65536 / w));
+        gl.viewport(0, 0, w, h); gl.enable(gl.SCISSOR_TEST);
         for (const P of S.passes){
           if (P.first){ if (dst) src = dst; dst = sets[turn]; turn ^= 1; while (dst.length < P.n) dst.push(tex(gl.RGBA16F, w, h)); }
           bind(src.slice(0, P.parts)); target(dst.slice(P.g0, P.g0 + P.J));
           gl.useProgram(P.P.p); gl.uniform2i(P.P.size, w, h); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, P.ubo);
-          gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush();
+          // in strips, so the phone can draw the app's own frames in between
+          for (let y = 0; y < h; y += rows){ gl.scissor(0, y, w, Math.min(rows, h - y)); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush(); }
         }
+        gl.disable(gl.SCISSOR_TEST);
         const W = w * 2, H = h * 2, out = tex(gl.RGBA8, W, H);
         bind(dst.slice(0, 3)); target([out]); gl.viewport(0, 0, W, H); gl.useProgram(S.fin.p); gl.drawArrays(gl.TRIANGLES, 0, 3);
         // copied out once the graphics chip says it is done: reading at once would hold up everything else it draws
@@ -31587,17 +31590,38 @@ async function ppMp4Chapters(blob){
     }
     return artLocal(file);
   }
-  function artSharpen(src){
+  // One at a time, in the order they were asked for, but only for pictures still on the page: after a quick change of
+  // page the covers now showing come first. The left ones are let go, and asked for again if they are shown again.
+  const artLine = [];
+  let artBusy = false;
+  async function artNext(){
+    if (artBusy) return;
+    artBusy = true;
+    while (artLine.length){
+      const j = artLine.shift();
+      let u = null;
+      if (artSharpOn && j.imgs.some(i => i.isConnected && i.getAttribute('src') === j.src)){
+        u = '';
+        try {
+          const blob = await artRun(await (await fetch(j.src)).blob());
+          if (blob) u = URL.createObjectURL(blob);
+        } catch(e){globalThis.ppCaught&&ppCaught(e); u = ''; }   // e.g. a picture from another site that may not be read
+        artSharpCache.set(j.src, u);
+      }
+      artSharpPending.delete(j.src);
+      j.ok(u);
+    }
+    artBusy = false;
+  }
+  function artSharpen(src, img){
     if (artSharpCache.has(src)) return Promise.resolve(artSharpCache.get(src));
-    if (artSharpPending.has(src)) return artSharpPending.get(src);
-    const p = (async () => {
-      try {
-        const blob = await artRun(await (await fetch(src)).blob());
-        return blob ? URL.createObjectURL(blob) : '';
-      } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; }   // e.g. a picture from another site that may not be read
-    })();
-    artSharpPending.set(src, p);
-    return p.then(u => { artSharpPending.delete(src); artSharpCache.set(src, u); return u; });
+    let j = artSharpPending.get(src);
+    if (j) j.imgs.push(img);
+    else {
+      j = { src, imgs: [img] }; j.done = new Promise(ok => { j.ok = ok; });
+      artSharpPending.set(src, j); artLine.push(j); artNext();
+    }
+    return j.done;
   }
   // One <img>: once it has loaded, if it is shown much bigger than it is, swap in the sharpened copy.
   function artSharpImg(img){
@@ -31608,7 +31632,7 @@ async function ppMp4Chapters(blob){
       if (img.getAttribute('src') !== src) return;
       const need = Math.max(img.clientWidth, img.clientHeight) * (window.devicePixelRatio || 1);
       if (!img.naturalWidth || Math.max(img.naturalWidth, img.naturalHeight) * 1.25 >= need) return;
-      artSharpen(src).then(u => {
+      artSharpen(src, img).then(u => {
         if (!u || !artSharpOn || img.getAttribute('src') !== src) return;
         img.dataset.sharpUrl = u; img.dataset.sharpOf = src;
         img.src = u;
