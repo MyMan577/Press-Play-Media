@@ -633,6 +633,7 @@
     var f; try { f = fxFn(); } catch(e){globalThis.ppCaught&&ppCaught(e); return; }
     var j = JSON.stringify(f);
     if (!force && j === fxLast) return;
+    if (j !== fxLast) fxClose();                       // something is moving the sound: follow it closely
     fxLast = j; call(function () { return Player.setFx(f); });
   }
   // The 400 ms housekeeping tick (push FX, poll the video filter, queue the next track) only runs while it can matter:
@@ -648,11 +649,19 @@
   }
   // Knobs and sliders are followed closely while the page is on screen: at the housekeeping pace alone a turn of a
   // knob arrived in up to 0.4 s steps, which sounded nothing like the same knob on a video.
-  var fxFast = 0;
-  N.setFxProvider = function (fn) {
-    fxFn = fn; syncFxTimer();
-    if (!fxFast) fxFast = setInterval(function () { if (!document.hidden) pushFx(false); }, 60);
-  };
+  // That close look runs for a few seconds after a touch, a key or a change the slower tick noticed: nothing else turns a
+  // knob, and all the time it was 17 wake-ups a second for nothing.
+  var fxFast = 0, fxUntil = 0;
+  function fxClose() {
+    if (!fxFn) return;
+    fxUntil = now() + 3000;
+    if (!fxFast) fxFast = setInterval(function () {
+      if (document.hidden || now() > fxUntil) { clearInterval(fxFast); fxFast = 0; return; }
+      pushFx(false);
+    }, 60);
+  }
+  ['pointerdown', 'pointermove', 'touchmove', 'keydown', 'input', 'change', 'click'].forEach(function (ev) { document.addEventListener(ev, fxClose, { capture: true, passive: true }); });
+  N.setFxProvider = function (fn) { fxFn = fn; syncFxTimer(); fxClose(); };
 
   // ---------- visualizer ----------
   // The native player sends the spectrum of the sound that is audible right now (see VizClockSink), taken a little
@@ -668,18 +677,25 @@
   N.vizTrim = function () { return vizTrim; };
   /** Sample rate of the spectrum being fed to the analyser (0 while the analyser reads the page's own audio). */
   N.vizRate = function () { return (cur && cur.active && cur.playing && fftF) ? fftRate : 0; };
+  /** The song plays and its spectrum was asked for, but the first one has not come yet. */
+  N.vizWaiting = function () { return !!(cur && cur.active && cur.playing && !fftF); };
   function dec(s) { var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  var readAt = -1e9;                                       // when something last asked for the spectrum
   function syncViz() {
+    // Only while something reads it (the player's visualizer, a widget, haptics): on Home or in the Library the phone
+    // used to work out the spectrum 60 times a second and hand it over for nobody.
     // a video's sound feeds the bars too while a Visualiser widget is on screen (it stamps __ppVizWant), else only songs do
-    var wid = (window.__ppVizWant || 0) > (window.performance ? performance.now() : 0) - 1500;
-    var want = !!(cur && cur.active && (cur.kind === 'audio' || wid) && cur.playing && !document.hidden);
+    var t = now(), wid = (window.__ppVizWant || 0) > t - 1500;
+    var want = !!(cur && cur.active && (cur.kind === 'audio' || wid) && cur.playing && !document.hidden && readAt > t - 1500);
     if (want === vizOn) return; vizOn = want;
+    if (!want) fftF = fftT = null;                         // old levels must not show when it starts again
     call(function () { return Player.setViz({ on: want, leadMs: VIZ_LEAD_MS - vizTrim }); });
   }
   setInterval(syncViz, 1000);   // a Visualiser widget can appear or go away over a playing video
   N.decorateAnalyser = function (an) {
     var of = an.getByteFrequencyData.bind(an), ot = an.getByteTimeDomainData.bind(an);
     an.getByteFrequencyData = function (arr) {
+      readAt = now(); if (!vizOn) syncViz();
       if (!(cur && cur.active && cur.playing && fftF)) return of(arr);
       var sm = an.smoothingTimeConstant == null ? 0.8 : an.smoothingTimeConstant;
       if (!smooth || smooth.length !== fftF.length) smooth = new Float32Array(fftF.length);
@@ -690,6 +706,7 @@
       }
     };
     an.getByteTimeDomainData = function (arr) {
+      readAt = now(); if (!vizOn) syncViz();
       if (!(cur && cur.active && cur.playing && fftT)) return ot(arr);
       for (var i = 0; i < arr.length; i++) arr[i] = fftT[Math.min(fftT.length - 1, Math.floor(i * fftT.length / arr.length))];
     };
