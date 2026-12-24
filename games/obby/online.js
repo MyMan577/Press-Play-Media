@@ -37,7 +37,7 @@
   // ---------- UI ----------
   var css = document.createElement('style');
   css.textContent =
-    '#obNetBtn{margin-top:6px}' +
+    
     '#obNetChip{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:9000;display:none;align-items:center;gap:8px;' +
     'padding:6px 8px 6px 12px;border-radius:999px;background:rgba(15,18,32,.88);color:#e8ecff;font:600 13px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.4)}' +
     '#obNetChip button{border:0;border-radius:999px;padding:5px 10px;background:rgba(255,255,255,.14);color:#fff;font:600 12px system-ui,sans-serif}';
@@ -58,7 +58,6 @@
     reset.insertAdjacentElement('afterend', b);
     var bb = document.createElement('button');
     bb.id = 'obNetBuildBtn'; bb.type = 'button'; bb.textContent = '🧱 Build together';
-    bb.style.marginTop = '6px';
     bb.addEventListener('click', function(){ openLink('build'); });
     b.insertAdjacentElement('afterend', bb);
   }

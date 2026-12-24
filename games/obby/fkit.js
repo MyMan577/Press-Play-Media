@@ -270,7 +270,7 @@
   // the exact height of the ground under x, from y down (up to n tiles): the top of a block, a bottom half block's top,
   // the surface of a slope at x, a cloud or one-way platform. (It used to snap to the top of the tile and skip slopes,
   // clouds and many floor types, so things laid on the floor floated above slopes and half blocks or fell through.)
-  const FLOOR_FULL = new Set(['solid', 'ice', 'crumble', 'mover', 'breakable', 'sand', 'sticky', 'oily', 'conveyor', 'conveyor_l', 'drillable', 'phantom', 'oneWayL', 'oneWayR', 'oneWayD', 'oneWayU', 'cloud']);
+  const FLOOR_FULL = new Set([...((window.PPG || {}).walls || []), 'solid', 'ice', 'crumble', 'mover', 'breakable', 'sand', 'sticky', 'oily', 'conveyor', 'conveyor_l', 'drillable', 'phantom', 'oneWayL', 'oneWayR', 'oneWayD', 'oneWayU', 'cloud']);
   function surfaceIn(tl, x) {
     if (!tl) return null;
     if (tl.type === 'mover' && window._ppRect) { const r = window._ppRect(tl); return x >= r.x - 0.05 && x <= r.x + r.w + 0.05 ? r.y : null; }
