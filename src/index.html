@@ -61695,7 +61695,7 @@ body.su-meas #pp-customize{ z-index:1; } body.su-meas.cz-open #main{ visibility:
   // ---------- the message at the top ----------
   var msgEl = null, msgT = 0;
   function say(o){
-    if (o.undo && o.undo !== 'setup' && /^(auto|rule)/.test(C.page())) return;   // its page shows it already
+    if (o.undo && o.undo !== 'setup' && /^(auto|rule)/.test(C.page())) { hide(); return; }   // its page shows it already
     if (!msgEl){ msgEl = document.createElement('div'); msgEl.id = 'su-msg'; msgEl.setAttribute('role', 'status'); document.body.appendChild(msgEl); msgEl.addEventListener('click', function(e){ if (!e.target.closest('button')) { hide(); return; } var u = msgEl._u; hide(); if (u === 'setup') undo(); else if (u) unRule(u); }); }
     msgEl._u = o.undo || ''; msgEl.innerHTML = svg(o.icon || 's-auto') + '<span><b>' + esc(o.t) + '</b>' + (o.s ? '<small>' + esc(o.s) + '</small>' : '') + '</span>' + (o.undo ? '<button type="button">Undo</button>' : '');
     void msgEl.offsetWidth; msgEl.classList.add('on'); clearTimeout(msgT); msgT = setTimeout(hide, 6000);
