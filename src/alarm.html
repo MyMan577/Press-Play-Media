@@ -6369,6 +6369,10 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   ['audio', 'video-el'].forEach(function(id){ var m = document.getElementById(id); if (m) m.addEventListener('play', function(){ if (MIX.on && Date.now() - MIX.own > 600) mixStop(false); }); });
   var MIX_PRESETS = [['all','Everything',{ vocals:1, drums:1, bass:1, other:1 }],['karaoke','Karaoke',{ vocals:0, drums:1, bass:1, other:1 }],
                      ['acap','Just vocals',{ vocals:1, drums:0, bass:0, other:0 }],['drums','Just drums',{ vocals:0, drums:1, bass:0, other:0 }],['nodrums','No drums',{ vocals:1, drums:0, bass:1, other:1 }]];
+  // For PressPod (pp-pod-ai.js): the same mixer without the widget
+  window.PPStemMix = { presets:MIX_PRESETS, roles:ROLES, start:mixStart, stop:mixStop, on:function(){ return MIX.on; }, forId:function(){ return MIX.forId; }, level:function(k){ return MIX.lv[k]; },
+    has:function(t){ var h = {}; stemsOf(t).forEach(function(s){ h[stemRole(s)] = 1; }); return ROLES.filter(function(r){ return h[r[0]]; }).map(function(r){ return r[0]; }); },
+    set:function(k, v){ MIX.lv[k] = v; mixApply(); liveSoon(); } };
   T.stems = { name:'Stem mixer', icon:'sliders', kind:'box', zones:['home','page','player','video'], w:'full', desc:'Turn the vocals, drums, bass and music of a split song up or down. Karaoke in one tap',
     fields:[['pre','Show quick mixes','toggle',true],['card','On a card','toggle',true]],
     render:function(o){
@@ -7703,7 +7707,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (alLoud(a)) buzzT = setInterval(function(){ try { navigator.vibrate && navigator.vibrate([1000, 300, 1000]); } catch(e){globalThis.ppCaught&&ppCaught(e);} }, 2600);   // super loud: it keeps shaking
     if (!(RS.alarm && !document.hidden)) toast('⏰ ' + (a.label || 'Alarm') + ' · ' + fmtTime(a.time));   // the ringing screen says it already
     // show it: the Alarms part of the Pendulum tab, with Snooze and Stop
-    if (!document.hidden){ pendSec = 'alarms'; if (openPageId !== POMO_ID) openPage(POMO_ID); else renderPage(); }
+    if (!document.hidden && !(window.ppPodOn && ppPodOn())){ pendSec = 'alarms'; if (openPageId !== POMO_ID) openPage(POMO_ID); else renderPage(); }
     alPaint();
     // the time limit: it stops by itself (counted from when it was due, so a late start does not ring longer)
     RING.until = at + alRingMin(a) * 60000;
@@ -8227,6 +8231,10 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   var RSNOW = null;   // { kind: 'alarm' | 'pomo' | 'preview', next }
   function rsOn(){ return !ringEl.hidden; }
   function rsShow(kind, info){
+    if (kind !== 'preview' && window.ppPodOn && ppPodOn()){   // PressPod has a ringing screen of its own (pp-pod-play.js), and says the rest
+      if (kind === 'pomo') toast((PO.ph === 'focus' ? 'Break over' : 'Focus done') + (PO.run ? '. ' + PO_NAME[PO.ph] + ' started' : ''));
+      window.dispatchEvent(new Event('ppring')); return;
+    }
     RSNOW = Object.assign({ kind: kind }, info || {});
     ringEl.hidden = false; body.classList.add('pp-ring-open');
     rsRender();
@@ -8293,6 +8301,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   })();
   // coming back to the app while an alarm rings: the screen is waiting
   document.addEventListener('visibilitychange', function(){ if (!document.hidden && RING && RS.alarm && !rsOn()) rsShow('alarm'); });
+  window.addEventListener('pppod', function(){ if (RING && RS.alarm && !document.hidden) rsShow('alarm'); });   // PressPod was left while it rings
   // ---------- what the ringing screen's widgets show, for the alarm page ----------
   // The alarm page (www/alarm.html) does not load your library. So that its widgets still show your songs and
   // playlists, the app draws the ringing screen's widgets off screen now and then (when the app is left, or the
@@ -8413,7 +8422,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // The panel that opens from an alarm or Pomodoro bubble changes them through these, so the alarms list, the ringing
   // schedule on Android and the Pomodoro timer all stay in step with it (no one writes the saved lists behind their back).
   window.ppPend = {
-    off: PEND_OFF,
+    get off(){ return PEND_OFF; },
     alarms: function(){ return AL.map(function(a){ return { id:a.id, on:!!a.on, time:String(a.time || '07:30'), label:a.label || '', days:daysText(a.days), at:alNext(a, Date.now()) }; }); },
     alarmToggle: function(id){
       var a = alById(id); if (!a) return; a.on = !a.on; a.snoozeAt = null; a.last = Date.now();
@@ -8430,18 +8439,36 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       this.alarmTime(id, (m >= 600 ? '' : '0') + Math.floor(m / 60) + ':' + (m % 60 < 10 ? '0' : '') + (m % 60));
     },
     alarmAdd: function(){ var n = AL.length ? alNew() : alNew(); AL.push(n); alSave(); alPaint(); alAccessOnce(); return n.id; },
+    // one alarm as PressPod shows it, and what it may change there
+    alarm: function(id){ var a = alById(id); return a ? { id:a.id, on:!!a.on, time:String(a.time || '07:30'), label:a.label || '', days:daysText(a.days), wake:alWake(a), tone:a.tone || 'classic', song:a.song, toneName:toneText(a), snooze:alSnoozeMin(a) } : null; },
+    alarmSet: function(id, k, v, song){
+      var a = alById(id); if (!a || PEND_OFF) return;
+      if (k === 'days'){ a.days = v; a.last = Date.now(); }
+      else if (k === 'wake'){ a.wake = v; if (a.music === 'none') a.music = ''; }
+      else if (k === 'snooze') a.snooze = Math.max(1, Math.min(120, +v || 9));
+      else if (k === 'tone'){ a.tone = v; if (v === 'song') a.song = song; if (songTone(v)) a.loud = false; }
+      alSave(); alPaint();
+    },
+    alarmDel: function(id){ var a = alById(id); if (!a) return; if (RING && RING.id === id) alStop(false); AL = AL.filter(function(x){ return x !== a; }); alSave(); alPaint(); toast('Alarm deleted.'); },
+    alarmTry: function(id){ var a = alById(id); if (a && !PEND_OFF){ a.snoozed = 0; alRing(a, Date.now()); window.dispatchEvent(new Event('ppring')); } },
+    tones: function(){ return (phoneTone() ? [['phone', 'The phone\u2019s own']] : []).concat(TONES); },
+    // the alarm that rings now (null: none); snooze is its minutes, 0 when none are left
+    ringing: function(){ var a = RING && alById(RING.id); return a ? { id:a.id, time:a.time, label:a.label || '', sound:wakeText(a), focus:!!a.pomo, snooze:alSnoozeLeft(a) ? alSnoozeMin(a) : 0 } : null; },
+    ringStop: function(snooze){ alStop(!!snooze); window.dispatchEvent(new Event('ppring')); },
     pomo: function(){
       var left = poLeft(), len = poLen(PO.ph), t = poToday(), week = 0;
       for (var i = 6; i >= 0; i--){ var d = new Date(); d.setDate(d.getDate() - i); week += (PO.log[dayKey(d)] || { ms: 0 }).ms; }
       return { run:!!PO.run, ph:PO.ph, name:PO_NAME[PO.ph], paused:!PO.run && PO.left != null, round:PO.round, every:+PO.s.every || 4, today:t.n, goal:+PO.s.goal || 0, next:PO_NAME[poNext()],
         left:left, len:len, pct:Math.max(0, Math.min(100, (1 - left / len) * 100)), task:PO.task || '', streak:poStreak(), todayMs:t.ms, weekMs:week,
-        s:{ focus:+PO.s.focus, short:+PO.s.short, long:+PO.s.long, every:+PO.s.every, goal:+PO.s.goal, auto:!!PO.s.auto } };
+        s:{ focus:+PO.s.focus, short:+PO.s.short, long:+PO.s.long, every:+PO.s.every, goal:+PO.s.goal, auto:!!PO.s.auto, chime:!!PO.s.chime, fm:PO.s.fm, bm:PO.s.bm },
+        days:[6, 5, 4, 3, 2, 1, 0].map(function(n){ var d = new Date(); d.setDate(d.getDate() - n); return { d:d.toLocaleDateString(undefined, { weekday:'narrow' }), n:(PO.log[dayKey(d)] || { n:0 }).n }; }) };
     },
     pomoDo: function(op, v){ if (PEND_OFF) return; poDo(op, v); },
     // change one Pomodoro setting (lengths in minutes, rounds before a long break, daily goal, auto-start)
     pomoSet: function(k, v){
-      if (PEND_OFF || !{ focus:1, short:1, long:1, every:1, goal:1, auto:1 }[k]) return;
-      if (k === 'auto') PO.s.auto = !!v;
+      if (PEND_OFF || !{ focus:1, short:1, long:1, every:1, goal:1, auto:1, chime:1, fm:1, bm:1 }[k]) return;
+      if (k === 'auto' || k === 'chime') PO.s[k] = !!v;
+      else if (k === 'fm' || k === 'bm') PO.s[k] = String(v);
       else { v = Math.round(+v); if (!isFinite(v)) return; PO.s[k] = k === 'goal' ? Math.max(0, Math.min(40, v)) : k === 'every' ? Math.max(1, Math.min(12, v)) : Math.max(1, Math.min(180, v)); }
       poSave(); poPaint();
     },
@@ -8775,7 +8802,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
              playing: !!(pb && pb.getAttribute('aria-label') === 'Pause') };
   }
   function liveUpdate(){
-    if (window.ppPodOn && ppPodOn() && !document.querySelector('#pp-ringscreen:not([hidden])')) return 1;   // under Pod mode: as it was until that is left
+    if (window.ppPodOn && ppPodOn() && !document.querySelector('#pp-ringscreen:not([hidden])')) return 1;   // under PressPod: as it was until that is left
     var live = document.querySelectorAll('[data-pw-live]'); if (!live.length) return 0;
     var st = liveState();
     live.forEach(function(el){
