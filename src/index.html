@@ -918,6 +918,198 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     settled: function(){ return new Promise(function(r){ setTimeout(function(){ if (looking || looks.length) idleFns.push(function(){ setTimeout(r, 50); }); else r(); }, 60); }); }, trim: function(img){ return img && img.naturalWidth > 0 ? trimOf(img) : null; } };
 })();
 </script>
+<script id="pp-gl2d">
+// The visualizers' drawing, done by the graphics chip (window.PPGL2D).
+// PPGL2D(canvas) gives an object that takes the few drawing calls the bar visualizers make, by the same names as a 2D
+// canvas (17-sidebar-resize-visualizer.js and pp-layout-viz.js draw on either), or null where WebGL can't be used, and the
+// caller then draws on a plain 2D canvas. A plain canvas works out the shape of every bar and glow on the processor, then
+// hands the picture over, 60 times a second; here one small list of boxes goes to the graphics chip in one call.
+//
+// It knows only this much, which is all they use:
+//   lines (moveTo / lineTo, round or flat ends, setLineDash with an even pattern), whole circles (arc), rounded boxes
+//   (rect / roundRect), stroked; the band between two arcs round the same middle, filled with a radial gradient from the
+//   inner to the outer one (up to three stops, one colour); fillRect with one colour or an up-and-down gradient; clearRect
+//   (always the whole canvas: it starts a new picture); setTransform with one scale.
+// Colours are 'rgba(...)' texts or [r, g, b, a] (a from 0 to 1), which saves making and reading a text for every bar.
+// The picture is handed over by itself when the drawing code has finished.
+(function(){
+  'use strict';
+  var VS = 'attribute vec2 aP;attribute vec2 aL;attribute vec4 aA;attribute vec4 aC;attribute vec4 aQ;uniform vec2 uS;varying vec2 l;varying vec4 a;varying vec4 c;varying vec4 q;' +
+    'void main(){l=aL;a=aA;c=aC;q=aQ;gl_Position=vec4(aP.x*uS.x-1.0,1.0-aP.y*uS.y,0.0,1.0);}';
+  var FS = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' +
+    'varying vec2 l;varying vec4 a;varying vec4 c;varying vec4 q;' +
+    // how much of a dot at x lies between two edges
+    'float ov(float x,float e,float f){return clamp(min(x+0.5,f)-max(x-0.5,e),0.0,1.0);}' +
+    'void main(){float v=1.0,al=c.a;' +
+    'if(q.x<0.5){float y=ov(l.y,-a.y,a.y),d=max(-l.x,l.x-a.x);' +                                   // a line: length, half width, round ends, dash step; dash
+      'if(a.z>0.5){v=d>0.0?clamp(a.y-length(vec2(d,l.y))+0.5,0.0,1.0):y;}else{v=y*ov(l.x,0.0,a.x);}' +
+      'if(a.w>0.0){float m=mod(l.x,a.w);v*=min(1.0,ov(m,0.0,q.y)+ov(m-a.w,0.0,q.y));}}' +
+    'else if(q.x<1.5){v=ov(length(l),a.x-a.y,a.x+a.y);}' +                                           // a circle: radius, half width
+    'else if(q.x<2.5){float r=length(l);v=ov(r,a.x,a.y);if(a.z<3.1)v*=clamp(r*sin(clamp(a.z-abs(atan(l.y,l.x)),-1.5,1.5))+0.5,0.0,1.0);' +   // a band: radii, half angle, last alpha; middle alpha, its place
+      'float t=clamp((r-a.x)/(a.y-a.x),0.0,1.0);al=t<q.z?mix(c.a,q.y,t/q.z):mix(q.y,a.w,(t-q.z)/max(1.0-q.z,0.0001));}' +
+    'else if(q.x<3.5){vec2 k=abs(l)-a.xy+a.z;v=ov(length(max(k,0.0))+min(max(k.x,k.y),0.0)-a.z,-a.w,a.w);}' +   // a rounded box: half sizes, corner, half width
+    'else{v=ov(l.x,0.0,a.x)*ov(l.y,0.0,a.y);}' +                                                      // a filled box
+    'float o=al*v;gl_FragColor=vec4(c.rgb*o,o);}';
+  var F = 18, MAX = 3000, SEG = 48;   // numbers per corner, most boxes in one picture, pieces of a circle
+  var cache = new Map();
+  function colour(s){
+    if (typeof s !== 'string') return s;
+    var c = cache.get(s); if (c) return c;
+    var m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,\/]+([\d.]+))?/i.exec(s);
+    c = m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : [255, 255, 255, 1];
+    if (cache.size > 400) cache.clear();
+    cache.set(s, c); return c;
+  }
+  function Grad(x0, y0, r0, y1, r1){ this.x = x0; this.y0 = y0; this.r0 = r0; this.y1 = y1; this.r1 = r1; this.s = []; }
+  Grad.prototype.addColorStop = function(o, c){ this.s.push([o, colour(c)]); };
+
+  function shader(gl, type, src){ var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('visualizer shader: ' + gl.getShaderInfoLog(s)); return s; }
+
+  function Ctx(cv, gl){
+    this.gl = gl; this.canvas = cv; this.n = 0; this.k = 1; this.due = false; this.data = new Float32Array(MAX * 4 * F);
+    this.lineWidth = 1; this.lineCap = 'butt'; this.lineJoin = 'miter'; this.strokeStyle = this.fillStyle = [255, 255, 255, 1]; this.dash = null;
+    this.beginPath(); this.setup();
+    var me = this;
+    this.done = function(){ me.due = false; me.flush(); };
+    cv.addEventListener('webglcontextlost', function(e){ e.preventDefault(); me.ok = false; setTimeout(function(){ if (!me.ok && !document.hidden){ me.dead = true; able = false; } }, 5000); });   // the chip's memory can be taken away; it normally comes back at once
+    cv.addEventListener('webglcontextrestored', function(){ try { me.setup(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); } });
+  }
+  Ctx.prototype = {
+    setup: function(){
+      var gl = this.gl, p = gl.createProgram();
+      gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, VS)); gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('visualizer program: ' + gl.getProgramInfoLog(p));
+      gl.useProgram(p); this.uS = gl.getUniformLocation(p, 'uS');
+      var ix = new Uint16Array(MAX * 6); for (var i = 0, v = 0; i < ix.length; i += 6, v += 4){ ix[i] = v; ix[i + 1] = v + 1; ix[i + 2] = v + 2; ix[i + 3] = v + 2; ix[i + 4] = v + 1; ix[i + 5] = v + 3; }
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ix, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      [['aP', 2, 0], ['aL', 2, 2], ['aA', 4, 4], ['aC', 4, 8], ['aQ', 4, 12]].forEach(function(x){ var at = gl.getAttribLocation(p, x[0]); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, x[1], gl.FLOAT, false, F * 4, x[2] * 4); });
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(0, 0, 0, 0);
+      this.ok = true;
+    },
+    soon: function(){ if (!this.due){ this.due = true; Promise.resolve().then(this.done); } },
+    flush: function(){
+      var gl = this.gl, w = this.canvas.width, h = this.canvas.height; if (!this.ok || !w || !h) return;
+      gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT);
+      if (!this.n) return;
+      gl.uniform2f(this.uS, 2 / w, 2 / h);
+      gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, this.n * 4 * F), gl.DYNAMIC_DRAW);
+      gl.drawElements(gl.TRIANGLES, this.n * 6, gl.UNSIGNED_SHORT, 0);
+    },
+    // one box with its four corners: places, the same places as the shape sees them, and what the shape is
+    quad: function(P, L, a0, a1, a2, a3, c, q0, q1, q2, c2){
+      if (this.n >= MAX) return;
+      var d = this.data, o = this.n++ * 4 * F;
+      for (var i = 0; i < 4; i++, o += F){
+        var e = c2 && i > 1 ? c2 : c;
+        d[o] = P[i * 2]; d[o + 1] = P[i * 2 + 1]; d[o + 2] = L[i * 2]; d[o + 3] = L[i * 2 + 1];
+        d[o + 4] = a0; d[o + 5] = a1; d[o + 6] = a2; d[o + 7] = a3;
+        d[o + 8] = e[0] / 255; d[o + 9] = e[1] / 255; d[o + 10] = e[2] / 255; d[o + 11] = e[3];
+        d[o + 12] = q0; d[o + 13] = q1; d[o + 14] = q2;
+      }
+      this.soon();
+    },
+    ring: function(x, y, r, out, a0, a1, a2, a3, c, q0, q1, q2){          // a band round a middle, in pieces, so its empty inside costs nothing
+      out = out / Math.cos(Math.PI / SEG); r = Math.max(0, r);
+      var px = Math.cos(0), py = Math.sin(0);
+      for (var i = 1; i <= SEG; i++){
+        var t = i / SEG * Math.PI * 2, nx = Math.cos(t), ny = Math.sin(t);
+        T[0] = px * r; T[1] = py * r; T[2] = nx * r; T[3] = ny * r; T[4] = px * out; T[5] = py * out; T[6] = nx * out; T[7] = ny * out;
+        for (var j = 0; j < 8; j += 2){ U[j] = T[j] + x; U[j + 1] = T[j + 1] + y; }
+        this.quad(U, T, a0, a1, a2, a3, c, q0, q1, q2);
+        px = nx; py = ny;
+      }
+    },
+    setTransform: function(a){ this.k = a; },
+    setLineDash: function(d){ this.dash = d && d.length === 2 && d[1] > 0 ? d : null; },
+    clearRect: function(){ this.n = 0; this.soon(); },
+    beginPath: function(){ this.L = []; this.A = []; this.B = null; },
+    closePath: function(){},
+    moveTo: function(x, y){ this.x = x; this.y = y; },
+    lineTo: function(x, y){ this.L.push(this.x, this.y, x, y); this.x = x; this.y = y; },
+    arc: function(x, y, r, a, b){ this.A.push(x, y, r, a, b); },
+    rect: function(x, y, w, h){ this.B = [x, y, w, h, 0]; },
+    roundRect: function(x, y, w, h, r){ this.B = [x, y, w, h, Math.max(0, Math.min(+r || 0, w / 2, h / 2))]; },
+    createRadialGradient: function(x, y, r0, x1, y1, r1){ return new Grad(x, y, r0, y1, r1); },
+    createLinearGradient: function(x0, y0, x1, y1){ return new Grad(x0, y0, 0, y1, 0); },
+    stroke: function(){
+      var k = this.k, hw = this.lineWidth * k / 2, c = colour(this.strokeStyle), i;
+      if (!(c[3] > 0) || !(hw > 0)) return;
+      var round = this.lineCap === 'round' ? 1 : 0, ds = this.dash ? (this.dash[0] + this.dash[1]) * k : 0, on = this.dash ? this.dash[0] * k : 0;
+      for (i = 0; i < this.L.length; i += 4){
+        var x = this.L[i] * k, y = this.L[i + 1] * k, dx = this.L[i + 2] * k - x, dy = this.L[i + 3] * k - y, len = Math.hypot(dx, dy); if (!(len > 0)){ if (!round) continue; dx = 1; dy = 0; }   // no length with round ends is a dot
+        else { dx /= len; dy /= len; }
+        var m = round ? hw + 1 : 1, a = -m, b = len + m, w = hw + 1;
+        T[0] = a; T[1] = -w; T[2] = a; T[3] = w; T[4] = b; T[5] = -w; T[6] = b; T[7] = w;
+        for (var j = 0; j < 8; j += 2){ U[j] = x + dx * T[j] - dy * T[j + 1]; U[j + 1] = y + dy * T[j] + dx * T[j + 1]; }
+        this.quad(U, T, len, hw, round, ds, c, 0, on, 0);
+      }
+      for (i = 0; i < this.A.length; i += 5){ var r = this.A[i + 2] * k; this.ring(this.A[i] * k, this.A[i + 1] * k, r - hw - 1, r + hw + 1, r, hw, 0, 0, c, 1, 0, 0); }
+      if (this.B){
+        var hx = this.B[2] * k / 2, hy = this.B[3] * k / 2, cx = this.B[0] * k + hx, cy = this.B[1] * k + hy, rd = this.B[4] * k, g = hw + 1.5;
+        var ex = hx + g, ey = hy + g, iy = Math.max(0, hy - rd - g), ix = Math.max(0, hx - Math.max(g, rd * 0.3 + g));
+        this.part(cx, cy, -ex, -ey, ex, -iy, hx, hy, rd, hw, c); this.part(cx, cy, -ex, iy, ex, ey, hx, hy, rd, hw, c);
+        if (iy > 0){ this.part(cx, cy, -ex, -iy, -ix, iy, hx, hy, rd, hw, c); this.part(cx, cy, ix, -iy, ex, iy, hx, hy, rd, hw, c); }
+      }
+    },
+    part: function(cx, cy, x0, y0, x1, y1, a0, a1, a2, a3, c){
+      T[0] = x0; T[1] = y0; T[2] = x1; T[3] = y0; T[4] = x0; T[5] = y1; T[6] = x1; T[7] = y1;
+      for (var j = 0; j < 8; j += 2){ U[j] = T[j] + cx; U[j + 1] = T[j + 1] + cy; }
+      this.quad(U, T, a0, a1, a2, a3, c, 3, 0, 0);
+    },
+    fill: function(){
+      var A = this.A, g = this.fillStyle; if (A.length < 10 || !(g instanceof Grad) || !g.s.length) return;
+      var k = this.k, x = A[0] * k, y = A[1] * k, r0 = Math.min(A[2], A[7]) * k, r1 = Math.max(A[2], A[7]) * k, s = g.s;
+      if (!(r1 > r0)) return;
+      var first = s[0][1], last = s[s.length - 1][1], mid = s.length > 2 ? s[1] : [0.5, [0, 0, 0, (first[3] + last[3]) / 2]], c = [first[0], first[1], first[2], first[3]];
+      var sweep = Math.abs(A[4] - A[3]);
+      if (sweep > 6.28){ this.ring(x, y, r0 - 1, r1 + 1, r0, r1, 4, last[3], c, 2, mid[1][3], mid[0]); return; }
+      var ha = sweep / 2, am = (A[3] + A[4]) / 2, ca = Math.cos(am), sa = Math.sin(am), tn = Math.tan(ha), a = Math.max(0, (r0 - 1) * Math.cos(ha) - 1), b = r1 + 1;
+      T[0] = a; T[1] = -a * tn - 2; T[2] = a; T[3] = a * tn + 2; T[4] = b; T[5] = -b * tn - 2; T[6] = b; T[7] = b * tn + 2;
+      for (var j = 0; j < 8; j += 2){ U[j] = x + ca * T[j] - sa * T[j + 1]; U[j + 1] = y + sa * T[j] + ca * T[j + 1]; }
+      this.quad(U, T, r0, r1, ha, last[3], c, 2, mid[1][3], mid[0]);
+    },
+    fillRect: function(x, y, w, h){
+      var k = this.k, g = this.fillStyle; x *= k; y *= k; w *= k; h *= k;
+      var grad = g instanceof Grad, s = grad ? g.s : null, a = grad ? s[0][1] : colour(g), b = grad ? s[s.length - 1][1] : a;
+      if (!(w > 0) || !(h > 0)) return;
+      // a gradient runs from its first line to its last; outside them the end colours go on
+      var y0 = grad ? g.y0 * k : y, y1 = grad ? g.y1 * k : y + h, me = this;
+      function band(t, u, c, d){
+        t = Math.max(t, y); u = Math.min(u, y + h); if (u - t < 0.001) return;
+        U[0] = x - 1; U[1] = t; U[2] = x + w + 1; U[3] = t; U[4] = x - 1; U[5] = u; U[6] = x + w + 1; U[7] = u;
+        for (var j = 0; j < 8; j += 2){ T[j] = U[j] - x; T[j + 1] = U[j + 1] - y; }
+        me.quad(U, T, w, h, 0, 0, c, 4, 0, 0, d);
+      }
+      function at(yy){ var t = Math.max(0, Math.min(1, (yy - y0) / (y1 - y0 || 1))); return [0, 1, 2, 3].map(function(i){ return a[i] + (b[i] - a[i]) * t; }); }
+      if (!grad){ band(y - 1, y + h + 1, a, a); return; }
+      if (y0 > y) band(y, y0, a, a);
+      var t0 = Math.max(y, y0), t1 = Math.min(y + h, y1); if (t1 > t0) band(t0, t1, at(t0), at(t1));
+      if (y1 < y + h) band(y1, y + h, b, b);
+    }
+  };
+  var T = new Float32Array(8), U = new Float32Array(8);
+
+  var able, OPT = { alpha:true, premultipliedAlpha:true, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:false, powerPreference:'low-power' };
+  // tried once on a canvas of its own: one that has been asked for WebGL can never be drawn on the plain way again
+  function can(){
+    if (able !== undefined) return able;
+    able = false;
+    try {
+      var c = document.createElement('canvas'); c.width = c.height = 1;
+      var gl = c.getContext('webgl', OPT); if (!gl) return able;
+      able = new Ctx(c, gl).ok && !gl.isContextLost();
+      var x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
+    } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); }
+    return able;
+  }
+  window.PPGL2D = function(cv){
+    if (!can()) return null;
+    var gl = cv.getContext('webgl', OPT);
+    return gl ? new Ctx(cv, gl) : null;
+  };
+})();
+</script>
 <script id="pp-hold-wheel">
 /* The hold wheel: hold a finger still and six commands open in a ring around it. Slide toward one and lift to run it;
    lift where it opened and the ring stays up, so a command can be tapped instead (a tap anywhere else closes it).
@@ -2933,6 +3125,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
     width:120%; height:120%;
     pointer-events:none;
   }
+  #viz-spare{ display:none !important; }   /* the plain or the graphics-chip canvas, whichever is not in use (vizTarget) */
   /* 3D disc (WebGL) and the scope line: same box as #viz, above the album art, never take taps */
   #viz-gl, #viz-front{ position:absolute; inset:-10%; width:120%; height:120%; pointer-events:none; display:none; z-index:1; }
   #viz-wrap.viz-3d #viz-gl, #viz-wrap.viz-scope #viz-front{ display:block; }
@@ -22477,7 +22670,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       if (vizStyle === 'disc3d' && !v3Init()) vizStyle = 'bars';     // no WebGL: stay on the plain bars
       try { localStorage.setItem('ppVizStyle', vizStyle); } catch(x){globalThis.ppCaught&&ppCaught(x); if (typeof ppCaught === "function") ppCaught(x); }
       vizIdle = false;                                                // draw the new style even while paused
-      if (vizStyle === 'off'){ vizSetMode('off'); v3Tilt(false); vizSetDiscScale(1); ctx.clearRect(0, 0, canvas.width, canvas.height); }
+      if (vizStyle === 'off'){ vizSetMode('off'); v3Tilt(false); vizSetDiscScale(1); vizC.clearRect(0, 0, vizC.canvas.width, vizC.canvas.height); }
       paint();
     });
     if (presSeg) presSeg.addEventListener('click', (e) => {
@@ -22574,6 +22767,27 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // The levels the ring draws (32 bands, 0..1) and the kick, for the Visualizer widget and the layouts' own visualizer
   // (pp-layout-viz.js), with the chosen style, Spin, and when the last beat landed (a rAF time). Read only, never changed.
   window.__ppVizLevels = () => ({ bands: vizLevel, pulse: Math.min(1, vizPulse * vizSensitivity), style: vizStyle, video: vizVideo, spin: vizSpinOn, beatAt: vizBeatAt });
+  // Where a style is drawn: bars, blocks and pulse on the graphics chip (pp-gl2d.js) when it can be used, the rest (and
+  // everything, without WebGL) on the plain canvas. Each has a canvas of its own; the one in use is #viz, the other is hidden.
+  let vizC = ctx, vizGC = null, vizGCTried = false;
+  function vizTarget(st){
+    let to = ctx;
+    if (st === 'bars' || st === 'blocks' || st === 'pulse'){
+      if (!vizGCTried){
+        vizGCTried = true;
+        const c = document.createElement('canvas'); c.id = 'viz-spare'; c.setAttribute('aria-hidden', 'true'); canvas.after(c);
+        vizGC = window.PPGL2D ? window.PPGL2D(c) : null; if (!vizGC) c.remove();
+      }
+      if (vizGC && vizGC.ok) to = vizGC;
+    }
+    if (to !== vizC){
+      vizC.clearRect(0, 0, vizC.canvas.width, vizC.canvas.height);
+      vizC.canvas.id = 'viz-spare'; to.canvas.id = 'viz'; vizC = to;
+    }
+    if (vizC !== ctx) vizSyncCanvas(vizC.canvas);
+  }
+  // a colour for the canvas in use: numbers for the graphics chip, the usual text for the plain canvas
+  const vizCol = (r, g, b, a) => vizC !== ctx ? [r, g, b, a] : `rgba(${r},${g},${b},${a.toFixed(3)})`;
   let vizLast = 0, vizIdle = false, vizEverLive = false;
   // While there is nothing to draw it only looks again every 100 ms (250 ms with the app in the background), without
   // asking for a frame: each frame asked for makes the whole page check itself for changes.
@@ -22601,7 +22815,6 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     vizLast = ts;
 
     const w = canvas.width, h = canvas.height, S = Math.min(w, h);
-    ctx.clearRect(0, 0, w, h);
     const cx = w / 2, cy = h / 2;
 
     let raw = null;
@@ -22685,12 +22898,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (st !== 'disc3d') v3Tilt(false);
 
     // --- draw ---
+    vizTarget(st);
+    vizC.clearRect(0, 0, w, h);
     // The canvas is 20% larger than the ring box (see #viz), so the disc radius (0.36 of the box) is 0.30 here.
     const baseR = S * 0.307 * (1 + (vizThump ? pulse * 0.05 : 0)) + S * 0.006;
     const maxLen = S * 0.5 - baseR - S * 0.02;
     const [cr, cg, cb] = vizAccent(ts);
     const barW = Math.max(2, (Math.PI * 2 * baseR / (VIZ_BANDS * 2)) * 0.42);
-    ctx.lineCap = 'butt';   // square ends
+    vizC.lineCap = 'butt';   // square ends
     const pal = vizPalette([cr, cg, cb]);
     vizSpin();
     const spinA = vizSpinPh * Math.PI * 2;
@@ -22698,13 +22913,13 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (vizStyle === 'disc3d' && vizDraw3D(ts, dt, pal, pulse, stems, !!raw)) return;
     if (vizStyle === 'wave' || vizStyle === 'scope'){
       let avg = 0; for (let k = 0; k < VIZ_BANDS; k++) avg += vizLevel[k] / VIZ_BANDS;
-      if (vizStyle === 'wave'){ vizDrawWaveRing(ctx, cx, cy, baseR, maxLen, S, pal, pulse, stems, avg); return; }
+      if (vizStyle === 'wave'){ vizDrawWaveRing(vizC, cx, cy, baseR, maxLen, S, pal, pulse, stems, avg); return; }
       vizDrawScope(ts, pal, pulse, stems);
       // the ring around the disc keeps the beat rings and the stem glow, so it is not empty under the line
-      vizDrawStemRing(ctx, cx, cy, baseR, maxLen, S, stems, pal);
+      vizDrawStemRing(vizC, cx, cy, baseR, maxLen, S, stems, pal);
       for (const wv of vizWaves){
-        ctx.strokeStyle = vizRgba(pal.acc, 0.45 * (1 - wv) * (1 - wv)); ctx.lineWidth = S * 0.01 * (1 - wv) + 1;
-        ctx.beginPath(); ctx.arc(cx, cy, baseR + maxLen * wv, 0, Math.PI * 2); ctx.stroke();
+        vizC.strokeStyle = vizRgba(pal.acc, 0.45 * (1 - wv) * (1 - wv)); vizC.lineWidth = S * 0.01 * (1 - wv) + 1;
+        vizC.beginPath(); vizC.arc(cx, cy, baseR + maxLen * wv, 0, Math.PI * 2); vizC.stroke();
       }
       return;
     }
@@ -22715,35 +22930,35 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       let bassLv = 0, restLv = 0;
       for (let k = 0; k < VIZ_BANDS; k++){ if (k < VIZ_BASS) bassLv += vizLevel[k] / VIZ_BASS; else restLv += vizLevel[k] / (VIZ_BANDS - VIZ_BASS); }
       if (stems && stems.has.bass) bassLv = Math.max(bassLv * 0.5, stems.bass);      // the bass stem itself, when there is one
-      if (stems && stems.has.vocals) vizDrawStemRing(ctx, cx, cy, baseR, maxLen, S, { has: { vocals: true }, vocals: stems.vocals }, pal);
+      if (stems && stems.has.vocals) vizDrawStemRing(vizC, cx, cy, baseR, maxLen, S, { has: { vocals: true }, vocals: stems.vocals }, pal);
       for (const wv of vizWaves){
-        ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.5 * (1 - wv) * (1 - wv)).toFixed(3)})`;
-        ctx.lineWidth = S * 0.012 * (1 - wv) + 1;
-        ctx.beginPath(); ctx.arc(cx, cy, baseR + maxLen * wv, 0, Math.PI * 2); ctx.stroke();
+        vizC.strokeStyle = vizCol(cr, cg, cb, 0.5 * (1 - wv) * (1 - wv));
+        vizC.lineWidth = S * 0.012 * (1 - wv) + 1;
+        vizC.beginPath(); vizC.arc(cx, cy, baseR + maxLen * wv, 0, Math.PI * 2); vizC.stroke();
       }
       const thick = S * 0.004 + Math.pow(bassLv, 1.6) * maxLen * 0.6;
-      const grad = ctx.createRadialGradient(cx, cy, baseR, cx, cy, baseR + thick * 1.6);
-      grad.addColorStop(0, `rgba(${cr},${cg},${cb},${(0.3 + bassLv * 0.5).toFixed(3)})`);
+      const grad = vizC.createRadialGradient(cx, cy, baseR, cx, cy, baseR + thick * 1.6);
+      grad.addColorStop(0, vizCol(cr, cg, cb, 0.3 + bassLv * 0.5));
       grad.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
-      ctx.fillStyle = grad;
-      ctx.beginPath(); ctx.arc(cx, cy, baseR + thick * 1.6, 0, Math.PI * 2); ctx.arc(cx, cy, baseR, 0, Math.PI * 2, true); ctx.fill();
+      vizC.fillStyle = grad;
+      vizC.beginPath(); vizC.arc(cx, cy, baseR + thick * 1.6, 0, Math.PI * 2); vizC.arc(cx, cy, baseR, 0, Math.PI * 2, true); vizC.fill();
       const w2 = Math.round(cr + (255 - cr) * bassLv * 0.6), g3 = Math.round(cg + (255 - cg) * bassLv * 0.6), b3 = Math.round(cb + (255 - cb) * bassLv * 0.6);
-      ctx.strokeStyle = `rgba(${w2},${g3},${b3},${(0.45 + bassLv * 0.55).toFixed(3)})`;
-      ctx.lineWidth = thick;
-      ctx.beginPath(); ctx.arc(cx, cy, baseR + thick / 2, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = `rgba(255,255,255,${(0.12 + restLv * 0.6).toFixed(3)})`;
-      ctx.lineWidth = Math.max(1, S * 0.003);
-      ctx.beginPath(); ctx.arc(cx, cy, baseR + thick + S * 0.012 + restLv * maxLen * 0.35, 0, Math.PI * 2); ctx.stroke();
+      vizC.strokeStyle = vizCol(w2, g3, b3, 0.45 + bassLv * 0.55);
+      vizC.lineWidth = thick;
+      vizC.beginPath(); vizC.arc(cx, cy, baseR + thick / 2, 0, Math.PI * 2); vizC.stroke();
+      vizC.strokeStyle = `rgba(255,255,255,${(0.12 + restLv * 0.6).toFixed(3)})`;
+      vizC.lineWidth = Math.max(1, S * 0.003);
+      vizC.beginPath(); vizC.arc(cx, cy, baseR + thick + S * 0.012 + restLv * maxLen * 0.35, 0, Math.PI * 2); vizC.stroke();
       return;
     }
     // 'blocks': the same bars cut into stacked segments, lit a whole segment at a time
     const blocks = vizStyle === 'blocks', VIZ_SEGS = 10, segStep = maxLen / VIZ_SEGS;
 
-    vizDrawStemRing(ctx, cx, cy, baseR, maxLen, S, stems, pal);
+    vizDrawStemRing(vizC, cx, cy, baseR, maxLen, S, stems, pal);
     if (vizWave > 0){   // ring thrown off by a kick
-      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.34 * (1 - vizWave)).toFixed(3)})`;
-      ctx.lineWidth = S * 0.006 * (1 - vizWave) + 1;
-      ctx.beginPath(); ctx.arc(cx, cy, baseR + maxLen * (0.15 + 0.85 * vizWave), 0, Math.PI * 2); ctx.stroke();
+      vizC.strokeStyle = vizCol(cr, cg, cb, 0.34 * (1 - vizWave));
+      vizC.lineWidth = S * 0.006 * (1 - vizWave) + 1;
+      vizC.beginPath(); vizC.arc(cx, cy, baseR + maxLen * (0.15 + 0.85 * vizWave), 0, Math.PI * 2); vizC.stroke();
     }
     // Soft glow behind a GROUP of bars that are up together (not an outline around single bars): one faint
     // wedge of light per band, fading outwards, whose strength follows the band and its neighbors. Neighboring
@@ -22760,39 +22975,39 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       if (gl <= 0.02) continue;
       gl = Math.min(1, gl);
       const outer = Math.min(S * 0.5, baseR + (S * 0.006 + vizLevel[k] * maxLen) * 1.2 + S * 0.02);
-      const grad = ctx.createRadialGradient(cx, cy, baseR, cx, cy, outer);
+      const grad = vizC.createRadialGradient(cx, cy, baseR, cx, cy, outer);
       const al = gl * (isBass ? 0.34 : 0.22);
-      grad.addColorStop(0, `rgba(${cr},${cg},${cb},${al.toFixed(3)})`);
-      grad.addColorStop(0.55, `rgba(${cr},${cg},${cb},${(al * 0.45).toFixed(3)})`);
+      grad.addColorStop(0, vizCol(cr, cg, cb, al));
+      grad.addColorStop(0.55, vizCol(cr, cg, cb, al * 0.45));
       grad.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
-      ctx.fillStyle = grad;
+      vizC.fillStyle = grad;
       for (let side = -1; side <= 1; side += 2){
         const mid = -Math.PI / 2 + side * (k + 0.5) * step + spinA, a0 = mid - step * 0.95, a1 = mid + step * 0.95;   // wider than one band: wedges blend
-        ctx.beginPath(); ctx.arc(cx, cy, baseR, a0, a1); ctx.arc(cx, cy, outer, a1, a0, true); ctx.closePath(); ctx.fill();
+        vizC.beginPath(); vizC.arc(cx, cy, baseR, a0, a1); vizC.arc(cx, cy, outer, a1, a0, true); vizC.closePath(); vizC.fill();
       }
     }
-    ctx.setLineDash(blocks ? [segStep * 0.68, segStep * 0.32] : []);
+    vizC.setLineDash(blocks ? [segStep * 0.68, segStep * 0.32] : []);
     for (let k = 0; k < VIZ_BANDS; k++){            // plain sharp bars, bass ones a little thicker
       const lv = vizLevel[k];
       const len = blocks ? Math.max(1, Math.round(lv * VIZ_SEGS)) * segStep - segStep * 0.32 : S * 0.006 + lv * maxLen;
       const white = lv * lv * 0.55;
       const r = Math.round(cr + (255 - cr) * white), g2 = Math.round(cg + (255 - cg) * white), b = Math.round(cb + (255 - cb) * white);
-      ctx.strokeStyle = `rgba(${r},${g2},${b},${(0.35 + lv * 0.65).toFixed(3)})`;
-      ctx.lineWidth = k < VIZ_BASS ? barW * (1.35 - 0.35 * k / VIZ_BASS) : barW;
+      vizC.strokeStyle = vizCol(r, g2, b, 0.35 + lv * 0.65);
+      vizC.lineWidth = k < VIZ_BASS ? barW * (1.35 - 0.35 * k / VIZ_BASS) : barW;
       const off = (k + 0.5) / VIZ_BANDS * Math.PI;
-      ctx.beginPath();
+      vizC.beginPath();
       for (let side = -1; side <= 1; side += 2){
         const a = -Math.PI / 2 + side * off + spinA, ca = Math.cos(a), sa = Math.sin(a);
-        ctx.moveTo(cx + ca * baseR, cy + sa * baseR);
-        ctx.lineTo(cx + ca * (baseR + len), cy + sa * (baseR + len));
+        vizC.moveTo(cx + ca * baseR, cy + sa * baseR);
+        vizC.lineTo(cx + ca * (baseR + len), cy + sa * (baseR + len));
       }
-      ctx.stroke();
+      vizC.stroke();
     }
-    ctx.setLineDash([]);
+    vizC.setLineDash([]);
     // base ring, brighter on a kick
-    ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.1 + pulse * 0.5).toFixed(3)})`;
-    ctx.lineWidth = 1 + pulse * S * 0.004;
-    ctx.beginPath(); ctx.arc(cx, cy, baseR - S * 0.004, 0, Math.PI * 2); ctx.stroke();
+    vizC.strokeStyle = vizCol(cr, cg, cb, 0.1 + pulse * 0.5);
+    vizC.lineWidth = 1 + pulse * S * 0.004;
+    vizC.beginPath(); vizC.arc(cx, cy, baseR - S * 0.004, 0, Math.PI * 2); vizC.stroke();
   }
   // Square and Bars below (Visualizer > Cover): the same 32 levels, as straight bars around the square cover
   // (bass at the top center, mirrored down both sides) or as a mirrored row under it (bass in the middle).
@@ -22800,8 +23015,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   function vizDrawFlat(w, h, S, rgb, pulse, blocks){
     const [cr, cg, cb] = rgb, B = S / 1.2, cx = w / 2, cy = h / 2;
     { const img = document.getElementById('art-img'), key = img ? img.currentSrc + '|' + img.style.display + '|' + img.naturalWidth + 'x' + img.naturalHeight : ''; if (key !== vizDrawFlat.key){ vizDrawFlat.key = key; vizFitArt(); } }   // a new picture, or none
-    const col = (lv, a) => { const wh = lv * lv * 0.55; return `rgba(${Math.round(cr + (255 - cr) * wh)},${Math.round(cg + (255 - cg) * wh)},${Math.round(cb + (255 - cb) * wh)},${a.toFixed(3)})`; };
-    const rr = (x, y, ww, hh, r) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, ww, hh, r); else ctx.rect(x, y, ww, hh); };
+    const col = (lv, a) => { const wh = lv * lv * 0.55; return vizCol(Math.round(cr + (255 - cr) * wh), Math.round(cg + (255 - cg) * wh), Math.round(cb + (255 - cb) * wh), a); };
+    const rr = (x, y, ww, hh, r) => { vizC.beginPath(); if (vizC.roundRect) vizC.roundRect(x, y, ww, hh, r); else vizC.rect(x, y, ww, hh); };
     const SEGS = 10;
     if (vizPres === 'square'){
       // The outline of the picture: its own shape (see vizFitArt), with rounded corners. The bars stand evenly all the way
@@ -22836,12 +23051,12 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       const top0 = sx;                                           // the top center, measured along the outline
       if (vizWave > 0){                                         // the outline thrown off by a kick
         const d = L0 * (0.15 + 0.85 * vizWave);
-        ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.34 * (1 - vizWave)).toFixed(3)})`; ctx.lineWidth = S * 0.006 * (1 - vizWave) + 1;
-        rr(cx - ax - d, cy - ay - d, 2 * (ax + d), 2 * (ay + d), rcov + d); ctx.stroke();
+        vizC.strokeStyle = vizCol(cr, cg, cb, 0.34 * (1 - vizWave)); vizC.lineWidth = S * 0.006 * (1 - vizWave) + 1;
+        rr(cx - ax - d, cy - ay - d, 2 * (ax + d), 2 * (ay + d), rcov + d); vizC.stroke();
       }
-      ctx.lineCap = blocks ? 'butt' : 'round';
+      vizC.lineCap = blocks ? 'butt' : 'round';
       for (let pass = 0; pass < 2; pass++){                     // 0: soft glow behind, 1: the sharp bars
-        ctx.setLineDash(pass && blocks ? [bSeg * 0.68, bSeg * 0.32] : []);
+        vizC.setLineDash(pass && blocks ? [bSeg * 0.68, bSeg * 0.32] : []);
         for (let i = 0; i < N; i++){
           const k = i < VIZ_BANDS ? i : N - 1 - i, lv = vizLevel[k];   // mirrored: bass meets bass, treble meets treble
           if (!pass && lv < 0.3) continue;
@@ -22850,45 +23065,45 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
           // keep the whole bar on the canvas
           const room = Math.min(nx ? (lim - Math.abs(px)) / Math.abs(nx) : 1e9, ny ? (lim - Math.abs(py)) / Math.abs(ny) : 1e9) - g - bw;
           len = Math.max(0, Math.min(len, room));
-          ctx.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : `rgba(${cr},${cg},${cb},${((lv - 0.3) * 0.22).toFixed(3)})`;
-          ctx.lineWidth = pass ? (k < VIZ_BASS ? bw * (1.3 - 0.3 * k / VIZ_BASS) : bw) : bw * 2.4;
-          ctx.beginPath(); ctx.moveTo(cx + px + nx * g, cy + py + ny * g); ctx.lineTo(cx + px + nx * (g + len), cy + py + ny * (g + len)); ctx.stroke();
+          vizC.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : vizCol(cr, cg, cb, (lv - 0.3) * 0.22);
+          vizC.lineWidth = pass ? (k < VIZ_BASS ? bw * (1.3 - 0.3 * k / VIZ_BASS) : bw) : bw * 2.4;
+          vizC.beginPath(); vizC.moveTo(cx + px + nx * g, cy + py + ny * g); vizC.lineTo(cx + px + nx * (g + len), cy + py + ny * (g + len)); vizC.stroke();
         }
       }
-      ctx.lineCap = 'butt'; ctx.setLineDash([]);
-      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.1 + pulse * 0.5).toFixed(3)})`; ctx.lineWidth = 1 + pulse * S * 0.004;
-      rr(cx - ax - S * 0.003, cy - ay - S * 0.003, 2 * ax + S * 0.006, 2 * ay + S * 0.006, rcov); ctx.stroke();
+      vizC.lineCap = 'butt'; vizC.setLineDash([]);
+      vizC.strokeStyle = vizCol(cr, cg, cb, 0.1 + pulse * 0.5); vizC.lineWidth = 1 + pulse * S * 0.004;
+      rr(cx - ax - S * 0.003, cy - ay - S * 0.003, 2 * ax + S * 0.006, 2 * ay + S * 0.006, rcov); vizC.stroke();
       return;
     }
     // below: the cover sits in the top 74% of the box; the bars stand on a line near the box's bottom edge,
     // with a faint reflection under it (the canvas runs 10% past the box)
     const top = cy - B / 2, base = top + B * 0.975, maxUp = B * 0.19, span = B * 0.96, n = VIZ_BANDS * 2;
     const spacing = span / n, barW = Math.max(2, spacing * 0.5), segStep = maxUp / SEGS;
-    ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.12 + pulse * 0.5).toFixed(3)})`; ctx.lineWidth = 1 + pulse * S * 0.003;
-    ctx.beginPath(); ctx.moveTo(cx - span / 2, base + 0.5); ctx.lineTo(cx + span / 2, base + 0.5); ctx.stroke();
+    vizC.strokeStyle = vizCol(cr, cg, cb, 0.12 + pulse * 0.5); vizC.lineWidth = 1 + pulse * S * 0.003;
+    vizC.beginPath(); vizC.moveTo(cx - span / 2, base + 0.5); vizC.lineTo(cx + span / 2, base + 0.5); vizC.stroke();
     if (vizWave > 0){                                           // a line rising off a kick
       const y = base - maxUp * (0.1 + 0.9 * vizWave);
-      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(0.3 * (1 - vizWave)).toFixed(3)})`; ctx.lineWidth = S * 0.004 * (1 - vizWave) + 1;
-      ctx.beginPath(); ctx.moveTo(cx - span / 2, y); ctx.lineTo(cx + span / 2, y); ctx.stroke();
+      vizC.strokeStyle = vizCol(cr, cg, cb, 0.3 * (1 - vizWave)); vizC.lineWidth = S * 0.004 * (1 - vizWave) + 1;
+      vizC.beginPath(); vizC.moveTo(cx - span / 2, y); vizC.lineTo(cx + span / 2, y); vizC.stroke();
     }
     for (let pass = 0; pass < 2; pass++){                       // 0: reflection, 1: the bars
-      ctx.setLineDash(pass && blocks ? [segStep * 0.68, segStep * 0.32] : []);
+      vizC.setLineDash(pass && blocks ? [segStep * 0.68, segStep * 0.32] : []);
       for (let k = 0; k < VIZ_BANDS; k++){
         const lv = vizLevel[k];
         const len = blocks ? Math.max(1, Math.round(lv * SEGS)) * segStep - segStep * 0.32 : S * 0.005 + lv * maxUp;
-        ctx.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : col(lv, 0.08 + lv * 0.14);
-        ctx.lineWidth = k < VIZ_BASS ? barW * (1.3 - 0.3 * k / VIZ_BASS) : barW;
-        ctx.beginPath();
+        vizC.strokeStyle = pass ? col(lv, 0.35 + lv * 0.65) : col(lv, 0.08 + lv * 0.14);
+        vizC.lineWidth = k < VIZ_BASS ? barW * (1.3 - 0.3 * k / VIZ_BASS) : barW;
+        vizC.beginPath();
         for (let side = -1; side <= 1; side += 2){
           // spinning: the whole row slides along, and what leaves one end comes back in at the other
           const u = side * (k + 0.5) * spacing + vizSpinPh * span, x = cx + (((u + span / 2) % span) + span) % span - span / 2;
-          if (pass){ ctx.moveTo(x, base - 1); ctx.lineTo(x, base - 1 - len); }
-          else { ctx.moveTo(x, base + 2); ctx.lineTo(x, base + 2 + len * 0.3); }
+          if (pass){ vizC.moveTo(x, base - 1); vizC.lineTo(x, base - 1 - len); }
+          else { vizC.moveTo(x, base + 2); vizC.lineTo(x, base + 2 + len * 0.3); }
         }
-        ctx.stroke();
+        vizC.stroke();
       }
     }
-    ctx.setLineDash([]);
+    vizC.setLineDash([]);
   }
   requestAnimationFrame(drawViz);
 
@@ -56530,6 +56745,8 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     -webkit-backdrop-filter:blur(26px) saturate(1.5); backdrop-filter:blur(26px) saturate(1.5);
     box-shadow:0 18px 50px rgba(0,0,0,.35);
   }
+  /* one plain colour behind it: the frosted colour is worked out once instead (glass() in pp-layout-art.js) */
+  body.player-layout.player-layout[data-pl-player]:not(.pl-video):is([data-lsa-base="art"], [data-lsa-panel="glass"])[data-glass="flat"] #controls-col::after{ -webkit-backdrop-filter:none; backdrop-filter:none; background:var(--glass-c); }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col::after{ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col{ padding-top:6px; }
   /* the cover's color for the play button, the bars and the switches on the player */
@@ -56658,6 +56875,57 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   img.addEventListener('load', function(){ setTimeout(sync, 0); });
   new MutationObserver(function(){ setTimeout(sync, 0); }).observe(img, { attributes:true, attributeFilter:['src', 'style'] });
   new MutationObserver(function(){ lastSrc = ''; sync(); loop(); }).observe(body, { attributes:true, attributeFilter:['data-lsa-mode', 'data-lsa-art-glow', 'data-lsa-art-motion', 'data-pl-player', 'class'] });
+
+  // ---- the frosted panel behind the controls ----
+  // Frosting reads back what is behind the panel and works on it again for every frame, and beside a moving visualizer that
+  // was about 40% of the drawing in Artwork and Up next. With one plain colour behind the panel the result is one plain
+  // colour too, so it is worked out here once and the frosting is left out (body[data-glass="flat"] with --glass-c, see
+  // pp-layout-art.css). With anything else behind it (a picture, a gradient, the blurred cover, a glow that beats) it stays.
+  var glassT = 0, glassT2 = 0;
+  function hit(a, b){ return a.width > 1 && b.width > 1 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }
+  // the one colour behind the panel, or null
+  function plainBehind(){
+    var e = document.getElementById('main');
+    for (; e; e = e.parentElement){
+      var c = getComputedStyle(e), before = getComputedStyle(e, '::before'), after = getComputedStyle(e, '::after');
+      if (c.backgroundImage !== 'none' || [before, after].some(function(x){ return x.content !== 'none' && x.content !== 'normal' && x.display !== 'none' && (x.backgroundImage !== 'none' || !/, 0\)$/.test(x.backgroundColor)); })) return null;
+      var m = /^rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)$/.exec(c.backgroundColor); if (!m) return null;
+      if (m[4] === undefined || +m[4] === 1) return [+m[1], +m[2], +m[3]];
+      if (+m[4] > 0) return null;
+    }
+    return null;
+  }
+  function richer(c, s){       // the same sums as the CSS filter saturate(s)
+    var l = 0.213 * c[0] + 0.715 * c[1] + 0.072 * c[2];
+    return c.map(function(v){ return Math.max(0, Math.min(255, l + (v - l) * s)); });
+  }
+  function glassColour(){
+    if (!body.hasAttribute('data-pl-player') || body.classList.contains('pl-video') || body.classList.contains('pl-vlay')) return null;
+    var cc = document.getElementById('controls-col'), art = body.getAttribute('data-lsa-base') === 'art'; if (!cc || (!art && body.getAttribute('data-lsa-panel') !== 'glass')) return null;
+    if (art && (/^(blur|tint|solid)$/.test(body.getAttribute('data-lsa-art-bg')) || body.getAttribute('data-lsa-art-room') === 'screen' || body.getAttribute('data-lsa-art-glow') === 'beat')) return null;
+    var r = cc.getBoundingClientRect();
+    if (['viz-wrap', 'viz', 'pl-next', 'video-wrap', 'dc-widget'].some(function(id){ var e = document.getElementById(id); return e && getComputedStyle(e).visibility !== 'hidden' && hit(e.getBoundingClientRect(), r); })) return null;
+    var c = plainBehind(); if (!c) return null;
+    if (!art){ c = richer(c, 1.4); return 'rgb(' + c.map(function(v){ return Math.round(v + (255 - v) * 0.07); }).join(',') + ')'; }
+    // Artwork's panel is see-through, and the cover's glow shows a little at its top edge: its own colour is moved by what
+    // the frosting would have added, so that it can stay see-through
+    var up = richer(c, 1.5), P = [12, 13, 17].map(function(v, i){ return v + (up[i] - c[i]) * 0.66 / 0.34; });
+    return P.every(function(v){ return v > -1 && v < 256; }) ? 'rgba(' + P.map(function(v){ return Math.max(0, Math.round(v)); }).join(',') + ',.34)' : null;
+  }
+  function glass(){
+    var c = glassColour();
+    if (c){ if (body.style.getPropertyValue('--glass-c') !== c) body.style.setProperty('--glass-c', c); if (body.getAttribute('data-glass') !== 'flat') body.setAttribute('data-glass', 'flat'); }
+    else if (body.hasAttribute('data-glass')) body.removeAttribute('data-glass');
+  }
+  // while the page is still moving into place the panel is frosted as before; looked at again once it has settled
+  function glassSoon(){ if (!glassT) glassT = setTimeout(function(){ glassT = 0; glass(); clearTimeout(glassT2); glassT2 = setTimeout(glass, 1000); }, 250); }
+  new MutationObserver(glassSoon).observe(body, { attributes:true, attributeFilter:['data-pl-player', 'data-lsa-mode', 'data-lsa-base', 'data-lsa-panel', 'data-lsa-art-bg', 'data-lsa-art-room', 'data-lsa-art-dock', 'data-lsa-art-size', 'data-lsa-art-glow', 'style', 'class'] });
+  new MutationObserver(glassSoon).observe(document.documentElement, { attributes:true, attributeFilter:['class', 'style'] });
+  var mainEl = document.getElementById('main'); if (mainEl) new MutationObserver(glassSoon).observe(mainEl, { attributes:true, attributeFilter:['class', 'style'] });
+  img.addEventListener('load', glassSoon);
+  window.addEventListener('resize', glassSoon);
+  window.addEventListener('ppstudio', glassSoon);
+  glassSoon();
 
   // ---- the beat: glow and breathing ----
   var raf = 0, lv = 0, peak = 0.08;
@@ -57110,7 +57378,8 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   var cv = null, ctx = null, P = null, key = '', dpr = 1;
   function wrap(){
     var vw = $('viz-wrap'); if (!vw) return null;
-    if (!cv){ cv = document.createElement('canvas'); cv.id = 'pl-viz'; cv.setAttribute('aria-hidden', 'true'); ctx = cv.getContext('2d'); }
+    if (cv && ctx.dead){ cv.remove(); cv = null; key = ''; }   // the graphics chip went away and stayed away: a plain canvas from here
+    if (!cv){ cv = document.createElement('canvas'); cv.id = 'pl-viz'; cv.setAttribute('aria-hidden', 'true'); ctx = (window.PPGL2D && PPGL2D(cv)) || cv.getContext('2d'); }   // drawn by the graphics chip where it can be
     if (cv.parentNode !== vw) vw.insertBefore(cv, vw.firstChild);
     return vw;
   }
@@ -57210,9 +57479,10 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   }
   function col(lv, a){
     var wh = lv * lv * 0.55;
-    return 'rgba(' + Math.round(rgb[0] + (255 - rgb[0]) * wh) + ',' + Math.round(rgb[1] + (255 - rgb[1]) * wh) + ',' + Math.round(rgb[2] + (255 - rgb[2]) * wh) + ',' + a.toFixed(3) + ')';
+    return rgba(Math.round(rgb[0] + (255 - rgb[0]) * wh), Math.round(rgb[1] + (255 - rgb[1]) * wh), Math.round(rgb[2] + (255 - rgb[2]) * wh), a);
   }
-  function acc(a){ return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + a.toFixed(3) + ')'; }
+  function acc(a){ return rgba(rgb[0], rgb[1], rgb[2], a); }
+  function rgba(r, g, b, a){ return ctx.gl ? [r, g, b, a] : 'rgba(' + r + ',' + g + ',' + b + ',' + a.toFixed(3) + ')'; }   // numbers save the graphics chip's side reading a text
 
   // ---- the shape the bars stand on: a point along it (u from 0 to 1, the top middle first) and the way out ----
   // rect: the cover's outline, on a rounder path so the bars fan evenly round the corners; ring: a circle; row: a line
@@ -57304,7 +57574,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       var th = 2 + Math.pow(bass, 1.6) * L0 * 0.4;
       ctx.strokeStyle = acc(0.1 + bass * 0.18); ctx.lineWidth = th * 2; S.path(4 + th); ctx.stroke();
       ctx.strokeStyle = col(bass, 0.45 + bass * 0.55); ctx.lineWidth = th; S.path(4 + th / 2); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,' + (0.12 + rest * 0.6).toFixed(3) + ')'; ctx.lineWidth = 1.2;
+      ctx.strokeStyle = rgba(255, 255, 255, 0.12 + rest * 0.6); ctx.lineWidth = 1.2;
       S.path(4 + th + 7 + rest * L0 * 0.35); ctx.stroke();
       return;
     }
@@ -57350,7 +57620,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       var th = 2 + Math.pow(bass, 1.6) * maxUp * 0.5, g = ctx.createLinearGradient(0, base - th * 1.8, 0, base);
       g.addColorStop(0, acc(0)); g.addColorStop(1, col(bass, 0.4 + bass * 0.5));
       ctx.fillStyle = g; ctx.fillRect(x0 - span / 2, base - th * 1.8, span, th * 1.8);
-      ctx.strokeStyle = 'rgba(255,255,255,' + (0.12 + rest * 0.6).toFixed(3) + ')'; ctx.lineWidth = 1.2;
+      ctx.strokeStyle = rgba(255, 255, 255, 0.12 + rest * 0.6); ctx.lineWidth = 1.2;
       var y2 = base - th * 1.8 - 6 - rest * maxUp * 0.3; ctx.beginPath(); ctx.moveTo(x0 - span / 2, y2); ctx.lineTo(x0 + span / 2, y2); ctx.stroke();
       return;
     }
