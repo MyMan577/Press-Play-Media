@@ -49699,6 +49699,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (it.type === 'p-bar') out.rows = Math.round(cvNum(it.rows, 1, 8, 1));
     ['lock', 'hide'].forEach(function(k){ if (it[k]) out[k] = true; });
     if (it.group) out.group = String(it.group).replace(/\W/g, '').slice(0, 20);
+    // (before 2.12.1228 pulling the corner of these made only their box taller, sometimes taller than the screen)
+    if (/^p-(cc|vtools)$/.test(it.type) && out.h > out.w * .6){ var h1 = Math.min(42, out.w / 2); out.y += (out.h - h1) / 2; out.h = h1; }
     if (it.type === 'p-tool' && !/^[a-z]+$/.test(out.o.t || '')) return null;
     if (it.type === 'stack') out.kids = (Array.isArray(it.kids) ? it.kids : []).filter(function(k){ return k && stackable(k.type); }).map(function(k){ return { id:String(k.id || uid()).replace(/[^\w-]/g, '').slice(0, 20) || uid(), type:k.type, o:cvCleanO(k.o, k.type) }; });
     return out;
@@ -49874,14 +49876,20 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   function cvPlace(it, a, A){
     var b = cvBox(it, a, A.w, A.h), k = cvEd ? cvEd.k : 1, d = T[it.type];
     b.x += A.l; b.y += A.t;
-    if (d.fix && cvEd){ b.fx = cvEd.ox + b.x * k; b.fy = cvEd.oy + b.y * k; b.k = k; }
+    if (d.fix && cvEd){ b.fx = cvEd.ox + (b.x + b.w / 2) * k - b.w / 2; b.fy = cvEd.oy + (b.y + b.h / 2) * k - b.h / 2; b.k = k; }   // made smaller, and turned, round its own middle
     return b;
   }
   var CV_SHAPE = { square:'0', circle:'50%', squircle:'30%', leaf:'42% 8% 42% 8%', arch:'50% 50% 8% 8% / 38% 38% 8% 8%', hexagon:'0' };
-  function cvPos(b, fix){ return 'left:' + cvPx(b.fx != null ? b.fx : b.x) + ';top:' + cvPx(b.fy != null ? b.fy : b.y) + ';width:' + cvPx(b.w) + ';height:' + cvPx(b.h) + ';' + (b.k ? 'scale:' + b.k + ';transform-origin:0 0;' : ''); }
+  function cvPos(b, fix){ return 'left:' + cvPx(b.fx != null ? b.fx : b.x) + ';top:' + cvPx(b.fy != null ? b.fy : b.y) + ';width:' + cvPx(b.w) + ';height:' + cvPx(b.h) + ';' + (b.k ? 'scale:' + b.k + ';transform-origin:50% 50%;' : ''); }
   function cvWhen(it){
     if (cvEd || CV_KEEP[it.type]) return '';
     return { playing:':not(.tt-on)', paused:'.tt-on', music:'.pl-vlay', video:':not(.pl-vlay)' }[it.o.when] || '';
+  }
+  // rows of the app's own buttons (CC, the video buttons) grow with their box, as far as there is room across
+  function cvRowZoom(key, b){
+    var z = b.h / 42, n = key === 'cc' ? 2 : [].filter.call(document.querySelectorAll('#video-tools .video-tool-btn'), function(x){ return x.getClientRects().length; }).length || 8;
+    if (z > 1) z = Math.max(1, Math.min(z, b.w / (n * 42)));
+    return Math.round(Math.max(.6, z) * 100) / 100;
   }
   function cvRules(it, i, a, A){
     var d = T[it.type], o = it.o, b = cvPlace(it, a, A), z = i + 2, css = [], imp = function(s){ return s.split(';').filter(Boolean).map(function(x){ return x + '!important'; }).join(';'); };
@@ -49923,6 +49931,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       css.push(S + '{' + imp('display:block;padding:0;zoom:1;overflow:hidden;white-space:nowrap;text-align:' + al + ';font-size:' + cvPx(fs) + ';line-height:' + cvPx(b.h) + ';' + pos + rot + fx + font) + '}');
     } else {
       css.push(S + '{' + imp('display:flex;align-items:center;padding:0;' + pos + rot + fx + (key === 'vtools' ? 'justify-content:center;gap:2px;opacity:1;background:none;border:none;' : key === 'cc' ? 'justify-content:flex-end;gap:4px;' : '') + (ink ? '--accent:' + ink + ';color:' + ink + ';' : '')) + '}');
+      if (key === 'cc' || key === 'vtools') css.push(S + (key === 'cc' ? ' > *' : ' .video-tool-btn') + '{zoom:' + cvRowZoom(key, b) + '!important}');
+      if ((key === 'seek' || key === 'vol') && b.h > 34) css.push(S + ' > :is(input, svg){zoom:' + Math.min(4, Math.round(b.h / .34) / 100) + '!important}');   // a taller slider is a thicker one
     }
     if (hid) css.push(S.replace(CV_B, CV_B + hid) + '{display:none!important}');
     return css;
@@ -50170,9 +50180,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   // What you see of an item, which can be smaller than the room it has: a video inside a square cover, the icon of a
   // button, a short title. The outline goes round that. An item with a look of its own (a card, an edge) fills its room.
   function cvRaw(it){ return { x:it.x, y:it.y, w:it.w, h:it.h, r:it.r || 0 }; }
-  function cvHug(it){   // 'v' the video, 'b' a button, 't' a line of text or a row of buttons, '' the whole room
+  function cvHug(it){   // 'v' the video, 'b' a button or a row of them, 't' a line of text, '' the whole room
     var d = T[it.type], o = it.o; if (it.type === 'p-cover') return body.classList.contains('pl-vlay') && window.PPVideoFit && PPVideoFit.picAny() ? 'v' : '';
-    return o.bx || o.bd || o.sh ? '' : d.btn ? 'b' : d.txt || /^p-(vtools|cc)$/.test(it.type) ? 't' : '';
+    return o.bx || o.bd || o.sh ? '' : d.btn || /^p-(vtools|cc)$/.test(it.type) ? 'b' : d.txt ? 't' : '';
   }
   var cvSeenC = {};
   function cvSeen(it){
@@ -50183,7 +50193,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (!c || c.key !== key){
       if (it.r) e.style.setProperty('rotate', 'none', 'important');   // measured straight, turned again at once
       var b = e.getBoundingClientRect(), x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, add = function(q){ if (q.width < 1 || q.height < 1) return; x0 = Math.min(x0, q.left); y0 = Math.min(y0, q.top); x1 = Math.max(x1, q.right); y1 = Math.max(y1, q.bottom); };
-      e.querySelectorAll('svg').forEach(function(v){ add(v.getBoundingClientRect()); });
+      e.querySelectorAll(it.type === 'p-cc' ? 'button' : 'svg').forEach(function(v){ add(v.getBoundingClientRect()); });
       if (it.type !== 'p-vtools'){ var tw = document.createTreeWalker(e, 4), n, rg = document.createRange(); while ((n = tw.nextNode())) if (n.data.trim()){ rg.selectNodeContents(n); [].forEach.call(rg.getClientRects(), add); } }
       if (it.r) e.style.removeProperty('rotate');
       x0 = Math.max(x0, b.left); y0 = Math.max(y0, b.top); x1 = Math.min(x1, b.right); y1 = Math.min(y1, b.bottom);
