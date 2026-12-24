@@ -57596,10 +57596,11 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   body #art-glass#art-glass > .art-behind{ filter:saturate(1.5); }
   #art-glass#art-glass:not(.back) > .art-behind{ display:none !important; }
   body #art-glass#art-glass > .art-behind.ab-frost{ filter:blur(26px) saturate(1.5); }
-  /* a gradient of your own as background: the same, with its look copied over */
-  body #art-glass#art-glass > .art-own{ display:none; position:fixed; pointer-events:none; filter:saturate(1.5); }
-  body #art-glass#art-glass > .art-own.ab-frost{ filter:blur(26px) saturate(1.5); }
-  #art-glass.own-bg > .art-own.art-own{ display:block !important; }
+  /* a background of your own (a gradient or a picture): its piece behind the panel, with mirror pictures round it */
+  #art-glass > .art-own{ display:none; position:absolute; inset:-80px; overflow:hidden; pointer-events:none; filter:blur(26px) saturate(1.5); }
+  #art-glass.own-bg > .art-own{ display:block; }
+  .art-own > i{ position:absolute; overflow:hidden; display:block; }
+  .art-own > i > b{ position:absolute; display:block; }
   #art-glass > canvas{ position:absolute; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col::after{ display:none; }
   body.player-layout.player-layout[data-pl-player]:not(.pl-video)[data-lsa-base="art"][data-lsa-art-dock="none"] #controls-col{ padding-top:6px; }
@@ -57674,7 +57675,8 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   // the same backdrop once more, frosted, for inside the panel (see glass() below)
   var gls = document.createElement('div'); gls.id = 'art-glass'; gls.setAttribute('aria-hidden', 'true');
   var bds = [0, 1].map(function(k){ var c = bd.cloneNode(true); c.removeAttribute('id'); c.className = 'art-behind' + (k ? ' ab-frost' : ''); gls.appendChild(c); return c; });
-  var ows = [0, 1].map(function(k){ var c = document.createElement('div'); c.className = 'art-own' + (k ? ' ab-frost' : ''); gls.appendChild(c); return c; });
+  var own = document.createElement('div'), ows = []; own.className = 'art-own'; gls.appendChild(own);       // nine boxes: the panel's piece of a background of your own, and its mirror pictures round it
+  for (var oi = 0; oi < 9; oi++){ var ob = document.createElement('i'); ob.appendChild(document.createElement('b')); own.appendChild(ob); ows.push(ob); }
   var pcv = document.createElement('canvas'); gls.appendChild(pcv);
   var on = function(){ var m = body.getAttribute('data-lsa-mode'); return !!m && m !== 'classic'; };   // every layout but Disc uses the cover's colors
   var shown = function(){ return body.getAttribute('data-lsa-base') === 'art' && body.hasAttribute('data-pl-player') && !body.classList.contains('pl-video'); };
@@ -57741,8 +57743,8 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   // color too, so it is worked out here once and the frosting is left out (body[data-glass="flat"] with --glass-c, see
   // pp-layout-art.css). With the player's own backdrop behind it (the
   // blurred cover, its colors) or the glow that beats, the panel shows a copy that was frosted once and kept
-  // (body[data-glass="copy"], #art-glass). With anything else behind it (a picture of
-  // your own, a gradient that moves) it stays.
+  // (body[data-glass="copy"], #art-glass). With anything else behind it (a
+  // background that moves) it stays.
   var glassT = 0, glassT2 = 0;
   function hit(a, b){ return a.width > 1 && b.width > 1 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }
   // the one color behind the panel, or null
@@ -57787,8 +57789,8 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     var c = plainBehind(); if (c) gls.classList.remove('own-bg');
     return c ? 'rgb(' + richer(c, 1.5).map(Math.round).join(',') + ')' : ownBg() ? 'none' : null;
   }
-  // A gradient of your own behind the panel, standing still: its look is copied onto the two .art-own boxes. Not a picture:
-  // its details would show at the screen's edge, where the kept frosting fades out.
+  // A gradient or picture of your own behind the panel, standing still: the piece behind the panel is copied into .art-own,
+  // with its mirror pictures round it, because that is what the live frosting blurs at the panel's edges
   var LOOK = ['backgroundImage', 'backgroundColor', 'backgroundSize', 'backgroundPosition', 'backgroundRepeat', 'backgroundOrigin', 'backgroundClip'];
   function ownBg(){
     var plain = /^(none|normal)$/, e = document.getElementById('main'), c;
@@ -57798,16 +57800,17 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       if (c.backgroundImage !== 'none') break;
       if (!/, 0\)$/.test(c.backgroundColor)) return false;
     }
-    if (!e || /url\(/.test(c.backgroundImage) || c.animationName !== 'none' || c.transitionDuration !== '0s' && e.classList.contains('ppxp-anim-bg') || /fixed|local/.test(c.backgroundAttachment) || c.filter !== 'none' || +c.opacity !== 1) return false;
-    var r = (e === body ? document.documentElement : e).getBoundingClientRect(), m = gls.parentNode ? 1 : 0;
-    ows.forEach(function(o){
-      LOOK.forEach(function(k){ if (o['_' + k] !== c[k]) o.style[k] = o['_' + k] = c[k]; });
-      o.style.left = r.left + 'px'; o.style.top = r.top + 'px'; o.style.width = r.width + 'px'; o.style.height = r.height + 'px';
+    if (!e || c.animationName !== 'none' || c.transitionDuration !== '0s' && e.classList.contains('ppxp-anim-bg') || /fixed|local/.test(c.backgroundAttachment) || c.filter !== 'none' || +c.opacity !== 1) return false;
+    var r = (e === body ? document.documentElement : e).getBoundingClientRect(), p = document.getElementById('controls-col').getBoundingClientRect(), M = 80;
+    ows.forEach(function(o, n){
+      var i = n % 3 - 1, j = (n / 3 | 0) - 1, k = o.firstChild, q = o.style, w = k.style;
+      LOOK.forEach(function(x){ if (k['_' + x] !== c[x]) w[x] = k['_' + x] = c[x]; });
+      // the mirror pictures only as far as the blur reaches (80 px)
+      q.left = M + i * p.width + 'px'; q.top = M + j * p.height + 'px'; q.width = p.width + 'px'; q.height = p.height + 'px'; q.transform = i || j ? 'scale(' + (i ? -1 : 1) + ',' + (j ? -1 : 1) + ')' : 'none';
+      w.left = r.left - p.left + 'px'; w.top = r.top - p.top + 'px'; w.width = r.width + 'px'; w.height = r.height + 'px';
     });
     gls.classList.add('own-bg');
-    if (!m || body.getAttribute('data-glass') !== 'copy') return true;
-    var b = ows[1].getBoundingClientRect();
-    return Math.abs(r.left - b.left) + Math.abs(r.top - b.top) + Math.abs(r.width - b.width) + Math.abs(r.height - b.height) < 2;
+    return true;
   }
   function glassColour(){
     if (!body.hasAttribute('data-pl-player') || body.classList.contains('pl-video') || body.classList.contains('pl-vlay')) return null;
@@ -57841,6 +57844,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   new MutationObserver(glassSoon).observe(document.documentElement, { attributes:true, attributeFilter:['class', 'style'] });
   var mainEl = document.getElementById('main'); if (mainEl) new MutationObserver(glassSoon).observe(mainEl, { attributes:true, attributeFilter:['class', 'style'] });
   img.addEventListener('load', glassSoon);
+  if (window.ResizeObserver) new ResizeObserver(glassSoon).observe(document.getElementById('controls-col'));
   window.addEventListener('resize', glassSoon);
   window.addEventListener('ppstudio', glassSoon);
   glassSoon();
