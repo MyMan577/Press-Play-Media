@@ -10146,7 +10146,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       return row('<div class="pw-seg" data-k="' + k + '">' + def.map(function(x, i){ var on = sv ? sv === x[0] : blank ? x[0] === '' : (i === 0 && k !== 'size'); return '<button type="button" data-v="' + x[0] + '"' + (on ? ' class="on"' : '') + '>' + esc(x[1]) + '</button>'; }).join('') + '</div>'); }
     if (type === 'range'){ var r = def, val = v == null ? (r[4] != null ? r[4] : r[3] === 'all' ? 0 : r[0] === 60 ? 160 : r[0] === 4 ? 24 : 12) : v;
       return row('<div class="pw-range"><input type="range" data-k="' + k + '" data-unit="' + esc(r[3] || '') + '" min="' + (r[3] === 'all' ? 0 : r[0]) + '" max="' + r[1] + '" step="' + r[2] + '" value="' + val + '"><output>' + rangeLabel(r[3], val) + '</output></div>'); }
-    if (type === 'color'){ var pal = window.PPChoice.colours, mine = v && pal.indexOf(v.toLowerCase()) < 0;
+    if (type === 'color'){ var pal = window.PPChoice.colors, mine = v && pal.indexOf(v.toLowerCase()) < 0;
       return row('<div class="pw-dots"><button type="button" class="pw-dot-t' + (v ? '' : ' on') + '" data-clear="' + k + '">Theme</button>' + pal.map(function(p){ return '<button type="button" data-dot="' + p + '" style="--dot:' + p + '" aria-label="Color ' + p + '"' + (v && v.toLowerCase() === p ? ' class="on"' : '') + '></button>'; }).join('') +
         '<label aria-label="Any color"' + (mine ? ' class="on" style="--dot:' + esc(v) + '"' : '') + '><input type="color" data-k="' + k + '" value="' + esc(v || '#6ee7d0') + '"></label></div>'); }
     if (type === 'swatch'){ var P0 = { image:svg('image') }; return row('<div class="pw-seg pw-sws' + (f[4] ? ' pw-shapes' : '') + '" data-k="' + k + '">' + def.map(function(x){ var on = (o[k] || '') === x[0]; return '<button type="button" data-v="' + x[0] + '"' + (on ? ' class="on"' : '') + '><i style="' + (f[4] ? x[2] : 'background:' + (x[2] || 'none')) + '">' + (f[4] ? '' : P0[x[0]] || '') + '</i>' + esc(x[1]) + '</button>'; }).join('') + '</div>'); }
@@ -10486,18 +10486,23 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var blob = new Blob([JSON.stringify({ kind:'press-play-layout', v:1, layout:L }, null, 1)], { type:'application/json' });
     if (window.ppSaveBlob) window.ppSaveBlob(blob, 'press-play-layout.json');
   }
+  // A layout from a file: only known widgets, their known parts and safe pictures
+  function cleanLayout(d){
+      var x = Object.assign(blank(), d);
+      var cleanO = function(o){ o = o && typeof o === 'object' ? o : {}; ['img', 'bxi'].forEach(function(k){ if (o[k] && !okImg(o[k])) delete o[k]; }); return o; };
+      Object.keys(x.zones).forEach(function(z){ x.zones[z] = (Array.isArray(x.zones[z]) ? x.zones[z] : []).filter(function(it){ return it && T[it.type] && !T[it.type].hidden; }).map(function(it){
+        var out = { id: String(it.id || uid()), type: it.type, w: W.indexOf(it.w) >= 0 ? it.w : undefined, o: cleanO(it.o) };
+        ['f', 'fs'].forEach(function(q){ var fr = frClean(it[q]); if (fr) out[q] = fr; }); if (it.hide) out.hide = true;
+        if (it.type === 'stack') out.kids = (Array.isArray(it.kids) ? it.kids : []).filter(function(k){ return k && stackable(k.type); }).map(function(k){ return { id: String(k.id || uid()), type: k.type, o: cleanO(k.o) }; });
+        return out; }); });
+      return x;
+  }
   function importLayout(file, after){
     var r = new FileReader();
     r.onload = function(){
       try {
         var d = JSON.parse(r.result); if (!d || d.kind !== 'press-play-layout' || !d.layout || d.layout.v !== 1) throw new Error('not a layout');
-        var x = Object.assign(blank(), d.layout);
-        var cleanO = function(o){ o = o && typeof o === 'object' ? o : {}; ['img', 'bxi'].forEach(function(k){ if (o[k] && !okImg(o[k])) delete o[k]; }); return o; };
-        Object.keys(x.zones).forEach(function(z){ x.zones[z] = (Array.isArray(x.zones[z]) ? x.zones[z] : []).filter(function(it){ return it && T[it.type] && !T[it.type].hidden; }).map(function(it){
-          var out = { id: String(it.id || uid()), type: it.type, w: W.indexOf(it.w) >= 0 ? it.w : undefined, o: cleanO(it.o) };
-          ['f', 'fs'].forEach(function(q){ var fr = frClean(it[q]); if (fr) out[q] = fr; }); if (it.hide) out.hide = true;
-          if (it.type === 'stack') out.kids = (Array.isArray(it.kids) ? it.kids : []).filter(function(k){ return k && stackable(k.type); }).map(function(k){ return { id: String(k.id || uid()), type: k.type, o: cleanO(k.o) }; });
-          return out; }); });
+        var x = cleanLayout(d.layout);
         remember(); L = x; save(); closePage(); refreshAll(); if (after) after(); toast('Layout loaded.');
       } catch(e){globalThis.ppCaught&&ppCaught(e); toast('That file is not a Press Play layout.'); }
     };
@@ -10529,7 +10534,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     own: function(){ return [['player', 'Widgets on the player'], ['video', 'Widgets on the video'], ['home', 'Home'], ['library', 'Library'], ['playlists', 'Playlists'], ['pendulum', 'Pendulum'], ['settings', 'Settings']].map(function(z){ return { zone:z[0], name:z[1] }; }); },
     resetZone: function(z){ if (z === 'home'){ window.PPHomeLooks.use('std'); return; } remember(); zonesOf(z).concat(z).forEach(function(k){ delete L.zones[k]; }); save(); refreshAll(); },
     resetAll: function(){ remember(); L = blank(); save(); closePage(); applyTabs(); refreshAll(); toast('Layouts are back to the default.'); },
-    exportFile: exportLayout, importFile: importLayout,
+    exportFile: exportLayout, importFile: importLayout, cleanLayout: cleanLayout, actions: function(){ return ACTIONS; },
     // The tabs for Customize > Tab bar: those on the bar in their order, then what can be added. Settings always stays.
     tabs: function(){
       var on = tabList().filter(function(t){ return !(PEND_OFF && t.type === 'page' && t.page === POMO_ID); }), has = function(f){ return on.some(f); };
