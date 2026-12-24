@@ -81,7 +81,7 @@
     const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((ex(e) - x1) * dx + (ey(e) - y1) * dy) / L2));
     return Math.hypot(ex(e) - (x1 + dx * u), ey(e) - (y1 + dy * u)) < w + (e.w || 0.9) * 0.4;
   }
-  // o: kx, ky, stun, slow, burn, freeze, res (Deep Resonance stacks), c (spark colour), big (hit-stop + shake), tick (small rapid hit)
+  // o: kx, ky, stun, slow, burn, freeze, res (Deep Resonance stacks), c (spark color), big (hit-stop + shake), tick (small rapid hit)
   function hit(e, dmg, o) {
     if (!e || e.dead) return;
     o = o || {};

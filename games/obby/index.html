@@ -3123,7 +3123,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
   
   const COSMIC_SHOP_ITEMS = [
     
-    { id:'cs_block_nebula',  icon:'🌌', name:'Nebula Block',     cost: 5,  desc:'A cosmic block skin wrapped in swirling deep-space nebula colours.', category:'block',    _comingSoon: true },
+    { id:'cs_block_nebula',  icon:'🌌', name:'Nebula Block',     cost: 5,  desc:'A cosmic block skin wrapped in swirling deep-space nebula colors.', category:'block',    _comingSoon: true },
     { id:'cs_block_void',    icon:'🕳️', name:'Void Block',       cost: 8,  desc:'A block swallowed by the void - flickering with anti-light.',         category:'block',    _comingSoon: true },
     { id:'cs_block_star',    icon:'⭐', name:'Stardust Block',    cost: 6,  desc:'Speckled with drifting stardust and faint aurora glows.',             category:'block',    _comingSoon: true },
     { id:'cs_cosm_aura',     icon:'💫', name:'Cosmic Aura',       cost: 12, desc:'A shimmering cosmic aura rings your player in purple starlight.',     category:'cosmetic', _comingSoon: true },
@@ -3546,7 +3546,7 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
       { group: '🎡 Machines', tools: [
         G('cannon', 'Barrel Cannon: hop in and it fires you the way it points. ⟳ turns it (8 ways).'), G('fan', 'Fan: blows you along. ⟳ turns it.'),
         G('ferris', 'Ferris Wheel: ride its seats.'), G('geyser', 'Geyser: throws you up when it blows.'), G('swing', 'Swing: a seat on two ropes.'), G('loop', 'Loop Lift: two platforms going round a square. ⟳ turns them the other way.'), G('drawer', 'Drawer: a shelf that slides out of the block and back. ⟳ turns it.'), G('glider', 'Glider: a wide platform that goes there and back. ⟳ turns it.'),
-        G('beatA', 'Beat Block: red and blue take turns being solid. ⟳ swaps the colour.'), G('jetpack', 'Jetpack: hold jump to fly for a moment. Comes back after 5 seconds.') ] });
+        G('beatA', 'Beat Block: red and blue take turns being solid. ⟳ swaps the color.'), G('jetpack', 'Jetpack: hold jump to fly for a moment. Comes back after 5 seconds.') ] });
   }
   const toolDefs = toolGroups.flatMap(g => g.tools);
   let selectedTool = 'solid';
@@ -4440,7 +4440,7 @@ let srEchoFrames = [];
   });
   
   window._gamePlayer    = player;
-  window._obbyPalette   = palette;   // (levels.js draws course thumbnails in the game's own colours)
+  window._obbyPalette   = palette;   // (levels.js draws course thumbnails in the game's own colors)
   window._gameEnemies   = enemies;
   window._gameKeys      = keys;
   window._gameParticles = particles;
@@ -4556,8 +4556,8 @@ let srEchoFrames = [];
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(text, x + TILE / 2, y - 8);
       ctx.fillStyle = '#c9d6ff'; ctx.fillText(text, x + TILE / 2, y - 8); ctx.restore();
     },
-    // Draw the player into another canvas, standing at its centre, performing an emote (em = { id, t }).
-    // Used by the emote wheel's live previews. Everything it touches is put back afterwards.
+    // Draw the player into another canvas, standing at its center, performing an emote (em = { id, t }).
+    // Used by the emote wheel's live previews. Everything it touches is put back afterward.
     drawPreview(c2d, w, h, em, scale) {
       const keepCtx = ctx, kcx = cam.x, kcy = cam.y;
       const F = ['x','y','vx','vy','dashDir','onGround','isDashing','hpInvuln','enemyKnockbackInvuln','isWallSliding','slashTimer','punchTimer'];
@@ -9978,7 +9978,7 @@ function resetPlayer() {
     const k = b.dataset.spawn;
     placingPoint = placingPoint === k ? null : k;
     refreshSpawnBtns();
-    setMessage(placingPoint ? `📍 Tap the map to set the ${SPAWN_PTS[k].n} spot` : 'Spawn placement cancelled');
+    setMessage(placingPoint ? `📍 Tap the map to set the ${SPAWN_PTS[k].n} spot` : 'Spawn placement canceled');
   });
   document.getElementById('spawnResetBtn').addEventListener('click', () => {
     placingPoint = null; refreshSpawnBtns();
@@ -10018,7 +10018,7 @@ function resetPlayer() {
 
   setSpawnBtn.addEventListener('click', () => {
     placingPoint = null; refreshSpawnBtns();
-    if (placingSpawn) { placingSpawn = false; setSpawnBtn.classList.remove('active'); setMessage('Spawn placement cancelled'); }
+    if (placingSpawn) { placingSpawn = false; setSpawnBtn.classList.remove('active'); setMessage('Spawn placement canceled'); }
     else { originalSpawn = {...world.spawn}; placingSpawn = true; setSpawnBtn.classList.add('active'); setMessage('🎯 Tap anywhere to set test spawn!'); }
   });
 
@@ -13502,7 +13502,7 @@ function applyTileEffect(tile) {
                    player.onGround = false;
                  }
                } else {
-                 // on the diagonal through the tile's centre: pulled onto the line, carried along it
+                 // on the diagonal through the tile's center: pulled onto the line, carried along it
                  const off = (pcx - (tile.x + 0.5)) * -zdy + (pcy - (tile.y + 0.5)) * zdx;
                  if (Math.abs(off) <= 0.45) {
                    player.x -= off * -zdy; player.y -= off * zdx;
@@ -25924,7 +25924,7 @@ function resolveCollisions(axis, dt) {
         reader.onload = (evt) => {
           try {
             const data = JSON.parse(evt.target.result);
-            if (!data || !data._version) throw new Error('Unrecognised save file');
+            if (!data || !data._version) throw new Error('Unrecognized save file');
             let count = 0;
             for (const [k, v] of Object.entries(data)) {
               if (k.startsWith('obby_')) { localStorage.setItem(k, v); count++; }
@@ -31518,7 +31518,7 @@ function resolveCollisions(axis, dt) {
     cancelBtn.addEventListener('click', () => {
       if (!srActive) return;
       cancelSpeedrun();
-      setMessage('✖ Speedrun cancelled. Nothing was saved.');
+      setMessage('✖ Speedrun canceled. Nothing was saved.');
     });
     setInterval(() => {
       const show = !!srActive;
@@ -31818,7 +31818,7 @@ function resolveCollisions(axis, dt) {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && srActive) {
       cancelSpeedrun();
-      setMessage('⏱️ Speedrun cancelled.');
+      setMessage('⏱️ Speedrun canceled.');
     }
     if (e.key === 'q' || e.key === 'Q') {
       if (srActive) cancelSpeedrun();
@@ -32168,7 +32168,7 @@ function resolveCollisions(axis, dt) {
   const CHAM_DEF = {
     id: CHAM_ID, name: 'Chroma', icon: '🦎', tier: 'retro',
     ability: 'Prism Shift',
-    desc: 'Colour-shifting lizard with FIVE different fighters in one. Press 0 / tap the gem to change form: it cancels the move you are in and makes your next move a PRISM move. 🔴 EMBER the brawler (melee): Cinder Claws, Blaze Rush, Rising Flare, Eruption; hits build Heat. 🔵 FROST the zoner (ranged): Icicle Fan, Glacier Lance, Hailstorm, Ice Wall; three chills freeze, hard hits shatter. 🟢 VENOM the trickster (grabs): Tail Whip, Tongue Lash, Acid Mortar, Vanish Strike; poison stacks, bites rupture them. 🟡 VOLT the speedster (blinks): Spark Jabs, Bolt Blink, Thunder Call, Tesla Orb; Thunder Call strikes every foe carrying Static. ⚪ LUMEN the healer (drains): Radiant Palm, Siphon Beam ♥, Halo Rise, Sanctuary ♥; hits leave Light, the ♥ moves hit AND mend you (more off a foe carrying Light). Every form has 4 more moves in the air. Hold S to charge any move. 👅 TONGUE CHAIN (K / the tongue button): yank yourself to a foe, press again to reel it in and throw it.',
+    desc: 'Color-shifting lizard with FIVE different fighters in one. Press 0 / tap the gem to change form: it cancels the move you are in and makes your next move a PRISM move. 🔴 EMBER the brawler (melee): Cinder Claws, Blaze Rush, Rising Flare, Eruption; hits build Heat. 🔵 FROST the zoner (ranged): Icicle Fan, Glacier Lance, Hailstorm, Ice Wall; three chills freeze, hard hits shatter. 🟢 VENOM the trickster (grabs): Tail Whip, Tongue Lash, Acid Mortar, Vanish Strike; poison stacks, bites rupture them. 🟡 VOLT the speedster (blinks): Spark Jabs, Bolt Blink, Thunder Call, Tesla Orb; Thunder Call strikes every foe carrying Static. ⚪ LUMEN the healer (drains): Radiant Palm, Siphon Beam ♥, Halo Rise, Sanctuary ♥; hits leave Light, the ♥ moves hit AND mend you (more off a foe carrying Light). Every form has 4 more moves in the air. Hold S to charge any move. 👅 TONGUE CHAIN (K / the tongue button): yank yourself to a foe, press again to reel it in and throw it.',
     color: '#6ee85a'
   };
 
@@ -32669,7 +32669,7 @@ function resolveCollisions(axis, dt) {
   })();
 })();
 // ===== Characters tab: swap character mid-level, from a tab at the top of the play screen =====
-// It lists every character you have (the same buttons as the character menu), greys out the ones a Character Lock
+// It lists every character you have (the same buttons as the character menu), grays out the ones a Character Lock
 // keeps out, and swaps in place (index.html window._ppSwapChar). Hidden in the builder and in Smash.
 (function () {
   'use strict';
@@ -32812,7 +32812,7 @@ function resolveCollisions(axis, dt) {
     const rightCl = [zoom, smash ? null : emote].map(shown).filter(Boolean);
     const gapL = hudR ? hudR.right + 8 : 8, gapR = rightCl.length ? Math.min(...rightCl.map(r => r.left)) - 8 : W - 8;
     if (tab) { tab.classList.remove('ct-compact'); tab.classList.toggle('ct-compact', !!tabR && gapR - gapL < tab.offsetWidth + 4 && tabR.top < (hudR ? hudR.bottom : 0)); }
-    const tabR2 = ct && ct.classList.contains('ct-open') ? null : shown(tab);   // (open: the tray drops from the top centre over everything)
+    const tabR2 = ct && ct.classList.contains('ct-open') ? null : shown(tab);   // (open: the tray drops from the top center over everything)
     if (tabR2 && ct && gapR - gapL < tabR2.width + 4 && tabR2.top < (hudR ? hudR.bottom : 60)) {
       // still no room: under the zoom buttons, on the right
       const o = origin(ct), cw = ct.offsetWidth;
@@ -35617,7 +35617,7 @@ function resolveCollisions(axis, dt) {
       },
     },
 
-    // CHROMA: puffs up as its colours cycle, snaps thin and long with a splash of colour, then wobbles
+    // CHROMA: puffs up as its colors cycle, snaps thin and long with a splash of color, then wobbles
     // like jelly as it settles.
     cb_chameleon: {
       windup: st => { const u = ease(st.u); return { sx: 1 + 0.16 * u, sy: 1 + 0.12 * u, lean: -st.d * 0.08 * u }; },
@@ -35640,7 +35640,7 @@ function resolveCollisions(axis, dt) {
   // A tap still does the normal move. Held past CHARGE_MIN, the release becomes a special picked by direction
   // (side, up, down; neutral counts as side), each built from a shape: a beam, a dash-through, a launching
   // pillar, a ground shockwave (a dive first, if you're in the air), a meteor, a vortex, lightning strikes or a
-  // volley. Charge power adds damage, reach and knockback. Each fighter has its own names, colours and style.
+  // volley. Charge power adds damage, reach and knockback. Each fighter has its own names, colors and style.
   const SOLID = new Set(['solid', 'ice', 'crumble', 'mover', 'half']);
   function blockedAt(x, y, w, h) {
     const wd = window._gameWorld; if (!wd || !wd.tiles) return false;
@@ -36510,7 +36510,7 @@ function resolveCollisions(axis, dt) {
       }
       ctx.fillStyle = 'rgba(160,255,200,' + 0.6 * st.blend + ')'; for (let i = 0; i < 4; i++) { const ph = (t * 0.6 + i / 4) % 1; ctx.beginPath(); ctx.arc(W * (0.2 + 0.6 * ((i * 0.37) % 1)), H * (1 - ph), 1.6, 0, Math.PI * 2); ctx.fill(); }
     }
-    if (st.popT > 0 && st.popT < 0.6) {   // back out: a burst of prism colours
+    if (st.popT > 0 && st.popT < 0.6) {   // back out: a burst of prism colors
       const u = st.popT / 0.6; ctx.globalAlpha = 1 - u;
       for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; ctx.fillStyle = 'hsl(' + i * 36 + ',100%,65%)'; ctx.beginPath(); ctx.arc(W / 2 + Math.cos(a) * W * (0.4 + u * 1.2), H * 0.5 + Math.sin(a) * W * (0.4 + u * 1.2), 2.5, 0, Math.PI * 2); ctx.fill(); }
       ctx.globalAlpha = 1;
@@ -36827,7 +36827,7 @@ function resolveCollisions(axis, dt) {
   const DEF = {
     id: ID, name: 'Press Play Prodigy', icon: '🎧', tier: 'pressplay',
     ability: 'EQ Kit: 3 modes x 8 moves (G / 🎛️) + THE DROP (K / 🎚️)',
-    desc: 'Press Play exclusive. Headphones, a play button on the chest and an EQ that changes everything: G / 🎛️ cycles 3 modes, each with its own 8 moves (S / ⚔️ plus a direction, ground or air) on a 128 BPM beat. 🎼 CRESCENDO: on-beat hits raise your dynamics (p to fff) for bigger, harder moves - Square Wave, Saw Slicer, Arpeggiator, Subwoofer / Sine Beam, Pitch Bend, Riser, Kick Stomp. 🔊 TITAN BASS: heavy and unshakable, on-beat moves send an aftershock on the next beat, big falls thud - Sub Punch, Tectonic Charge, Woofer Uppercut, Fault Line / Bass Bomb, Gravity Well, Sub Lift, Titan Drop. 🌊 DEEP RESONANCE: moves stack resonance, 5 stacks shatters a foe and spreads it on - Tuning Fork, Sonar Ping, Harmonic Orbit, Standing Wave / Echo Shot, Phase Shift, Overtone Lift, Shatter Dive. A full Hype meter unlocks THE DROP (K / 🎚️), flavoured by your mode. Encore: 3 jumps, 3 dashes, 4 HP.',
+    desc: 'Press Play exclusive. Headphones, a play button on the chest and an EQ that changes everything: G / 🎛️ cycles 3 modes, each with its own 8 moves (S / ⚔️ plus a direction, ground or air) on a 128 BPM beat. 🎼 CRESCENDO: on-beat hits raise your dynamics (p to fff) for bigger, harder moves - Square Wave, Saw Slicer, Arpeggiator, Subwoofer / Sine Beam, Pitch Bend, Riser, Kick Stomp. 🔊 TITAN BASS: heavy and unshakable, on-beat moves send an aftershock on the next beat, big falls thud - Sub Punch, Tectonic Charge, Woofer Uppercut, Fault Line / Bass Bomb, Gravity Well, Sub Lift, Titan Drop. 🌊 DEEP RESONANCE: moves stack resonance, 5 stacks shatters a foe and spreads it on - Tuning Fork, Sonar Ping, Harmonic Orbit, Standing Wave / Echo Shot, Phase Shift, Overtone Lift, Shatter Dive. A full Hype meter unlocks THE DROP (K / 🎚️), flavored by your mode. Encore: 3 jumps, 3 dashes, 4 HP.',
     color: '#8b5cff'
   };
   const STATS = { speed: 1.3, jump: 1.25, maxJumps: 3, maxDashes: 3, hp: 4 };
@@ -36855,10 +36855,10 @@ function resolveCollisions(axis, dt) {
     if (!isFinite(px) || !isFinite(py) || !isFinite(pw) || !isFinite(ph) || pw <= 0 || ph <= 0) return;
     const t = now2 || Date.now() / 1000;
     const cx = px + pw / 2, s = pw / 20;
-    const md = MODES[modeIdx], pal = md.pal;   // the suit takes the EQ mode's colours
+    const md = MODES[modeIdx], pal = md.pal;   // the suit takes the EQ mode's colors
     ctx.save();
     ctx.shadowBlur = 8; ctx.shadowColor = md.glow;
-    // body with a three-colour chest band
+    // body with a three-color chest band
     ctx.fillStyle = md.body;
     ctx.beginPath(); ctx.roundRect(px + pw * 0.18, py + ph * 0.4, pw * 0.64, ph * 0.42, s * 2); ctx.fill();
     ctx.shadowBlur = 0;
@@ -36880,7 +36880,7 @@ function resolveCollisions(axis, dt) {
     ctx.beginPath(); ctx.arc(cx + pw * 0.04, py + ph * 0.25, s * 1.5, 0, Math.PI * 2); ctx.arc(cx + pw * 0.16, py + ph * 0.25, s * 1.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#16121f';
     ctx.beginPath(); ctx.arc(cx + pw * 0.06, py + ph * 0.255, s * 0.75, 0, Math.PI * 2); ctx.arc(cx + pw * 0.18, py + ph * 0.255, s * 0.75, 0, Math.PI * 2); ctx.fill();
-    // black and grey headphones: band over the top, ear cup on the near side
+    // black and gray headphones: band over the top, ear cup on the near side
     ctx.lineCap = 'round';
     ctx.strokeStyle = '#15161b'; ctx.lineWidth = s * 1.8;
     ctx.beginPath(); ctx.arc(cx, py + ph * 0.27, pw * 0.31, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
@@ -36905,9 +36905,9 @@ function resolveCollisions(axis, dt) {
   // G / the 🎛️ button cycles the EQ: CRESCENDO, TITAN BASS and DEEP RESONANCE. Each mode has its own
   // 8 moves (S / ⚔️ plus a direction, on the ground or in the air) and its own mechanic:
   //   Crescendo      - on-beat streaks raise your dynamics (p .. fff): louder moves are bigger and hit harder.
-  //   Titan Bass     - heavy and unshakable (armour during moves); on-beat moves echo as an aftershock on the next beat.
-  //   Deep Resonance - moves stack resonance on foes; 5 stacks shatters a foe and spreads resonance to its neighbours.
-  // All modes share the beat and the Hype meter; a full meter unlocks THE DROP (K / 🎚️), flavoured by the mode.
+  //   Titan Bass     - heavy and unshakable (armor during moves); on-beat moves echo as an aftershock on the next beat.
+  //   Deep Resonance - moves stack resonance on foes; 5 stacks shatters a foe and spreads resonance to its neighbors.
+  // All modes share the beat and the Hype meter; a full meter unlocks THE DROP (K / 🎚️), flavored by the mode.
   // The beat is 128 BPM, or follows the song playing in Press Play (see SONG SYNC below).
   const BPM = 128, HYPE_MAX = 10, RES_MAX = 5;
   let BEAT = 60 / BPM, BEAT_WIN = 0.11;
@@ -37112,7 +37112,7 @@ function resolveCollisions(axis, dt) {
     const P = 60 / bpm;
     const k = Math.exp(-dt / 4); for (let i = 0; i < HIST_N; i++) hist[i] *= k;
     if (flux > 0) hist[Math.floor(((now / P) % 1) * HIST_N) % HIST_N] += flux;
-    // the strongest spot (smoothed over its neighbours)
+    // the strongest spot (smoothed over its neighbors)
     let pk = 0, pv = -1, tot = 0;
     for (let i = 0; i < HIST_N; i++) { const v = hist[(i + HIST_N - 1) % HIST_N] * 0.5 + hist[i] + hist[(i + 1) % HIST_N] * 0.5; tot += v; if (v > pv) { pv = v; pk = i; } }
     SYNC.conf = tot > 0 ? pv / (tot / HIST_N) : 0;
@@ -38056,7 +38056,7 @@ function resolveCollisions(axis, dt) {
     }
   }
   // THE DROP's look: an oscilloscope wave sweeping out both sides plus a ring whose edge ripples
-  // like a sine wave, in the mode's three colours, fading as it spreads.
+  // like a sine wave, in the mode's three colors, fading as it spreads.
   function synthWave(ctx, cx, cy, age, len, Rmax) {
     const k = age / len, ease = 1 - Math.pow(1 - k, 3), R = Rmax * ease, fade = 1 - k;
     const layers = [[PALETTE[0], -1.5, 0], [PALETTE[1], 0, 0.6], [PALETTE[2], 1.5, 1.2]];
@@ -38763,7 +38763,7 @@ function resolveCollisions(axis, dt) {
   const DEF = {
     id: ID, name: 'Press Play Mixtape', icon: '📼', tier: 'pressplay',
     ability: 'Tape Deck: SIDE A / RIBBON forms (G / 📼) + FAST FORWARD (K / ⏩)',
-    desc: 'Press Play exclusive. A cassette chest, black and grey headphones and a tape that does everything. G / 📼 flips the tape: SIDE A is a tape-whip fighter with 8 moves (S / ⚔️ plus a direction, ground or air). RIBBON turns S into a grappling ribbon you can shoot in all 8 directions (or drag 🎀 to aim anywhere): it swings off blocks, and a foe it hits is pulled in and held so you can throw it in any direction. Jump lets go with a fling, ↓ reels in, and fast swings kick foes. Fill the Tape meter for FAST FORWARD (K / ⏩).',
+    desc: 'Press Play exclusive. A cassette chest, black and gray headphones and a tape that does everything. G / 📼 flips the tape: SIDE A is a tape-whip fighter with 8 moves (S / ⚔️ plus a direction, ground or air). RIBBON turns S into a grappling ribbon you can shoot in all 8 directions (or drag 🎀 to aim anywhere): it swings off blocks, and a foe it hits is pulled in and held so you can throw it in any direction. Jump lets go with a fling, ↓ reels in, and fast swings kick foes. Fill the Tape meter for FAST FORWARD (K / ⏩).',
     color: '#ff5fd8'
   };
   const STATS = { speed: 1.25, jump: 1.25, maxJumps: 2, maxDashes: 2, hp: 4 };
@@ -39619,7 +39619,7 @@ function resolveCollisions(axis, dt) {
     ctx.beginPath(); ctx.arc(cx + pw * 0.04, py + ph * 0.25, s * 1.5, 0, Math.PI * 2); ctx.arc(cx + pw * 0.16, py + ph * 0.25, s * 1.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#16121f';
     ctx.beginPath(); ctx.arc(cx + pw * 0.06, py + ph * 0.255, s * 0.75, 0, Math.PI * 2); ctx.arc(cx + pw * 0.18, py + ph * 0.255, s * 0.75, 0, Math.PI * 2); ctx.fill();
-    // black and grey headphones
+    // black and gray headphones
     ctx.lineCap = 'round';
     ctx.strokeStyle = '#15161b'; ctx.lineWidth = s * 1.8;
     ctx.beginPath(); ctx.arc(cx, py + ph * 0.27, pw * 0.31, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
@@ -39628,7 +39628,7 @@ function resolveCollisions(axis, dt) {
     const hx = cx - pw * 0.1, hy = py + ph * 0.28;
     ctx.fillStyle = '#15161b'; ctx.beginPath(); ctx.ellipse(hx, hy, s * 2.4, s * 3.1, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#3a3d46'; ctx.beginPath(); ctx.ellipse(hx, hy, s * 1.4, s * 2, 0, 0, Math.PI * 2); ctx.fill();
-    // a little play triangle on the ear cup, in the form's colour
+    // a little play triangle on the ear cup, in the form's color
     ctx.fillStyle = pal[0];
     ctx.beginPath(); ctx.moveTo(hx - s * 0.6, hy - s * 0.9); ctx.lineTo(hx - s * 0.6, hy + s * 0.9); ctx.lineTo(hx + s * 0.9, hy); ctx.closePath(); ctx.fill();
     ctx.restore();
@@ -39639,7 +39639,7 @@ function resolveCollisions(axis, dt) {
     ctx.globalAlpha = 0.28 * a; ctx.strokeStyle = col; ctx.lineWidth = w * 3.2; ctx.stroke();
     ctx.globalAlpha = a; ctx.lineWidth = w; ctx.stroke();
   }
-  // a tape ribbon between two screen points: dark tape with a coloured shine, a little wave when slack
+  // a tape ribbon between two screen points: dark tape with a colored shine, a little wave when slack
   function ribbonPath(ctx, x1, y1, x2, y2, wave, ph) {
     const L = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / L, ny = (x2 - x1) / L;
     const n = Math.max(2, Math.ceil(L / 8));

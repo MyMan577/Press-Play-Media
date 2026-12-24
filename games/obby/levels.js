@@ -2,7 +2,7 @@
  *
  * - Info › Save to Levels saves the course you're building (by name: the same name replaces it). Courses live in
  *   IndexedDB (big courses don't fit well in localStorage), with localStorage as a fallback.
- * - The Levels tab is a grid of cards, each with a picture of its course drawn in the game's own colours: your
+ * - The Levels tab is a grid of cards, each with a picture of its course drawn in the game's own colors: your
  *   saved courses, then the built-in story courses. Tap one for its menu: ▶ Play, ✏️ Edit, 🗑️ Delete.
  * - ▶ Play: a short intro (the card zooms up, READY... GO!) and you're in a dedicated play screen: no sidebar, no
  *   build tools, no E to switch to build. A bar on top has the course name, a timer and deaths, and ⏸ for a

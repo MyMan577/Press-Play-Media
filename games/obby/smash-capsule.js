@@ -183,7 +183,7 @@
     previewRaf = requestAnimationFrame(loop);
   }
 
-  // ------------------------------------------------------------------ the cosmetics (screen space: X, Y = his centre, T = a tile)
+  // ------------------------------------------------------------------ the cosmetics (screen space: X, Y = his center, T = a tile)
   function fresh() { return { hist: [], fx: [], neonDash: 0, stepT: 0, boltT: 2 }; }
   const R = Math.random;
   function trigger(st, kind, P, T, t) {

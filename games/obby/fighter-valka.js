@@ -97,7 +97,7 @@
       spearHits(S, p, S.pose, f, { dmg: 6, kx: 9, ky: -6, tdmg: 7, tky: -6 }, false);
       if (q.t > 8 * P1 + 0.35) S.seq = null;
     },
-    lancer(p, dt, S, q) {   // LANCER CHARGE: spear levelled, a sprint; the first foe is skewered on the tip and carried, then flung
+    lancer(p, dt, S, q) {   // LANCER CHARGE: spear leveled, a sprint; the first foe is skewered on the tip and carried, then flung
       const f = q.f, D = 0.6;
       S.target = PO.tHit; S.rate = 50; S.selfMove = true;
       if (!q.snd) { q.snd = 1; FK.whoosh(false, true); FK.tone(220, { dur: D, vol: 0.1, type: 'sawtooth', slide: 440 }); }

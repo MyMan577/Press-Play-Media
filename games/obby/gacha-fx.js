@@ -14,7 +14,7 @@
  * 2. GachaFX.open({ rarity, kind: 'crate' | 'capsule', icon }, done): the crate or capsule drops in and opens, and
  *    HOW it opens depends on the rarity of what is inside: a common one just pops; a rare one shakes and rings
  *    blue; epic shakes harder, turns purple and throws light rays; legendary fakes you out (blue, then GOLD),
- *    shakes the screen and showers coins; mythic and up go dark, crack, flare through every colour and blow out
+ *    shakes the screen and showers coins; mythic and up go dark, crack, flare through every color and blow out
  *    in a shockwave. Tap to skip. `done` runs after.
  *
  * 3. GachaFX.showcase(char, opts): a new CHARACTER gets its own rounded-square window in the middle of the screen,
@@ -129,7 +129,7 @@
     const parts = [], rays = rank >= 2, shower = rank >= 3;
     let burstDone = false, finished = false, lastShake = -1, t0 = performance.now();
     const fakeR = P.fake ? rar(P.fake) : null;
-    function colAt(t) {   // the glow: the fake-out colour first, then the real one
+    function colAt(t) {   // the glow: the fake-out color first, then the real one
       if (fakeR && t < tShake + 0.05 && R.rank > fakeR.rank) return t < tDrop + (tShake - tDrop) * 0.55 ? fakeR.c : R.c;
       return R.c;
     }
@@ -180,7 +180,7 @@
     function drawCapsule(x, y, s, glow, crack, split) {
       ctx.save(); ctx.translate(x, y);
       ctx.shadowBlur = 30 + glow * 50; ctx.shadowColor = colAtNow;
-      // bottom half (white), top half (the glow colour, see-through)
+      // bottom half (white), top half (the glow color, see-through)
       ctx.fillStyle = '#f2f2f6'; ctx.beginPath(); ctx.arc(0, split, s, 0, Math.PI); ctx.closePath(); ctx.fill();
       ctx.shadowBlur = 0;
       const g = ctx.createRadialGradient(-s * 0.35, -s * 0.45 - split, s * 0.1, 0, -split, s);
@@ -204,7 +204,7 @@
       if (finished) return;
       colAtNow = colAt(t);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      // background: darker and with a vignette for the big ones; the rarity colour floods in at the burst
+      // background: darker and with a vignette for the big ones; the rarity color floods in at the burst
       ctx.fillStyle = P.dark ? '#020107' : '#07060f'; ctx.fillRect(0, 0, W, H);
       const cx = W / 2, cy = H * 0.5, s = Math.min(W, H) * 0.14;
       const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.7);
@@ -215,7 +215,7 @@
       let shx = 0, shy = 0;
       if (rank >= 3 && burstDone && t - tBurst < 0.5) { const k = (1 - (t - tBurst) / 0.5) * (6 + rank * 3); shx = (Math.random() - 0.5) * k; shy = (Math.random() - 0.5) * k; }
       ctx.translate(shx, shy);
-      // light rays (epic+), spinning; every colour for mythic+
+      // light rays (epic+), spinning; every color for mythic+
       if (rays && t > tDrop) {
         const k = burstDone ? Math.max(0, 1 - (t - tBurst) / (tEnd - tBurst)) : Math.min(1, (t - tDrop) / (tShake - tDrop)) * 0.6;
         const n = 8 + rank * 2;
@@ -260,7 +260,7 @@
         if (rank >= 4) { const g = ctx.createLinearGradient(-W * 0.3, 0, W * 0.3, 0); for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, 'hsl(' + ((i * 60 + t * 240) % 360) + ',100%,65%)'); ctx.fillStyle = g; }
         else ctx.fillStyle = R.c;
         ctx.shadowBlur = 20; ctx.shadowColor = R.c; ctx.fillText(R.name + (rank >= 3 ? '!' : ''), 0, 0); ctx.restore();
-        // a star at the centre where it opened
+        // a star at the center where it opened
         const sr = s * (0.5 + rank * 0.15) * Math.max(0, 1 - u * 0.8);
         if (sr > 1) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(u * 3); ctx.fillStyle = '#ffffff'; ctx.shadowBlur = 30; ctx.shadowColor = R.c; ctx.beginPath(); for (let i = 0; i < 16; i++) { const ang = i * Math.PI / 8, rr = i % 2 ? sr * 0.3 : sr; ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr); } ctx.closePath(); ctx.fill(); ctx.restore(); }
       }

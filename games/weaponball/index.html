@@ -3261,7 +3261,7 @@ const BALL_TYPES = [
           // Only do an opportunistic swap if there are no "lock-in worthy" enemies
           // present (i.e. enemies whose dangerous ability hasn't fired yet).
           // If a Juggernaut or Cannonball is on the field, hold the swap in reserve
-          // for when their actual threat materialises.
+          // for when their actual threat materializes.
           if (!swapped) {
             let holdingForThreat = false;
             for (const o of balls) {
@@ -4552,7 +4552,7 @@ const BALL_TYPES = [
             ctx.arc(px, py, rose.r * 0.42, 0, Math.PI*2);
             ctx.fill();
           }
-          // Centre
+          // Center
           ctx.fillStyle = '#ffff88';
           ctx.shadowColor = '#ffff44';
           ctx.shadowBlur = 8;
@@ -8241,7 +8241,7 @@ function _rjSettleAll() {
 }
 
 // Called at the top of handleBallDeath. Returns true when the death is
-// cancelled or taken over (shield/link saved it, or the final scene starts).
+// canceled or taken over (shield/link saved it, or the final scene starts).
 function _rjInterceptDeath(ball, killer) {
   // Shields and Link get a say first
   if (ball._rjLinkGroup || ball.shield > 0) {
@@ -8286,7 +8286,7 @@ function _rjGriefTick(b) {
   b.vx = 0; b.vy = 0;
   b.stunned = true; b.stunTimer = Math.max(b.stunTimer || 0, 2);
   if (b.hp < 1) b.hp = 1;
-  // The ball drains to grey and fades as the scene plays out
+  // The ball drains to gray and fades as the scene plays out
   if (!b._rjColor0) b._rjColor0 = b.color;
   const k = 1 - b._rjGrief / RJ_GRIEF_TIME;
   b.color = _rjLerpHex(b._rjColor0, '#6a6a78', k);
@@ -8334,7 +8334,7 @@ function _rjDrawSideRing(b, ctx) {
   ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 3, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
 }
-// Final scene: Romeo tips a poison vial, Juliet raises the dagger; the ball greys out.
+// Final scene: Romeo tips a poison vial, Juliet raises the dagger; the ball grays out.
 function _rjDrawGrief(b, ctx) {
   const k = 1 - b._rjGrief / RJ_GRIEF_TIME; // 0 → 1 over the scene
   const r = b.r;
@@ -8343,10 +8343,10 @@ function _rjDrawGrief(b, ctx) {
   ctx.globalAlpha = 1 - k * 0.3; ctx.font = '22px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('💔', b.x, b.y - r - 36 - k * 6);
   ctx.globalAlpha = 1;
-  // The prop sits up and to the right, and always faces the ball's centre
+  // The prop sits up and to the right, and always faces the ball's center
   const dirA = -Math.PI / 4;                       // where it comes from (up-right of the ball)
-  const ux = Math.cos(dirA), uy = Math.sin(dirA);  // unit vector from centre out to the prop
-  const aimA = Math.atan2(-uy, -ux);               // pointing back at the centre
+  const ux = Math.cos(dirA), uy = Math.sin(dirA);  // unit vector from center out to the prop
+  const aimA = Math.atan2(-uy, -ux);               // pointing back at the center
   if (b._rjRole === 'romeo') {
     // Poison vial: lifted, tilted until its mouth faces Romeo, drops fall into him
     const tilt = Math.min(1, k / 0.45);           // 0 upright → 1 fully tipped
@@ -8354,14 +8354,14 @@ function _rjDrawGrief(b, ctx) {
     const px = b.x + ux * d, py = b.y + uy * d;
     ctx.save();
     ctx.translate(px, py);
-    // Upright the mouth points up (-y); tip it round until the mouth faces the centre
+    // Upright the mouth points up (-y); tip it round until the mouth faces the center
     ctx.rotate((aimA + Math.PI / 2) * tilt);
     ctx.scale(1.5, 1.5);
     ctx.fillStyle = '#66dd66'; ctx.fillRect(-4, -4, 8, 12);
     ctx.strokeStyle = '#2a6a2a'; ctx.lineWidth = 1; ctx.strokeRect(-4, -4, 8, 12);
     ctx.fillStyle = '#ddeeff'; ctx.fillRect(-2, -9, 4, 5);
     ctx.restore();
-    // Drops from the mouth toward the centre
+    // Drops from the mouth toward the center
     if (tilt >= 1 && k < 0.9) {
       ctx.fillStyle = '#66dd66';
       for (let i = 0; i < 3; i++) {
@@ -8384,7 +8384,7 @@ function _rjDrawGrief(b, ctx) {
     const px = b.x + ux * d + shake, py = b.y + uy * d;
     ctx.save();
     ctx.translate(px, py);
-    ctx.rotate(aimA);                  // local +x now points at the centre: the blade tip leads
+    ctx.rotate(aimA);                  // local +x now points at the center: the blade tip leads
     ctx.scale(1.5, 1.5);
     ctx.fillStyle = '#e8e8f0'; ctx.strokeStyle = '#8888a0'; ctx.lineWidth = 0.8;
     ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(16, 0); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -8579,7 +8579,7 @@ function _mskSpawnCompanion(original, role) {
     ballType: null, // assigned below
   };
 
-  // Build a custom ballType inline so the companion has full behaviour hooks
+  // Build a custom ballType inline so the companion has full behavior hooks
   companion.ballType = {
     id: 'musketeers',
     onUpdate(b, enemy, tick2) {
@@ -16296,7 +16296,7 @@ function draftBotScore(typeId) {
           if (entry.counters.includes(pid)) counterBonus += 120;
         }
       }
-      // Also penalise picking things the player already counters
+      // Also penalize picking things the player already counters
       if (entry && entry.counteredBy) {
         for (const pid of playerRoster) {
           if (entry.counteredBy.includes(pid)) counterBonus -= 60;

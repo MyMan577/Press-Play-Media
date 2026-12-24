@@ -431,10 +431,10 @@ function drumChart(an, diff){
 }
 var VOC_RULE = { easy:{ min:0.14, gap:0.3, hold:0.75 }, medium:{ min:0.09, gap:0.16, hold:0.6 }, hard:{ min:0.07, gap:0.11, hold:0.5 } };
 function medianOf(a){ var b = Array.prototype.slice.call(a).sort(function(x, y){ return x - y; }), m = b.length >> 1; return b.length & 1 ? b[m] : (b[m - 1] + b[m]) / 2; }
-// Syllable starts, from the vocal stem's loudness (e, dB) and colour change (nov), one value per frame.
+// Syllable starts, from the vocal stem's loudness (e, dB) and color change (nov), one value per frame.
 // Returns two maps: dip (the loudness dips by dipDb or more below both sides, within 128 ms: marked where it rises
-// again) and col (a jump in colour, a new vowel: a peak above the pct share of the song and k spreads above its
-// half-second neighbourhood).
+// again) and col (a jump in color, a new vowel: a peak above the pct share of the song and k spreads above its
+// half-second neighborhood).
 function syllableCues(e, nov, dipDb, pct, k){
   var n = e.length, dip = new Uint8Array(n), col = new Uint8Array(n), i, j;
   for (i = 1; i < n - 1; i++) {
@@ -459,13 +459,13 @@ function syllableCues(e, nov, dipDb, pct, k){
   }
   return { dip: dip, col: col };
 }
-// Clear syllable starts: a 3 dB dip, or a clear colour jump.
+// Clear syllable starts: a 3 dB dip, or a clear color jump.
 function syllableCuts(e, nov){
   var c = syllableCues(e, nov, 3, 0.7, 0.5), n = e.length, cut = new Uint8Array(n);
   for (var i = 0; i < n; i++) cut[i] = c.dip[i] || c.col[i];
   return cut;
 }
-// Faint syllable starts, looked for only inside long notes: a small colour jump with a small dip at the same moment
+// Faint syllable starts, looked for only inside long notes: a small color jump with a small dip at the same moment
 // (within 48 ms). Vibrato makes one or the other; a new word sung on the same note makes both.
 function faintCuts(e, nov){
   var c = syllableCues(e, nov, 1, 0.3, 0), n = e.length, cut = new Uint8Array(n);
@@ -718,7 +718,7 @@ var G = null;            // the running game
 var WIN = { perfect:0.05, great:0.095, ok:0.14 }, PTS = { perfect:100, great:70, ok:40 };
 var LEAD = 2.4;          // seconds of notes falling before the music starts
 var LANE_COL = { drums:['#ff8a3d','#ff3d6e','#ffd23d','#3db6ff'], vocals:['#ff4fd8','#b26bff','#5c7cff','#22d3ee'], piano:['#3d7bff','#3dd6ff','#a0f0ff','#9d7bff'], bass:['#1fbf5b','#5cff8a','#c6ff4f','#ffe24f'], guitar:['#ff5c5c','#ff8a3d','#ffd23d','#ff3d9a'], other:['#b8b8d8','#8b9cff','#d8b8ff','#9fe8ff'], lead:['#ff4fd8','#b26bff','#5c7cff','#22d3ee'], backing:['#ff8ad8','#c99bff','#8ca0ff','#7ae6f5'], male:['#5c7cff','#22d3ee','#b26bff','#ff4fd8'], female:['#ff4fd8','#ff8ad8','#b26bff','#22d3ee'], kick:['#ff8a3d','#ff3d6e','#ffd23d','#3db6ff'], snare:['#ff3d6e','#ff8a3d','#ffd23d','#3db6ff'], cymbals:['#ffd23d','#3db6ff','#ff8a3d','#ff3d6e'], toms:['#3db6ff','#ff8a3d','#ff3d6e','#ffd23d'], inst:['#ffb13d','#ff6f3d','#ffe07a','#ff3d9a'], mix:['#ff4fd8','#8b5cff','#3dd6ff','#5cff8a'] };
-var MIX_COL = { drums:'#ff8a3d', vocals:'#ff4fd8', piano:'#3dd6ff', bass:'#5cff8a', guitar:'#ff5c5c', other:'#d8d8ea', inst:'#ffb13d', lead:'#ff4fd8', backing:'#c99bff', male:'#5c7cff', female:'#ff8ad8', kick:'#ff8a3d', snare:'#ff3d6e', cymbals:'#ffd23d', toms:'#3db6ff' };   // in a mix each part's notes keep one colour
+var MIX_COL = { drums:'#ff8a3d', vocals:'#ff4fd8', piano:'#3dd6ff', bass:'#5cff8a', guitar:'#ff5c5c', other:'#d8d8ea', inst:'#ffb13d', lead:'#ff4fd8', backing:'#c99bff', male:'#5c7cff', female:'#ff8ad8', kick:'#ff8a3d', snare:'#ff3d6e', cymbals:'#ffd23d', toms:'#3db6ff' };   // in a mix each part's notes keep one color
 
 async function start(){
   var song = cur.song, part = S.part;
@@ -816,7 +816,7 @@ function addSpecials(notes, seedText){
     if (r < 0.05) { if (specOn('dbl')) n.sp = 'dbl'; }
     else if (r < 0.07 && n.t - lastBoost > 25) { if (specOn('boost')) { n.sp = 'boost'; lastBoost = n.t; } }
     else if (r < 0.07 + 0.04 * hard) { if (specOn('ghost')) n.sp = 'ghost'; }
-    else if (r < 0.07 + 0.09 * hard && specOn('switch')) {                 // switch: from a neighbouring lane that is free on the way down
+    else if (r < 0.07 + 0.09 * hard && specOn('switch')) {                 // switch: from a neighboring lane that is free on the way down
       var from = n.lane + (rnd() < 0.5 ? -1 : 1); if (from < 0 || from > 3) from = n.lane * 2 - from;
       if (!near(n.t - 0.6, from, 0.6) && !near(n.t, from, 0.25)) { n.sp = 'switch'; n.from = from; }
     }
@@ -1070,7 +1070,7 @@ function hud(t){
   var cd = $('count');
   if (t < 0) { var k = Math.ceil(-t); cd.textContent = k <= 3 ? k : ''; } else if (cd.textContent) cd.textContent = '';
 }
-// multiplier colours: the rails and the combo meter change colour at ×2, ×3, ×4
+// multiplier colors: the rails and the combo meter change color at ×2, ×3, ×4
 var TIER = ['#8b5cff', '#22d3ee', '#ffd23d', '#ff4fd8'];
 // 1 on a downbeat (the first beat of a bar), fading out over the next 0.4 s
 function beatPulse(t){
@@ -1139,7 +1139,7 @@ function draw(t){
     lg.addColorStop(0, 'rgba(200,190,255,0)'); lg.addColorStop(1, 'rgba(200,190,255,' + (B ? 0.4 : 0.16) + ')'); cx.strokeStyle = lg;
     cx.beginPath(); cx.moveTo(u.x, u.y); cx.lineTo(v.x, v.y); cx.stroke();
   }
-  // glowing side rails in the multiplier's colour
+  // glowing side rails in the multiplier's color
   [0, 4].forEach(function(x){
     var u = proj(L, FAR, x), v = proj(L, NEAR, x);
     (B ? [[16, 0.12], [7, 0.32], [2.5, 1]] : [[9, 0.08], [4, 0.22], [1.6, 0.95]]).forEach(function(w){
@@ -1175,7 +1175,7 @@ function draw(t){
         var sx2 = slideX(n, t); cx.globalCompositeOperation = 'lighter';
         bar(L, sx2, sx2 + 1, 0, laneW(L) * barH()); cx.fillStyle = hexA(cc, 0.55); cx.fill(); cx.globalCompositeOperation = 'source-over';
       }
-    } else if (n.end && !n.holdOk) {                                    // hold trail: lit while held, grey once dropped
+    } else if (n.end && !n.holdOk) {                                    // hold trail: lit while held, gray once dropped
       var ze = Math.min(1, (n.end - t) / G.lookahead); if (ze <= 0) continue;
       var zs = n.held ? 0 : zh, grey = n.res === 'miss' || n.dropped;
       var hp = proj(L, zs, n.lane), zb = zAtY(L, hp.y - laneW(L) * barH() * hp.s);     // from the back edge of the note (or target)
@@ -1209,7 +1209,7 @@ function draw(t){
   meter(L, tier);
   drawText(L.hitY - (L.hitY - L.farY) * 0.42, '#fff');
 }
-// The combo meter, at the right of the highway: fills over ten notes, then the multiplier goes up and it changes colour.
+// The combo meter, at the right of the highway: fills over ten notes, then the multiplier goes up and it changes color.
 function meter(L, tier){
   var m = mult(), f = m >= 4 ? 1 : (G.combo % 10) / 10, h = Math.min(200, H * 0.26), w = 8, x = W - 14 - w / 2, y1 = L.hitY - 12, y0 = y1 - h;
   cx.fillStyle = 'rgba(255,255,255,0.08)'; roundRect(x - w / 2, y0, w, h, w / 2); cx.fill();
@@ -1239,7 +1239,7 @@ function laneW(L){ return L.botW / 4; }
 // Notes and targets are the same bar: border to border across the lane, BAR_H thick (as a share of the lane's width).
 var BAR_H = 0.08;
 function barH(){ return G && G.basic ? 0.13 : BAR_H; }          // the neon look: bigger notes (targets grow with them)
-// A lane target: a coloured frame, filled while pressed or just hit.
+// A lane target: a colored frame, filled while pressed or just hit.
 function target(L, ln, c, pressed, hit){
   var k = Math.max(pressed ? 0.8 : 0, hit);
   bar(L, ln, ln + 1, 0, laneW(L) * barH()); cx.fillStyle = hexA(c, (G.basic ? 0.2 : 0.22) + 0.7 * k); cx.fill();
@@ -1257,7 +1257,7 @@ function slab(L, ln, z, c, hold){
   g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, c); g.addColorStop(1, G.basic ? c : shade(c, 0.6)); cx.fillStyle = g; cx.fill();
   cx.lineWidth = G.basic ? 1.5 : 1; cx.strokeStyle = 'rgba(255,255,255,' + (G.basic ? 0.85 : 0.6) + ')'; cx.stroke();
 }
-// Special notes stand out: a pulsing halo in their colour, and a sign of their own. Double is a gold stack marked
+// Special notes stand out: a pulsing halo in their color, and a sign of their own. Double is a gold stack marked
 // x2, boost a green note with arrows, kill a red-and-black striped note with a cross, ghost a pale dashed outline,
 // switch a cyan note with an arrow to the lane it is going to.
 function mark(L, ln, z, n){

@@ -350,7 +350,7 @@
       .replace(new RegExp(`fill="${INK}"`, "g"), `fill="${GOLD}"`)
       .replace(/stroke="(#[0-9a-fA-F]{6})" stroke-width="([\d.]+)"/g, (m, c, w) => c === GOLD ? m : `stroke="${en(c)}" stroke-width="${w}"`);
   }
-  // Legendary artifacts get an ember frame and keep more of their colour.
+  // Legendary artifacts get an ember frame and keep more of their color.
   function relic(inner, cls = "", legendary = false, sleeve = null) {
     const edge = legendary ? "#F2A65A" : GOLD;
     const bg = legendary ? ["#3a2418", "#140b07", "legbg"] : ["#2a3a2c", "#0e1510", "relicbg"];
@@ -368,7 +368,7 @@
   }
 
   // ---------- vouchers: every one is the same coupon card ----------
-  // A paper coupon with a coloured sunburst window, the voucher's own emblem
+  // A paper coupon with a colored sunburst window, the voucher's own emblem
   // in it, and a perforated stub. Upgrades (tier 2) are printed on gold foil.
   // Emblems are drawn on the usual 64x64 canvas.
   const awning = (y, a, b) => [0, 1, 2, 3, 4, 5].map((i) => `<rect x="${10 + i * 7.33}" y="${y}" width="7.4" height="10" fill="${i % 2 ? b : a}"/>`).join("") +
@@ -518,7 +518,7 @@
      Each kind has its own look:
        artifact  — green baize, double gold border, filigree corners
        legendary — ember black with a burning orange border and sparks
-       arcana    — tarot: cream card, sunburst window in the item's colour,
+       arcana    — tarot: cream card, sunburst window in the item's color,
                    a Roman numeral
        star chart— night sky with scattered stars and a gold ring */
   const hashStr = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return h >>> 0; };
@@ -545,7 +545,7 @@
     prismatic: { tint: "rainbow" },
     negative: { tint: "#b9a0ff" },
   };
-  // Negative: the piece itself is drawn as a true colour negative; the
+  // Negative: the piece itself is drawn as a true color negative; the
   // sleeve over it is not.
   function negativeOf(body, id) {
     return `<defs><filter id="${id}neg" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0"/></filter></defs><g filter="url(#${id}neg)">${body}</g>`;
@@ -665,7 +665,7 @@
   /* ---------- sleeves: drawn plastic sleeves that sit over the card ----------
      Each is an SVG overlay on the card's own 62x87 canvas: a tinted, glossy
      sleeve slightly proud of the card, with its own printed pattern and a
-     labelled top lip. */
+     labeled top lip. */
   const SLEEVE_STYLE = {
     sparkler: { tint: "#FFB84D", label: "SPARKLER" },
     tithe: { tint: "#B8956A", label: "TITHE" },

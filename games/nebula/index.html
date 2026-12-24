@@ -732,13 +732,13 @@
       <div class="mode-row" id="liqDirRow"></div>
       <div class="section-head"><div class="label">Liquid palette</div></div>
       <div class="palette-row" id="liqPalRow"></div>
-      <div class="section-head"><div class="label">Colour changes with</div></div>
+      <div class="section-head"><div class="label">Color changes with</div></div>
       <div class="mode-row" id="liqColByRow"></div>
       <p class="section-note" id="liqColByNote"></p>
       <div class="section-head"><div class="label">At its peak</div></div>
       <div class="mode-row" id="liqPeakRow"></div>
       <div class="mode-row" id="liqPeakByRow"></div>
-      <p class="section-note">Where the fluid is thickest (or fastest) it turns this colour. Fire, Smoke and Lava keep their own colours.</p>
+      <p class="section-note">Where the fluid is thickest (or fastest) it turns this color. Fire, Smoke and Lava keep their own colors.</p>
       <div class="slider-group" id="grp-liquid"></div>
     </section>
 
@@ -749,9 +749,9 @@
       <div id="palEditor" hidden>
         <input id="palName" maxlength="14" placeholder="Palette name" autocomplete="off">
         <label class="pe-row"><span>Background</span><input type="color" id="palBg"></label>
-        <div class="pe-label">Particle colours</div>
+        <div class="pe-label">Particle colors</div>
         <div id="palCols"></div>
-        <button type="button" id="palAddCol">+ Add a colour</button>
+        <button type="button" id="palAddCol">+ Add a color</button>
         <div class="pe-actions"><button type="button" id="cancelCustomPaletteBtn">Cancel</button><button type="button" id="saveCustomPaletteBtn">Save</button></div>
       </div>
       <div class="section-head"><div class="label">Particles</div></div>
@@ -875,7 +875,7 @@ import * as THREE from 'three';
   // same texture at once.
   let fbos = [];
   let particleLayer = null; // this frame's particles alone, on transparent black
-  // Rendering into half-float needs WebGL2 plus a colour-buffer extension; without it the layer is 8-bit and light simply clips.
+  // Rendering into half-float needs WebGL2 plus a color-buffer extension; without it the layer is 8-bit and light simply clips.
   const hdrLayer = !!(renderer.capabilities.isWebGL2 && (renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float')));
   // Where the GPU can blend into 32-bit float, the light sums use it: half
   // float has so few digits that, with hundreds of thousands of lights, the
@@ -1203,7 +1203,7 @@ import * as THREE from 'three';
     varying vec2 vUv;
     // The particle layer holds the SUM of every streak's light (additive, in a
     // half-float target where supported). Mapping it here keeps the average
-    // colour of a crowd and rolls its brightness off smoothly, so dense areas
+    // color of a crowd and rolls its brightness off smoothly, so dense areas
     // glow brighter without flattening into a solid white blob; only very
     // dense cores drift toward white.
     uniform float uDense; // how much light a crowd must hold before it turns white; grows with the light count
@@ -1211,7 +1211,7 @@ import * as THREE from 'three';
       // Thousands of lights on one pixel can overflow the half-float layer to
       // infinity, and infinity / infinity is not a number: that showed up as
       // big flashes once the glow blur spread it. Cap the sums first.
-      // Scale all four together, so a very bright spot never changes colour
+      // Scale all four together, so a very bright spot never changes color
       // (capping each channel on its own made hues jump frame to frame).
       l = clamp(l, vec4(0.0), vec4(65000.0));
       float big = max(max(l.r, l.g), max(l.b, l.a));
@@ -1219,7 +1219,7 @@ import * as THREE from 'three';
       float A = l.a;
       if (A < 0.0005) return vec3(0.0);
       vec3 avg = l.rgb / A;
-      // Mixed colours average toward grey; push the crowd's colour back out
+      // Mixed colors average toward gray; push the crowd's color back out
       // so dense areas keep their hue.
       float lum = dot(avg, vec3(0.299, 0.587, 0.114));
       avg = clamp(mix(vec3(lum), avg, 1.7), 0.0, 1.0);
@@ -1281,7 +1281,7 @@ import * as THREE from 'three';
     varying vec2 vUv;
     // The particle layer holds the SUM of every streak's light (additive, in a
     // half-float target where supported). Mapping it here keeps the average
-    // colour of a crowd and rolls its brightness off smoothly, so dense areas
+    // color of a crowd and rolls its brightness off smoothly, so dense areas
     // glow brighter without flattening into a solid white blob; only very
     // dense cores drift toward white.
     uniform float uDense; // how much light a crowd must hold before it turns white; grows with the light count
@@ -1289,7 +1289,7 @@ import * as THREE from 'three';
       // Thousands of lights on one pixel can overflow the half-float layer to
       // infinity, and infinity / infinity is not a number: that showed up as
       // big flashes once the glow blur spread it. Cap the sums first.
-      // Scale all four together, so a very bright spot never changes colour
+      // Scale all four together, so a very bright spot never changes color
       // (capping each channel on its own made hues jump frame to frame).
       l = clamp(l, vec4(0.0), vec4(65000.0));
       float big = max(max(l.r, l.g), max(l.b, l.a));
@@ -1297,7 +1297,7 @@ import * as THREE from 'three';
       float A = l.a;
       if (A < 0.0005) return vec3(0.0);
       vec3 avg = l.rgb / A;
-      // Mixed colours average toward grey; push the crowd's colour back out
+      // Mixed colors average toward gray; push the crowd's color back out
       // so dense areas keep their hue.
       float lum = dot(avg, vec3(0.299, 0.587, 0.114));
       avg = clamp(mix(vec3(lum), avg, 1.7), 0.0, 1.0);
@@ -2092,7 +2092,7 @@ import * as THREE from 'three';
     attribute float aIndex;
     vec3 iPos; vec3 iTail; vec3 aColor; float aSize; float aAlpha; float aHeat;
     ` + GPU_HASH + `
-    // the palette as a smooth loop: 0..1 runs through every colour and back to the first
+    // the palette as a smooth loop: 0..1 runs through every color and back to the first
     vec3 paletteAt(float t) {
       float x = fract(t) * uPalN;
       int i0 = int(floor(x));
@@ -2121,10 +2121,10 @@ import * as THREE from 'three';
       float ml = length(mv);
       if (ml > uMaxStreak) mv *= uMaxStreak / ml;
       iTail = iPos - mv;
-      // Colour follows place and motion instead of being random per light:
+      // Color follows place and motion instead of being random per light:
       // a slow wash of the palette drifts across the field, and lights moving
-      // the same way lean toward the same hue, so neighbours share colours and
-      // the field shows real colour regions instead of averaging to grey.
+      // the same way lean toward the same hue, so neighbors share colors and
+      // the field shows real color regions instead of averaging to gray.
       // A small per-light offset keeps it from looking flat.
       vec2 dir2 = uWorld > 0.5 ? worldToView(V.xyz).xy : vec2(V.x, -V.y);
       float moving = clamp(length(dir2) * uHeatK * 3.0, 0.0, 1.0);
@@ -2942,7 +2942,7 @@ import * as THREE from 'three';
   // ---------- 3D physics modes (Orbit 3D, Tornado, Magnet, Fluid) ----------
   // These are the 3D cousins of Attract / Repel / Orbit: no target shapes at
   // all. Every particle has a real position and velocity in a 3D volume
-  // (wx/wy/wz, wvx/wvy/wvz; pixels, origin at the centre, y up) and only
+  // (wx/wy/wz, wvx/wvy/wvz; pixels, origin at the center, y up) and only
   // forces move it — gravity wells, twisters, magnetic
   // field lines, a swirling current. Whatever pattern shows up comes out of
   // the motion. Fingers sit on the plane through the middle of the volume
@@ -3024,7 +3024,7 @@ import * as THREE from 'three';
         const r = Math.sqrt(r2);
         const g = GM / (r2 * r);
         ax += dx * g; ay += dy * g; az += dz * g;
-        // tangential: axis x (towards finger)
+        // tangential: axis x (toward finger)
         const s = g * r * 0.32 / r;
         ax += (pt.oay * dz - pt.oaz * dy) * s;
         ay += (pt.oaz * dx - pt.oax * dz) * s;
@@ -3093,7 +3093,7 @@ import * as THREE from 'three';
       }
     } else { // Fluid
       // a slowly shifting divergence-free current (ABC flow): every particle
-      // is always moving and neighbours swirl together like smoke in water
+      // is always moving and neighbors swirl together like smoke in water
       const k = TAU / (Math.min(halfW, halfH) * 2.2);
       const p1 = T * 0.21, p2 = T * 0.17 + 1.3, p3 = T * 0.13 + 2.1;
       const fx = Math.sin(k * z + p1) + 0.6 * Math.cos(k * y + p2);
@@ -4093,7 +4093,7 @@ import * as THREE from 'three';
   let last = performance.now();
   let lastRender = last;
   // Handle of whichever requestAnimationFrame call is currently pending, so
-  // it can be explicitly cancelled when the tab is hidden (see below).
+  // it can be explicitly canceled when the tab is hidden (see below).
   let rafHandle = null;
 
   // Backgrounding the tab/app doesn't reliably stop requestAnimationFrame on
@@ -4108,7 +4108,7 @@ import * as THREE from 'three';
       pausedForVisibility = true;
       // The frame() call running when we hid always schedules its own next
       // call before returning — that pending call is never fired while
-      // hidden, but it isn't cancelled either, so it's still sitting in the
+      // hidden, but it isn't canceled either, so it's still sitting in the
       // browser's queue. Left alone, it fires alongside the fresh call we
       // schedule below on resume: two frame() calls land in the same paint,
       // back-to-back, with almost no time between them. That near-zero gap
@@ -4116,7 +4116,7 @@ import * as THREE from 'three';
       // into the hundreds), and the extra unbudgeted work trips the quality
       // governor's "slow frame" detection on the frames that follow —
       // scaling particle count/render quality down and making the sim
-      // noticeably laggier until it slowly climbs back up. Cancelling it
+      // noticeably laggier until it slowly climbs back up. Canceling it
       // here ensures only one frame() call is ever pending at a time.
       if (rafHandle !== null) { cancelAnimationFrame(rafHandle); rafHandle = null; }
       // The visual simulation pauses to save battery, while audio is allowed
@@ -4190,7 +4190,7 @@ import * as THREE from 'three';
 
   // ---------- Liquid mode: a real fluid ----------
   // A grid fluid solver on the graphics chip (the "stable fluids" method):
-  // fingers push the fluid and pour coloured dye into it; each frame the
+  // fingers push the fluid and pour colored dye into it; each frame the
   // flow carries itself and the dye along (advection), small swirls are
   // kept alive (vorticity confinement), and a pressure solve keeps the
   // fluid from compressing, which is what makes it curl and roll like a
@@ -4272,7 +4272,7 @@ import * as THREE from 'three';
     uniform sampler2D uDye; uniform float uBright; uniform vec3 uBg; uniform int uLook;
     uniform sampler2D uVel; uniform vec2 uScreen; uniform float uCell; uniform vec3 uPalBase;
     uniform vec3 uPeak; uniform float uPeakOn, uPeakAt; uniform int uPeakBy;
-    // the peak colour takes over where the fluid is thickest (or fastest); amt is how bright col is
+    // the peak color takes over where the fluid is thickest (or fastest); amt is how bright col is
     vec3 peak(vec3 col, vec2 uv) {
       if (uPeakOn < 0.5) return col;
       float amt = max(max(col.r, col.g), col.b), p;
@@ -4285,7 +4285,7 @@ import * as THREE from 'three';
       }
       return mix(col, uPeak * amt * 1.05, p);
     }
-    // dye as Ink shows it: bright, its hue kept when colours mix, rolled off without bleaching
+    // dye as Ink shows it: bright, its hue kept when colors mix, rolled off without bleaching
     vec3 tone(vec3 c) {
       c = max(c, 0.0) * uBright * 2.2;
       float lum = dot(c, vec3(0.299, 0.587, 0.114));
@@ -4295,14 +4295,14 @@ import * as THREE from 'three';
     }
     void main() {
       if (uLook >= 5) {
-        // Pixels, Neon and Dots draw the fluid as a grid: each cell shows the dye at its centre
+        // Pixels, Neon and Dots draw the fluid as a grid: each cell shows the dye at its center
         vec2 px = vUv * uScreen;
         vec2 cell = floor(px / uCell);
         vec2 cuv = (cell + 0.5) * uCell / uScreen;
         vec3 dc = texture2D(uDye, cuv).rgb;
         vec3 col = peak(tone(dc), cuv);
         float amt = max(max(col.r, col.g), col.b);
-        vec2 q = px - (cell + 0.5) * uCell; // from the cell's centre, in pixels
+        vec2 q = px - (cell + 0.5) * uCell; // from the cell's center, in pixels
         vec3 o;
         if (uLook == 5) { // Pixels: rounded squares with a thin gap, like an LED screen
           vec2 e = abs(q) - uCell * 0.36;
@@ -4344,10 +4344,10 @@ import * as THREE from 'three';
           float wall = exp(-(d * d) / (w * w));                 // the bright glass edge
           float inside = (1.0 - smoothstep(-0.5, 0.5, d)) * 0.25;  // faintly lit inside
           float halo = exp(-max(d, 0.0) / (uCell * 0.12)) * 0.35;
-          float lit = smoothstep(0.28, 0.7, amt); // only where the colour is thick
+          float lit = smoothstep(0.28, 0.7, amt); // only where the color is thick
           vec3 hue = col / max(amt, 0.001);
           o = hue * (wall + inside + halo) * lit * (0.5 + 0.7 * amt);
-          o = mix(o, vec3(1.0), wall * smoothstep(0.75, 1.0, amt) * 0.6 * (1.0 - uPeakOn)); // the brightest tubes burn white (unless a peak colour is set)
+          o = mix(o, vec3(1.0), wall * smoothstep(0.75, 1.0, amt) * 0.6 * (1.0 - uPeakOn)); // the brightest tubes burn white (unless a peak color is set)
           o += tone(texture2D(uDye, vUv).rgb) * 0.12; // the fluid's own soft glow behind the tubes
         }
         gl_FragColor = vec4(uBg + min(o, 1.0) * (1.0 - uBg), 1.0);
@@ -4365,7 +4365,7 @@ import * as THREE from 'three';
         gl_FragColor = vec4(uBg + f * (1.0 - uBg), 1.0);
         return;
       }
-      if (uLook == 3) { // Smoke: soft grey billows, lit from above
+      if (uLook == 3) { // Smoke: soft gray billows, lit from above
         float dens = 1.0 - exp(-T * uBright * 3.0);
         vec3 sn = normalize(vec3(dx * 1.5, dy * 1.5, length(uTexel)));
         vec3 sm = vec3(0.86, 0.87, 0.9) * dens * clamp(0.55 + 0.45 * dot(sn, normalize(vec3(-0.3, 0.6, 0.75))), 0.45, 1.0);
@@ -4389,9 +4389,9 @@ import * as THREE from 'three';
         spec = 1.4 * pow(max(dot(wn, normalize(vec3(-0.35, 0.45, 1.0) + vec3(0.0, 0.0, 1.0))), 0.0), 50.0) * smoothstep(0.01, 0.12, T);
         c *= (0.7 + 0.3 * wn.z) * 0.75;
       } else c *= clamp(n.z + 0.7, 0.7, 1.0);
-      // roll off brightness without bleaching: scale the colour as a whole, so thick dye keeps its hue
+      // roll off brightness without bleaching: scale the color as a whole, so thick dye keeps its hue
       c = max(c, 0.0) * uBright * 2.2;
-      // dyes of different colours mixing drift toward grey: push the mix back toward its hue
+      // dyes of different colors mixing drift toward gray: push the mix back toward its hue
       float lum = dot(c, vec3(0.299, 0.587, 0.114));
       c = max(mix(vec3(lum), c, 1.45), 0.0);
       float m = max(max(c.r, c.g), c.b);
@@ -4444,7 +4444,7 @@ import * as THREE from 'three';
   let liqShiftRate = 0.56, liqShiftAmt = 0.4, liqCurlK = 6, liqTimeScale = 1, liqPush = 1, liqInk = 1;
   // Kinds of fluid. curl multiplies the Curls setting; velDiss is how quickly
   // motion dies away (thick fluids lose it fast); dyeDiss multiplies how quickly
-  // the colour fades (Trail); buoy lifts (heat) or sinks (water) the flow where
+  // the color fades (Trail); buoy lifts (heat) or sinks (water) the flow where
   // the dye is; pour is how a finger adds it: a stroke, a rising jet, or a spray of drops.
   const LIQ_TYPES = [
     { name: 'Ink',   look: 0, curl: 1,    velDiss: 0.1, dyeDiss: 1,    buoy: 0,    pour: 'stroke' },
@@ -4466,18 +4466,18 @@ import * as THREE from 'three';
   const LIQ_DIR_NAMES = ['Up', 'Down', 'Left', 'Right', 'Outward', 'Inward', 'Swipe', 'Spin'];
   let liqTouch = 0, liqDir = 0, liqSpread = 0.25;
   const liqTouchChips = [], liqDirChips = [];
-  // Liquid's colours. Its palette is its own pick (or follows the app's palette);
-  // liqColBy is what moves the poured colour through that palette; the peak colour
+  // Liquid's colors. Its palette is its own pick (or follows the app's palette);
+  // liqColBy is what moves the poured color through that palette; the peak color
   // takes over where the fluid is thickest or fastest.
   const LIQ_COLBY_NAMES = ['Time', 'Speed', 'Each touch', 'Finger', 'Direction', 'Place', 'Fixed'];
   const LIQ_COLBY_NOTES = [
-    'The colour flows through the palette over time. <b>Colour shift</b> sets how fast.',
-    'Slow strokes pour the first colour, fast ones the last. <b>Colour shift</b> sets how far a fast stroke reaches.',
-    'Every new touch takes the next colour. <b>Colour shift</b> adds a slow drift.',
-    'Each finger keeps its own colour. <b>Colour shift</b> adds a slow drift.',
-    'The way you swipe picks the colour, round the palette like a compass. <b>Colour shift</b> adds a slow drift.',
-    'Where you touch picks the colour, across the screen. <b>Colour shift</b> sets how many colours fit across it.',
-    'Always the palette\'s first colour.'];
+    'The color flows through the palette over time. <b>Color shift</b> sets how fast.',
+    'Slow strokes pour the first color, fast ones the last. <b>Color shift</b> sets how far a fast stroke reaches.',
+    'Every new touch takes the next color. <b>Color shift</b> adds a slow drift.',
+    'Each finger keeps its own color. <b>Color shift</b> adds a slow drift.',
+    'The way you swipe picks the color, round the palette like a compass. <b>Color shift</b> adds a slow drift.',
+    'Where you touch picks the color, across the screen. <b>Color shift</b> sets how many colors fit across it.',
+    'Always the palette\'s first color.'];
   const LIQ_PEAKBY_NAMES = ['When thick', 'When fast'];
   let liqPalKey = '', liqColBy = 0, liqPeak = 0, liqPeakBy = 0, liqPeakAt = 0.5, liqStrokeN = 0;
   const liqColByChips = [], liqPeakByChips = [];
@@ -4563,8 +4563,8 @@ import * as THREE from 'three';
     [liq.vel, liq.prs, liq.dye].forEach((p) => { renderer.setRenderTarget(p.read); renderer.setClearColor(_clearBlack, 0); renderer.clear(true, false, false); renderer.setRenderTarget(p.write); renderer.clear(true, false, false); });
     liqWasActive = false;
   }
-  // A colour from the current palette, sliding smoothly through it over time.
-  // seed counts colours: 0 is the first, 1 the second, and it wraps round.
+  // A color from the current palette, sliding smoothly through it over time.
+  // seed counts colors: 0 is the first, 1 the second, and it wraps round.
   function liqColor(seed) {
     const cols = liqPal().colors;
     if (liqColBy === 6) return colorFloat(cols[0]).slice();
@@ -4573,17 +4573,17 @@ import * as THREE from 'three';
     const a = colorFloat(cols[i0]), b = colorFloat(cols[(i0 + 1) % cols.length]);
     return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
   }
-  // The colour finger (or jet) i pours at (x, y), by the "Colour changes with" setting.
+  // The color finger (or jet) i pours at (x, y), by the "Color changes with" setting.
   // p is the pointer, if it is a finger (kept per touch for Each touch and Speed).
   function liqPourColor(i, x, y, sp, ang, p) {
     const t = performance.now() / 1000, n = liqPal().colors.length, drift = t * liqShiftRate * 0.12;
     switch (liqColBy) {
-      case 1: { // Speed: slow = first colour, fast = last; smoothed so it doesn't flicker
+      case 1: { // Speed: slow = first color, fast = last; smoothed so it doesn't flicker
         let s = Math.min(1, sp / 30);
         if (p) { const o = liqSmoothSp.get(p); s = o === undefined ? s : o + (s - o) * 0.12; liqSmoothSp.set(p, s); }
         return liqColor(Math.min(n - 1, s * (n - 1) * (0.35 + 1.3 * liqShiftAmt)));
       }
-      case 2: { // Each touch: the next colour for every new touch
+      case 2: { // Each touch: the next color for every new touch
         let k = p ? liqStrokeCol.get(p) : i;
         if (k === undefined) { k = liqStrokeN++; liqStrokeCol.set(p, k); }
         return liqColor(k + drift);
@@ -4665,7 +4665,7 @@ import * as THREE from 'three';
       liqSplatAt(x + wob * 5, y, (vx * k * 0.6 + wob * 60) * per * 0.5, (-vy * k * 0.6 + ty.up * liqPush) * per * 0.5, c, radius * ty.width);
     };
     // A steady stream from (x, y) at angle ang (screen space): a flamethrower for
-    // Fire, a hose of drops for Water, a jet of colour for the rest.
+    // Fire, a hose of drops for Water, a jet of color for the rest.
     const spray = (x, y, ang, vx, vy, i) => {
       const jit = (Math.random() - 0.5) * 2 * liqSpread + Math.sin(t * 13 + i * 2.1) * liqSpread * 0.4;
       const a = ang + jit, cx = Math.cos(a), cy = Math.sin(a);
@@ -4713,7 +4713,7 @@ import * as THREE from 'three';
         }
         continue;
       }
-      // colour poured grows with how fast the finger moves: a small swipe pours a little, a fast sweep a lot
+      // color poured grows with how fast the finger moves: a small swipe pours a little, a fast sweep a lot
       const amt = (0.003 + Math.pow(Math.min(1, sp / 30), 1.3) * 0.14) * per;
       const col = pc.map((v) => v * amt * 2.2 * liqInk * (ty.ink || 1));
       liqStir(p.x, p.y, p.vx * kF, -p.vy * kF, col, radius * (ty.look === 4 ? 1.5 : 1));
@@ -5317,15 +5317,15 @@ import * as THREE from 'three';
       apply: (v) => { liqDir = v; liqDirChips.forEach((c, i) => c.classList.toggle('active', i === v)); liqNozzlesDirty = true; } },
     { group: 'grp-liquid', key: 'liqSpread', label: 'Spread', hint: 'How wide a jet or nozzle fans out', min: 0, max: 100, step: 1, def: 25,
       apply: (v) => { liqSpread = v / 100 * 0.9; } },
-    { group: 'liqHidden', key: 'liqColBy', label: 'Colour changes with', min: 0, max: LIQ_COLBY_NAMES.length - 1, step: 1, def: 0,
+    { group: 'liqHidden', key: 'liqColBy', label: 'Color changes with', min: 0, max: LIQ_COLBY_NAMES.length - 1, step: 1, def: 0,
       apply: (v) => { liqColBy = v; liqColByChips.forEach((c, i) => c.classList.toggle('active', i === v)); const nt = document.getElementById('liqColByNote'); if (nt) nt.innerHTML = LIQ_COLBY_NOTES[v]; } },
-    { group: 'liqHidden', key: 'liqPeak', label: 'Peak colour', min: 0, max: 9, step: 1, def: 0,
+    { group: 'liqHidden', key: 'liqPeak', label: 'Peak color', min: 0, max: 9, step: 1, def: 0,
       apply: (v) => { liqPeak = v; if (typeof liqBuildPeakRow === 'function') liqBuildPeakRow(); } },
     { group: 'liqHidden', key: 'liqPeakBy', label: 'Peak when', min: 0, max: 1, step: 1, def: 0,
       apply: (v) => { liqPeakBy = v; liqPeakByChips.forEach((c, i) => c.classList.toggle('active', i === v)); } },
-    { group: 'grp-liquid', key: 'liqShift', label: 'Colour shift', hint: 'How fast or how far the colour moves through the palette (see Colour changes with)', min: 0, max: 100, step: 1, def: 40,
+    { group: 'grp-liquid', key: 'liqShift', label: 'Color shift', hint: 'How fast or how far the color moves through the palette (see Color changes with)', min: 0, max: 100, step: 1, def: 40,
       apply: (v) => { liqShiftRate = v / 100 * 1.4; liqShiftAmt = v / 100; } },
-    { group: 'grp-liquid', key: 'liqPeakAt', label: 'Peak level', hint: 'How thick or fast the fluid must be before the peak colour shows', min: 0, max: 100, step: 1, def: 50,
+    { group: 'grp-liquid', key: 'liqPeakAt', label: 'Peak level', hint: 'How thick or fast the fluid must be before the peak color shows', min: 0, max: 100, step: 1, def: 50,
       apply: (v) => { liqPeakAt = v / 100; } },
     { group: 'grp-liquid', key: 'liqCurl', label: 'Curls', hint: 'How much the fluid curls into small swirls', min: 0, max: 100, step: 1, def: 15,
       apply: (v) => { liqCurlK = v * 0.4; } },
@@ -5333,7 +5333,7 @@ import * as THREE from 'three';
       apply: (v) => { liqTimeScale = v / 100; }, fmt: pct },
     { group: 'grp-liquid', key: 'liqStrength', label: 'Strength', hint: 'How hard your finger pushes the fluid', min: 25, max: 300, step: 5, def: 100,
       apply: (v) => { liqPush = v / 100; }, fmt: pct },
-    { group: 'grp-liquid', key: 'liqInk', label: 'Ink', hint: 'How much colour each touch pours', min: 25, max: 300, step: 5, def: 100,
+    { group: 'grp-liquid', key: 'liqInk', label: 'Ink', hint: 'How much color each touch pours', min: 25, max: 300, step: 5, def: 100,
       apply: (v) => { liqInk = v / 100; }, fmt: pct },
     { group: 'grp-field', key: 'density', label: 'Particles', hint: 'How many lights are in the field', min: 0, max: 1000, step: 1, def: 2000,
       toPos: densityToPos, fromPos: densityFromPos, apply: (v) => { targetCount = v; }, fmt: (v) => v >= 10000 ? (v / 1000).toFixed(v >= 20000 ? 0 : 1) + 'k' : String(v) },
@@ -5501,7 +5501,7 @@ import * as THREE from 'three';
   // the fly by the "+ Custom" panel below) — one place that knows how to
   // turn a PALETTES entry into a clickable swatch. `beforeAddBtn` inserts
   // the new swatch just ahead of the "+" button instead of at the row's end.
-  // Switches the whole field to a palette: particles recolour, the trail buffers cut over.
+  // Switches the whole field to a palette: particles recolor, the trail buffers cut over.
   // `preview` is used by the palette editor so a half-made palette is never saved as the choice.
   function selectPalette(key, preview) {
     if (!PALETTES[key]) return;
@@ -5552,12 +5552,12 @@ import * as THREE from 'three';
     Object.keys(PALETTES).filter((k) => k !== '__draft').forEach((k) => add(k, PALETTES[k]));
     liqBuildPeakRow();
   }
-  // "At its peak" chips: Off, White, then each colour of Liquid's palette
+  // "At its peak" chips: Off, White, then each color of Liquid's palette
   function liqBuildPeakRow() {
     const row = document.getElementById('liqPeakRow');
     if (!row) return;
     const cols = liqPal().colors;
-    const names = ['Off', 'White'].concat(cols.map((c, i) => 'Colour ' + (i + 1)));
+    const names = ['Off', 'White'].concat(cols.map((c, i) => 'Color ' + (i + 1)));
     if (liqPeak >= names.length) { liqPeak = names.length - 1; settingValues.liqPeak = liqPeak; }
     row.innerHTML = '';
     names.forEach((name, i) => {
@@ -5619,7 +5619,7 @@ import * as THREE from 'three';
       inp.addEventListener('input', () => { draft.colors[i] = inp.value; previewDraft(); });
       w.appendChild(inp);
       if (draft.colors.length > 2) {
-        const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove colour');
+        const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove color');
         x.addEventListener('click', () => { draft.colors.splice(i, 1); renderDraftCols(); previewDraft(); });
         w.appendChild(x);
       }
@@ -5695,7 +5695,7 @@ import * as THREE from 'three';
 
     if (saved.mode && modeChips[saved.mode]) modeChips[saved.mode].click();
     if (saved.paletteKey && paletteSwatches[saved.paletteKey]) paletteSwatches[saved.paletteKey].click();
-    // older saves: Liquid's Colour was Palette / Rainbow / One colour
+    // older saves: Liquid's Color was Palette / Rainbow / One color
     if (saved.liqColours === 1 && saved.liqPalKey === undefined) saved.liqPalKey = 'rainbow';
     if (saved.liqColours === 2 && saved.liqColBy === undefined) saved.liqColBy = 6;
     liqSetPal(typeof saved.liqPalKey === 'string' && PALETTES[saved.liqPalKey] ? saved.liqPalKey : '', true);

@@ -330,7 +330,7 @@
       },
       tick(p, dt, S) {
         const u = S.pu; if (!u) return;
-        // automatic tasks: time in the air, distance travelled
+        // automatic tasks: time in the air, distance traveled
         if (!p.onGround) u.n.air = (u.n.air || 0) + dt;
         if (u.lastX != null) { const d = Math.abs(p.x - u.lastX); if (d < 2) u.n.dist = (u.n.dist || 0) + d; }
         u.lastX = p.x;
@@ -384,7 +384,7 @@
       draw(ctx, V, S) {
         const u = S.pu; if (!u) return;
         const T = V.T, p = V.p;
-        for (const c of u.crates) {   // a wooden tool crate with a glowing bolt badge in the form's colour, bumping up when hit
+        for (const c of u.crates) {   // a wooden tool crate with a glowing bolt badge in the form's color, bumping up when hit
           const F = spec.forms[c.form], x = V.SX(c.x), y = V.SY(c.y) - (c.bump > 0 ? Math.sin((0.25 - c.bump) / 0.25 * Math.PI) * T * 0.3 : 0) - Math.sin(V.now * 2) * 2, h = T * 0.5;
           const pop = Math.min(1, c.t / 0.25);
           ctx.save(); ctx.translate(x, y); ctx.scale(pop, pop);

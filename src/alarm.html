@@ -12,16 +12,16 @@
 <script>window.__ppAlarmPage = {};</script>
 <style>
   /* ---- No tap flash, and no accidental text selection ----
-     Android draws a grey box over anything tapped, and a long press anywhere selected text. Neither is wanted in an app.
+     Android draws a gray box over anything tapped, and a long press anywhere selected text. Neither is wanted in an app.
      Only text worth copying stays selectable: what you type, AI replies and summaries, error messages and the credits. */
   html, html *{ -webkit-tap-highlight-color:transparent; }
   body{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   input, textarea, [contenteditable]:not([contenteditable="false"]),
   .pp-selectable, .pp-selectable *,
   #ppv-chat .ch-m, .ppv-out, .ppv-out *, #ppv-sumlist-b, #ppv-sumlist-b *, .ppv-stx,
-  #errlog-status, #cutter-error, #pp-licences-text, #pp-licences-text *{
+  #errlog-status, #cutter-error, #pp-licenses-text, #pp-licenses-text *{
     -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
-  /* No browser tap highlight: Android WebView drew a grey box over whatever was pressed. Buttons have their own :active looks. */
+  /* No browser tap highlight: Android WebView drew a gray box over whatever was pressed. Buttons have their own :active looks. */
   html, html *{ -webkit-tap-highlight-color:transparent; }
   :root{
     --bg: #0c0d10;
@@ -743,7 +743,7 @@
     scrollbar-width:none;
   }
   .ph-row::-webkit-scrollbar{ display:none; }
-  .ph-row .ph-card{ flex:0 0 156px; scroll-snap-align:start; align-self:flex-start; }   /* a button centres what is in it: start at the top, so the pictures line up whatever the title length */
+  .ph-row .ph-card{ flex:0 0 156px; scroll-snap-align:start; align-self:flex-start; }   /* a button centers what is in it: start at the top, so the pictures line up whatever the title length */
   .ph-row.expanded{
     display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); overflow:visible; gap:14px 12px;
   }
@@ -1058,7 +1058,7 @@
 </style>
 <script id="pp-theme-boot">
 // Theme, first paint: puts the saved theme's CSS (built by pp-theme.js) in place before the page draws,
-// so the app never flashes the stock colours first.
+// so the app never flashes the stock colors first.
 (function(){
   try {
     var css = localStorage.getItem('ppThemeCssV1');
@@ -1257,7 +1257,7 @@
 </style>
 <style id="pp-fonts-css">
   /* Fonts for Customize > Theme and widget text, shipped in www/fonts (the phone's WebView can't be relied on to have them).
-     Latin only; a face is only read from disk when something on screen uses it. Licences: www/fonts/*-LICENSE.txt */
+     Latin only; a face is only read from disk when something on screen uses it. Licenses: www/fonts/*-LICENSE.txt */
   @font-face{ font-family:'Roboto'; font-style:normal; font-weight:100 900; font-display:swap; src:url('fonts/roboto-latin.woff2') format('woff2'); }
   @font-face{ font-family:'Roboto Condensed'; font-style:normal; font-weight:100 900; font-display:swap; src:url('fonts/roboto-condensed-latin.woff2') format('woff2'); }
   @font-face{ font-family:'Noto Serif'; font-style:normal; font-weight:100 900; font-display:swap; src:url('fonts/noto-serif-latin.woff2') format('woff2'); }
@@ -1641,7 +1641,7 @@
   .pw-sc-plain i{ background:transparent; border:1px solid var(--line); }
   .pw-shortcuts button:active i{ transform:scale(.92); }
 
-  /* ---------- every widget: more backgrounds, corners, room, text colour ---------- */
+  /* ---------- every widget: more backgrounds, corners, room, text color ---------- */
   .pw-bx-glass{ background:color-mix(in srgb, var(--bg-elev) 55%, transparent); -webkit-backdrop-filter:blur(14px) saturate(1.3); backdrop-filter:blur(14px) saturate(1.3);
     border:1px solid color-mix(in srgb, var(--text) 12%, transparent); border-radius:calc(16px*var(--ui-round,1)); padding:12px 14px; }
   .pw-bx-gradient{ background:linear-gradient(135deg, var(--pw-bxc, var(--accent)), var(--pw-bxc2, #b58cff)); color:#fff; border-radius:calc(16px*var(--ui-round,1)); padding:12px 14px; }
@@ -1954,7 +1954,7 @@
   .pw-sw-b button{ flex:1 1 auto; min-width:0; height:36px; padding:0 12px; border-radius:calc(10px*var(--ui-round,1)); border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; font-size:13px; font-weight:650; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .pw-sw-b button.on{ background:var(--accent); color:var(--on-accent, #08110f); border-color:transparent; }
   /* Battery. Bar: a battery drawn as one (body, fill and the little cap), as wide as its box allows. Ring: a ring around
-     the number. Just the number: the number. Each is centred in its box and grows with it. */
+     the number. Just the number: the number. Each is centered in its box and grows with it. */
   .pw-bat{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; width:100%; min-width:0; margin:auto 0; }
   .pw-bat-v{ font-weight:800; font-size:clamp(20px, 13cqw, 40px); line-height:1.15; font-variant-numeric:tabular-nums; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
   .pw-bat-bar{ position:relative; box-sizing:border-box; width:min(100%, 240px); height:clamp(26px, 16cqw, 46px); padding:3px; margin-right:6px;
@@ -1991,7 +1991,7 @@
     .pw-sw-b button{ padding:0 4px; font-size:12px; }
   }
 
-  /* ===== Drawing: pictures made only of CSS shapes. --dc is the drawing's colour. =====
+  /* ===== Drawing: pictures made only of CSS shapes. --dc is the drawing's color. =====
      Animations run while music plays (pw-dr-on), all the time (pw-dr-always) or never. */
   .pw-dr{ --dc:var(--accent); position:relative; width:100%; overflow:hidden; border-radius:calc(16px*var(--ui-round,1)); display:flex; align-items:center; justify-content:center; }
   .pw-dr *{ box-sizing:border-box; }
@@ -2604,7 +2604,7 @@
   .pw-tt2-lab span[hidden], .pw-tt2-lab img[hidden]{ display:none; }
   .pw-tt2-lab span svg{ width:40%; height:40%; }
   .pw-tt2-lab::after{ content:''; position:absolute; left:50%; top:50%; width:9%; height:9%; translate:-50% -50%; border-radius:50%; background:#d5d9df; box-shadow:inset 0 1px 2px rgba(0,0,0,.6); }
-  /* the arm hangs down from its pivot (top right of the record) and turns towards the middle */
+  /* the arm hangs down from its pivot (top right of the record) and turns toward the middle */
   .pw-tt2-arm{ position:absolute; left:calc(6cqmin + 86cqmin - 4cqmin); top:7%; width:12cqmin; height:66%; transform-origin:50% 6cqmin; z-index:2; cursor:grab; transition:transform .5s ease; }
   /* only the arm itself is grabbed (its box covers part of the record), with a little extra room round the thin rod */
   .pw-tt2-arm{ pointer-events:none; }
@@ -2648,8 +2648,8 @@
   .ppp[data-ph="short"], .pw-po[data-ph="short"]{ --po-c:#3ddc97; }
   .ppp[data-ph="long"], .pw-po[data-ph="long"]{ --po-c:#7cc4ff; }
   .ppd{ padding:0 var(--ph-r, 20px) 0 var(--ph-l, 20px); max-width:620px; margin:0 auto; color:var(--text); --po-c:#ff6b5e; }
-  /* Alarms take the app's own accent colour (and the theme's text-on-accent), like the rest of Press Play. The
-     Pomodoro keeps its phase colours (tomato red, break green, long-break blue): they say which phase it is. */
+  /* Alarms take the app's own accent color (and the theme's text-on-accent), like the rest of Press Play. The
+     Pomodoro keeps its phase colors (tomato red, break green, long-break blue): they say which phase it is. */
   .ppd[data-sec="alarms"]{ --po-c:var(--accent, #ffb547); --po-ink:var(--on-accent, #14100f); }
   .ppp{ color:var(--text); }
   .ppp-h{ display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:14px; }
@@ -3201,7 +3201,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   }
 
   // ---- what is not worth noting ----
-  var REFUSED = { AbortError: 1, NotAllowedError: 1 };                 // a play() cut short, something cancelled, a permission turned down
+  var REFUSED = { AbortError: 1, NotAllowedError: 1 };                 // a play() cut short, something canceled, a permission turned down
   function harmless(e, kind){
     var msg = String((e && e.message) || e || ''), name = (e && e.name) || '';
     if (!msg && !name) return true;
@@ -3562,16 +3562,16 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
 </script>
 <script id="pp-theme">
 // ===================== Theme (Settings > Customize > Theme) =====================
-// A theme is a handful of colours, a corner roundness and a font. From those this builds one <style> that sets
+// A theme is a handful of colors, a corner roundness and a font. From those this builds one <style> that sets
 // the app's CSS variables (--bg, --accent, ...), the --g-xxxxxx variables the stylesheets use in place of their
-// fixed dark greys, and --ui-round, which every border-radius is multiplied by. The CSS is also cached in
+// fixed dark grays, and --ui-round, which every border-radius is multiplied by. The CSS is also cached in
 // localStorage so pp-theme-boot.js can put it in place before first paint.
 // No theme saved = nothing is added and the app looks exactly as it always did.
 (function(){
   'use strict';
   var KEY = 'ppThemeV1', CSS_KEY = 'ppThemeCssV1', BAR_KEY = 'ppThemeBarV1', SAVED_KEY = 'ppThemeSavedV1';
   var STOCK = { bg:'#0c0d10', surface:'#16171b', line:'#232429', text:'#e8e8ea', dim:'#8b8c93', accent:'#6ee7d0', danger:'#e0667a' };
-  // Every fixed grey the stylesheets route through var(--g-xxxxxx, #xxxxxx). Keep in step with the CSS.
+  // Every fixed gray the stylesheets route through var(--g-xxxxxx, #xxxxxx). Keep in step with the CSS.
   var GREYS = ['0c0d10','101114','111216','131419','14151b','16171c','17181c','1a1b20','1c1d22','1c1e26','1d1e23',
                '1d1f26','1e1f26','22242a','23242c','2a2b31','2a2c33','2b2d35','333333'];
   // Every font but the app/phone default ships in www/fonts (see pp-fonts.css), so it shows the same on every phone.
@@ -3614,7 +3614,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     ['line',    'Lines',          'Borders and dividers'],
     ['text',    'Text',           ''],
     ['dim',     'Secondary text', 'Hints, artists, times'],
-    ['danger',  'Warning',        'Delete and error colour']
+    ['danger',  'Warning',        'Delete and error color']
   ];
 
   // Style: the shape and feel of the bars, buttons and cards. '' or a missing key means the app's own look.
@@ -3627,7 +3627,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     ['mini',      'Mini player', 'seg', [['','Normal'],['compact','Compact'],['accent','Accent'],['float','Floating']]],
     ['playShape', 'Play button shape', 'seg', [['','Circle'],['rounded','Rounded'],['square','Square']]],
     ['playFill',  'Play button fill', 'seg', [['','Standard'],['accent','Accent'],['gradient','Gradient'],['outline','Outline']]],
-    ['accent2',   'Gradient’s second colour', 'color', '#b58cff'],
+    ['accent2',   'Gradient’s second color', 'color', '#b58cff'],
     ['seek',      'Seek bar', 'seg', [['','Normal'],['thin','Thin'],['thick','Thick'],['nothumb','No knob']]],
     ['glass',     'Bars at the bottom', 'seg', [['','Glass'],['off','Solid'],['strong','Extra blur']]],
     ['depth',     'Shadows', 'seg', [['','Normal'],['flat','Flat'],['deep','Deep']]]
@@ -3679,7 +3679,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     return css.join('\n');
   }
 
-  // ---------- colour helpers ----------
+  // ---------- color helpers ----------
   function okHex(h){ return typeof h === 'string' && /^#[0-9a-f]{6}$/i.test(h); }
   function rgb(h){ var n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
   function hex(c){ return '#' + c.map(function(v){ return Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'); }).join(''); }
@@ -3719,7 +3719,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function load(){ try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } }
   function stockTheme(){ return clean({ c: STOCK }); }
 
-  // A stock grey -> the matching shade of the theme, by where its brightness sits between the stock anchors.
+  // A stock gray -> the matching shade of the theme, by where its brightness sits between the stock anchors.
   function greyMap(t){
     var A = [['#000000','#000000'], [STOCK.bg, t.c.bg], [STOCK.surface, t.c.surface], [STOCK.line, t.c.line],
              [STOCK.dim, t.c.dim], [STOCK.text, t.c.text], ['#ffffff', '#ffffff']];
@@ -3744,7 +3744,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     GREYS.forEach(function(g){ var m = map('#' + g); v.push('--g-' + g + ':' + m, '--g-' + g + '-rgb:' + rgb(m).join(',')); });
     var decl = v.join(';');
     // html[data-pp-theme] body beats body.pp-refined and the shop accent (set inline on <html>, inherited by body).
-    // Stock colours with only corners / font / style changed: leave every colour as the app has it.
+    // Stock colors with only corners / font / style changed: leave every color as the app has it.
     var css = stockColors(t) ? 'html[data-pp-theme] body{--ui-round:' + t.round + '}\n' :
               'html[data-pp-theme]{' + decl + ';background:' + c.bg + '}\n' +
               'html[data-pp-theme] body{' + decl + '}\n' +
@@ -3772,7 +3772,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     root.setAttribute('data-pp-theme', '');
     if (meta) meta.setAttribute('content', t.c.bg);
   }
-  // Slider and colour-wheel drags fire many times a frame; restyle the page at most once a frame.
+  // Slider and color-wheel drags fire many times a frame; restyle the page at most once a frame.
   function paintSoon(t){
     pending = t;
     if (!rafId) rafId = requestAnimationFrame(function(){ rafId = 0; paint(pending); });
@@ -3872,7 +3872,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
 
     panel.innerHTML =
       '<div class="ppth-h">Presets</div><div class="ppth-presets"></div>' +
-      '<div class="ppth-h">Colours</div><div class="ppth-colors"></div>' +
+      '<div class="ppth-h">Colors</div><div class="ppth-colors"></div>' +
       '<div class="ppth-row"><button type="button" class="settings-toggle-btn" id="ppth-from-accent">Build the rest from the accent</button></div>' +
       '<div class="ppth-h">Shape</div>' +
       '<div class="customize-row"><label>Corner roundness <span class="customize-range-value" id="ppth-round-v"></span></label>' +
@@ -4345,7 +4345,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     } };
   T.action = { name:'Button', icon:'bolt', kind:'box', zones:['home','page','player','video'], w:'half', desc:'Shuffle, open a page, sleep timer, games and more',
     fields:[['action','Does','action','shuffleall'],['page','Page to open','page',''],['label','Label','text',''],['sub','Second line','text',''],['icon','Icon','icon',''],
-            ['look','Look','seg',[['tile','Tile'],['pill','Pill'],['icon','Icon only'],['big','Big']]],['color','Colour','color','']],
+            ['look','Look','seg',[['tile','Tile'],['pill','Pill'],['icon','Icon only'],['big','Big']]],['color','Color','color','']],
     render:function(o){
       var a = ACTIONS[o.action] || ACTIONS.shuffleall, look = o.look || 'tile';
       var label = o.label || (o.action === 'page' && o.page ? (pageById(o.page) || {}).name || a.label : a.label);
@@ -4364,7 +4364,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     } };
   T.text = { name:'Text', icon:'text', kind:'box', zones:['home','page','player','video'], w:'full', desc:'A heading, a note, anything',
     fields:[['text','Text','textarea','Your text here'],['size','Size','seg',SIZES],['bold','Bold','toggle',false],['italic','Italic','toggle',false],
-            ['lh','Line spacing','seg',[['tight','Tight'],['','Normal'],['loose','Loose']]],['align','Align','seg',ALIGN],['color','Colour','color',''],['card','On a card','toggle',false]],
+            ['lh','Line spacing','seg',[['tight','Tight'],['','Normal'],['loose','Loose']]],['align','Align','seg',ALIGN],['color','Color','color',''],['card','On a card','toggle',false]],
     render:function(o){
       var st = okCol(o.color) ? ' style="color:' + esc(o.color) + '"' : '';
       return card(o, '<div class="pw-text pw-ts-' + (o.size || 'm') + (o.bold ? ' pw-bold' : '') + (o.italic ? ' pw-italic' : '') + (o.lh ? ' pw-lh-' + o.lh : '') + '"' + st + '>' + esc(o.text == null ? 'Your text here' : o.text).replace(/\n/g, '<br>') + '</div>');
@@ -4382,7 +4382,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     fields:[['h','Height','range',[4, 160, 4, 'px']]], render:function(o){ return '<div class="pw-space" style="height:' + (o.h || 24) + 'px"></div>'; } };
   T.divider = { name:'Line', icon:'minus', kind:'box', zones:['home','page','player'], w:'full', desc:'A thin dividing line',
     fields:[['ls','Style','seg',[['','Solid'],['dashed','Dashed'],['dotted','Dotted'],['fade','Fades out']]],['th','Thickness','range',[1, 8, 1, 'px', 1]],
-            ['len','Length','seg',[['','Full'],['m','Middle'],['s','Short']]],['color','Colour','color','']],
+            ['len','Length','seg',[['','Full'],['m','Middle'],['s','Short']]],['color','Color','color','']],
     render:function(o){
       var th = Math.max(1, Math.min(8, +o.th || 1)), c = okCol(o.color) || 'var(--r-line-strong, var(--line))';
       var bg = o.ls === 'fade' ? 'linear-gradient(90deg, transparent, ' + c + ', transparent)' : o.ls === 'dashed' || o.ls === 'dotted' ? 'none' : c;
@@ -4411,7 +4411,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       var t = A ? A.tracks() : [];
       var q = playable().filter(function(i){ return plays[t[i].dbId] && plays[t[i].dbId].count; })
         .sort(function(x, y){ return plays[t[y].dbId].count - plays[t[x].dbId].count; });
-      return trackRow(o, 'Most played', q, 'pw', function(tr){ var n = plays[tr.dbId].count; return n + ' play' + (n === 1 ? '' : 's'); }, { empty:'Play a few things and your favourites show up here.', max:12 }, c);
+      return trackRow(o, 'Most played', q, 'pw', function(tr){ var n = plays[tr.dbId].count; return n + ' play' + (n === 1 ? '' : 's'); }, { empty:'Play a few things and your favorites show up here.', max:12 }, c);
     } };
   var randomSeed = Math.random();
   T.random = { name:'Random picks', icon:'dice', kind:'block', zones:['home','page'], desc:'A fresh handful each time you open the app',
@@ -4502,10 +4502,10 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       return '<div class="ph-chips pw-shufpl"><button type="button" class="ph-chip" data-pw-act="shufpl">' + svg('shuffle') + label + '</button></div>';
     } };
 
-  // Visualiser: the same levels the player's ring uses, drawn into the widget's own canvas.
-  T.viz = { name:'Visualiser', icon:'wave', kind:'box', zones:['home','page','player','video'], w:'full', desc:'Bars that move with the music',
+  // Visualizer: the same levels the player's ring uses, drawn into the widget's own canvas.
+  T.viz = { name:'Visualizer', icon:'wave', kind:'box', zones:['home','page','player','video'], w:'full', desc:'Bars that move with the music',
     fields:[['look','Look','seg',[['bars','Bars'],['mirror','Mirror'],['line','Line'],['dots','Dots']]],['n','Bars','range',[8, 32, 4, '', 24]],
-            ['h','Height','range',[40, 320, 10, 'px', 90]],['color','Colour','color','']],
+            ['h','Height','range',[40, 320, 10, 'px', 90]],['color','Color','color','']],
     render:function(o){
       return '<div class="pw-viz" data-pw-live="viz" style="height:' + (+o.h || 90) + 'px' + (okCol(o.color) ? ';--pw-vc:' + o.color : '') + '"><canvas data-look="' + esc(o.look || 'bars') + '" data-n="' + (+o.n || 24) + '"></canvas></div>';
     },
@@ -4554,7 +4554,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
 
   // Lyrics: the line being sung (and the next one), taken from the player's own lyrics line.
   T.lyrics = { name:'Lyrics', icon:'text', kind:'box', zones:['home','page','player','video'], w:'full', desc:'The line being sung right now',
-    fields:[['next','Show the next line','toggle',true],['size','Size','seg',SIZES],['glow','Highlight the line in the accent colour','toggle',false],['align','Align','seg',ALIGN],['card','On a card','toggle',true],['hide','Hide when a song has no lyrics','toggle',false]],
+    fields:[['next','Show the next line','toggle',true],['size','Size','seg',SIZES],['glow','Highlight the line in the accent color','toggle',false],['align','Align','seg',ALIGN],['card','On a card','toggle',true],['hide','Hide when a song has no lyrics','toggle',false]],
     render:function(o){
       return card(cardOn(o), '<div class="pw-lyr pw-ts-' + (o.size || 'm') + (o.glow ? ' pw-lyr-glow' : '') + '" data-pw-live="lyrics" data-next="' + (o.next === false ? 0 : 1) + '" data-hide="' + (o.hide ? 1 : 0) + '"><div class="pw-lyr-c">♪</div><div class="pw-lyr-n"></div></div>');
     },
@@ -4974,8 +4974,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     lava:'<div class="pw-dr-lava"><i></i><i></i><i></i></div>',
     mountains:'<div class="pw-dr-mtn"><i></i><i></i><i></i><b></b></div>'
   };
-  T.drawing = { name:'Drawing', icon:'palette', kind:'box', zones:['home','page','player','video'], w:'half', desc:'A record, cassette, sunset, night sky and more, drawn in your colours',
-    fields:[['pic','Drawing','select',DRAWINGS],['h','Height','range',[60, 320, 10, 'px', 140]],['color','Colour','color',''],['move','Moves','seg',[['','While music plays'],['always','All the time'],['never','Never']]]],
+  T.drawing = { name:'Drawing', icon:'palette', kind:'box', zones:['home','page','player','video'], w:'half', desc:'A record, cassette, sunset, night sky and more, drawn in your colors',
+    fields:[['pic','Drawing','select',DRAWINGS],['h','Height','range',[60, 320, 10, 'px', 140]],['color','Color','color',''],['move','Moves','seg',[['','While music plays'],['always','All the time'],['never','Never']]]],
     render:function(o){
       var pic = DRAW_HTML[o.pic] ? o.pic : 'vinyl', col = okCol(o.color), hh = Math.max(60, Math.min(320, +o.h || 140));
       return '<div class="pw-dr pw-dr-' + pic + (o.move === 'always' ? ' pw-dr-always' : o.move === 'never' ? ' pw-dr-never' : '') + '" data-pw-live="drawing" style="height:' + hh + 'px;--h:' + hh + 'px' + (col ? ';--dc:' + col : '') + '">' + DRAW_HTML[pic] + '</div>';
@@ -4984,10 +4984,10 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
 
   // A line of your own, a different one each day (or each time, or every few seconds).
   T.rotate = { name:'Changing text', icon:'sparkle', kind:'box', zones:['home','page','player','video'], w:'full', desc:'Your own lines, a different one each day or each visit',
-    fields:[['lines','Lines (one per line)','textarea','Turn it up.\nOne more song.\nPress play on a good day.\nNew favourite incoming.'],['every','Change','seg',[['day','Each day'],['open','Each visit'],['10','Every 10 s'],['30','Every 30 s']]],
+    fields:[['lines','Lines (one per line)','textarea','Turn it up.\nOne more song.\nPress play on a good day.\nNew favorite incoming.'],['every','Change','seg',[['day','Each day'],['open','Each visit'],['10','Every 10 s'],['30','Every 30 s']]],
             ['size','Size','seg',SIZES],['italic','Italic','toggle',false],['align','Align','seg',ALIGN],['card','On a card','toggle',false]],
     render:function(o){
-      var lines = String(o.lines == null ? 'Turn it up.\nOne more song.\nPress play on a good day.\nNew favourite incoming.' : o.lines).split('\n').map(function(x){ return x.trim(); }).filter(Boolean);
+      var lines = String(o.lines == null ? 'Turn it up.\nOne more song.\nPress play on a good day.\nNew favorite incoming.' : o.lines).split('\n').map(function(x){ return x.trim(); }).filter(Boolean);
       if (!lines.length) return '<div class="pw-empty">Write some lines in this box’s settings.</div>';
       return card(o, '<div class="pw-text pw-rot pw-ts-' + (o.size || 'm') + (o.italic ? ' pw-italic' : '') + '" data-pw-live="rotate" data-every="' + esc(o.every || 'day') + '" data-lines="' + esc(JSON.stringify(lines)) + '"></div>');
     },
@@ -5014,7 +5014,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function fdOpts(el){ try { return JSON.parse(el.dataset.o || '{}') || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } }
   function fdData(it, o, keys){ var x = {}; keys.forEach(function(k){ if (o[k] != null && o[k] !== '') x[k] = o[k]; }); return ' data-id="' + esc(it ? it.id : 'x') + '" data-o="' + esc(JSON.stringify(x)) + '"'; }
   function fdBuzz(o, ms){ if (o.buzz === false || !navigator.vibrate) return; try { navigator.vibrate(ms); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
-  // Short synthesised clicks and pops (off unless switched on: some phones duck the music for any other sound).
+  // Short synthesized clicks and pops (off unless switched on: some phones duck the music for any other sound).
   var fdCtx = null;
   function fdSound(o, kind){
     if (!o.snd) return;
@@ -5123,7 +5123,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var up = function(e){ if (e.pointerId !== id) return; id = null; h.up(fdPt(f, e), e); fdWake(f.cv ? cv.parentNode : cv); };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   }
-  // Colours: the widget's colour (or the theme's accent) as numbers, and mixes of it.
+  // Colors: the widget's color (or the theme's accent) as numbers, and mixes of it.
   function rgbOf(s){
     var m = /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/.exec(s); if (m) return [m[1] * 255, m[2] * 255, m[3] * 255].map(Math.round);
     m = /rgba?\(([^)]+)\)/.exec(s); if (m){ var p = m[1].split(/[\s,\/]+/).map(parseFloat); if (p.length >= 3) return p.slice(0, 3).map(Math.round); }
@@ -5139,7 +5139,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   var SPIN_FR = { short: [0.6, 1.2], '': [0.26, 0.45], long: [0.1, 0.18] };
   T.spinner = { name:'Fidget spinner', icon:'spinner', kind:'box', zones:FZ, w:'half', desc:'Flick it and watch it go. A hard flick or the stop can play something',
     fields:[['arms','Arms','seg',[['2','2'],['','3'],['4','4'],['5','5'],['6','6']]],['look','Look','seg',[['','Classic'],['ring','Ring'],['petal','Petals']]],
-            ['spin','Spins for','seg',[['short','A moment'],['','A while'],['long','Ages']]],['h','Size','range',[100, 320, 10, 'px', 170]],['color','Colour','color',''],
+            ['spin','Spins for','seg',[['short','A moment'],['','A while'],['long','Ages']]],['h','Size','range',[100, 320, 10, 'px', 170]],['color','Color','color',''],
             ['show','In the middle','seg',faceSeg(['','Nothing'],[['count','Spins'],['rpm','Speed']])],['buzz','Vibrate','toggle',true],
             ['onspin','A hard flick does','fidact',''],['onstop','When it stops after a spin','fidact','']],
     render:function(o, c, ctx, it){
@@ -5249,7 +5249,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // ---------- Nebula (and fireflies, ripples) ----------
   var NEB_PAL = { '': ['#7b5cff', '#ff5fd8', '#5cc8ff', '#ffffff'], aurora: ['#3dffb5', '#29c7ff', '#9d6bff', '#d6fff3'], ember: ['#ff7a2e', '#ffcf4a', '#ff3d6e', '#fff1d6'], ocean: ['#2f7bff', '#2ee6d6', '#a8f0ff', '#ffffff'] };
   T.nebula = { name:'Nebula', icon:'swirl', kind:'box', zones:FZ, w:'full', desc:'A glowing cloud to swirl with your finger. Fireflies and ripples too',
-    fields:[['look','Kind','seg',[['','Nebula'],['fire','Fireflies'],['rip','Ripples']]],['pal','Colours','seg',[['','Galaxy'],['theme','Theme'],['aurora','Aurora'],['ember','Ember'],['ocean','Ocean']]],
+    fields:[['look','Kind','seg',[['','Nebula'],['fire','Fireflies'],['rip','Ripples']]],['pal','Colors','seg',[['','Galaxy'],['theme','Theme'],['aurora','Aurora'],['ember','Ember'],['ocean','Ocean']]],
             ['dens','How much','seg',[['low','Calm'],['','Normal'],['high','Busy']]],['h','Height','range',[80, 400, 10, 'px', 180]],['bg','Dark space behind it','toggle',true],
             ['music','Moves with the music','toggle',true],['show','Shows','seg',faceSeg(['','Nothing'],[['np','Now playing']])],
             ['onswirl','Swirling it does','fidact',''],['ontap2','A double-tap does','fidact','']],
@@ -5370,7 +5370,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // ---------- Pop-it ----------
   var POP_SIZE = { s: [4, 3], '': [5, 4], l: [6, 5], xl: [8, 6] };
   T.popit = { name:'Pop-it', icon:'bubbles', kind:'box', zones:FZ, w:'full', desc:'Bubbles to pop. Pop them all and it flips over, and can play something',
-    fields:[['size','Bubbles','seg',[['s','12'],['','20'],['l','30'],['xl','48']]],['pal','Colours','seg',[['','Rainbow'],['theme','Theme'],['pastel','Pastel'],['neon','Neon'],['mono','Grey']]],
+    fields:[['size','Bubbles','seg',[['s','12'],['','20'],['l','30'],['xl','48']]],['pal','Colors','seg',[['','Rainbow'],['theme','Theme'],['pastel','Pastel'],['neon','Neon'],['mono','Gray']]],
             ['shape','Shape','seg',[['','Round'],['square','Square']]],['show','Above the bubbles','seg',faceSeg(['','Nothing'],[['count','Sheets popped']])],
             ['buzz','Vibrate','toggle',true],['snd','Pop sounds','toggle',false],['ondone','Popping every bubble does','fidact','']],
     render:function(o, c, ctx, it){
@@ -5405,7 +5405,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   var SW_DO = [['','Just for fun'],['play','Play / pause'],['sound','Sound on / off'],['sleep','Sleep timer (30 min)'],['custom','Your own actions']];
   function swN(o){ return Math.max(1, Math.min(4, +o.n || 3)); }
   var swFields = [['n','How many','seg',[['1','1'],['2','2'],['','3'],['4','4']]],['look','Look','seg',[['','Toggle'],['rocker','Rocker'],['arcade','Arcade button'],['lever','Lever']]],
-                  ['color','Colour','color',''],['names','Show names','toggle',true],['buzz','Vibrate','toggle',true],['snd','Click sounds','toggle',false]];
+                  ['color','Color','color',''],['names','Show names','toggle',true],['buzz','Vibrate','toggle',true],['snd','Click sounds','toggle',false]];
   [1, 2, 3, 4].forEach(function(i){
     var shown = function(o){ return swN(o) >= i; }, custom = function(o){ return swN(o) >= i && o['d' + i] === 'custom'; };
     swFields.push(['d' + i, 'Switch ' + i + ' does', 'select', SW_DO, shown], ['l' + i, 'Switch ' + i + ' name', 'text', '', shown],
@@ -5455,7 +5455,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   T.knob = { name:'Clicky knob', icon:'knob', kind:'box', zones:FZ, w:'half', desc:'Turn it for the clicks. Or let it turn the volume, speed, track or place in the song',
     fields:[['link','Turning it changes','seg',[['','Nothing'],['vol','Volume'],['speed','Speed'],['seek','Place in song'],['track','Track']]],
             ['show','In the middle','seg',faceSeg(['','Clicks'],[['none','Nothing']]),function(o){ return !o.link; }],
-            ['step','Clicks per turn','seg',[['12','12'],['','24'],['36','36']]],['h','Size','range',[100, 320, 10, 'px', 170]],['color','Colour','color',''],['buzz','Vibrate','toggle',true],['snd','Click sounds','toggle',false]],
+            ['step','Clicks per turn','seg',[['12','12'],['','24'],['36','36']]],['h','Size','range',[100, 320, 10, 'px', 170]],['color','Color','color',''],['buzz','Vibrate','toggle',true],['snd','Click sounds','toggle',false]],
     rerender:['link'],
     render:function(o, c, ctx, it){
       var h = Math.max(100, Math.min(320, +o.h || 170));
@@ -5554,7 +5554,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   var SQ_FEEL = { '': [170, 5, 34], firm: [420, 14, 60], slime: [70, 3, 22] };
   T.squishy = { name:'Squishy', icon:'blob', kind:'box', zones:FZ, w:'half', desc:'A wobbly jelly to poke and squeeze. Squeezing it can do something',
     fields:[['show','On it','seg',[['','Cute face'],['none','Nothing']].concat(FACE, [['count','Squishes']])],['feel','Feels','seg',[['','Jelly'],['firm','Bouncy'],['slime','Slime']]],
-            ['h','Size','range',[100, 320, 10, 'px', 170]],['color','Colour','color',''],['buzz','Vibrate','toggle',true],['onsqueeze','Squeezing it (hold) does','fidact','']],
+            ['h','Size','range',[100, 320, 10, 'px', 170]],['color','Color','color',''],['buzz','Vibrate','toggle',true],['onsqueeze','Squeezing it (hold) does','fidact','']],
     render:function(o, c, ctx, it){
       var h = Math.max(100, Math.min(320, +o.h || 170));
       return fdBox(o, fdData(it, o, ['show','feel','buzz','onsqueeze']) + ' data-pw-live="squishy"><canvas></canvas><div class="pw-fd-face"></div></div>', 'pw-fd-sq', h);
@@ -5687,7 +5687,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   T.picfx = { name:'Your picture', icon:'image', kind:'box', zones:FZ, w:'half', desc:'Any picture of yours, the cover art or a drawing, to spin, boing, squish, flip or throw',
     o0:{ fx:'spin', shape:'round' }, rerender:['fx','src'],
     fields:[['src','Picture','seg',[['','Your own'],['cover','Cover art'],['drawing','A drawing']]],['img','Your picture','image','', function(o){ return !o.src; }],
-            ['pic','Drawing','select',DRAWINGS, function(o){ return o.src === 'drawing'; }],['color','Colour','color','', function(o){ return o.src === 'drawing'; }],
+            ['pic','Drawing','select',DRAWINGS, function(o){ return o.src === 'drawing'; }],['color','Color','color','', function(o){ return o.src === 'drawing'; }],
             ['h','Size','range',[80, 360, 10, 'px', 170]]].concat(fxFields(false)),
     render:function(o, c, ctx, it){
       var oo = fxOn(o) ? o : Object.assign({}, o, { fx:'spin' }), inner;
@@ -5976,7 +5976,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   var BREATHE = { '': [['in', 4], ['out', 4]], box: [['in', 4], ['hold', 4], ['out', 4], ['hold2', 4]], '478': [['in', 4], ['hold', 7], ['out', 8]] };
   var BR_WORD = { in:'Breathe in', hold:'Hold', out:'Breathe out', hold2:'Hold' };
   T.breathe = { name:'Breathe', icon:'wave', kind:'box', zones:['home','page','player','video'], w:'full', desc:'A calm circle to breathe along with. Tap to start',
-    fields:[['pat','Rhythm','seg',[['','Calm (4, 4)'],['box','Box (4, 4, 4, 4)'],['478','Relax (4, 7, 8)']]],['h','Size','range',[120, 320, 10, 'px', 180]],['color','Colour','color',''],['card','On a card','toggle',false]],
+    fields:[['pat','Rhythm','seg',[['','Calm (4, 4)'],['box','Box (4, 4, 4, 4)'],['478','Relax (4, 7, 8)']]],['h','Size','range',[120, 320, 10, 'px', 180]],['color','Color','color',''],['card','On a card','toggle',false]],
     render:function(o, c, ctx, it){
       var h = Math.max(120, Math.min(320, +o.h || 180));
       return card(o, '<div class="pw-br" data-pw-live="breathe" data-id="' + esc(it ? it.id : 'x') + '" data-pat="' + esc(BREATHE[o.pat] ? o.pat : '') + '" style="height:' + h + 'px' + (okCol(o.color) ? ';--pw-fc:' + o.color : '') + '">' +
@@ -6126,7 +6126,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     } };
 
   // ---------- Song of the day ----------
-  // One song a day you have not played for a while (a favourite gone quiet first), the same all day. Skip picks another.
+  // One song a day you have not played for a while (a favorite gone quiet first), the same all day. Skip picks another.
   var SOTD_KEY = 'ppSongOfDayV1';
   function sotdPick(skip){
     var A = api(); if (!A) return null;
@@ -6236,7 +6236,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     return shuffled(pick).slice(0, 60);
   }
   T.mood = { name:'Mood dial', icon:'knob', kind:'box', zones:['home','page','player'], w:'full', desc:'Turn from Sleepy to Hype and it plays songs with that energy',
-    fields:[['play','Plays when you let go','toggle',true],['color','Colour','color',''],['card','On a card','toggle',true]],
+    fields:[['play','Plays when you let go','toggle',true],['color','Color','color',''],['card','On a card','toggle',true]],
     render:function(o, c, ctx, it){
       var id = it ? it.id : 'x', m = fdMem('mood:' + id, { s: 2 });
       return card(cardOn(o), '<div class="pw-md" data-pw-live="mood" data-id="' + esc(id) + '" data-play="' + (o.play === false ? 0 : 1) + '"' + (okCol(o.color) ? ' style="--pw-fc:' + o.color + '"' : '') + '>' +
@@ -6621,7 +6621,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     } };
 
   // ---------- Practice loop ----------
-  // The player's A-B loop on a widget: mark A and B while it plays, repeat it a set number of times, and practise from a
+  // The player's A-B loop on a widget: mark A and B while it plays, repeat it a set number of times, and practice from a
   // slower speed that rises each time round. Uses the player's own loop, so the A-B button and its panel stay in step.
   T.practice = { name:'Practice loop', icon:'history', kind:'box', zones:['home','page','player','video'], w:'full', desc:'Loop a part of a song: set A and B, repeat it, start slower and speed up',
     fields:[['card','On a card','toggle',true]],
@@ -6664,7 +6664,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function songBpm(st){ var c = st && st.has ? tagOf(st.t) : null; return c && c.bpm ? +c.bpm : 0; }
 
   // ---------- Beat pad ----------
-  // Nine drum pads made from synthesised sounds (no samples to download), lit up as you hit them. Loop records two bars
+  // Nine drum pads made from synthesized sounds (no samples to download), lit up as you hit them. Loop records two bars
   // at the song's tempo (from the smart tags; 100 BPM otherwise) and plays them round until you stop it.
   var PADS = [['kick','Kick','#ff5f6d'],['snare','Snare','#ffc371'],['hat','Hi-hat','#42e695'],['clap','Clap','#3bb2b8'],['tom','Tom','#a18cd1'],['open','Open hat','#5ee7df'],['cow','Cowbell','#f6d365'],['rim','Rim','#fbc2eb'],['zap','Zap','#7f7fd5']];
   var noiseBuf = null;
@@ -6967,7 +6967,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       '<defs><radialGradient id="pwPetG" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient></defs></svg></div>';
   }
   T.pet = { name:'Bloopy pet', icon:'blob', kind:'box', zones:['home','page','player'], w:'full', desc:'Bloopy lives here: dances to fast songs, naps when it’s quiet, loves a pat',
-    fields:[['talk','Talks','toggle',true],['h','Size','range',[120, 320, 10, 'px', 180]],['color','Colour (when the mascot is off)','color','']],
+    fields:[['talk','Talks','toggle',true],['h','Size','range',[120, 320, 10, 'px', 180]],['color','Color (when the mascot is off)','color','']],
     render:function(o, c, ctx, it){
       var h = Math.max(120, Math.min(320, +o.h || 180));
       return '<div class="pw-pet" data-pw-live="pet" data-id="' + esc(it ? it.id : 'x') + '" data-talk="' + (o.talk === false ? 0 : 1) + '" style="height:' + h + 'px' + (okCol(o.color) ? ';--pw-fc:' + o.color : '') + '">' +
@@ -7026,7 +7026,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // finger to scratch through the song (round and round, forwards or back), and drag the arm to move through the song.
   var RPM = 33.3, ARM_REST = 4, ARM_OUT = 18, ARM_IN = 38;
   T.turntable = { name:'Record player', icon:'spinner', kind:'box', zones:FZ, w:'full', desc:'The cover on a spinning record. Scratch it to move through the song, drag the arm to jump',
-    fields:[['h','Size','range',[160, 380, 10, 'px', 240]],['deck','Deck','seg',[['','Wood'],['black','Black'],['white','White'],['theme','Theme colour']]],['buzz','Vibrate','toggle',true]],
+    fields:[['h','Size','range',[160, 380, 10, 'px', 240]],['deck','Deck','seg',[['','Wood'],['black','Black'],['white','White'],['theme','Theme color']]],['buzz','Vibrate','toggle',true]],
     render:function(o, c, ctx, it){
       var h = Math.max(160, Math.min(380, +o.h || 240));
       return '<div class="pw-fd pw-tt2 pw-tt2-' + esc(o.deck || 'wood') + '"' + fdData(it, o, ['buzz']) + ' data-pw-live="turntable" style="height:' + h + 'px">' +
@@ -7072,7 +7072,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     arm.addEventListener('pointerdown', function(e){ if (editing || !f.has) return; armId = e.pointerId; try { arm.setPointerCapture(armId); } catch(x){globalThis.ppCaught&&ppCaught(x);} f.armDrag = true; e.preventDefault(); e.stopPropagation(); });
     arm.addEventListener('pointermove', function(e){
       if (e.pointerId !== armId) return;
-      // the arm hangs down from its pivot and turns clockwise towards the middle of the record: the angle from the
+      // the arm hangs down from its pivot and turns clockwise toward the middle of the record: the angle from the
       // pivot to the finger (0 = straight down, more = further left) picks the place in the song
       var pv = arm.querySelector('.pw-tt2-pivot').getBoundingClientRect(), px = pv.left + pv.width / 2, py = pv.top + pv.height / 2;
       var phi = Math.atan2(-(e.clientX - px), e.clientY - py) * 180 / Math.PI;
@@ -7103,7 +7103,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
 
   // ---------- picture fidgets bounce to the music ----------
   // "Bounces to the music": while something plays, the picture swells on each beat (the player's own beat detection,
-  // the one the visualiser and haptics use). It uses the CSS scale property, so it adds to a spin or a squish.
+  // the one the visualizer and haptics use). It uses the CSS scale property, so it adds to a spin or a squish.
   (function(){
     [T.image, T.drawing, T.picfx].forEach(function(d){
       var at = d.fields.findIndex(function(f){ return f[0] === 'fxshow'; });
@@ -8193,7 +8193,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   var RS = (function(){ var r = {}; try { r = JSON.parse(localStorage.getItem(RS_KEY)) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);} return Object.assign({ alarm: true, pomo: true, bg: 'sunrise', dim: 20 }, r); })();
   function rsSave(){ try { localStorage.setItem(RS_KEY, JSON.stringify(RS)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
   function rsImg(){ try { return localStorage.getItem(RS_IMG_KEY) || ''; } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; } }
-  var RS_BGS = [['sunrise', 'Sunrise'], ['night', 'Night sky'], ['aurora', 'Aurora'], ['ocean', 'Ocean'], ['ember', 'Ember'], ['theme', 'Theme colour'], ['plain', 'Plain'], ['cover', 'Cover art'], ['custom', 'Your picture']];
+  var RS_BGS = [['sunrise', 'Sunrise'], ['night', 'Night sky'], ['aurora', 'Aurora'], ['ocean', 'Ocean'], ['ember', 'Ember'], ['theme', 'Theme color'], ['plain', 'Plain'], ['cover', 'Cover art'], ['custom', 'Your picture']];
   var ringEl = document.createElement('div'); ringEl.id = 'pp-ringscreen'; ringEl.hidden = true; ringEl.setAttribute('role', 'dialog'); ringEl.setAttribute('aria-modal', 'true');
   body.appendChild(ringEl);
   var RSNOW = null;   // { kind: 'alarm' | 'pomo' | 'preview', next }
@@ -8661,7 +8661,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function okImg(v){ return typeof v === 'string' && v.indexOf('data:image/') === 0 ? v : ''; }
   var RAD = { '0':0, s:8, m:16, l:24, xl:34, c:999 };
   var TZ = { xs:0.8, s:0.9, l:1.15, xl:1.3, xxl:1.5 };   // "Text size" for a whole widget
-  // The look every widget can have (Settings > "Every widget"): what is behind it, corners, room inside, text colour,
+  // The look every widget can have (Settings > "Every widget"): what is behind it, corners, room inside, text color,
   // height, and what a tap or a long press does. Used for boxes and for the pages of a stack.
   function styleOf(o){
     var cls = '', st = [], data = '';
@@ -9061,7 +9061,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function secLabel(el){ var t = el && el.querySelector('.settings-section-label, .settings-row-title'); return t ? t.textContent.replace(/\s+/g, ' ').trim() : 'Settings section'; }
   function partKnown(src, key){ return src === 'sec' ? !!key : !!partDef(src, key); }
   function partLabel(src, key){ return src === 'sec' ? secLabel(secEl(key)) : partName(src, key); }
-  // Customize and Credits (the licences require the credits to stay available) can be moved but never removed.
+  // Customize and Credits (the licenses require the credits to stay available) can be moved but never removed.
   function partEssential(src, key){ if (src === 'sec'){ var e = secEl(key); return !!e && (e.id === 'pw-customize-section' || e.id === 'credits-section'); } var d = partDef(src, key); return !!(d && d[3]); }
   // where a part is now: the zone holding it (its own screen when nothing else does)
   function partWhere(src, key){ var z = null; Object.keys(L.zones).forEach(function(zn){ (L.zones[zn] || []).forEach(function(x){ if (x && x.type === 'part' && x.o && x.o.key === key && (x.o.src || zn) === src && (x.o.src && x.o.src !== zn)) z = zn; }); }); return z; }
@@ -9221,7 +9221,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // songs and playlists taken off their screen: hidden there (never deleted), faded while editing
   function goRows(){
     var list = document.querySelector('#pp-sg-root .pp-sg-list'); if (!list) return; var S = window.__ppSettings, def = S ? S.groups.map(function(g){ return g[0]; }) : [], own = L.goOrder || [], hid = L.goHide || [];
-    var rows = [].slice.call(list.children), at = function(k){ var i = own.indexOf(k); if (i >= 0) return i; for (var j = def.indexOf(k) - 1; j >= 0; j--){ i = own.indexOf(def[j]); if (i >= 0) return i + (def.indexOf(k) - j) / 100; } return -1 + def.indexOf(k) / 100; };   // a group newer than the list stays after its neighbour
+    var rows = [].slice.call(list.children), at = function(k){ var i = own.indexOf(k); if (i >= 0) return i; for (var j = def.indexOf(k) - 1; j >= 0; j--){ i = own.indexOf(def[j]); if (i >= 0) return i + (def.indexOf(k) - j) / 100; } return -1 + def.indexOf(k) / 100; };   // a group newer than the list stays after its neighbor
     var want = rows.slice().sort(function(a, b){ return at(a.dataset.go) - at(b.dataset.go); }); if (want.some(function(x, i){ return x !== rows[i]; })) want.forEach(function(x){ list.appendChild(x); });
     rows.forEach(function(x){ x.classList.toggle('pw-hid', hid.indexOf(x.dataset.go) >= 0 && x.dataset.go !== 'layout' && x.dataset.go !== 'about'); });
   }
@@ -10147,8 +10147,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (type === 'range'){ var r = def, val = v == null ? (r[4] != null ? r[4] : r[3] === 'all' ? 0 : r[0] === 60 ? 160 : r[0] === 4 ? 24 : 12) : v;
       return row('<div class="pw-range"><input type="range" data-k="' + k + '" data-unit="' + esc(r[3] || '') + '" min="' + (r[3] === 'all' ? 0 : r[0]) + '" max="' + r[1] + '" step="' + r[2] + '" value="' + val + '"><output>' + rangeLabel(r[3], val) + '</output></div>'); }
     if (type === 'color'){ var pal = window.PPChoice.colours, mine = v && pal.indexOf(v.toLowerCase()) < 0;
-      return row('<div class="pw-dots"><button type="button" class="pw-dot-t' + (v ? '' : ' on') + '" data-clear="' + k + '">Theme</button>' + pal.map(function(p){ return '<button type="button" data-dot="' + p + '" style="--dot:' + p + '" aria-label="Colour ' + p + '"' + (v && v.toLowerCase() === p ? ' class="on"' : '') + '></button>'; }).join('') +
-        '<label aria-label="Any colour"' + (mine ? ' class="on" style="--dot:' + esc(v) + '"' : '') + '><input type="color" data-k="' + k + '" value="' + esc(v || '#6ee7d0') + '"></label></div>'); }
+      return row('<div class="pw-dots"><button type="button" class="pw-dot-t' + (v ? '' : ' on') + '" data-clear="' + k + '">Theme</button>' + pal.map(function(p){ return '<button type="button" data-dot="' + p + '" style="--dot:' + p + '" aria-label="Color ' + p + '"' + (v && v.toLowerCase() === p ? ' class="on"' : '') + '></button>'; }).join('') +
+        '<label aria-label="Any color"' + (mine ? ' class="on" style="--dot:' + esc(v) + '"' : '') + '><input type="color" data-k="' + k + '" value="' + esc(v || '#6ee7d0') + '"></label></div>'); }
     if (type === 'swatch'){ var P0 = { image:svg('image') }; return row('<div class="pw-seg pw-sws' + (f[4] ? ' pw-shapes' : '') + '" data-k="' + k + '">' + def.map(function(x){ var on = (o[k] || '') === x[0]; return '<button type="button" data-v="' + x[0] + '"' + (on ? ' class="on"' : '') + '><i style="' + (f[4] ? x[2] : 'background:' + (x[2] || 'none')) + '">' + (f[4] ? '' : P0[x[0]] || '') + '</i>' + esc(x[1]) + '</button>'; }).join('') + '</div>'); }
     if (type === 'steps'){ var at = Math.max(0, def.findIndex(function(x){ return x[0] === (o[k] == null ? '' : o[k]); })); return row('<div class="pw-range"><input type="range" data-ks="' + k + '" data-steps="' + esc(JSON.stringify(def)) + '" min="0" max="' + (def.length - 1) + '" step="1" value="' + at + '"><output>' + esc(def[at][1]) + '</output></div>'); }
     if (type === 'action') return row('<select data-k="' + k + '">' + Object.keys(ACTIONS).map(function(a){ return '<option value="' + a + '"' + ((v || def) === a ? ' selected' : '') + '>' + esc(ACTIONS[a].label) + '</option>'; }).join('') + '</select>');
@@ -10188,7 +10188,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   }
   function stackable(type){ var d = T[type]; return d && d.kind === 'box' && !d.builtin && !d.hidden && ['stack','spacer','divider'].indexOf(type) < 0; }
   // What every widget (box) can have: shown in each box's settings under "Every widget".
-  var BX = [['card','Card','var(--bg-elev)'],['glass','Glass','linear-gradient(135deg, rgba(255,255,255,.34), rgba(255,255,255,.08))'],['accent','Accent','var(--accent)'],['tint','Cover tint','var(--art-c1, #7d5fd0)'],['color','Colour',''],['gradient','Gradient',''],['image','Picture',''],['cover','Cover art','linear-gradient(135deg, #ffb056, #f0566e 55%, #7a4ad0)']];
+  var BX = [['card','Card','var(--bg-elev)'],['glass','Glass','linear-gradient(135deg, rgba(255,255,255,.34), rgba(255,255,255,.08))'],['accent','Accent','var(--accent)'],['tint','Cover tint','var(--art-c1, #7d5fd0)'],['color','Color',''],['gradient','Gradient',''],['image','Picture',''],['cover','Cover art','linear-gradient(135deg, #ffb056, #f0566e 55%, #7a4ad0)']];
   function moreHTML(name, h){ return h ? '<details class="pw-more"' + (sheetMore[name] ? ' open' : '') + ' data-more="' + name + '"><summary>' + name + '</summary>' + h + '</details>' : ''; }
   // What is behind a widget, its corners, outline, shadow and opacity: the same on every screen.
   function lookFields(it, c){
@@ -10196,8 +10196,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (plate){
       f += fieldHTML(['bx', c && c.shape ? 'Made of' : 'Behind it', 'swatch', (c && c.shape ? [] : [['', 'Nothing', 'linear-gradient(to top right, transparent 48%, var(--text-dim) 49%, var(--text-dim) 51%, transparent 52%)']]).concat(BX.filter(function(x){ return c || x[0] !== 'tint'; }).map(function(x){
         return x[0] === 'color' ? [x[0], x[1], okCol(o.bxc) || '#6a8fd8'] : x[0] === 'gradient' ? [x[0], x[1], 'linear-gradient(135deg, ' + (okCol(o.bxc) || 'var(--accent)') + ', ' + (okCol(o.bxc2) || '#b58cff') + ')'] : x; }))], o);
-      if (o.bx === 'color' || o.bx === 'gradient') f += fieldHTML(['bxc', o.bx === 'gradient' ? 'First colour' : 'Its colour', 'color', ''], o);
-      if (o.bx === 'gradient') f += fieldHTML(['bxc2', 'Second colour', 'color', ''], o);
+      if (o.bx === 'color' || o.bx === 'gradient') f += fieldHTML(['bxc', o.bx === 'gradient' ? 'First color' : 'Its color', 'color', ''], o);
+      if (o.bx === 'gradient') f += fieldHTML(['bxc2', 'Second color', 'color', ''], o);
       if (o.bx === 'image') f += fieldHTML(['bxi', 'Picture', 'image', ''], o);
       if (o.bx === 'cover') f += fieldHTML(['bxb', 'Blur', 'seg', [['0','None'],['','Soft'],['30','Strong']]], o);
       if (o.bx === 'cover' || o.bx === 'image') f += fieldHTML(['bxd', 'Darken it', 'range', [0, 80, 5, '%', 35]], o);
@@ -10205,12 +10205,12 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     // corners only show on something with an edge
     if (c ? key === 'cover' ? !o.shape : o.bx || o.bd || o.sh : o.bx || o.bd || o.sh || o.rad != null) f += fieldHTML(['rad', 'Corners', 'steps', [['0','Square'],['s','Slight'],['m','Round']].concat(c && c.btn ? [['l','Rounder'],['xl','Very round'],['','Circle']] : [['','Normal'],['l','Rounder'],['xl','Very round']], c && !c.btn ? [['c','Pill']] : [])], o);
     f += fieldHTML(['op', 'Opacity', 'range', [c ? 10 : 15, 100, 5, '%', 100]], o);
-    return f + moreHTML('Outline, shadow and effects', fieldHTML(['bd', 'Outline', 'seg', [['','None'],['thin','Thin'],['thick','Thick'],['dashed','Dashed'],['accent','Accent']]], o) + (o.bd && o.bd !== 'accent' ? fieldHTML(['bdc', 'Outline colour', 'color', ''], o) : '') +
+    return f + moreHTML('Outline, shadow and effects', fieldHTML(['bd', 'Outline', 'seg', [['','None'],['thin','Thin'],['thick','Thick'],['dashed','Dashed'],['accent','Accent']]], o) + (o.bd && o.bd !== 'accent' ? fieldHTML(['bdc', 'Outline color', 'color', ''], o) : '') +
       fieldHTML(['sh', 'Shadow', 'seg', [['','None'],['soft','Soft'],['deep','Deep'],['glow','Glow']]], o) + (c ? fieldHTML(['bl', 'Blur', 'range', [0, 40, 1, 'px', 0]], o) : '') +
       (!c || !c.part || c.shape ? fieldHTML(['an', 'Animation', 'seg', [['','None'],['fade','Fade in'],['pop','Pop in'],['float','Float'],['pulse','Pulse'],['wiggle','Wiggle']]], o) : ''));
   }
   function textFields(o, c){
-    return fieldHTML(['font', 'Font', 'font', ''], o) + fieldHTML(['tz', 'Text size', 'steps', [['xs','XS'],['s','S'],['','Normal'],['l','L'],['xl','XL'],['xxl','XXL']]], o) + (c ? '' : fieldHTML(['fg', 'Text colour', 'color', ''], o)) +
+    return fieldHTML(['font', 'Font', 'font', ''], o) + fieldHTML(['tz', 'Text size', 'steps', [['xs','XS'],['s','S'],['','Normal'],['l','L'],['xl','XL'],['xxl','XXL']]], o) + (c ? '' : fieldHTML(['fg', 'Text color', 'color', ''], o)) +
       (c && c.part ? fieldHTML(['bold', 'Bold', 'toggle', false], o) : '') + fieldHTML(['caps', 'All capitals', 'toggle', false], o) + fieldHTML(['tsh', 'Text shadow', 'toggle', false], o);
   }
   // What every widget (box) can have, as tabs of its settings sheet: { look, size, text, when }.
@@ -10587,7 +10587,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (!pane || document.getElementById('pw-customize-section')) return;
     var sec = document.createElement('div'); sec.className = 'settings-section'; sec.id = 'pw-customize-section';
     sec.innerHTML = '<div class="settings-row"><div class="settings-row-text"><div class="settings-row-title">Customize</div>' +
-      '<div class="settings-row-sub">Every screen, the mini player, tab bar, song rows, colours, fonts and backgrounds.</div></div>' +
+      '<div class="settings-row-sub">Every screen, the mini player, tab bar, song rows, colors, fonts and backgrounds.</div></div>' +
       '<button type="button" class="settings-toggle-btn" data-cz-open="1">Open</button></div>';
     pane.appendChild(sec);
   }

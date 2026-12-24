@@ -2,7 +2,7 @@
    CTTokens.svg(key) -> '<svg viewBox="0 0 100 100">...</svg>'   (facing up: the front of the figure is at the top)
    CTTokens.pick({name, species, cls, type}) -> a key that fits
    CTTokens.gallery -> [[key, label], ...]   every ready-made token, for the picker
-   Keys: 'pc:<Species>:<Class>' for heroes, 'm:<kind>' or 'm:dragon:<colour>' for monsters and beasts. */
+   Keys: 'pc:<Species>:<Class>' for heroes, 'm:<kind>' or 'm:dragon:<color>' for monsters and beasts. */
 (function(){
   'use strict';
   var SPECIES = {
@@ -245,7 +245,7 @@
     foxguard: function(k){ return person({ skin:'#d97a2a', hair:null, muzzle:'#f2e6d0', bigEars:'#b85a1a', cloth:'#3a3a5a', trim:'#d4a73a', prop: k === 'ranged' ? 'gun' : k === 'caster' ? 'wand' : 'spear', shield: k === 'melee' || !k ? '#6a1a1a' : null }); },
     blob: function(){ return '<circle cx="50" cy="52" r="30" fill="#6a4a8a"/><path d="M28 40q-10-12-2-22M72 40q10-12 2-22" stroke="#6a4a8a" stroke-width="6" fill="none" stroke-linecap="round"/><circle cx="42" cy="44" r="5" fill="#f6e27a"/><circle cx="58" cy="44" r="5" fill="#f6e27a"/><path d="M40 60q10 8 20 0" stroke="#2a1a3a" stroke-width="3" fill="none"/>'; }
   };
-  // humanoid foes, from the same figure with their own colours and kit
+  // humanoid foes, from the same figure with their own colors and kit
   var FOES = {
     goblin:   { skin:'#7aa04a', hair:null, ears:'elf', cloth:'#6b5a3a', trim:'#3a2a1a', prop:'daggers', scale:.82 },
     kobold:   { skin:'#b8642a', snout:1, scales:'#8a4a1e', cloth:'#5a4a3a', trim:'#3a2a1a', prop:'spear', scale:.78 },
