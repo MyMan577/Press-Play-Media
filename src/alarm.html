@@ -4542,6 +4542,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     function onScreen(){
       if (document.hidden || !el.offsetParent) return false;
       if (el.closest('#pp-ringscreen')) return true;
+      if (window.ppPodOn && ppPodOn()) return false;
       var inPlayer = !!el.closest('#pw-player-zone, #pw-player-top, #pw-video-zone, #pc-layer'), playerOpen = body.hasAttribute('data-pl-player');
       return inPlayer ? playerOpen : !playerOpen;
     }
@@ -5078,6 +5079,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function fdVisible(el){
     if (document.hidden || !el.offsetParent) return false;
     if (el.closest('#pp-ringscreen')) return true;   // the ringing screen covers everything (pp-widgets-pendulum.js)
+    if (window.ppPodOn && ppPodOn()) return false;
     var inPlayer = !!el.closest('#pw-player-zone, #pw-player-top, #pw-video-zone, #pc-layer'), playerOpen = body.hasAttribute('data-pl-player');
     return inPlayer ? playerOpen : !playerOpen;
   }
@@ -6488,7 +6490,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (el._saRaf) return;
     var frame = function(){
       el._saRaf = 0;
-      if (!el.isConnected || document.hidden) return;
+      if (!el.isConnected || document.hidden || (window.ppPodOn && ppPodOn())) return;
       var st = liveState(); saDraw(el, st);
       if (st.playing || MIX.on) el._saRaf = requestAnimationFrame(frame);
     };
@@ -8773,6 +8775,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
              playing: !!(pb && pb.getAttribute('aria-label') === 'Pause') };
   }
   function liveUpdate(){
+    if (window.ppPodOn && ppPodOn() && !document.querySelector('#pp-ringscreen:not([hidden])')) return 1;   // under Pod mode: as it was until that is left
     var live = document.querySelectorAll('[data-pw-live]'); if (!live.length) return 0;
     var st = liveState();
     live.forEach(function(el){
@@ -8795,6 +8798,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   (function(){
     if (typeof MutationObserver !== 'function') return;
     var mo = new MutationObserver(liveSoon);
+    window.addEventListener('pppodcover', liveSoon);
     document.addEventListener('pp-queue', liveSoon);   // the queue changed (added, moved, removed)
     ['np-title', 'np-artist'].forEach(function(id){ var e = document.getElementById(id); if (e) mo.observe(e, { childList:true, characterData:true, subtree:true }); });
     var pb = document.getElementById('play-btn'); if (pb) mo.observe(pb, { attributes:true, attributeFilter:['aria-label'] });
