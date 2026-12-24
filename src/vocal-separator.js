@@ -3962,7 +3962,7 @@
     lyRunning = false;
     if (lyAgain) setTimeout(() => lyPrefetch(enabled), 1000);             // a title changed while this run was busy
   }
-  // "Find online" (Lyrics, and Pod mode): looks up what is playing now, a song or a video. Asked for by hand, so a clear title is
+  // "Find online" (Lyrics, and PressPod): looks up what is playing now, a song or a video. Asked for by hand, so a clear title is
   // enough. Answers with what to tell the person; .ok is set when lyrics were saved.
   window.ppLyFind = async () => {
     const A = window.__ppApi, lyr = window.__ppLyrics, t = A && A.tracks()[A.currentIndex()], say = (msg, ok) => ({ msg, ok: !!ok });
@@ -3990,6 +3990,33 @@
       }
     }
     return say(reached ? 'No lyrics found for this title.' : 'The lyrics sites did not answer. Try again later.');
+  };
+  // PressPod: puts a song's lyrics into another language, keeping their times. The original is kept (ppLyBeforeTr) so it can
+  // come back, and a second translation is made from it. o: { to, eng: 'nat' | a key of HYMT, status }
+  const lyWas = () => { try { return JSON.parse(localStorage.getItem('ppLyBeforeTr')) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } };
+  const lyWasPut = m => localStorage.setItem('ppLyBeforeTr', JSON.stringify(m));
+  const lyOrig = id => { const w = lyWas()[id]; return w && w.t === window.__ppLyrics.get(id) ? w.o : ''; };
+  window.ppLyTr = {
+    langs: LY_LANGS.filter(l => l[0]),
+    engines: () => { const CP = window.Capacitor && window.Capacitor.Plugins; return (CP && CP.PPTranslate ? [['nat', 'Quick']] : []).concat(NATIVE ? Object.entries(HYMT).map(([k, m]) => [k, m.n]) : []); },
+    changed: id => !!lyOrig(id),
+    back: id => { const o = lyOrig(id); if (o) { window.__ppLyrics.set(id, o); const m = lyWas(); delete m[id]; lyWasPut(m); } return !!o; },
+    run: async (id, o) => {
+      const lyr = window.__ppLyrics, now = lyr.get(id), raw = typeof now === 'string' ? lyOrig(id) || now : '', say = o.status || (() => {});
+      const all = raw.split(/\r?\n/).map(l => { const m = /^((?:\s*\[[^\]]*\])*)(.*)$/.exec(l); return { p: m[1], s: m[2].replace(/<\d+:[^>]*>/g, '').replace(/\s+/g, ' ').trim() }; }), src = all.filter(l => l.s);
+      if (!src.length) throw new Error('This song has no lyrics yet.');
+      const lines = src.map(l => l.s), from = guessLang(lines.join('\n'));
+      if (from === o.to) throw new Error('These lyrics are already in ' + lyName(o.to) + '.');
+      if (HYMT[o.eng] && !(await hyReady(o.eng)) && !confirm(HYMT[o.eng].n + ' is a one-time download of about ' + (HYMT[o.eng].mb / 1000).toFixed(1) + ' GB. Continue?')) return 0;
+      say('Preparing the translator');
+      const prog = (d, n) => say('Translating ' + Math.round(100 * d / n) + '%'), alive = () => true;
+      const out = HYMT[o.eng] ? await hyTranslate(lines, { model: o.eng, to: o.to, lyrics: true, status: say, alive, free: window.__ppvChatFree }) : await lyTrNative(window.Capacitor.Plugins.PPTranslate, lines, from, o.to, prog, alive);
+      const n = out ? out.filter((x, i) => x && x !== lines[i]).length : 0; if (!n) throw new Error('Nothing came back. Try the other translator.');
+      if (lyr.get(id) !== now) throw new Error('The lyrics were changed meanwhile, so they were left as they are.');
+      src.forEach((l, i) => { if (out[i]) l.s = out[i]; }); const t = all.map(l => l.p + l.s).join('\n');
+      const m = lyWas(); m[id] = { o: raw, t }; lyWasPut(m);               // first the original: if that cannot be kept, nothing is changed
+      lyr.set(id, t); return n;
+    }
   };
   // Every library save: if a title changed, remember what the old lyrics were downloaded for, then look the track up again.
   let lySeen = null;
@@ -12519,7 +12546,7 @@
     }
   };
 
-  window.PPVocals = { tagParts: true, basicPitch, midiFile, muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes };
+  window.PPVocals = { tagParts: true, basicPitch, midiFile, muxVideo, wavToMp3, subtitleSpans, makeMask, alignLines, separate, separateDemucs, fft, _N: N, tagTrack, transcribe, similarTo, loadTags, vibes, tagLine: id => { const c = loadTags()[id]; return c ? tagWords(c) : ''; }, summary: id => (sumLoad()[id] || {}).t || '' };
   const boot = () => { try { ui(); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); } };
   if (typeof document !== 'undefined' && document.body) boot();
   else if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', boot);

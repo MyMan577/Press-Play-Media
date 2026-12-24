@@ -751,7 +751,7 @@ Inter, Roboto, Roboto Condensed, Roboto Mono, Noto Serif, DM Sans, Manrope, Lexe
 Outfit, Sora, Montserrat, Poppins, Space Grotesk, Nunito, Quicksand, Comfortaa,
 Fredoka, Oswald, Bebas Neue, Lora, Playfair Display, Dancing Script, Caveat,
 Pacifico, JetBrains Mono, Space Mono, Orbitron, Press Start 2P,
-Jersey 15 (Pod mode's small screen):
+Jersey 15 (PressPod's small screen):
 licensed under the SIL Open Font License, Version 1.1.
 Coming Soon: licensed under the Apache License, Version 2.0.
 Each font's copyright notice and full license text is in fonts/<font>-LICENSE.txt.

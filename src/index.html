@@ -35,10 +35,10 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     c.toggle('pp-x-noclicker', st.clicker === false);
     for (var k in st) c.toggle('pp-off-' + k, st[k] === false);
   }
-  // Pod mode covers the whole app (pp-pod.js): nothing under it is seen, so what only draws waits until it is left. The
+  // PressPod covers the whole app (pp-pod.js): nothing under it is seen, so what only draws waits until it is left. The
   // window event 'pppodcover' says when that changes.
   window.ppPodOn = function(){ return document.documentElement.classList.contains('pp-pod'); };
-  // Under Pod mode the app's slow checks (every setInterval of 250 ms or more) run together, four times a second, or twice
+  // Under PressPod the app's slow checks (every setInterval of 250 ms or more) run together, four times a second, or twice
   // with the screen off, each still at its own pace. One by one they woke the phone some seventy times a second. At all
   // other times they are ordinary intervals.
   (function(){
@@ -13721,7 +13721,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     subtitleRaf = 0;
     if (!subtitlesOn || videoEl.paused || videoEl.ended) return;
     renderSubtitleFrame();
-    // (Pod mode looks at the line four times a second: no frames for it)
+    // (PressPod looks at the line four times a second: no frames for it)
     subtitleRaf = ppPodOn() ? setTimeout(subtitleLoop, 120) : requestAnimationFrame(subtitleLoop);
   }
   function kickSubtitleLoop(){
@@ -14433,7 +14433,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // off or skipped: it uploads frames straight from the video on the GPU, which is far
   // lighter than the 2D-canvas capture path, so heavy videos stop dropping frames.
   function memcWanted(){
-    if (ppPodOn()) return false;   // Pod mode shows the video itself, small: the frames made in between would be seen by nobody
+    if (ppPodOn()) return false;   // PressPod shows the video itself, small: the frames made in between would be seen by nobody
     const glDelay = memcDelayGL && effLatencyMs() > 0 && !(losslessLatency && VIDEO_DELAY_CAN_USE_TRACK);
     return !memcFailed && (memcSmoothing() || glDelay || memcEnhOn())
       && 'requestVideoFrameCallback' in videoEl
@@ -16249,7 +16249,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // The settings as the native renderer takes them (also sent to the VLC player, which draws through the same renderer).
   function nativeMemcConfig(){
     let strength = 0.5; try { strength = memcStrength; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }   // declared further down the file
-    // Pod mode's screen is a small picture at its own frame rate: no frames in between, and no upscaling or sharpening
+    // PressPod's screen is a small picture at its own frame rate: no frames in between, and no upscaling or sharpening
     // but at Full res. The delay stays, it keeps sound and picture together.
     const pod = ppPodOn(), enh = !!enhMaster && !(pod && !(window.PPPod && PPPod.full()));
     return {
@@ -22930,7 +22930,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     const widgetWants = (window.__ppVizWant || 0) > performance.now() - 700;
     const hapticOnly = !vizShown && (hapticBass > 0 || widgetWants) && vizLive && !document.hidden;
     if ((!vizShown && !hapticOnly) || (vizIdle && !vizLive)){ vizLast = 0; vizWait(); return; }
-    // Under Pod mode only its own visualizer (15 pictures a second) or the haptics read the levels: no frames for that
+    // Under PressPod only its own visualizer (15 pictures a second) or the haptics read the levels: no frames for that
     if (ppPodOn()) setTimeout(() => drawViz(performance.now()), hapticBass > 0 ? 30 : 60); else requestAnimationFrame(drawViz);
     // 60 fps: smooth falls and peaks without paying for 120. Lite and Focus draw at 30 (the motion is time-based, so it moves the same).
     // A layout's own visualizer (pp-layout-viz.js) is on screen though this canvas is not: full rate for it too.
@@ -23913,7 +23913,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (shown === ppListShown) for (const [el, y] of spots) if (el.scrollTop !== y) el.scrollTop = y;
     ppListShown = shown;
   }
-  // What the Library shows, worked out in one place for the list itself (buildPlaylist) and for Pod mode's Library, so the
+  // What the Library shows, worked out in one place for the list itself (buildPlaylist) and for PressPod's Library, so the
   // two are always the same: the view (all, split tracks, a playlist), the opened group, the sort and the search box.
   // key: the group to look in; left out, it is the one opened in the Library, and null is the list of groups itself.
   //   list     the tracks shown. With br set and key null they are what the groups are made of (ppShownGroups)
@@ -25592,7 +25592,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     tracks: () => tracks,
     // Home's Folders and New widgets: where each file sits, and what waits in New on this phone
     trackFolder: t => ppTrackFolder(t),
-    // The Library as it is set right now, for Pod mode. key null: its list, or its groups when it is browsed by album, artist...;
+    // The Library as it is set right now, for PressPod. key null: its list, or its groups when it is browsed by album, artist...;
     // a group's key: that group's tracks. queue is what a tap plays on through, as in the Library itself.
     library: key => {
       const l = ppLibraryNow(key);
@@ -25665,7 +25665,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         if (v != null){ v = Math.max(0, Math.min(1, +v || 0)); if (k === 'bass') bassBoost = v; else reverbMix = v; refreshFxUI(); applyFxAll(); saveSettings(); }
         return k === 'bass' ? bassBoost : reverbMix;
       },
-      // every DJ effect, 0 to 1 (filter -1 to 1), for Pod mode
+      // every DJ effect, 0 to 1 (filter -1 to 1), for PressPod
       effect: (k, v) => {
         if (v != null){
           v = Math.max(k === 'filter' ? -1 : 0, Math.min(1, +v || 0));
@@ -31892,7 +31892,7 @@ async function ppMp4Chapters(blob){
     if (media().paused || ppPodOn()) return;   // nothing moves while paused; play/seek/timeupdate restart it below
     ppLrcRaf = setTimeout(() => { ppLrcRaf = requestAnimationFrame(ppLrcStep); }, 70);
   }
-  function ppLrcKick(){ if (!ppLrcRaf && !ppPodOn()) ppLrcRaf = requestAnimationFrame(ppLrcStep); }   // (Pod mode shows the words by itself)
+  function ppLrcKick(){ if (!ppLrcRaf && !ppPodOn()) ppLrcRaf = requestAnimationFrame(ppLrcStep); }   // (PressPod shows the words by itself)
   window.addEventListener('pppodcover', () => { if (ppLrc.length) ppLrcKick(); });
   ['audio', 'video-el'].forEach(id => { const e = document.getElementById(id); if (e) ['play', 'playing', 'seeked', 'timeupdate'].forEach(ev => e.addEventListener(ev, () => { if (ppLrc.length) ppLrcKick(); })); });
   function ppHighlightLyric(){
@@ -36167,7 +36167,7 @@ async function ppMp4Chapters(blob){
     return Math.max(0, Math.min(1, v / max));
   }
   function syncProgress(){
-    if ((body.hasAttribute('data-pl-player') || ppPodOn()) && on) return;       // covered by the player page, or by Pod mode
+    if ((body.hasAttribute('data-pl-player') || ppPodOn()) && on) return;       // covered by the player page, or by PressPod
     const p = progNow();
     if (Math.abs(p - progAt) < 0.00005) return;
     // scaleX instead of width: no layout of the page
@@ -36179,7 +36179,7 @@ async function ppMp4Chapters(blob){
   // the next step comes when the line has moved by one dot of the screen (at most 10 times a second, at least twice)
   function progLoop(){
     clearTimeout(progT);
-    if (!on || ppPodOn()) return;                                // (goes on when Pod mode is left)
+    if (!on || ppPodOn()) return;                                // (goes on when PressPod is left)
     syncProgress();
     const moving = !document.hidden && !body.hasAttribute('data-pl-player') && playBtn.getAttribute('aria-label') === 'Pause';
     const dots = (mini.clientWidth || 360) * (window.devicePixelRatio || 1), secs = parseFloat(seek.max) || 100;
@@ -38991,7 +38991,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
 //   hide      what disappears while it is off (CSS selectors); tool:1 adds its button in the player menu and quick bar
 //   off, on   put its effect back to normal / as it was. off() may return a text: the reason it cannot go off now
 //   own       the id of its own switch somewhere else (Tilt, Bloopy)
-//   get, set  a mode the app goes into: on is being in it (Pod mode)
+//   get, set  a mode the app goes into: on is being in it (PressPod)
 //   open      [label, function]: the button on its page
 (function(){
   if (!window.ppExtra) return;
@@ -39014,6 +39014,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   var I = {
     eq:'<path d="M5 21v-7M5 10V3M12 21v-9M12 8V3M19 21v-5M19 12V3M2 14h6M9 8h6M16 16h6"/>', speed:'<path d="M4 17a9 9 0 1116 0"/><path d="M12 14l4-5"/>', cast:'<path d="M3 17a4 4 0 014 4M3 13a8 8 0 018 8M3 8V6a2 2 0 012-2h14a2 2 0 012 2v12a2 2 0 01-2 2h-5"/>',
     mix:'<circle cx="8.500" cy="12" r="5.500"/><circle cx="15.500" cy="12" r="5.500"/>', phones:'<path d="M4 15v-3a8 8 0 0116 0v3"/><rect x="3" y="14" width="4.500" height="7" rx="2"/><rect x="16.500" y="14" width="4.500" height="7" rx="2"/>', loop:'<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/>',
+    podai:'<rect x="5" y="2" width="14" height="20" rx="2.500"/><circle cx="12" cy="16.500" r="3"/><path d="M12 4.500l1.100 2.400 2.400 1.100-2.400 1.100L12 11.500l-1.100-2.400L8.500 8l2.400-1.100z"/>',
     pod:'<rect x="5" y="2" width="14" height="20" rx="2.500"/><path d="M8 5h8v5H8z"/><circle cx="12" cy="16" r="3.500"/><circle cx="12" cy="16" r="1"/>', mark:'<path d="M6 3h12v18l-6-4-6 4z"/>', alarm:'<circle cx="12" cy="13" r="7.500"/><path d="M12 9v4l2.500 2M4 5l3-2M20 5l-3-2"/>', film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14M3 12h18"/>', big:'<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'
   };
   function svg(k, s){ return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[k] + '</svg>'; }
@@ -39040,6 +39041,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     games:function(){ var G = window.__ppGames, h = ''; if (!G) return h; try { G.list.slice(0, 3).forEach(function(g){ h += '<span>' + G.art(g) + '</span>'; }); } catch(e){globalThis.ppCaught&&ppCaught(e); h = ''; } return h ? '<div class="fx-gm">' + h + '</div>' : ''; },
     clicker:function(){ return '<div class="fx-disc"></div>'; },
     pod:function(){ return svg('pod', 38); },
+    podai:function(){ return svg('podai', 38); },
     tilt:function(){ return '<div class="fx-tl"><i></i><i></i></div>'; }
   };
 
@@ -39068,7 +39070,8 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
       hide:['.pp-games-btn', '[data-pp-games]', '#ppx-toast', '#pgr-fab', '.pw-t-game', '.pw-t-games', '.pw-t-playground', '.pw-add-tile[data-type="game"]', '.pw-add-tile[data-type="games"]', '.pw-add-tile[data-type="playground"]'], more:'Your game saves and Points are kept while it is off.' },
     { id:'clicker', name:'Disc clicker', group:'Fun', tool:1, line:'Tap the disc, build an empire', where:[MENU, BAR, 'A button widget', 'A tab at the side, if you want it (Progress & games)'], open:['Play', function(){ if (window.PPClicker) window.PPClicker.show(); }],
       hide:['#dc-widget', '#dc-sheet', '.settings-section:has(#dc-sidebar-toggle)', '.settings-section:has(#dc-background-earn-toggle)'], more:'Your grooves and everything you own are kept while it is off.' },
-    { id:'pod', name:'Pod mode', group:'Fun', line:'The app as a small screen and a scroll wheel', where:['Customize'], get:function(){ return !!window.PPPod && window.PPPod.on(); }, set:function(v){ if (window.PPPod) window.PPPod[v ? 'enter' : 'leave'](); }, more:'Switch it on and the app becomes a tiny screen with music and video, and a wheel you turn and press. To come back: Settings, then Leave Pod mode.' },
+    { id:'pod', name:'PressPod', group:'Fun', line:'The app as a small screen and a scroll wheel', where:['Customize'], get:function(){ return !!window.PPPod && window.PPPod.on(); }, set:function(v){ if (window.PPPod) window.PPPod[v ? 'enter' : 'leave'](); }, more:'Switch it on and the app becomes a tiny screen with music and video, and a wheel you turn and press. To come back: Settings, then Leave PressPod.' },
+    { id:'podai', name:'AI in PressPod', group:'Fun', line:'Stems, Bloopy and the rest on the small screen', where:['PressPod’s main menu', 'A song’s options in PressPod'], more:'Adds an AI tools menu to PressPod: split songs, mix the parts, write and translate lyrics, tag songs, talk to Bloopy. Switched off, PressPod stays just music and video. The AI in the rest of the app is not changed.' },
     { id:'tilt', name:'Tilt', group:'Fun', line:'Depth when you move the phone', where:['The background and the cover', 'Videos, with their own switch'], own:'pp-plx-toggle', more:'' }
   ];
   var BY = {}; MODS.forEach(function(m){ BY[m.id] = m; });
@@ -39150,7 +39153,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('.pp-sg[data-sg="feat"] .pp-sg-back') && up()){ e.preventDefault(); e.stopPropagation(); } }, true);
   // Settings groups (pp-settings-groups.js) picks the section up. Opening it again starts at the cards.
   window.addEventListener('ppsetgroup', function(e){ if (e.detail === 'feat') detail(''); });
-  window.addEventListener('pppod', function(){ if (cur) detail(cur); else draw(); });   // Pod mode was left: its switch is off again
+  window.addEventListener('pppod', function(){ if (cur) detail(cur); else draw(); });   // PressPod was left: its switch is off again
   root.classList.add('pp-features');
 })();
 </script>
@@ -48206,6 +48209,10 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   ['audio', 'video-el'].forEach(function(id){ var m = document.getElementById(id); if (m) m.addEventListener('play', function(){ if (MIX.on && Date.now() - MIX.own > 600) mixStop(false); }); });
   var MIX_PRESETS = [['all','Everything',{ vocals:1, drums:1, bass:1, other:1 }],['karaoke','Karaoke',{ vocals:0, drums:1, bass:1, other:1 }],
                      ['acap','Just vocals',{ vocals:1, drums:0, bass:0, other:0 }],['drums','Just drums',{ vocals:0, drums:1, bass:0, other:0 }],['nodrums','No drums',{ vocals:1, drums:0, bass:1, other:1 }]];
+  // For PressPod (pp-pod-ai.js): the same mixer without the widget
+  window.PPStemMix = { presets:MIX_PRESETS, roles:ROLES, start:mixStart, stop:mixStop, on:function(){ return MIX.on; }, forId:function(){ return MIX.forId; }, level:function(k){ return MIX.lv[k]; },
+    has:function(t){ var h = {}; stemsOf(t).forEach(function(s){ h[stemRole(s)] = 1; }); return ROLES.filter(function(r){ return h[r[0]]; }).map(function(r){ return r[0]; }); },
+    set:function(k, v){ MIX.lv[k] = v; mixApply(); liveSoon(); } };
   T.stems = { name:'Stem mixer', icon:'sliders', kind:'box', zones:['home','page','player','video'], w:'full', desc:'Turn the vocals, drums, bass and music of a split song up or down. Karaoke in one tap',
     fields:[['pre','Show quick mixes','toggle',true],['card','On a card','toggle',true]],
     render:function(o){
@@ -49540,7 +49547,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     if (alLoud(a)) buzzT = setInterval(function(){ try { navigator.vibrate && navigator.vibrate([1000, 300, 1000]); } catch(e){globalThis.ppCaught&&ppCaught(e);} }, 2600);   // super loud: it keeps shaking
     if (!(RS.alarm && !document.hidden)) toast('⏰ ' + (a.label || 'Alarm') + ' · ' + fmtTime(a.time));   // the ringing screen says it already
     // show it: the Alarms part of the Pendulum tab, with Snooze and Stop
-    if (!document.hidden){ pendSec = 'alarms'; if (openPageId !== POMO_ID) openPage(POMO_ID); else renderPage(); }
+    if (!document.hidden && !(window.ppPodOn && ppPodOn())){ pendSec = 'alarms'; if (openPageId !== POMO_ID) openPage(POMO_ID); else renderPage(); }
     alPaint();
     // the time limit: it stops by itself (counted from when it was due, so a late start does not ring longer)
     RING.until = at + alRingMin(a) * 60000;
@@ -50064,6 +50071,10 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   var RSNOW = null;   // { kind: 'alarm' | 'pomo' | 'preview', next }
   function rsOn(){ return !ringEl.hidden; }
   function rsShow(kind, info){
+    if (kind !== 'preview' && window.ppPodOn && ppPodOn()){   // PressPod has a ringing screen of its own (pp-pod-play.js), and says the rest
+      if (kind === 'pomo') toast((PO.ph === 'focus' ? 'Break over' : 'Focus done') + (PO.run ? '. ' + PO_NAME[PO.ph] + ' started' : ''));
+      window.dispatchEvent(new Event('ppring')); return;
+    }
     RSNOW = Object.assign({ kind: kind }, info || {});
     ringEl.hidden = false; body.classList.add('pp-ring-open');
     rsRender();
@@ -50130,6 +50141,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   })();
   // coming back to the app while an alarm rings: the screen is waiting
   document.addEventListener('visibilitychange', function(){ if (!document.hidden && RING && RS.alarm && !rsOn()) rsShow('alarm'); });
+  window.addEventListener('pppod', function(){ if (RING && RS.alarm && !document.hidden) rsShow('alarm'); });   // PressPod was left while it rings
   // ---------- what the ringing screen's widgets show, for the alarm page ----------
   // The alarm page (www/alarm.html) does not load your library. So that its widgets still show your songs and
   // playlists, the app draws the ringing screen's widgets off screen now and then (when the app is left, or the
@@ -50250,7 +50262,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   // The panel that opens from an alarm or Pomodoro bubble changes them through these, so the alarms list, the ringing
   // schedule on Android and the Pomodoro timer all stay in step with it (no one writes the saved lists behind their back).
   window.ppPend = {
-    off: PEND_OFF,
+    get off(){ return PEND_OFF; },
     alarms: function(){ return AL.map(function(a){ return { id:a.id, on:!!a.on, time:String(a.time || '07:30'), label:a.label || '', days:daysText(a.days), at:alNext(a, Date.now()) }; }); },
     alarmToggle: function(id){
       var a = alById(id); if (!a) return; a.on = !a.on; a.snoozeAt = null; a.last = Date.now();
@@ -50267,18 +50279,36 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       this.alarmTime(id, (m >= 600 ? '' : '0') + Math.floor(m / 60) + ':' + (m % 60 < 10 ? '0' : '') + (m % 60));
     },
     alarmAdd: function(){ var n = AL.length ? alNew() : alNew(); AL.push(n); alSave(); alPaint(); alAccessOnce(); return n.id; },
+    // one alarm as PressPod shows it, and what it may change there
+    alarm: function(id){ var a = alById(id); return a ? { id:a.id, on:!!a.on, time:String(a.time || '07:30'), label:a.label || '', days:daysText(a.days), wake:alWake(a), tone:a.tone || 'classic', song:a.song, toneName:toneText(a), snooze:alSnoozeMin(a) } : null; },
+    alarmSet: function(id, k, v, song){
+      var a = alById(id); if (!a || PEND_OFF) return;
+      if (k === 'days'){ a.days = v; a.last = Date.now(); }
+      else if (k === 'wake'){ a.wake = v; if (a.music === 'none') a.music = ''; }
+      else if (k === 'snooze') a.snooze = Math.max(1, Math.min(120, +v || 9));
+      else if (k === 'tone'){ a.tone = v; if (v === 'song') a.song = song; if (songTone(v)) a.loud = false; }
+      alSave(); alPaint();
+    },
+    alarmDel: function(id){ var a = alById(id); if (!a) return; if (RING && RING.id === id) alStop(false); AL = AL.filter(function(x){ return x !== a; }); alSave(); alPaint(); toast('Alarm deleted.'); },
+    alarmTry: function(id){ var a = alById(id); if (a && !PEND_OFF){ a.snoozed = 0; alRing(a, Date.now()); window.dispatchEvent(new Event('ppring')); } },
+    tones: function(){ return (phoneTone() ? [['phone', 'The phone\u2019s own']] : []).concat(TONES); },
+    // the alarm that rings now (null: none); snooze is its minutes, 0 when none are left
+    ringing: function(){ var a = RING && alById(RING.id); return a ? { id:a.id, time:a.time, label:a.label || '', sound:wakeText(a), focus:!!a.pomo, snooze:alSnoozeLeft(a) ? alSnoozeMin(a) : 0 } : null; },
+    ringStop: function(snooze){ alStop(!!snooze); window.dispatchEvent(new Event('ppring')); },
     pomo: function(){
       var left = poLeft(), len = poLen(PO.ph), t = poToday(), week = 0;
       for (var i = 6; i >= 0; i--){ var d = new Date(); d.setDate(d.getDate() - i); week += (PO.log[dayKey(d)] || { ms: 0 }).ms; }
       return { run:!!PO.run, ph:PO.ph, name:PO_NAME[PO.ph], paused:!PO.run && PO.left != null, round:PO.round, every:+PO.s.every || 4, today:t.n, goal:+PO.s.goal || 0, next:PO_NAME[poNext()],
         left:left, len:len, pct:Math.max(0, Math.min(100, (1 - left / len) * 100)), task:PO.task || '', streak:poStreak(), todayMs:t.ms, weekMs:week,
-        s:{ focus:+PO.s.focus, short:+PO.s.short, long:+PO.s.long, every:+PO.s.every, goal:+PO.s.goal, auto:!!PO.s.auto } };
+        s:{ focus:+PO.s.focus, short:+PO.s.short, long:+PO.s.long, every:+PO.s.every, goal:+PO.s.goal, auto:!!PO.s.auto, chime:!!PO.s.chime, fm:PO.s.fm, bm:PO.s.bm },
+        days:[6, 5, 4, 3, 2, 1, 0].map(function(n){ var d = new Date(); d.setDate(d.getDate() - n); return { d:d.toLocaleDateString(undefined, { weekday:'narrow' }), n:(PO.log[dayKey(d)] || { n:0 }).n }; }) };
     },
     pomoDo: function(op, v){ if (PEND_OFF) return; poDo(op, v); },
     // change one Pomodoro setting (lengths in minutes, rounds before a long break, daily goal, auto-start)
     pomoSet: function(k, v){
-      if (PEND_OFF || !{ focus:1, short:1, long:1, every:1, goal:1, auto:1 }[k]) return;
-      if (k === 'auto') PO.s.auto = !!v;
+      if (PEND_OFF || !{ focus:1, short:1, long:1, every:1, goal:1, auto:1, chime:1, fm:1, bm:1 }[k]) return;
+      if (k === 'auto' || k === 'chime') PO.s[k] = !!v;
+      else if (k === 'fm' || k === 'bm') PO.s[k] = String(v);
       else { v = Math.round(+v); if (!isFinite(v)) return; PO.s[k] = k === 'goal' ? Math.max(0, Math.min(40, v)) : k === 'every' ? Math.max(1, Math.min(12, v)) : Math.max(1, Math.min(180, v)); }
       poSave(); poPaint();
     },
@@ -52729,7 +52759,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
              playing: !!(pb && pb.getAttribute('aria-label') === 'Pause') };
   }
   function liveUpdate(){
-    if (window.ppPodOn && ppPodOn() && !document.querySelector('#pp-ringscreen:not([hidden])')) return 1;   // under Pod mode: as it was until that is left
+    if (window.ppPodOn && ppPodOn() && !document.querySelector('#pp-ringscreen:not([hidden])')) return 1;   // under PressPod: as it was until that is left
     var live = document.querySelectorAll('[data-pw-live]'); if (!live.length) return 0;
     var st = liveState();
     live.forEach(function(el){
@@ -61683,7 +61713,7 @@ body.cz-open :is(#pl-tabbar, #tb-grip){ visibility:hidden; }
       }
       return h + '<div class="cz-quick">' + [['go:style', 'style', 'Style'], ['set:gest', 'hand', 'Gestures'], ['set:feat', 'grid', 'Features']].map(function(x){ return '<button type="button" data-cz="' + x[0] + '">' + svg(x[1]) + '<b>' + x[2] + '</b></button>'; }).join('') + '</div>' +
         (window.PPButtons ? h4('Make your own') + '<div class="cz-list">' + row('go:buttons', 'Your buttons', 'One tap that does several things') + (modern() ? row('go:maker', 'Widget maker', 'Your own words, pictures and live info') : '') + row('go:looks', 'Looks', 'Colors and more for a song, album, artist or playlist') + row('go:motion', 'Motion', 'Things that move with the music') + '</div><div style="height:14px"></div>' : '') +
-        '<div class="cz-list">' + (window.PPSetups ? PPSetups.rows() : '') + (window.PPPod ? row('pod', 'Pod mode', 'A small screen and a scroll wheel') : '') + row('go:files', 'Files and resets', 'Save your layout, open one, or put things back') + '</div>';
+        '<div class="cz-list">' + (window.PPSetups ? PPSetups.rows() : '') + (window.PPPod ? row('pod', 'PressPod', 'A small screen and a scroll wheel') : '') + row('go:files', 'Files and resets', 'Save your layout, open one, or put things back') + '</div>';
     }, after:function(m){ var r = m.querySelector('[data-slot="retro"]'); if (r) borrow(retro(), r); } },
 
     player: { title:'Player', html:function(){
@@ -61851,7 +61881,7 @@ body.cz-open :is(#pl-tabbar, #tb-grip){ visibility:hidden; }
       ['Pendulum', 'alarm pomodoro clock', 'edit:pendulum'], ['Over the video', 'video buttons widgets', 'edit:video'], ['Settings page', 'sections order', 'edit:settings'], ['Loading screen', 'start scene', 'loading'], ['Add a page', 'new own screen', 'newpage'],
       ['Mini player', 'bubble slim line big card buttons heart sleep queue', 'go:mini'], ['Tab bar', 'floating side top hidden tabs icons names', 'go:tabs'], ['Song rows', 'artist length heart mood cover size compact tiles', 'go:rows'], ['Covers', 'thumbnails shape size art', 'go:covers'], ['Headers', 'title games button tagline mode name', 'go:headers'], ['Beat Bubble', 'hold card island info bubbles', 'bubble'],
       ['Queue', 'up next board list covers side card', 'go:sf/queue'], ['Player menu', 'left right bottom hide order items', 'go:sf/menu'], ['Pop-ups', 'sheets middle top dim corners glass', 'go:sf/pop'], ['Messages', 'toast top middle size', 'go:sf/msg'],
-      ['Colors and themes', 'theme accent preset dark light', 'go:style'], ['Font', 'text size headings', 'go:style'], ['Corners and shadows', 'round shape', 'go:style'], ['Backgrounds', 'picture gradient oled black image', 'bg'], ['Pod mode', 'ipod retro old wheel small screen pixels low res classic', 'pod'], ['Gestures', 'tap hold swipe wheel', 'set:gest'], ['Features', 'turn off modules', 'set:feat'],
+      ['Colors and themes', 'theme accent preset dark light', 'go:style'], ['Font', 'text size headings', 'go:style'], ['Corners and shadows', 'round shape', 'go:style'], ['Backgrounds', 'picture gradient oled black image', 'bg'], ['PressPod', 'ipod retro old wheel small screen pixels low res classic', 'pod'], ['Gestures', 'tap hold swipe wheel', 'set:gest'], ['Features', 'turn off modules', 'set:feat'],
       ['Main buttons', 'shuffle repeat previous next order', 'arr:transport'], ['Tools row', 'speed bookmarks sleep', 'arr:tools'], ['Video buttons', 'subtitles rotate fullscreen', 'arr:video'], ['Your buttons', 'own button steps shortcut several bedtime party macro', 'go:buttons'], ['Widget maker', 'own widget text picture live info make', 'go:maker'], ['Looks', 'song album artist playlist cover colors dynamic', 'go:looks'], ['Motion', 'beat bass pulse bounce glow sway calm lively concert', 'go:motion'], ['Setups', 'whole app save switch profile bedtime car share file', 'go:setups'], ['Automatic', 'headphones connect bluetooth earbuds latency time night battery charging car by itself', 'go:auto'], ['Save or open a layout file', 'export import share', 'go:files'], ['Put things back to normal', 'reset default', 'go:files']]
       .concat((W() ? W().pages() : []).map(function(p){ return [p.name, 'page', 'go:page/' + p.id]; }));
     var ws = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -63020,17 +63050,19 @@ body.su-meas #pp-customize{ z-index:1; } body.su-meas.cz-open #main{ visibility:
   window.PPLooks = { make:make, now:now, list:function(){ return S.list; }, live:function(){ return L; } };
 })();
 </script>
-<!-- Pod mode: the app as a small screen and a wheel -->
+<!-- PressPod: the app as a small screen and a wheel -->
 <style id="pp-pod-css">
-/* Pod mode (pp-pod.js): a small screen and a wheel over the whole app. Sizes are the design's own; pp-pod.js scales it to the phone. */
+/* PressPod (pp-pod.js): a small screen and a wheel over the whole app. Sizes are the design's own; pp-pod.js scales it to the phone. */
 @font-face{ font-family:'Jersey 15'; font-style:normal; font-weight:400; font-display:swap; src:url('fonts/jersey-15-latin-400.woff2') format('woff2'); }
 @font-face{ font-family:'Jersey 15'; font-style:normal; font-weight:400; font-display:swap; src:url('fonts/jersey-15-latin-ext-400.woff2') format('woff2'); unicode-range:U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
 #pp-pod{ position:fixed; inset:0; z-index:99970; overflow:hidden; background:var(--pb); color:var(--pi); font-family:'Jersey 15', monospace; font-weight:400; line-height:normal; letter-spacing:normal; text-align:left; user-select:none; -webkit-user-select:none; touch-action:none; }
 #pp-pod[hidden]{ display:none; }
 /* an alarm that rings has a screen of its own */
 body:has(> #pp-ringscreen:not([hidden])) #pp-pod{ display:none; }
+/* pp-pod-ai.js works these from the small screen: they stay out of sight */
+  html.pp-pod body :is(#ppv-chat, #ppv-cfab, #ppm, #pp-sound-panel){ visibility:hidden !important; pointer-events:none !important; }
 html.pp-pod #toast-stack{ visibility:hidden; }
-/* The app under it is not drawn until Pod mode is left. (content-visibility:hidden would also leave out its layout, but then
+/* The app under it is not drawn until PressPod is left. (content-visibility:hidden would also leave out its layout, but then
    any change in it while a song plays makes Chrome ask for a new, empty frame of the page at the full rate of the screen.) */
 html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-own){ visibility:hidden !important; }
 #pp-pod *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; }
@@ -63098,7 +63130,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
 @media (prefers-reduced-motion:reduce){ .pod-key span, #pp-pod .pod-c{ transition:none; } }
 </style>
 <script id="pp-pod-js">
-// Pod mode (window.PPPod): the whole app as a small screen and a wheel. It is one layer over the app (#pp-pod) and plays
+// PressPod (window.PPPod): the whole app as a small screen and a wheel. It is one layer over the app (#pp-pod) and plays
 // through the app's own player, queue, playlists and settings: nothing is copied, so leaving it changes nothing.
 //   ppPodV1  { on, look, body, scr, px, fps, full, fit, speed, clicks, vib, touch, hold, side, subs }
 // Screens are a stack of { id, arg, name, sel, off }: LISTS makes the rows of a list, VIEWS names what is not a list.
@@ -63179,18 +63211,22 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   var stack = [{ id:'main', sel:0 }], mode = 'time', osd = true, band = 0, letter = 0, query = '', msg = '', target = -1, wide = false, sleepPick = null;
   var calmT = 0, sayT = 0, ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   var VIEWS = { now:1, video:1, viz:1, mix:1, dial:1, lyrics:1, letters:1, note:1, text:1 };
+  // What pp-pod-ai.js and pp-pod-play.js add: views of their own (XV: html, turn, press, skip, tap, size, hold, back, pace, spin, down, up), what typed words are for (ASK), and
+  // EXT: rows() on the main menu, more() in a song's options, tag() by the battery, play() and tick() (about once a second).
+  var XV = {}, ASK = {}, EXT = {}, asking = false;
   function top(){ return stack[stack.length - 1]; }
   function view(){ var id = top().id; return VIEWS[id] ? id : 'list'; }
   function say(t){ msg = t; clearTimeout(sayT); sayT = setTimeout(function(){ msg = ''; render(); }, Math.max(1400, Math.min(3500, t.length * 60))); render(); }
   function push(id, arg, name){
     if (id === 'dial' && arg === 'sleep') sleepPick = null;
     if (id === 'lyrics' && !lyr().rows.length) { arg = 'nolyrics'; id = 'note'; }
+    if (id === 'letters' && (ASK[arg] || asking)) query = ''; asking = !!(id === 'letters' && ASK[arg]);
     stack.push({ id:id, arg:arg, name:name, sel:0 }); mode = 'time'; band = 0; osd = true; clearTimeout(calmT);
     if (id === 'video') calmT = setTimeout(function(){ osd = false; mode = 'time'; render(); }, 3000);
     moved(); render();
   }
   function back(){
-    if (stack.length < 2) return false;
+    if (stack.length < 2) return false; if (XV[view()] && XV[view()].back && XV[view()].back()) return true;
     leaveDial(); stack.pop(); mode = 'time'; osd = true; moved(); render(); return true;
   }
   // The sleep timer starts when its screen is left, not at every step on the way to the number.
@@ -63319,16 +63355,16 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   var typer = null;
   function type(){
     if (!typer){ typer = document.createElement('input'); typer.id = 'pp-pod-type'; typer.setAttribute('aria-label', 'Search'); typer.autocomplete = 'off'; el.appendChild(typer);
-      typer.addEventListener('input', function(){ query = typer.value.slice(0, 40); render(); });
-      typer.addEventListener('keydown', function(e){ e.stopPropagation(); if (e.key === 'Enter') typer.blur(); });
+      typer.addEventListener('input', function(){ query = typer.value.slice(0, ASK[top().arg] ? 200 : 40); render(); });
+      typer.addEventListener('keydown', function(e){ e.stopPropagation(); if (e.key === 'Enter' && !asked()) typer.blur(); });
       typer.addEventListener('blur', function(){ setTimeout(place, 300); }); }
     typer.value = query; typer.focus({ preventScroll:true });
   }
 
   // ---------- the lists ----------
   var LISTS = {
-    main:function(){ return [go('Home', 'home'), libraryRow(), go('Music', 'music'), go('Videos', 'videos'), go('Search', 'letters'), go('Sound', 'sound'), go('Add music', 'add'), go('Settings', 'settings'),
-      { name:'Shuffle songs', side:'', act:function(){ var q = all('audio').slice(); if (!q.length) return say('No songs yet'); for (var i = q.length - 1; i > 0; i--){ var r = Math.floor(Math.random() * (i + 1)), x = q[i]; q[i] = q[r]; q[r] = x; } start(q[0], q); } }].concat(song() ? [go('Now playing', 'now')] : []); },
+    main:function(){ return [go('Home', 'home'), libraryRow(), go('Music', 'music'), go('Videos', 'videos'), go('Search', 'letters'), go('Sound', 'sound')].concat(EXT.rows ? EXT.rows() : [], [go('Add music', 'add'), go('Settings', 'settings'),
+      { name:'Shuffle songs', side:'', act:function(){ var q = all('audio').slice(); if (!q.length) return say('No songs yet'); for (var i = q.length - 1; i > 0; i--){ var r = Math.floor(Math.random() * (i + 1)), x = q[i]; q[i] = q[r]; q[r] = x; } start(q[0], q); } }], song() ? [go('Now playing', 'now')] : []); },
     home:function(){ return (song() ? [{ name:'Continue', side:clock(time().t), act:function(){ push(song().kind === 'video' ? 'video' : 'now'); } }] : []).concat([go('Recently played', 'recent'), go('Recently added', 'newest'), go('Most played', 'most'), go('Liked songs', 'pl', likedId() || '-')]); },
     recent:function(){ var at = {}; T().forEach(function(t, i){ at[t.dbId] = i; }); return songs((H.history ? H.history() : []).map(function(h){ return at[h.id]; }).filter(function(i){ return i != null; })); },
     newest:function(){ var t = T(); return songs(kept('new', function(){ return t.map(function(x, i){ return i; }).filter(function(i){ return !t[i].stem; }).sort(function(a, b){ return added(t[b]) - added(t[a]) || b - a; }).slice(0, 100); })); },
@@ -63366,6 +63402,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
       if (here) l.push(go('Lyrics', 'lyrics'));
       l.push(go('Queue', 'queue'), go('Add to playlist', 'addto'), go('Song info', 'info'), dial('Resolution', 'screen'), dial('Frame rate', 'fps'));
       if (x.kind === 'video') l.push(choice('Picture shape', ['Fit', 'Fill'], P.fit, function(v){ P.fit = v; save(); }), mine('Subtitles', 'subs'), dial('Latency', 'latency'));
+      if (EXT.more) l = l.concat(EXT.more(x, here));
       return l.concat([shuffleRow(), repeatRow(), go('Sound', 'sound')], here ? [go('A-B loop', 'loop'), go('Visualizer', 'viz')] : []);
     },
     addto:function(){ return A.playlists().filter(function(p){ return !p.libOnly && !p.stemOf; }).map(function(p){ var x = T()[target], on = x && (x.playlistIds || []).indexOf(p.id) >= 0; return { name:p.name, side:on ? 'Added' : '', act:function(){ if (!x) return; if (on) A.removeFromPlaylist(x.dbId, p.id); else A.addToPlaylist(x.dbId, p.id); A.commitPlaylists(); forget(); say((on ? 'Taken out of ' : 'Added to ') + p.name); } }; })
@@ -63378,30 +63415,30 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     presets:function(){ return [].slice.call(document.querySelectorAll('#eq-preset-row [data-eq-preset]')).filter(function(b){ return !/^\ud83d\udd12/.test(b.textContent.trim()); }).map(function(b){ return { name:b.textContent.trim(), side:b.classList.contains('active') ? 'On' : '', act:function(){ b.click(); } }; }); },
     add:function(){ return [{ name:'Files', side:'', act:function(){ click('add-files-btn'); } }, { name:'Folder', side:'', act:function(){ click('add-folder-btn'); } }].concat(window.PPNative && PPNative.enabled ? [{ name:'Scan this phone', side:'', act:function(){ click('add-device-btn'); } }] : [], A.found().length ? [go('New on this phone', 'found', null, String(A.found().length))] : []); },
     found:function(){ var f = A.found(); return (f.length ? [{ name:'Add them all', side:String(f.length), act:function(){ A.takeFound(f.slice()); say('Added'); back(); } }] : []).concat(f.map(function(x){ return { name:x.title || x.name, side:x.kind === 'video' ? 'Video' : 'Add', act:function(){ A.takeFound([x]); say('Added'); } }; })); },
-    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), choice('Screen color', Object.keys(SCREENS), screenName(), function(v){ P.scr = SCREENS[v] === skin() ? '' : v; save(); dress(); }), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library settings', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave Pod mode', 'note', 'leave')]; },
+    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), choice('Screen color', Object.keys(SCREENS), screenName(), function(v){ P.scr = SCREENS[v] === skin() ? '' : v; save(); dress(); }), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library settings', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave PressPod', 'note', 'leave')]; },
     wheel:function(){ return [choice('Wheel speed', ['Slow', 'Normal', 'Fast'], P.speed, function(v){ P.speed = v; save(); }), mine('Wheel clicks', 'clicks'), mine('Vibrate', 'vib'), choice('Hold center for', ['Options', 'Seek', 'Screen'], P.hold, function(v){ P.hold = v; save(); }), choice('Wheel side', ['Right', 'Left'], P.side, function(v){ P.side = v; save(); place(); }), mine('Touch screen', 'touch')]; },
     playback:function(){ var x = $('xf-mode'); return [shuffleRow(), repeatRow(), pick('Between songs', 'xf-mode'), x && x.value === 'crossfade' ? dial('Crossfade', 'fade') : null, sw('Keep my place', 'remember-position-toggle'), sw('Even loudness', 'rg-toggle'), sw('Hi-res output', 'hires-toggle'), sw('Upconvert 16-bit', 'up16-toggle'), sw('USB DAC direct', 'bitperfect-toggle'), pick('Audio decoder', 'adec-select')]; },
     picture:function(){ return [choice('Picture shape', ['Fit', 'Fill'], P.fit, function(v){ P.fit = v; save(); }), mine('Subtitles', 'subs'), dial('Latency', 'latency'), sw('Lossless latency', 'lossless-latency-toggle'), pick('Video decoder', 'vdec-select')]; },
     library:function(){ return [{ name:'Songs', side:String(all('audio').length), act:function(){ push('songs', null, 'Songs'); } }, { name:'Videos', side:String(all('video').length), act:function(){ push('videos', null, 'Videos'); } }, sw('Look for files', 'auto-scan-toggle'), sw('Sharper covers', 'art-sharp-toggle'), go('Add music', 'add')]; },
     privacy:function(){ return [sw('Offline mode', 'privacy-offline'), sw('Lyrics lookup', 'privacy-lyrics'), sw('Song lookup', 'privacy-songinfo'), sw('Online games', 'privacy-play'), sw('Update checks', 'privacy-update')]; },
-    features:function(){ var M = window.PPModules; return M ? M.list.filter(function(m){ return m.id !== 'pod'; }).map(function(m){ return onoff(m.name, M.isOn(m.id), function(v){ M.set(m.id, v); }); }) : []; },
+    features:function(){ var M = window.PPModules; return M ? M.list.filter(function(m){ return m.id !== 'pod' && m.id !== 'podai'; }).map(function(m){ return onoff(m.name, M.isOn(m.id), function(v){ M.set(m.id, v); }); }) : []; },
     about:function(){ return [{ name:'Check for updates', side:'', act:function(){ if (!click('update-check-btn')) return; say('Checking'); var n = 0, was = ''; var iv = setInterval(function(){ var s = text('update-status') || text('update-check-status'); if (s && s !== was && n > 1){ was = s; say(s); } if (++n > 12) clearInterval(iv); }, 500); } },
       { name:'Credits', side:'>', act:function(){ push('text', [], 'Credits'); var at = top(); fetch('CREDITS.txt').then(function(r){ return r.text(); }).then(function(s){ at.arg = wrap(s); render(); }).catch(function(){ back(); say('Could not open the credits'); }); } }]; }
   };
   function text(id){ var e = $(id); return e ? e.textContent.trim() : ''; }
   function shuffleRow(){ var on = !!(window.__ppQueue && window.__ppQueue.state(1).shuffle); return onoff('Shuffle', on, function(){ click('shuffle-btn'); }); }
   function repeatRow(){ var r = window.__ppQueue ? window.__ppQueue.state(1).repeat : 0, s = ['Off', 'All', 'One', 'Play once'][r] || 'Off'; return { name:'Repeat', side:s, act:function(){ click('repeat-btn'); } }; }
-  function wrap(s){ var o = []; s.split(/\r?\n/).forEach(function(l){ l = l.replace(/([=#*-])\1{5,}/g, ''); while (l.length > 38){ var c = l.lastIndexOf(' ', 38); if (c < 12) c = 38; o.push(l.slice(0, c)); l = l.slice(c).trim(); } if (l || o[o.length - 1]) o.push(l); }); return o; }
+  function wrap(s, n){ n = n || 38; var o = []; s.split(/\r?\n/).forEach(function(l){ l = l.replace(/([=#*-])\1{5,}/g, ''); while (l.length > n){ var c = l.lastIndexOf(' ', n); if (c < 12) c = n; o.push(l.slice(0, c)); l = l.slice(c).trim(); } if (l || o[o.length - 1]) o.push(l); }); return o; }
   var EMPTY = { queue:'Nothing is queued', recent:'Nothing played yet', videos:'No videos yet', songs:'No songs yet', playlists:'No playlists yet' };
   var NOTES = {
-    leave:['Leave Pod mode?', 'Press Play goes back to its normal look. The music keeps going.', 'Leave', function(){ off(); }],
+    leave:['Leave PressPod?', 'Press Play goes back to its normal look. The music keeps going.', 'Leave', function(){ off(); }],
     nolyrics:['No lyrics yet', 'Press Play can look for them online.', 'Look for them', function(){
       if (!song() || !window.ppLyFind) return back();
       var id = song().dbId; back(); say('Looking');
       window.ppLyFind().then(function(r){ if (!P.on || !song() || song().dbId !== id) return; if (r.ok && lyr().rows.length && /^(options|now|video)$/.test(top().id)) push('lyrics'); say(r.msg); }, function(){ say('That did not work'); });
     }]
   };
-  var NAMES = { main:'Press Play', now:'Now playing', letters:'Search', mix:'Sound', options:'Song' };
+  var NAMES = { main:'PressPod', now:'Now playing', letters:'Search', mix:'Sound', options:'Song' };
 
   // Rows are made again at every drawing, so what they show is always the app's own state. Long lists of songs are cheap
   // (one object a song) and only the rows on screen become HTML.
@@ -63419,7 +63456,8 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   function volume(d){ A.tune.vol(lim(Math.round(A.tune.vol()) + d * 4, 0, 100)); mode = 'vol'; osd = true; calm(); }
   function turn(d){
     var v = view(), e = top(); clack();
-    if (v === 'now' || v === 'video' || v === 'viz'){
+    if (XV[v]) XV[v].turn(d, e);
+    else if (v === 'now' || v === 'video' || v === 'viz'){
       if (mode === 'seek'){ var m = time(); A.w.seek(lim(m.t + d * Math.max(4, m.d / 100), 0, Math.max(0, m.d - 1))); osd = true; calm(); mode = 'seek'; } else volume(d);
     } else if (v === 'mix'){ var M = MIX[e.arg], l = M.get(); if (l.length) M.set(band, lim(l[band] + d, M.lo, M.hi)); }
     else if (v === 'dial') turnDial(d);
@@ -63432,10 +63470,11 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   function textFits(){ return wide ? 9 : 7; }
   function press(){
     var v = view(), e = top();
-    if (v === 'list'){ var it = rows()[e.sel]; if (it) it.act(); }
+    if (XV[v]) XV[v].press(e);
+    else if (v === 'list'){ var it = rows()[e.sel]; if (it) it.act(); }
     else if (v === 'mix') skip(1);
     else if (v === 'dial' || v === 'text' || v === 'lyrics' || v === 'viz') back();
-    else if (v === 'letters') query = (query + (query && !/ $/.test(query) ? ABC[letter].toLowerCase() : ABC[letter])).slice(0, 40);
+    else if (v === 'letters') query = (query + (query && !/ $/.test(query) ? ABC[letter].toLowerCase() : ABC[letter])).slice(0, ASK[e.arg] ? 200 : 40);
     else if (v === 'note'){ var N = NOTES[e.arg]; if (N) N[3](); }
     else if (v === 'video'){ clearTimeout(calmT); if (osd && mode !== 'seek'){ mode = 'seek'; calm(); } else { osd = !osd; mode = 'time'; } }
     else if (mode !== 'seek'){ mode = 'seek'; calm(); }
@@ -63445,21 +63484,24 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   }
   function skip(d){
     var v = view();
-    if (v === 'mix'){ var n = MIX[top().arg].names.length; band = (band + d + n) % n; }
-    else if (v === 'letters') query = d < 0 ? query.slice(0, -1) : (query + ' ').slice(0, 40);
+    if (XV[v] && XV[v].skip) XV[v].skip(d, top());
+    else if (v === 'mix'){ var n = MIX[top().arg].names.length; band = (band + d + n) % n; }
+    else if (v === 'letters') query = d < 0 ? query.slice(0, -1) : (query + ' ').slice(0, ASK[top().arg] ? 200 : 40);
     else if (song()){
       if (d < 0 && time().t > 3) A.w.seek(0); else click(d < 0 ? 'prev-btn' : 'next-btn');
       setTimeout(moved, 60);
     }
     render();
   }
+  function asked(){ var e = top(), q = query.trim(); if (view() !== 'letters' || !ASK[e.arg]) return false; if (!q) say('Write something first'); else { query = ''; if (typer){ typer.value = ''; typer.blur(); } stack.pop(); ASK[e.arg](q); render(); } return true; }
   function play(){
+    if (asked() || (EXT.play && EXT.play())) return;
     if (view() === 'letters'){ var h = hits(); if (h.length) start(h[0], h); else say('Nothing found'); return; }
     if (song()) click('play-btn'); else { var a = all('audio'); if (a.length) start(a[0], a); else say('No songs yet'); }
     setTimeout(render, 60);
   }
   function hold(){
-    var v = view(), it = v === 'list' ? rows()[top().sel] : null, i = it ? it.song : v === 'now' || v === 'video' || v === 'lyrics' || v === 'viz' ? cur() : -1;
+    var v = view(); if (XV[v] && XV[v].hold) return XV[v].hold(); var it = v === 'list' ? rows()[top().sel] : null, i = it ? it.song : v === 'now' || v === 'video' || v === 'lyrics' || v === 'viz' ? cur() : -1;
     if (i == null || i < 0 || top().id === 'options') return false;
     if (P.hold === 'Screen' && v !== 'list'){ var i = GENS.indexOf(gen()); setGen(GENS[(i + 1) % GENS.length]); say(screenIs()); return true; }
     if (P.hold === 'Seek' && v !== 'list'){ mode = 'seek'; osd = true; calm(); render(); return true; }
@@ -63476,7 +63518,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     var d = m.d || (t && t.duration) || 0, at = seek ? m.t : Math.floor(m.t * steps(d)) / steps(d), left2 = Math.max(0, Math.round(d) - Math.floor(m.t)), pct = vol ? A.tune.vol() : d ? at / d * 100 : 0;
     if (!picture){
       var b = Math.ceil(batt.level * 3), title = e.id === 'lyrics' && t ? t.title : e.name || NAMES[e.id] || '';
-      o += '<div class="pod-bar"><svg width="18" height="18" viewBox="0 0 9 9" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="' + (playing() ? 'M1 0h2v1h2v1h2v1h1v3H7v1H5v1H3v1H1z' : 'M1 0h3v9H1zM5 0h3v9H5z') + '"></path></svg><span>' + esc(title) + '</span>' +
+      o += '<div class="pod-bar"><svg width="18" height="18" viewBox="0 0 9 9" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="' + (playing() ? 'M1 0h2v1h2v1h2v1h1v3H7v1H5v1H3v1H1z' : 'M1 0h3v9H1zM5 0h3v9H5z') + '"></path></svg><span>' + esc(title) + '</span>' + (EXT.tag ? EXT.tag() : '') +
         '<svg width="28" height="16" viewBox="0 0 14 8" fill="currentColor" role="img" aria-label="Battery ' + Math.round(batt.level * 100) + '%" shape-rendering="crispEdges"><path d="M0 0h12v8H0zM1 1v6h10V1zM12 2h2v4h-2z" fill-rule="evenodd"></path><path d="' + ['', 'M2 2h2v4H2z', 'M2 2h2v4H2zM5 2h2v4H5z', 'M2 2h2v4H2zM5 2h2v4H5zM8 2h2v4H8z'][b] + '"></path></svg></div>';
     }
     if (v === 'list'){
@@ -63508,15 +63550,16 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
       var L = lyr(), at = line();
       o += '<div class="pod-col" style="justify-content:center;text-align:center">' + [-2, -1, 0, 1, 2].map(function(i){ return '<div class="pod-line' + on(!i) + '" data-tap="line:' + i + '" style="height:46px;display:flex;align-items:center;justify-content:center;padding:0 8px;font-size:' + (((L.rows[at + i] || {}).s || '').length > 34 ? 20 : 25) + 'px;line-height:1;overflow:hidden">' + esc((L.rows[at + i] || {}).s) + '</div>'; }).join('') + '</div>';
     } else if (v === 'letters'){
-      var h = hits();
-      o += '<div class="pod-col" style="justify-content:flex-start"><div data-tap="type" class="pod-2" style="flex:none;margin:8px 10px 6px;height:34px;align-items:center;border:2px solid var(--pi);padding:0 8px;font-size:27px"><span style="white-space:pre;overflow:hidden">' + esc(query.slice(-24)) + '_</span><span style="font-size:22px">' + (query ? h.length : '') + '</span></div>' +
+      var ask = ASK[e.arg], h = ask ? [] : hits();
+      o += '<div class="pod-col" style="justify-content:flex-start"><div data-tap="type" class="pod-2" style="flex:none;margin:8px 10px 6px;height:34px;align-items:center;border:2px solid var(--pi);padding:0 8px;font-size:27px"><span style="white-space:pre;overflow:hidden">' + esc(query.slice(-24)) + '_</span><span style="font-size:22px">' + (query && !ask ? h.length : '') + '</span></div>' +
         '<div style="flex:none;height:44px;display:flex;border-top:2px solid var(--pi);border-bottom:2px solid var(--pi)">' + [-4, -3, -2, -1, 0, 1, 2, 3, 4].map(function(i){ return '<div data-tap="letter:' + i + '" class="' + on(!i).trim() + '" style="flex:1 1 0;display:flex;align-items:center;justify-content:center;font-size:' + (i ? 25 : 38) + 'px">' + ABC[(letter + i + ABC.length) % ABC.length] + '</div>'; }).join('') + '</div>' +
         h.slice(0, wide ? 5 : 3).map(function(i, k){ var x = T()[i]; return '<div data-tap="hit:' + k + '" class="pod-2" style="flex:none;height:32px;padding:0 10px;align-items:center;font-size:25px"><span class="pod-cut">' + esc(x.title) + '</span><span class="pod-cut" style="font-size:20px;max-width:45%;flex:none">' + esc(x.artist) + '</span></div>'; }).join('') +
-        '<div style="margin-top:auto;padding:0 10px 7px;font-size:19px;line-height:1.1">Center adds, back deletes, play opens</div></div>';
+        '<div style="margin-top:auto;padding:0 10px 7px;font-size:19px;line-height:1.1">' + (ask ? 'Center adds, back deletes, play sends. Tap the box to type' : 'Center adds, back deletes, play opens') + '</div></div>';
     } else if (v === 'note'){
       var N = NOTES[e.arg];
       o += '<div class="pod-col" style="padding:14px;gap:8px"><div style="font-size:30px;line-height:1.05">' + N[0] + '</div><div style="font-size:23px;line-height:1.2">' + N[1] + '</div><div data-tap="go" class="pod-on" style="padding:7px 10px;font-size:25px">' + N[2] + '</div></div>';
     } else if (v === 'text') o += '<div style="flex:1 1 0;padding:8px 12px">' + (e.arg.length ? e.arg : ['Opening']).slice(e.sel, e.sel + textFits()).map(function(x){ return '<div style="height:32px;font-size:20px;line-height:32px;white-space:nowrap">' + (esc(x) || '&nbsp;') + '</div>'; }).join('') + '</div>';
+    if (XV[v]) o += XV[v].html(e);
     if (msg) o += '<div class="pod-say" role="status">' + esc(msg) + '</div>';
     return o;
   }
@@ -63558,8 +63601,9 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
         if ((v === 'now' || v === 'lyrics') && lyr().timed){ var x = lyr().rows.find(function(l){ return l.t - 0.15 > m.t; }); if (x) w = Math.min(w, x.t - 0.15 - m.t); }   // (line() is that much early)
         w = lim(w / r * 1000 + 15, 60, 1000); }
     }
+    if (XV[v] && XV[v].pace) w = XV[v].pace();
     if (paceT && paceAt <= n + w && paceAt > n) return;
-    clearTimeout(paceT); paceAt = n + w; paceT = setTimeout(function(){ paceT = 0; moved(); }, w);
+    clearTimeout(paceT); paceAt = n + w; paceT = setTimeout(function(){ paceT = 0; if (EXT.tick) EXT.tick(); moved(); }, w);
   }
   var lastHtml = '', tpl = document.createElement('template');
   function render(){
@@ -63762,9 +63806,10 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   }
 
   // ---------- touching the screen: rows move one by one under the finger, as with the wheel ----------
-  var tp = null, tapT = 0;
+  var tp = null, tapT = 0, hit = null;   // hit: the finger a game took as it came down
   function touch(e){
     if (!P.touch || tp) return;
+    if (XV[view()] && XV[view()].down && XV[view()].down()) return void (hit = e.pointerId);
     var n = e.target.closest ? e.target.closest('[data-tap]') : null, t = n ? n.dataset.tap.split(':') : [''];
     tp = { p:e.pointerId, x:e.clientX, y:e.clientY, what:t[0], i:+t[1], bar:t[0] === 'bar' ? n.getBoundingClientRect() : null, done:0, moved:false, at:top(), off:view() === 'list' ? first(rows().length) : 0 };
     try { scr.setPointerCapture(e.pointerId); } catch(x){globalThis.ppCaught&&ppCaught(x);}
@@ -63777,7 +63822,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     var dx = (e.clientX - t.x) / zoom, dy = (e.clientY - t.y) / zoom, v = view();
     if (!t.moved){ if (Math.hypot(dx, dy) < 10) return; t.moved = true; }
     if (t.bar) return jump(e);
-    var M = v === 'mix' ? MIX[t.at.arg] : null, size = t.what === 'words' ? 24 : v === 'list' ? 40 : v === 'text' ? 32 : v === 'lyrics' ? 46 : v === 'letters' ? 38 : M ? 138 / (M.hi - M.lo) : v === 'dial' ? (/^(screen|body|fps)$/.test(t.at.arg) ? 40 : 16) : 0;
+    var M = v === 'mix' ? MIX[t.at.arg] : null, size = XV[v] ? XV[v].size || 0 : t.what === 'words' ? 24 : v === 'list' ? 40 : v === 'text' ? 32 : v === 'lyrics' ? 46 : v === 'letters' ? 38 : M ? 138 / (M.hi - M.lo) : v === 'dial' ? (/^(screen|body|fps)$/.test(t.at.arg) ? 40 : 16) : 0;
     if (!size || (M && t.what !== 'band')) return;
     var n = Math.trunc((v === 'letters' ? -dx : -dy) / size), d = n - t.done; if (!d) return; t.done = n;
     if (M){ var g = M.get(); M.set(band, lim(g[band] + d, M.lo, M.hi)); clack(); return render(); }
@@ -63788,6 +63833,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     clack(); put(lim(t.at.sel, off, off + fit - 1), off); render();
   }
   function lift(e){
+    if (hit !== null && e.pointerId === hit){ hit = null; if (XV[view()] && XV[view()].up) XV[view()].up(); return; }
     var t = tp; if (!t || t.p !== e.pointerId) return; tp = null;
     if (e.type === 'pointercancel' || t.moved || t.at !== top()) return;
     var then = function(){ clearTimeout(tapT); tapT = setTimeout(function(){ if (P.on && top() === t.at) press(); }, 90); };
@@ -63799,6 +63845,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     else if (t.what === 'letter'){ letter = (letter + t.i + ABC.length) % ABC.length; render(); then(); }
     else if (t.what === 'hit'){ var h = hits(); if (h[t.i] != null) start(h[t.i], h); }
     else if (t.what === 'type') type();
+    else if (t.what === 'x' && XV[view()]){ buzz(6); XV[view()].tap(t.i, t.at); render(); }
   }
 
   // ---------- the wheel ----------
@@ -63810,18 +63857,21 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     whl.querySelector('.pod-c').classList.toggle('on', how === 'on' && k === 'c');
     if (how !== 'near') whl.querySelector('.pod-follow').classList.remove('follow');
   }
+  // In a game (XV.spin, down, up) every degree counts, and the center works as the finger comes down, also with a second finger.
   function down(e){
-    if (W) return;
     var r = whl.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5, far = Math.hypot(x, y), deg = Math.atan2(x, -y) * 180 / Math.PI, near = Math.round(deg / 90);
+    var V = XV[view()];
+    if (W){ if (far < 0.17 && V && V.down && V.down()) V.up && V.up(); return; }
     if (far > 0.52) return;
     W = { p:e.pointerId, r:r, last:angle(e, r), sum:0, drag:false, held:false, since:Date.now(), aim:far < 0.17 ? 'c' : Math.abs(deg - near * 90) <= 30 ? KEYS[(near + 4) % 4] : '' };
     try { whl.setPointerCapture(e.pointerId); } catch(x2){globalThis.ppCaught&&ppCaught(x2);}
     clearTimeout(easeT); clearTimeout(sinkT); shade('', '');
     var w = W; sinkT = setTimeout(function(){ if (W === w && !w.drag) shade(w.aim, 'on'); }, 50);
-    if (w.aim === 'c') w.t = setTimeout(function(){ if (W === w && !w.drag && hold()){ w.held = true; buzz(14); shade('', ''); } }, 500);
+    if (w.aim === 'c' && V && V.down && V.down()){ w.hit = V; buzz(6); }
+    else if (w.aim === 'c') w.t = setTimeout(function(){ if (W === w && !w.drag && hold()){ w.held = true; buzz(14); shade('', ''); } }, 500);
   }
   function move(e){
-    var w = W; if (!w || w.p !== e.pointerId || w.held) return;
+    var w = W; if (!w || w.p !== e.pointerId || w.held || w.hit) return;
     var a = angle(e, w.r), d = a - w.last; if (d > 180) d -= 360; if (d < -180) d += 360; w.last = a;
     var out = Math.hypot(e.clientX - w.r.left - w.r.width / 2, e.clientY - w.r.top - w.r.height / 2) / w.r.width;
     w.sum += d * Math.min(1, out / 0.34);
@@ -63829,19 +63879,21 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     if (!w.drag) return;
     var at = a + 90, q = Math.round(at / 90); shade(Math.abs(at - q * 90) <= 30 ? KEYS[(q + 4) % 4] : '', 'near');
     var f = whl.querySelector('.pod-follow'); f.style.transform = 'rotate(' + Math.round(at) + 'deg)'; f.classList.add('follow');
+    var V = XV[view()]; if (V && V.spin && V.spin(w.sum)){ w.sum = 0; return; }
     var s = STEP[P.speed] || 36; while (Math.abs(w.sum) >= s){ var g = Math.sign(w.sum); w.sum -= g * s; turn(g); }
   }
   function up(e){
     var w = W; if (!w || w.p !== e.pointerId) return; W = null; clearTimeout(w.t); clearTimeout(sinkT);
+    if (w.hit && w.hit.up) w.hit.up();
     if (w.drag || w.held || e.type === 'pointercancel') return shade('', '');
     shade(w.aim, 'on'); easeT = setTimeout(function(){ shade('', ''); }, Math.max(0, 170 - (Date.now() - w.since)));
-    if (w.aim){ buzz(); key(w.aim); }
+    if (w.aim && !w.hit){ buzz(); key(w.aim); }
   }
   function key(k){ if (k === 't') back(); else if (k === 'l') skip(-1); else if (k === 'r') skip(1); else if (k === 'b') play(); else press(); }
 
   // ---------- on the phone's screen ----------
   function build(){
-    el = document.createElement('div'); el.id = 'pp-pod'; el.hidden = true; el.setAttribute('role', 'application'); el.setAttribute('aria-label', 'Pod mode');
+    el = document.createElement('div'); el.id = 'pp-pod'; el.hidden = true; el.setAttribute('role', 'application'); el.setAttribute('aria-label', 'PressPod');
     var k = function(id, name, inner){ return '<button type="button" class="pod-key" data-k="' + id + '" aria-label="' + name + '"><span>' + inner + '</span></button>'; }, dent = function(id, deg){ return '<div class="pod-dent" data-d="' + id + '" style="transform:rotate(' + deg + 'deg)"></div>'; };
     el.innerHTML = '<div id="pod-scr"><div id="pod-lcd"></div></div><div id="pod-whl"><div class="pod-well"></div><div class="pod-rub"></div><div class="pod-grain"></div>' + dent('t', 0) + dent('r', 90) + dent('b', 180) + dent('l', 270) + '<div class="pod-dent pod-follow"></div>' +
       k('t', 'Menu, go back', 'MENU') + k('l', 'Previous', '<svg width="28" height="19" viewBox="0 0 28 19" aria-hidden="true"><path d="M3 3v12M15 3v12L6.500 9zM26 3v12L17.500 9z"/></svg>') + k('r', 'Next', '<svg width="28" height="19" viewBox="0 0 28 19" aria-hidden="true"><path d="M25 3v12M13 3v12L21.500 9zM2 3v12L10.500 9z"/></svg>') + k('b', 'Play or pause', '<svg width="30" height="19" viewBox="0 0 30 19" aria-hidden="true"><path d="M3 3v12L13 9zM20 3v12M27 3v12"/></svg>') +
@@ -63895,7 +63947,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   function enter(){ if (P.on && el && !el.hidden) return; begin(); save(); }
   function off(){
     if (!P.on) return;
-    P.on = false; save(); el.hidden = true; run++; rectWas = 0; drop(film.c); film.c = null; clearTimeout(paceT); paceT = 0; lastHtml = ''; lcd.textContent = '';
+    P.on = false; save(); el.hidden = true; stack = [{ id:'main', sel:0 }]; if (EXT.tick) EXT.tick(); run++; rectWas = 0; drop(film.c); film.c = null; clearTimeout(paceT); paceT = 0; lastHtml = ''; lcd.textContent = '';
     covers(false); window.dispatchEvent(new Event('pppod'));
     var m = document.querySelector('meta[name="theme-color"]'); if (m && themeWas !== null) m.content = themeWas; themeWas = null;
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
@@ -63906,12 +63958,546 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   document.addEventListener('keydown', function(e){
     if (!P.on || !el || e.ctrlKey || e.metaKey || e.altKey || e.target === typer || covered()) return;
     var k = { ArrowDown:1, ArrowRight:1, ArrowUp:-1, ArrowLeft:-1 }[e.key], did = true;
-    if (k) turn(k); else if (e.key.length === 1 && e.key !== ' ' && view() === 'letters'){ query = (query + e.key).slice(0, 40); render(); } else if (e.key === 'Backspace' && view() === 'letters') skip(-1); else if (e.key === 'Enter') press(); else if (e.key === 'Escape' || e.key === 'Backspace') back(); else if (e.key === ' ') play(); else if (e.key === 'o') hold(); else did = e.key.length === 1;   // the app's own one-letter shortcuts are for the screen underneath
+    if (k) turn(k); else if (e.key.length === 1 && e.key !== ' ' && view() === 'letters'){ query = (query + e.key).slice(0, ASK[top().arg] ? 200 : 40); render(); } else if (e.key === 'Backspace' && view() === 'letters') skip(-1); else if (e.key === 'Enter') press(); else if (e.key === 'Escape' || e.key === 'Backspace') back(); else if (e.key === ' ') play(); else if (e.key === 'o') hold(); else did = e.key.length === 1;   // the app's own one-letter shortcuts are for the screen underneath
     if (did){ e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
-  window.PPPod = { enter:enter, leave:off, on:function(){ return !!P.on; }, full:function(){ return !!P.full; }, film:want, back:phoneBack, look:function(k){ if (k && SKINS[k]){ P.look = k; save(); if (el) dress(); } return P.look; }, _:{ stack:function(){ return stack; }, rows:rows, turn:turn, press:press, key:key, hold:hold, P:P } };
+  window.PPPod = { enter:enter, leave:off, on:function(){ return !!P.on; }, full:function(){ return !!P.full; }, film:want, back:phoneBack, look:function(k){ if (k && SKINS[k]){ P.look = k; save(); if (el) dress(); } return P.look; }, _:{ stack:function(){ return stack; }, rows:rows, turn:turn, press:press, key:key, hold:hold, P:P },
+    kit:{ XV:XV, ASK:ASK, EXT:EXT, VIEWS:VIEWS, LISTS:LISTS, DIALS:DIALS, MIX:MIX, NOTES:NOTES, NAMES:NAMES, EMPTY:EMPTY, A:A, $:$, T:T, song:song, playing:playing, go:go, choice:choice, onoff:onoff, sw:sw, pick:pick, buttons:buttons, dial:dial, songs:songs, start:start, click:click, slide:slide, wrap:wrap, esc:esc, lim:lim, say:say, push:push, back:back, top:top, render:render,
+      middle:middle, shade:function(g, w, h){ if (!P.full) dither(g, w, h, depth()); },
+      // the screen's four shades from dark to paper, and what stands out on it
+      ink:function(){ var p = screen().pal; return p ? { p:p.map(function(c){ return '#' + c.map(function(n){ return n.toString(16).padStart(2, '0'); }).join(''); }), mark:'#' + p[1].map(function(n){ return n.toString(16).padStart(2, '0'); }).join('') } : { p:['#15212e', '#1f63c9', '#a9bfd8', '#f4f6f8'], mark:'#e0532f' }; },
+      stack:function(){ return stack; }, wide:function(){ return wide; }, bar:bar, on:on, ask:function(k, name, was){ push('letters', k, name); query = was || ''; type(); render(); } } };
   if (P.on) begin();
+})();
+</script>
+<script id="pp-pod-ai-js">
+// PressPod's AI tools: stems, lyrics, tags, summaries, clean copies, Mashup, Sound Search and Bloopy on the small screen.
+// The switch is Settings > Features > AI in PressPod (ppExtra('podai')); while it is off nothing here is on the menus.
+// Everything presses the app's own controls (the stems panel, Tags, Whisper, #ppm, Bloopy's chat) and reads their status
+// line, so models, choices and results are the same in both. What this phone or this copy of the app does not have has no row.
+// One thing runs at a time: JOB says what, the view 'job' shows it, and tick() (about once a second) sees when it is done.
+(function(){
+  'use strict';
+  if (!window.PPPod || !window.PPPod.kit) return;
+  var K = window.PPPod.kit, $ = K.$, L = K.LISTS, D = K.DIALS, go = K.go, sw = K.sw, say = K.say, push = K.push, top = K.top, esc = K.esc, song = K.song, T = K.T;
+  function on(){ return !window.ppExtra || window.ppExtra('podai'); }
+  function has(id){ return !window.ppExtra || window.ppExtra(id); }        // a feature that is off in the whole app is off here too
+  function txt(id){ var e = $(id); return e ? e.textContent.trim() : ''; }
+  function set(id, v){ var e = $(id); if (e && e.value !== v){ e.value = v; e.dispatchEvent(new Event('change', { bubbles:true })); } }
+  function row(name, act, side){ return { name:name, side:side || '', act:act }; }
+  function playing(){ var t = song(); if (!t) say('Play a song first'); return t; }
+  function info(s, name){ push('text', K.wrap(s), name); }
+
+  // ---------- what is running ----------
+  var JOB = null;
+  function heavy(){ var k = window.PPVocals && PPVocals._kit; return !!(k && k.heavy()); }
+  function working(){ return !!(($('ppv-go') || {}).disabled || ($('ppv-tag') || {}).disabled || heavy()); }
+  function busy(){ return JOB ? JOB.busy() : working(); }
+  function status(){ if (JOB && JOB.text) return JOB.text(); var s = $('ppv-sst'), l = s && s.querySelector('.ppv-stt'); return ((l || s || {}).textContent || '').trim(); }
+  function percent(){ var m = /(\d+)\s*%/.exec(status()), b = JOB && JOB.all && document.querySelector('.ppv-bar-tag i'); return b ? Math.round(parseFloat(b.style.width) || 0) : m ? Math.min(100, +m[1]) : -1; }
+  function check(){ return document.querySelector('.rv-done'); }           // a split asks about parts it was not sure of
+  // name: what the screen calls it. o.go starts it, o.then(ok) shows what came out, o.busy / o.text where it is not the stems panel's.
+  function run(name, o){
+    if (busy()){ say('One thing at a time'); return push('job', null, 'Running now'); }
+    var j = JOB = { name:name, then:o.then, all:o.all, busy:o.busy || working, text:o.text, fail:o.fail };
+    push('job', null, name);
+    try { o.go(); } catch(e){globalThis.ppCaught&&ppCaught(e); JOB = null; K.back(); say('That did not work'); return; }
+    K.render(); setTimeout(function(){ if (JOB === j) tick(); }, 50);
+  }
+  function done(){
+    var j = JOB, s = status(), bad = j.fail ? j.fail() : /^(Error|Stalled)/.test(s), here = top().id === 'job'; JOB = null;
+    if (here) K.stack().pop();
+    if (bad){ s = s.replace(/^Error:\s*/, ''); if (here) info(s, j.name); else say(j.name + ': ' + s.slice(0, 70)); }
+    else if (here && j.then) j.then();
+    else say(j.name + ' is done');
+    if (!K.stack().length) push('main');
+    K.render();
+  }
+  function tick(){
+    if (JOB && !JOB.busy()) done();
+    var M = window.PPStemMix, t = song(); if (M && M.on() && (!t || M.forId() !== t.dbId)) M.stop(false, true);   // another song: its parts are not these
+    if (mash && (!window.PPPod.on() || !K.stack().some(function(e){ return e.id === 'mashup'; }))){ mash = false; window.PPMashup.close(); }
+    if (face && (!window.PPPod.on() || !K.stack().some(function(e){ return e.id === 'face'; }))){ face = false; var x = document.querySelector('#ppv-chat [data-a="x"]'); if (x) x.click(); }
+  }
+  K.XV.job = { turn:function(){}, press:function(){ var c = check(); if (c){ c.click(); say('Using the best guess'); } else K.back(); }, html:function(){
+    var b = !!JOB || busy(), p = b ? percent() : -1, c = check();
+    return '<div class="pod-col" style="padding:12px 14px;text-align:center;font-size:24px;line-height:1.05"><div>' + (c ? 'It was not sure about some parts' : esc(JOB ? JOB.name : b ? 'Working' : 'Nothing is running')) + '</div><div style="font-size:84px;line-height:66px">' + (c ? '?' : !b ? '--' : p < 0 ? '...' : p + '%') + '</div>' + K.bar(b ? Math.max(0, p) : 0) +
+      '<div style="font-size:20px;height:42px;overflow:hidden;overflow-wrap:anywhere">' + esc(c ? 'You can check them one by one in the normal app' : b ? status().slice(0, 110) : '') + '</div><div data-tap="go">' + (c ? 'Center: use the best guess' : 'Center: go on listening') + '</div></div>'; } };
+  K.EXT.tick = tick;
+  K.EXT.tag = function(){ if (!on() || top().id === 'job' || !busy()) return ''; var p = percent(); return '<span style="flex:none;margin-left:auto;font-size:20px">' + (check() ? 'AI ?' : 'AI ' + (p < 0 ? '...' : p + '%')) + '</span>'; };
+
+  // ---------- the menu ----------
+  // A list of the app's own (a select) as a screen of its own: what is on is marked
+  function choose(name, id){ var s = $(id), o = s && s.options[s.selectedIndex]; return o ? go(name, 'aipick', id, clean(o.textContent).slice(0, 15)) : null; }
+  function clean(s){ s = s.replace(/^(Accuracy|Tag):\s*/, ''); return s.replace(/^\u2713\s*/, '').replace(/\s*[(:~].*$/, '').trim() || s.trim(); }
+  L.aipick = function(id){ var s = $(id); return s ? [].filter.call(s.options, function(o){ return !o.disabled && !o.hidden; }).map(function(o){ var m = /~?\s?[\d.]+\s?[MG]B/.exec(o.textContent); return row(clean(o.textContent), function(){ set(id, o.value); K.back(); }, o.selected ? 'On' : m ? m[0].trim() : ''); }) : []; };
+  K.EXT.rows = function(){ return on() ? [go('AI tools', 'ai')] : []; };
+  K.EXT.more = function(x, here){ return !on() ? [] : here ? [go('AI tools', 'ai')] : x.stem || !has('stems') || !window.__ppSplitTrack ? [] : [go('Split into parts', 'split', x.dbId)]; };
+  function parts(t){ return window.PPStemMix && t ? PPStemMix.has(t) : []; }
+  L.ai = function(){
+    var t = song(), n = parts(t).length, l = [];
+    if (busy()) l.push(go('Running now', 'job', null, percent() < 0 ? '...' : percent() + '%'));
+    if (document.querySelector('#ppv-chat .ch-i')) l.push(row('Bloopy', bloopy, '>'));
+    if (has('stems') && window.__ppSplitTrack) l.push(go('Split into parts', 'split'), row('Stem mixer', function(){ if (!playing()) return; if (n) push('stems', null, 'Stem mixer'); else { push('split', null, 'Split into parts'); say('Split this song first'); } }, n ? n + ' parts' : '>'));
+    if ($('ppv-wgo')) l.push(go('Write lyrics', 'write'));
+    if (window.ppLyTr && ppLyTr.engines().length) l.push(row('Translate lyrics', function(){ if (playing()) push('translate', null, 'Translate'); }, '>'));
+    if ($('ppv-tag')) l.push(go('Tag songs', 'tags'));
+    if ($('ppv-sumgo')) l.push(go('Song summary', 'summary'));
+    if ($('ppv-clgo')) l.push(go('Clean copy', 'clean'));
+    if (has('mashup') && window.PPMashup) l.push(row('Mashup', function(){ if (song() && K.playing()) K.click('play-btn'); PPMashup.open(); mash = true; push('mashup', null, 'Mashup'); }, '>'));
+    if ($('ppv-mk')) l.push(go('Smart playlists', 'smartpl'));
+    if ($('ppv-simgo')) l.push(go('More like this', 'similar'));
+    if (window.PPSound) l.push(row('Describe a sound', sound, '>'));
+    return l;
+  };
+  K.EMPTY.ai = 'Still starting. Try again soon';
+
+  // ---------- stems ----------
+  function byId(id){ return T().find(function(x){ return x.dbId === id; }); }
+  L.split = function(id){
+    var t = id ? byId(id) : song(), b = [].slice.call(document.querySelectorAll('#ppv-stems input'));
+    return [row(t ? t.title : 'Play a song first', function(){ if (t) say(t.title); }, ''), choose('Model', 'ppv-model'), b.length ? go('Parts', 'splitparts', null, b.filter(function(x){ return x.checked; }).length + ' of ' + b.length) : null,
+      row('Start', function(){ if (!t) return say('Play a song first'); if (!b.some(function(x){ return x.checked; }) && b.length) return say('Pick a part first');
+        run('Splitting', { go:function(){ window.__ppSplitTrack(t); }, then:function(){ if (t === song() && parts(t).length) push('stems', null, 'Stem mixer'); else say('Split. The parts are in the Library'); } }); }, '>')];
+  };
+  L.splitparts = function(){ return [].map.call(document.querySelectorAll('#ppv-stems input'), function(c){ return K.onoff(c.value, c.checked, function(){ c.click(); }); }); };
+  L.stems = function(){
+    var M = window.PPStemMix, p = parts(song()); if (!M || !p.length) return [];
+    return [go('Levels', 'mix', 'stems')].concat(M.presets.map(function(x){ var is = M.on() && p.every(function(k){ return Math.abs(M.level(k) - x[2][k]) < 0.01; }); return row(x[1], function(){ if (M.on()) Object.keys(x[2]).forEach(function(k){ M.set(k, x[2][k]); }); else M.start(x[2]); }, is ? 'On' : ''); }),
+      M.on() ? [row('Back to the song', function(){ M.stop(true); })] : []);
+  };
+  K.EMPTY.stems = 'This song is not split yet';
+  K.MIX.stems = { lo:0, hi:20, title:'Stem mixer', get keys(){ return parts(song()); }, get names(){ return this.keys.map(this.full, this); }, full:function(i){ var k = typeof i === 'string' ? i : this.keys[i], r = window.PPStemMix.roles.find(function(x){ return x[0] === k; }); return r ? r[1] : ''; },
+    fmt:function(v){ return v ? v * 5 + '%' : 'Muted'; }, get:function(){ return this.keys.map(function(k){ return Math.round(PPStemMix.level(k) * 20); }); }, set:function(i, v){ var k = this.keys[i]; if (!k) return; PPStemMix.set(k, v / 20); if (!PPStemMix.on()) PPStemMix.start(); } };
+  K.EXT.play = function(){
+    if (mash && K.stack().some(function(e){ return e.id === 'mashup'; })){ K.click('ppm-play'); K.render(); return true; }
+    var M = window.PPStemMix; if (!M) return false;
+    if (M.on()){ M.stop(true); K.render(); return true; }
+    if (top().id === 'stems' || (top().id === 'mix' && top().arg === 'stems')){ M.start(); K.render(); return true; }
+    return false;
+  };
+
+  // ---------- lyrics ----------
+  L.write = function(){ return [choose('Model', 'ppv-wsize'), choose('Language', 'ppv-wlang'), choose('Accuracy', 'ppv-wacc'), sw('Voice only', 'ppv-wclean'),
+    row('Start', function(){ if (playing()) run('Writing lyrics', { go:function(){ set('ppv-wtask', 'transcribe'); K.click('ppv-wgo'); }, then:words }); }, '>'),
+    $('ppv-wtime') ? row('Time each word', function(){ if (playing()) run('Timing the words', { go:function(){ K.click('ppv-wtime'); }, then:words }); }, '>') : null]; };
+  function words(){ var t = song(); if (t && t.kind === 'video') say('Subtitles added'); else push('lyrics'); }
+  var trTo = '', trBy = ''; try { trTo = localStorage.getItem('ppvTrLang') || ''; trBy = localStorage.getItem('ppPodTr') || ''; } catch(e){globalThis.ppCaught&&ppCaught(e);}
+  L.translate = function(){
+    var t = song(), R = window.ppLyTr; if (!t) return [];
+    if (t.kind === 'video') return [choose('Into', 'sub-tr-lang'), choose('Translator', 'sub-tr-eng'), K.buttons('Show', document.querySelectorAll('#sub-tr-mode-row button')),
+      row('Start', function(){ var b = $('sub-tr-go'); if (!b || b.disabled) return say('This video has no subtitles'); run('Translating', { go:function(){ b.click(); }, busy:function(){ return b.disabled; }, text:function(){ return txt('subtitle-status'); }, fail:function(){ return false; }, then:function(){} }); }, '>')];
+    var E = R.engines(); if (!E.length) return [];
+    var e = E.find(function(x){ return x[0] === trBy; }) || E[0], l = R.langs.find(function(x){ return x[0] === trTo; }) || R.langs[0];
+    return [go('Into', 'trlang', null, l[1]), K.choice('Translator', E.map(function(x){ return x[1]; }), e[1], function(v){ trBy = E.find(function(x){ return x[1] === v; })[0]; try { localStorage.setItem('ppPodTr', trBy); } catch(x){globalThis.ppCaught&&ppCaught(x);} }),
+      row('Start', function(){
+        if (!window.__ppLyrics.has(t.dbId)) return say('This song has no lyrics yet');
+        var s = 'Starting', live = true, err = '';
+        run('Translating', { busy:function(){ return live; }, text:function(){ return err || s; }, fail:function(){ return !!err; }, then:function(){ if (song() === t) push('lyrics'); },
+          go:function(){ R.run(t.dbId, { to:l[0], eng:e[0], status:function(x){ s = x; } }).then(function(n){ if (n === 0) err = 'It was not started.'; }, function(x){ err = String(x && x.message || x); }).then(function(){ live = false; tick(); }); } });
+      }, '>'),
+      R.changed(t.dbId) ? row('Original words', function(){ if (R.back(t.dbId)) say('The original is back'); }, 'Put back') : null];
+  };
+  L.trlang = function(){ return window.ppLyTr.langs.map(function(x){ return row(x[1], function(){ trTo = x[0]; try { localStorage.setItem('ppvTrLang', trTo); } catch(e){globalThis.ppCaught&&ppCaught(e);} K.back(); }, x[0] === (trTo || 'en') ? 'On' : ''); }); };
+
+  // ---------- tags, summary, clean copy ----------
+  function tagsOf(t){ return window.PPVocals && PPVocals.tagLine ? PPVocals.tagLine(t.dbId) : ''; }
+  L.tags = function(){
+    var t = song(), stop = $('ppv-stop'), all = JOB && JOB.all;
+    return [all && stop ? row('Stop', function(){ stop.click(); say('Stops after this song'); }) : null,
+      row('This song', function(){ if (playing()) run('Tagging', { go:function(){ set('ppv-scope', 'cur'); K.click('ppv-tag'); }, then:function(){ info(txt('ppv-tags') || 'Tagged', 'Tags'); } }); }, t && tagsOf(t) ? 'Tagged' : '>'),
+      row('All songs', function(){ run('Tagging all songs', { all:true, go:function(){ set('ppv-scope', 'all'); K.click('ppv-tag'); }, then:function(){ info(status(), 'Tags'); } }); }, '>'),
+      t && tagsOf(t) ? row('Show its tags', function(){ info(tagsOf(t).split(/\s+/).filter(function(w, i, a){ return a.indexOf(w) === i; }).join(', '), 'Tags'); }, '>') : null,
+      sw('Whole song', 'ppv-deep'), sw('Moods', 'ppv-moods'), sw('Tag while idle', 'ppv-bg')];
+  };
+  L.summary = function(){
+    var t = song(), s = t && window.PPVocals && PPVocals.summary ? PPVocals.summary(t.dbId) : '';
+    return [s ? row('Read it', function(){ info(s, t.title); }, '>') : null, row(s ? 'Make a new one' : 'Make one', function(){ if (playing()) run('Song summary', { go:function(){ K.click('ppv-sumgo'); }, then:function(){ info(txt('ppv-sumout') || 'Done', t.title); } }); }, '>'), choose('Length', 'ppv-sumlen'), choose('Style', 'ppv-sumstyle')];
+  };
+  L.clean = function(){ return [sw('Play clean copies', 'ppv-clon'), choose('Bad words', 'ppv-clstyle'), sw('Mild words too', 'ppv-clmild'),
+    row('Make a copy', function(){ if (playing()) run('Clean copy', { go:function(){ K.click('ppv-clgo'); }, then:function(){ info(txt('ppv-clout') || 'Done', 'Clean copy'); } }); }, '>')]; };
+
+  // ---------- playlists and songs that sound alike ----------
+  L.smartpl = function(){
+    return [row('Make the ones that are on', function(){ if (![].some.call(document.querySelectorAll('#ppv-smart input'), function(c){ return c.checked; })) return say('Switch one on first'); if (busy()) return say('Wait until the AI is done'); K.click('ppv-mk'); info((txt('ppv-lib') || 'Done') + '\n\nThey are in Music, Playlists.', 'Smart playlists'); }, '>')]
+      .concat([].map.call(document.querySelectorAll('#ppv-smart input'), function(c){ return K.onoff((c.parentNode.textContent || c.value).trim(), c.checked, function(){ c.click(); }); }), [sw('Keep them up to date', 'ppv-live'), sw('Mixes for you', 'ppv-lmix')]);
+  };
+  L.similar = function(){ return [choose('Alike in', 'ppv-sim'), row('Play', function(){ if (playing()) run('More like this', { go:function(){ K.click('ppv-simgo'); }, then:function(){ push('now'); } }); }, '>')]; };
+  function sound(){
+    var S = window.PPSound; S.ready().then(function(ok){ if (ok) push('hearing', null, 'Describe a sound'); else push('note', 'soundget'); }, function(){ say('That did not work'); });
+  }
+  K.NOTES.soundget = ['Find by sound', 'An AI on your phone listens to your songs. It is a one-time download of about 330 MB.', 'Download', function(){
+    var s = 'Starting', live = true, err = '', p = 0; K.stack().pop();
+    run('Sound Search', { busy:function(){ return live; }, text:function(){ return err || s + ' ' + Math.round(p * 100) + '%'; }, fail:function(){ return !!err; }, then:function(){ push('hearing', null, 'Describe a sound'); },
+      go:function(){ PPSound.install(function(m, f){ s = String(m).replace(/\s*\d+\s*%/, ''); p = f || 0; }).then(function(){ PPSound.hearAll(true); }, function(e){ err = String(e && e.message || e); }).then(function(){ live = false; tick(); }); } });
+  }];
+  var found = [], asked = '';
+  L.hearing = function(){ if (!window.PPSound) return [];
+    var s = PPSound.state();
+    return [row('Say what you want', function(){ K.ask('sound', 'Describe a sound'); }, '>'), s.left || s.on ? row(s.on ? 'Listening to songs' : 'Listen to my songs', function(){ PPSound.hearAll(!s.on); }, s.on ? s.left + ' left' : s.left + ' new') : null].concat(found.length ? K.songs(found) : []);
+  };
+  K.ASK.sound = function(q){ asked = q; found = []; say('Looking'); PPSound.look(q).then(function(l){ if (asked !== q) return; found = l; if (l.length){ if (top().id === 'hearing') top().sel = PPSound.state().left || PPSound.state().on ? 2 : 1; K.render(); } else say('It has not heard your songs yet'); }, function(){ say('That did not work'); }); };
+
+  // ---------- Mashup: the app's own (#ppm), out of sight ----------
+  var mash = false;
+  [['mashv', 'ppm-vvol', 'The singing'], ['mashb', 'ppm-bvol', 'The music']].forEach(function(x){ D[x[0]] = { lo:0, hi:1, step:0.05, fmt:function(v){ return Math.round(v * 100) + '%'; }, note:x[2], get:function(){ return +($(x[1]) || {}).value || 0; }, set:function(v){ K.slide($(x[1]), v); } }; });
+  D.mashr = { lo:0.5, hi:2, step:0.01, fmt:function(v){ return (+v).toFixed(2) + 'x'; }, note:'How fast it is sung', get:function(){ return +($('ppm-rate') || {}).value || 1; }, set:function(v){ K.slide($('ppm-rate'), v); } };
+  D.mashn = { lo:-8, hi:30, step:0.05, fmt:function(v){ return (+v).toFixed(2) + 's'; }, note:'When the singing starts', get:function(){ return +($('ppm-nudge') || {}).value || 0; }, set:function(v){ K.slide($('ppm-nudge'), v); } };
+  L.mashup = function(){
+    var m = $('ppm-main'); if (!m) return [];
+    if (m.style.display === 'none') return [row('Split a song first', function(){ push('split', null, 'Split into parts'); }, '>')];
+    return [choose('Voice of', 'ppm-voc'), choose('Music of', 'ppm-back'), row(txt('ppm-play') || 'Play', function(){ K.click('ppm-play'); }), K.dial('Voice volume', 'mashv'), K.dial('Music volume', 'mashb'), K.dial('Voice starts', 'mashn'), K.dial('Voice speed', 'mashr'),
+      row('Line up the beats', function(){ K.click('ppm-align'); say('Finding the beat'); }), row(txt('ppm-save') || 'Save as a song', function(){ K.click('ppm-save'); })];
+  };
+
+  // ---------- Bloopy: his own chat, out of sight; its newest answer and its buttons are shown here ----------
+  var face = false, pickAt = 0, lastSaid = '', BALL = 'M5 0h6v1h2v1h1v1h1v2h1v6h-1v2h-1v1h-1v1h-2v1H5v-1H3v-1H2v-1H1v-2H0V5h1V3h1V2h1V1h2z', LOOK = 'M4 5h2v4H4zM10 5h2v4h-2zM4 11h1v1h6v-1h1v2h-1v1H5v-1H4z';
+  function bloopy(){ var M = window.PPModules; if (M && !M.isOn('bloopy')) return push('note', 'bloopyoff'); face = true; pickAt = 0; push('face', null, 'Bloopy'); }
+  K.NOTES.bloopyoff = ['Bloopy is off', 'Switch him on to ask for music in words. He then also has his button in the normal app.', 'Switch on', function(){ window.PPModules.set('bloopy', true); K.stack().pop(); bloopy(); }];
+  function said(){
+    var m = document.querySelectorAll('#ppv-chat .ch-l > .ch-m'), l = [], i;
+    for (i = m.length - 1; i >= 0 && !(m[i].classList.contains('me') && l.length) && l.length < 4; i--) if (m[i].classList.contains('bot')) l.unshift(m[i].textContent.trim());
+    return l.join('\n') || 'Hi! What do you want to hear?';
+  }
+  function choices(){ var a = document.querySelectorAll('#ppv-chat .ch-l > .ch-a'), b = a.length ? a[a.length - 1].querySelectorAll('button') : []; return [{ name:'Say something', act:function(){ K.ask('bloopy', 'Bloopy'); } }].concat([].filter.call(b, function(x){ return !x.disabled && x.textContent.trim(); }).map(function(x){ return { name:x.textContent.trim(), act:function(){ x.click(); } }; })); }
+  K.ASK.bloopy = function(q){ var i = document.querySelector('#ppv-chat .ch-i input'), s = document.querySelector('#ppv-chat [data-a="send"]'); if (!i || !s) return say('That did not work'); pickAt = 0; i.value = q; s.click(); };
+  function lines(){ return K.wrap(said(), K.wide() ? 44 : 25); }
+  function lineFit(){ return K.wide() ? 7 : 6; }
+  K.XV.face = { size:26,
+    turn:function(d, e){ e.sel = K.lim(e.sel + d, 0, Math.max(0, lines().length - lineFit())); },
+    skip:function(d){ var n = choices().length; pickAt = (pickAt + d + n) % n; },
+    press:function(){ var c = choices(); (c[pickAt] || c[0]).act(); pickAt = 0; },
+    tap:function(i){ pickAt = i; this.press(); },
+    html:function(e){
+      var s = said(); if (s !== lastSaid){ if (s.indexOf(lastSaid) !== 0) e.sel = 0; lastSaid = s; }                       // (an answer that is still being written stays where it is)
+      var l = lines(), n = lineFit(), c = choices(); pickAt = Math.min(pickAt, c.length - 1); e.sel = K.lim(e.sel, 0, Math.max(0, l.length - n));
+      return '<div style="flex:1 1 0;min-height:0;display:flex;flex-direction:column"><div style="flex:1 1 0;min-height:0;padding:10px 10px 4px;display:flex;gap:10px"><svg width="64" height="64" viewBox="0 0 16 16" role="img" aria-label="Bloopy" shape-rendering="crispEdges" style="flex:none"><path fill="var(--pi)" d="' + BALL + '"></path><path fill="var(--pl)" d="' + LOOK + '"></path></svg>' +
+        '<div style="flex:1 1 0;min-width:0;font-size:22px;line-height:27px;overflow:hidden">' + l.slice(e.sel, e.sel + n).map(function(x){ return '<div style="height:27px;white-space:nowrap">' + (esc(x) || '&nbsp;') + '</div>'; }).join('') + '</div></div>' +
+        (l.length > n ? '<div style="padding:0 10px;font-size:18px;line-height:18px;text-align:right">' + (e.sel + n < l.length ? 'Scroll for more' : 'The end') + '</div>' : '') +
+        '<div data-tap="x:' + pickAt + '" class="pod-2 pod-on" style="flex:none;height:40px;padding:0 10px;align-items:center;font-size:25px"><span class="pod-cut">' + esc(c[pickAt].name) + '</span><span style="flex:none;font-size:20px">' + (c.length > 1 ? (pickAt + 1) + '/' + c.length + ' >>' : '') + '</span></div></div>';
+    } };
+  K.VIEWS.job = K.VIEWS.face = 1;
+  K.NAMES.ai = 'AI tools'; K.NAMES.job = 'Running now';
+  window.PPPodAI = { on:on, busy:busy, tick:tick };
+  if (window.PPPod.on()) K.render();
+})();
+</script>
+<script id="pp-pod-play-js">
+// PressPod's Pendulum and its games (menus on the small screen; pp-pod.js draws and runs them through PPPod.kit).
+// Pendulum: the app's own alarms and focus timer, changed only through window.ppPend, so both stay in step. While PressPod
+// is open an alarm rings on its screen (the view 'ring', event 'ppring') and not on the ringing screen.
+// Games: short, made for the wheel. GAMES has them; each draws 176 x 122 dots in the screen's own shades. Best scores are
+// ppPodGamesV1. A round is the only thing in PressPod that draws all the time: 30 pictures a second from a timer (never
+// requestAnimationFrame, which would run the page at the full rate of the screen), and it stops when the round does, when
+// another screen is opened, and when the app is hidden.
+(function(){
+  'use strict';
+  if (!window.PPPod || !window.PPPod.kit) return;
+  var K = window.PPPod.kit, L = K.LISTS, X = K.XV, D = K.DIALS, go = K.go, push = K.push, say = K.say, top = K.top, esc = K.esc, lim = K.lim;
+  function pad(n){ return (n < 10 ? '0' : '') + n; }
+  function row(name, side, act){ return { name:name, side:side || '', act:act }; }
+  function has(id){ return !window.ppExtra || window.ppExtra(id); }
+  function pend(){ var N = window.ppPend; return N && !N.off ? N : null; }
+
+  var rows0 = K.EXT.rows, tag0 = K.EXT.tag, tick0 = K.EXT.tick, play0 = K.EXT.play;
+  K.EXT.rows = function(){ return (rows0 ? rows0() : []).concat(pend() ? [go('Pendulum', 'pend')] : [], has('games') ? [go('Games', 'podgames')] : []); };
+
+  // ===================== Pendulum =====================
+  function mmss(ms){ var s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + ':' + pad(m) + ':' + pad(s % 60) : m + ':' + pad(s % 60); }
+  var half = (function(){ try { return new Intl.DateTimeFormat(undefined, { hour:'numeric' }).resolvedOptions().hour12 !== false; } catch(e){globalThis.ppCaught&&ppCaught(e); return true; } })();
+  function hm(t){ var p = String(t).split(':'), h = +p[0] || 0; return half ? (h % 12 || 12) + ':' + pad(+p[1] || 0) + (h < 12 ? ' AM' : ' PM') : h + ':' + pad(+p[1] || 0); }
+  function next(s, l){ return l[(l.indexOf(s) + 1) % l.length]; }
+  L.pend = function(){
+    var N = pend(); if (!N) return []; var p = N.pomo(), n = N.alarms().filter(function(a){ return a.on; }).length;
+    return [go('Focus', 'focus', null, p.run || p.paused ? mmss(p.left) : '>'), go('Alarms', 'alarms', null, n ? n + ' on' : '>'), row('Working on', p.task ? p.task.slice(0, 14) : '>', function(){ K.ask('task', 'Working on', p.task); }),
+      go('Today', 'today', null, p.goal ? p.today + ' of ' + p.goal : String(p.today)), go('Timer settings', 'pendset')];
+  };
+  K.ASK.task = function(q){ if (pend()) ppPend.pomoTask(q); };
+  [['pfocus', 'focus', 5, 90, 5, 'Minutes of focus'], ['pshort', 'short', 1, 30, 1, 'Minutes of short break'], ['plong', 'long', 5, 60, 5, 'Minutes of long break'], ['pevery', 'every', 1, 12, 1, 'Rounds before a long break'], ['pgoal', 'goal', 0, 20, 1, 'Rounds a day']].forEach(function(x){
+    D[x[0]] = { lo:x[2], hi:x[3], step:x[4], note:x[5], fmt:function(v){ return x[1] === 'goal' && !v ? 'None' : String(v); }, get:function(){ var N = pend(); return N ? N.pomo().s[x[1]] : x[2]; }, set:function(v){ if (pend()) ppPend.pomoSet(x[1], v); } };
+  });
+  var MUSIC = { resume:'Plays on', shuffle:'Shuffle', none:'As it is', pause:'Pause', keep:'Keep going' };
+  L.pendset = function(){
+    var N = pend(); if (!N) return []; var s = N.pomo().s, m = function(name, k, l){ return row(name, MUSIC[s[k]] || 'Playlist', function(){ N.pomoSet(k, next(s[k], l)); }); };
+    return [K.dial('Focus', 'pfocus'), K.dial('Short break', 'pshort'), K.dial('Long break', 'plong'), K.dial('Long break after', 'pevery'), K.dial('Daily goal', 'pgoal'),
+      K.onoff('Start next by itself', s.auto, function(v){ N.pomoSet('auto', v); }), m('Music in focus', 'fm', ['resume', 'shuffle', 'none']), m('Music in breaks', 'bm', ['pause', 'keep']), K.onoff('Bell', s.chime, function(v){ N.pomoSet('chime', v); })];
+  };
+  // The pendulum moves one step a second, with the clock under it
+  function swing(p){
+    var a = (p.run ? (Math.ceil(p.left / 1000) % 2 ? -1 : 1) : 0) * 0.45, bx = 32 + Math.sin(a) * 44, by = 6 + Math.cos(a) * 44, d = '', i;
+    for (i = 0; i < 12; i++) d += 'M' + (Math.round((32 + (bx - 32) * i / 11) / 2) * 2 - 1) + ' ' + Math.round((6 + (by - 6) * i / 11) / 2) * 2 + 'h3v5h-3z';
+    return '<svg width="70" height="66" viewBox="-3 0 70 66" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true" style="flex:none"><path d="M14 0h36v4H14z' + d + '"></path><path transform="translate(' + (Math.round(bx / 2) * 2 - 9) + ' ' + (Math.round(by / 2) * 2 - 4) + ')" d="M4 0h10v2h2v2h2v10h-2v2h-2v2H4v-2H2v-2H0V4h2V2h2z"></path></svg>';
+  }
+  X.focus = { size:16,
+    pace:function(){ var N = pend(), p = N && N.pomo(); return p && p.run ? p.left % 1000 + 20 : 1000; },
+    turn:function(d){ var N = pend(), p = N && N.pomo(); if (!p || p.run || p.paused) return; var k = p.ph, s = k === 'short' ? 1 : 5; N.pomoSet(k, lim(Math.round(p.s[k] / s) * s + d * s, s, 90)); },
+    press:function(){ if (pend()) ppPend.pomoDo('go'); }, skip:function(d){ if (pend()) ppPend.pomoDo(d > 0 ? 'skip' : 'reset'); },
+    html:function(){
+      var N = pend(), p = N && N.pomo(), o = ''; if (!p) return '';
+      for (var i = 0, n = Math.min(8, p.every); i < n; i++) o += '<div style="flex:none;width:14px;height:14px;border:2px solid var(--pi)' + (i < p.round % p.every ? ';background:var(--pi)' : '') + '"></div>';
+      return '<div class="pod-col" style="padding:12px 14px 10px"><div style="display:flex;gap:12px;align-items:center">' + swing(p) + '<div style="flex:1 1 0;font-size:25px;line-height:1.1"><div>' + esc(p.name) + '</div><div class="pod-cut" style="font-size:21px">' + esc(p.ph === 'focus' ? p.task || p.today + ' today' : 'Next: focus') + '</div></div><div style="flex:none;display:flex;gap:5px">' + o + '</div></div>' +
+        '<div data-tap="go" style="font-size:' + (p.left > 3599000 ? 84 : 104) + 'px;line-height:72px;text-align:center">' + mmss(p.left) + '</div>' + K.bar(p.pct) + '<div class="pod-2" style="font-size:21px;line-height:1"><span>Center: ' + (p.run ? 'pause' : 'start') + '</span><span>' + (p.run || p.paused ? '&lt;&lt; reset &nbsp;' : '') + '&gt;&gt; skip</span></div></div>';
+    } };
+  X.today = { turn:function(){}, press:function(){ K.back(); }, html:function(){
+    var N = pend(), p = N && N.pomo(); if (!p) return ''; var most = Math.max.apply(null, p.days.map(function(d){ return d.n; }).concat([4])), t = function(ms){ var m = Math.round(ms / 60000); return Math.floor(m / 60) + 'h ' + pad(m % 60) + 'm'; };
+    return '<div class="pod-col" style="padding:12px 14px 10px"><div class="pod-2" style="font-size:25px;line-height:1"><span>' + p.today + (p.goal ? ' of ' + p.goal : '') + ' rounds</span><span>' + t(p.todayMs) + '</span></div>' + (p.goal ? K.bar(p.today / p.goal * 100) : '') +
+      '<div style="display:flex;gap:10px;align-items:flex-end;height:116px">' + p.days.map(function(d, i){ return '<div style="flex:1 1 0;text-align:center;font-size:20px;line-height:20px"><div style="height:' + Math.round(d.n / most * 90 + 2) + 'px;' + (i === 6 ? 'background:var(--pi)' : 'border:2px solid var(--pi)') + '"></div>' + esc(d.d) + '</div>'; }).join('') +
+      '</div><div class="pod-2" style="font-size:21px;line-height:1"><span>This week: ' + t(p.weekMs) + '</span><span>' + (p.streak ? p.streak + (p.streak === 1 ? ' day' : ' days') + ' in a row' : '') + '</span></div></div>'; } };
+
+  // ---------- alarms ----------
+  L.alarms = function(){
+    var N = pend(); if (!N) return [];
+    return N.alarms().sort(function(a, b){ return a.time.localeCompare(b.time); }).map(function(a){ return go(hm(a.time), 'alarm', a.id, a.on ? a.days : 'Off'); }).concat([row('New alarm', '+', function(){ var id = N.alarmAdd(); push('alarm', id, 'New alarm'); push('time', id, 'Time'); })]);
+  };
+  var DAYS = [['Once', []], ['Weekdays', [1, 2, 3, 4, 5]], ['Weekends', [0, 6]], ['Every day', [0, 1, 2, 3, 4, 5, 6]]], WAKE = [['sound', 'Alarm sound'], ['both', 'Then music'], ['music', 'Music']];
+  L.alarm = function(id){
+    var N = pend(), a = N && N.alarm(id); if (!a) return [];
+    var w = WAKE.filter(function(x){ return x[0] === a.wake; })[0] || WAKE[0], set = function(k, v){ N.alarmSet(id, k, v); };
+    return [row('Alarm', a.on ? 'On' : 'Off', function(){ N.alarmToggle(id); }), go('Time', 'time', id, hm(a.time)), row('Repeat', a.days.slice(0, 14), function(){ var i = DAYS.findIndex(function(d){ return d[0] === a.days; }); set('days', DAYS[(i + 1) % 4][1].slice()); }),
+      row('Wake up to', w[1], function(){ set('wake', WAKE[(WAKE.indexOf(w) + 1) % 3][0]); }), a.wake === 'music' ? null : go('Sound', 'tones', id, a.toneName.slice(0, 13)), row('Snooze', a.snooze + ' min', function(){ set('snooze', next(a.snooze, [5, 9, 10, 15, 20])); }),
+      row('Try it', '', function(){ N.alarmTry(id); }), row('Delete', '', function(){ K.stack().pop(); N.alarmDel(id); K.render(); })];
+  };
+  L.tones = function(id){
+    var N = pend(), a = N && N.alarm(id); if (!a) return []; var t = K.song(), pick = function(k, song){ return function(){ N.alarmSet(id, 'tone', k, song); K.back(); }; };
+    return N.tones().map(function(x){ return row(x[1], a.tone === x[0] ? 'On' : '', pick(x[0])); }).concat([row('Songs, shuffled', a.tone === 'shuffle' ? 'On' : '', pick('shuffle')), t && !t.stem ? row('This song', a.tone === 'song' && a.song === t.dbId ? 'On' : '', pick('song', t.dbId)) : null]);
+  };
+  // The time is kept once, when the screen is left: setting it at every step would ask the phone for a new alarm each time
+  var set = null;
+  X.time = { size:16,
+    of:function(e){ var a = ppPend.alarm(e.arg); if (!set || set.e !== e){ var p = String(a ? a.time : '7:30').split(':'); set = { e:e, h:+p[0] || 0, m:+p[1] || 0, at:0, new_:false }; } return set; },
+    turn:function(d, e){ var s = this.of(e); s.new_ = true; if (s.at) s.m = (s.m + d + 60) % 60; else s.h = (s.h + d + 24) % 24; },
+    press:function(e){ var s = this.of(e); if (s.at) K.back(); else s.at = 1; }, skip:function(d, e){ this.of(e).at = d > 0 ? 1 : 0; }, tap:function(i, e){ this.of(e).at = i; },
+    back:function(){ var s = set; set = null; if (s && s.e === top() && s.new_ && pend()) ppPend.alarmTime(s.e.arg, pad(s.h) + ':' + pad(s.m)); },
+    html:function(e){
+      if (!pend()) return ''; var s = this.of(e), n = new Date(), t = (s.h * 60 + s.m - n.getHours() * 60 - n.getMinutes() + 1440) % 1440, f = function(i, v){ return '<span data-tap="x:' + i + '" class="' + K.on(s.at === i).trim() + '" style="padding:0 8px;min-width:88px">' + v + '</span>'; };
+      return '<div class="pod-col" style="padding:12px 14px;text-align:center"><div style="font-size:25px;line-height:1">That is ' + (t ? 'in ' + Math.floor(t / 60) + 'h ' + t % 60 + 'm' : 'now') + '</div><div style="display:flex;justify-content:center;align-items:center;font-size:96px;line-height:80px">' + f(0, half ? s.h % 12 || 12 : s.h) + '<span>:</span>' + f(1, pad(s.m)) + (half ? '<span style="font-size:34px;margin-left:6px">' + (s.h < 12 ? 'AM' : 'PM') + '</span>' : '') +
+        '</div><div style="font-size:21px;line-height:1.05">' + (s.at ? 'Wheel: minutes. Center: done' : 'Wheel: hour. Center: minutes') + '</div></div>';
+    } };
+  // Ringing. A press snoozes; only holding the center stops it, so a sleepy tap does not turn the alarm off.
+  function ringing(){ var N = window.ppPend; return N && N.ringing ? N.ringing() : null; }
+  function ring(){
+    var r = ringing(), s = K.stack(), i = s.findIndex(function(e){ return e.id === 'ring'; });
+    if (r && i < 0) push('ring', null, 'Alarm'); else if (r && i < s.length - 1){ s.push(s.splice(i, 1)[0]); K.render(); } else if (!r && i >= 0){ s.splice(i, 1); K.render(); }
+  }
+  X.ring = { turn:function(){}, skip:function(){}, press:function(){ var r = ringing(); if (r && r.snooze) ppPend.ringStop(true); else say('Hold center to stop'); }, hold:function(){ ppPend.ringStop(false); return true; }, back:function(){ if (!ringing()) return false; say('Hold center to stop'); return true; },
+    html:function(){ var r = ringing(); if (!r) return ''; return '<div class="pod-col' + K.on(Math.floor(Date.now() / 1000) % 2) + '" data-tap="go" style="padding:14px;text-align:center"><div class="pod-cut" style="font-size:26px;line-height:1">' + esc(r.label || 'Alarm') + '</div><div style="font-size:' + (half ? 88 : 112) + 'px;line-height:78px">' + hm(r.time) + '</div><div class="pod-cut" style="font-size:22px;line-height:1">' + esc(r.sound) + '</div><div style="font-size:25px;line-height:1.1">' + (r.snooze ? '<div>Center: snooze ' + r.snooze + ' min</div>' : '') + '<div>Hold center: ' + (r.focus ? 'stop and focus' : 'stop') + '</div></div></div>'; } };
+  window.addEventListener('ppring', function(){ if (window.PPPod.on()) ring(); });
+  K.EXT.tick = function(){ if (tick0) tick0(); if (window.PPPod.on()) ring(); };
+  K.EXT.play = function(){ return top().id === 'ring' || !!(play0 && play0()); };
+
+  // ===================== games =====================
+  var BEST = 'ppPodGamesV1', best = {}; try { best = JSON.parse(localStorage.getItem(BEST) || '{}') || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
+  var G = null, C = null, hyp = Math.hypot;
+  function rgb(h){ return [1, 3, 5].map(function(i){ return parseInt(h.substr(i, 2), 16); }); }
+  function dot(g, c, x, y, w, h){ g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h || w); }
+  function art(g, c, a, x, y, z){ x = Math.round(x); y = Math.round(y); for (var j = 0; j < a.length; j++) for (var i = 0; i < a[j].length; i++){ var p = a[j][i]; if (p !== '.') dot(g, p === '*' ? C.mark : c, x + i * z, y + j * z, z); } }
+  function turnOf(a, b){ return Math.atan2(Math.sin(a - b), Math.cos(a - b)); }
+  var NOTE = ['..###', '..#.#', '..#..', '###..', '###..'], FUZZ = ['.#.##.', '######', '##.###', '#####.', '.##.#.'];
+
+  function Game(id){ this.id = id; this.def = GAMES[id]; this.st = 'ready'; this.score = 0; this.lives = 1; this.ms = 33; }
+  Game.prototype = {
+    begin:function(){ this.score = 0; this.lives = this.def.lives || 1; this.won = false; this.def.init(this); if (this.st !== 'none') this.go(); },
+    go:function(){ this.st = 'play'; this.was = performance.now(); var g = this; clearTimeout(g.t0); g.t0 = setTimeout(function(){ g.frame(); }, g.ms); },
+    here:function(){ return G === this && window.PPPod.on() && !document.hidden && top().id === 'podgame'; },
+    frame:function(){
+      if (this.st !== 'play') return; if (!this.here()){ this.st = 'pause'; return; }
+      var g = this, n = performance.now(), dt = Math.min(0.05, (n - g.was) / 1000), s = g.score + '/' + g.lives; g.was = n;
+      if (g.ms > 50) dt = g.ms / 1000;
+      g.def.step(g, dt); if (g.st !== 'play') return K.render(); if (s !== g.score + '/' + g.lives) K.render(); this.paint();
+      g.t0 = setTimeout(function(){ g.frame(); }, Math.max(4, g.ms - (performance.now() - n)));
+    },
+    over:function(){ this.st = 'over'; this.at = Date.now(); if (this.score > (best[this.id] || 0)){ this.won = true; best[this.id] = this.score; try { localStorage.setItem(BEST, JSON.stringify(best)); } catch(e){globalThis.ppCaught&&ppCaught(e);} } },
+    paint:function(){ var c = document.getElementById('pod-game'); if (!c || this.st !== 'play') return; C = K.ink(); this.def.draw(this, c.getContext('2d', { willReadFrequently:true }), c); }
+  };
+  X.podgame = {
+    turn:function(d){ this.spin(d * 18); },
+    spin:function(deg){ if (!G || G.st !== 'play') return true; G.def.spin(G, deg); return true; },
+    down:function(){ if (!G || G.st !== 'play' || !G.def.fire) return false; G.def.fire(G); return true; },
+    up:function(){ if (G && G.def.let) G.def.let(G); },
+    press:function(){ if (!G) return; if (G.st === 'play'){ if (G.def.press) G.def.press(G); else if (G.def.fire){ G.def.fire(G); if (G.def.let) G.def.let(G); } } else if (G.st === 'pause') G.go(); else if (G.st !== 'over' || Date.now() - G.at > 500) G.begin(); },
+    tap:function(i){ if (G && G.def.tap) G.def.tap(G, i); },
+    html:function(e){
+      if (!G || G.id !== e.arg) G = new Game(e.arg);
+      if (G.st === 'play' && !G.here()) G.st = 'pause';
+      if (G.st === 'play') return G.def.html ? G.def.html(G) : '<div style="flex:1 1 0;display:flex;align-items:center;justify-content:center"><canvas id="pod-game" class="pod-px" width="176" height="122" style="flex:none;width:' + (K.wide() ? 457 : 352) + 'px;height:' + (K.wide() ? 317 : 244) + 'px" role="img" aria-label="' + esc(G.def.name) + '"></canvas></div>';
+      var o = G.st === 'over', b = best[G.id] || 0;
+      return '<div class="pod-col" style="padding:12px 14px;gap:6px"><div class="pod-2" style="font-size:34px;line-height:1"><span>' + (o ? G.won ? 'New best!' : 'Round over' : G.st === 'pause' ? 'Paused' : esc(G.def.name)) + '</span><span>' + (o || G.st === 'pause' ? G.score : '') + '</span></div>' +
+        '<div style="font-size:22px;line-height:1.15">' + (G.st === 'none' ? 'This one needs at least three songs with different covers.' : o && !G.won ? 'Best: ' + b : o ? 'Your best round so far.' : esc(G.def.how) + (b && G.st === 'ready' ? ' Best: ' + b : '')) + '</div><div data-tap="go" class="pod-on" style="padding:7px 10px;font-size:25px">Center: ' + (o ? 'play again' : G.st === 'pause' ? 'go on' : 'play') + '</div></div>';
+    } };
+  K.EXT.tag = function(){
+    if (top().id !== 'podgame' || !G || G.st !== 'play') return (tag0 ? tag0() : '') + clockTag();
+    var n = ''; if (G.def.lives) for (var i = 0; i < G.lives; i++) n += '\u25a0'; return '<span style="flex:none;margin-left:auto;font-size:24px">' + esc(G.def.tag ? G.def.tag(G) : G.score + (n ? ' ' + n : '')) + '</span>';
+  };
+  // A focus round that runs shows its time by the battery, on every screen but its own
+  function clockTag(){ var id = top().id, N = id === 'focus' || id === 'ring' ? null : pend(), p = N && N.pomo(); return p && p.run ? '<span style="flex:none;font-size:20px">' + mmss(p.left) + '</span>' : ''; }
+  L.podgames = function(){ return Object.keys(GAMES).map(function(k){ return go(GAMES[k].name, 'podgame', k, best[k] ? String(best[k]) : '>'); }); };
+
+  var GAMES = {
+    // A record to break, and a catcher that goes round it with the thumb
+    groove:{ name:'Groove', lives:3, how:'Break the record, ring by ring. Go round the edge with the wheel and don\u2019t let the ball out.',
+      init:function(g){ g.lv = 1; g.pad = Math.PI / 2; this.record(g); },
+      record:function(g){ g.b = [0, 1, 2].map(function(){ return [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]; }); g.rot = 0; this.serve(g); },
+      serve:function(g){ g.hold = 0.8; g.fast = 52 + g.lv * 6; this.stick(g); },
+      stick:function(g){ g.x = Math.cos(g.pad) * 48; g.y = Math.sin(g.pad) * 48; },
+      spin:function(g, d){ g.pad += d * Math.PI / 180; },
+      step:function(g, dt){
+        g.rot += dt * (0.25 + g.lv * 0.12);
+        if (g.hold > 0){ g.hold -= dt; this.stick(g); if (g.hold <= 0){ var q0 = g.pad + Math.PI + (Math.random() - 0.5) * 0.5; g.vx = Math.cos(q0) * g.fast; g.vy = Math.sin(q0) * g.fast; } return; }
+        for (var k = 0; k < 3; k++){
+          g.x += g.vx * dt / 3; g.y += g.vy * dt / 3;
+          var r = hyp(g.x, g.y) || 1, nx = g.x / r, ny = g.y / r, a = Math.atan2(g.y, g.x), out = g.vx * nx + g.vy * ny, flip = false;
+          if (r > 52 && out > 0){
+            var o = turnOf(a, g.pad);
+            if (r < 57 && Math.abs(o) < 0.42){ var s = Math.min(120, hyp(g.vx, g.vy) * 1.02), q = a + Math.PI - o * 1.5 + (Math.random() - 0.5) * 0.12; g.vx = Math.cos(q) * s; g.vy = Math.sin(q) * s; }
+            else if (r > 66){ if (--g.lives <= 0) return g.over(); return this.serve(g); }
+          } else if (r < 9 && out < 0) flip = true;
+          else if (r >= 11 && r < 33){
+            var i = Math.min(2, Math.floor((r - 11) / 7.4)), j = Math.floor((((a - g.rot) / (2 * Math.PI)) % 1 + 1) % 1 * 12) % 12;
+            if (g.b[i][j]){ g.b[i][j] = 0; g.score += [30, 20, 10][i]; flip = true; if (!g.b.some(function(l){ return l.some(Boolean); })){ g.lv++; g.score += 100; return this.record(g); } }
+          }
+          if (flip){ g.vx -= 2 * out * nx; g.vy -= 2 * out * ny; }
+        }
+      },
+      draw:function(g, c){
+        dot(c, C.p[3], 0, 0, 176, 122); var im = c.getImageData(20, 0, 136, 122), d = im.data, p = C.p.map(rgb), m = rgb(C.mark), T = 2 * Math.PI;
+        for (var y = 0; y < 122; y++) for (var x = 0; x < 136; x++){
+          var X0 = x - 67.5, Y = y - 60.5, r = hyp(X0, Y), q = null; if (r >= 59) continue;
+          if (r < 4) q = m; else if (r >= 5.5 && r < 8) q = p[0];
+          else if (r >= 11 && r < 33.2){ var i = Math.floor((r - 11) / 7.4), u = (((Math.atan2(Y, X0) - g.rot) / T) % 1 + 1) % 1 * 12, j = Math.floor(u) % 12; if (i < 3 && g.b[i][j] && (r - 11) % 7.4 < 6.2 && (u - j) * r * 0.52 > 1.1) q = p[i === 1 ? 1 : 0]; }
+          else if (r > 54){ var a = Math.atan2(Y, X0); if (r < 58 && Math.abs(turnOf(a, g.pad)) < 0.4) q = p[0]; else if (r >= 58 && ((a * 36 / Math.PI) % 2 + 2) % 2 < 0.7) q = p[2]; }
+          if (q){ var n = (y * 136 + x) * 4; d[n] = q[0]; d[n + 1] = q[1]; d[n + 2] = q[2]; }
+        }
+        c.putImageData(im, 20, 0); dot(c, C.mark, 86.5 + g.x, 58.5 + g.y, 3, 5); dot(c, C.mark, 85.5 + g.x, 59.5 + g.y, 5, 3);
+      } },
+    // A speaker that clears the air: static may not land, notes may
+    'static':{ name:'Static', lives:3, how:'Turn the speaker, center clears the static. Let the notes land: they are points.',
+      init:function(g){ g.a = 0; g.t = 0; g.next = 0.4; g.f = []; g.s = []; g.p = []; g.cool = 0; },
+      spin:function(g, d){ g.a = lim(g.a + d * 0.7, -78, 78); },
+      fire:function(g){ if (g.cool > 0) return; g.cool = 0.16; var a = g.a * Math.PI / 180; g.s.push({ x:88 + Math.sin(a) * 12, y:108 - Math.cos(a) * 12, vx:Math.sin(a) * 150, vy:-Math.cos(a) * 150, a:a }); },
+      step:function(g, dt){
+        g.t += dt; g.cool -= dt;
+        if ((g.next -= dt) < 0){ g.next = Math.max(0.5, 1.5 - g.t / 70); var n = Math.random() < 0.27; g.f.push({ x:14 + Math.random() * 148, y:-5, n:n, v:(n ? 17 : 13) + g.t / 7 + Math.random() * 6, w:Math.random() * 6 }); }
+        g.s.forEach(function(s){ s.x += s.vx * dt; s.y += s.vy * dt; });
+        g.f.forEach(function(f){
+          f.y += f.v * dt; f.x += Math.sin(g.t * 2 + f.w) * 0.25;
+          var h = g.s.find(function(s){ return !s.dead && hyp(s.x - f.x, s.y - f.y) < 9; });
+          if (h){ f.dead = h.dead = 1; g.p.push({ x:f.x, y:f.y, t:0.25 }); g.score = Math.max(0, g.score + (f.n ? -10 : 10)); }
+          else if (f.y > 113){ f.dead = 1; if (f.n) g.score += 5; else g.lives--; }
+        });
+        g.p = g.p.filter(function(p){ return (p.t -= dt) > 0; }); g.f = g.f.filter(function(f){ return !f.dead; }); g.s = g.s.filter(function(s){ return !s.dead && s.y > -8 && s.x > -8 && s.x < 184; });
+        if (g.lives <= 0){ g.lives = 0; g.over(); }
+      },
+      draw:function(g, c){
+        var p = C.p, a = g.a * Math.PI / 180, i; dot(c, p[3], 0, 0, 176, 122); dot(c, p[0], 0, 118, 176, 2);
+        for (i = 6; i < 18; i++) dot(c, p[0], 86 + Math.sin(a) * i, 108 - Math.cos(a) * i, 4); for (i = 22; i < 52; i += 6) dot(c, p[2], 88 + Math.sin(a) * i, 110 - Math.cos(a) * i, 1);
+        dot(c, p[0], 78, 108, 20, 10); dot(c, p[3], 82, 110, 12, 6); dot(c, C.mark, 86, 111, 4);
+        g.f.forEach(function(f){ if (f.n) art(c, C.mark, NOTE, f.x - 5, f.y - 5, 2); else art(c, p[0], FUZZ, f.x - 6 + Math.floor(g.t * 6 + f.w) % 2, f.y - 5, 2); });
+        g.s.forEach(function(s){ for (var k = -3; k <= 3; k++) dot(c, p[0], s.x + Math.cos(s.a) * k - Math.sin(s.a) * Math.abs(k) * 0.5, s.y + Math.sin(s.a) * k + Math.cos(s.a) * Math.abs(k) * 0.5, 1); });
+        g.p.forEach(function(q){ var r = (0.25 - q.t) * 36 + 2; for (var k = 0; k < 8; k++) dot(c, p[1], q.x + Math.cos(k * 0.785) * r, q.y + Math.sin(k * 0.785) * r, 1); });
+      } },
+    // The dino run. The jump starts as the finger comes down, and holding makes it higher.
+    dino:{ name:'Dino', how:'Center jumps, and holding it jumps higher. Turn the wheel to duck.',
+      init:function(g){ g.y = 0; g.v = 0; g.up = false; g.duck = 0; g.run = 0; g.o = []; g.gap = 120; g.cl = [[40, 20], [110, 32], [160, 14]]; },
+      fire:function(g){ g.up = true; if (g.y >= 0){ g.v = -168; g.y = -0.01; g.duck = 0; } }, let:function(g){ g.up = false; },
+      spin:function(g, d){ if (Math.abs(d) > 1) g.duck = 0.45; },
+      step:function(g, dt){
+        var s = Math.min(180, 78 + g.run / 28); g.run += s * dt; g.score = Math.floor(g.run / 8); g.duck -= dt;
+        if (g.y < 0){ g.v += (g.duck > 0 ? 1500 : g.up && g.v < 0 ? 330 : 560) * dt; g.y += g.v * dt; if (g.y >= 0){ g.y = 0; g.v = 0; } }
+        g.o.forEach(function(o){ o.x -= s * dt * (o.fly ? 1.1 : 1); }); g.o = g.o.filter(function(o){ return o.x > -40; });
+        g.cl.forEach(function(q){ q[0] -= s * dt * 0.2; if (q[0] < -20){ q[0] = 180; q[1] = 10 + Math.random() * 30; } });
+        if ((g.gap -= s * dt) < 0){
+          if (g.score > 120 && Math.random() < 0.28) g.o.push({ x:184, fly:Math.random() < 0.6 ? 14 : 4, w:14, h:8 });
+          else { var n = Math.random() < 0.3 ? 2 : Math.random() < 0.15 && s > 100 ? 3 : 1, h = Math.random() < 0.4 ? 20 : 14; g.o.push({ x:180, n:n, w:n * 8, h:h }); }
+          g.gap = s * (0.95 + Math.random() * 0.9) + 14;
+        }
+        var low = g.duck > 0 && g.y >= 0, t = 104 + g.y, up = low ? 11 : 20;
+        if (g.o.some(function(o){ var b = o.fly != null ? 104 - o.fly : 104; return o.x + 1 < (low ? 45 : 38) && o.x + o.w - 1 > 24 && b - o.h + 2 < t && b > t - up + 2; })) g.over();
+      },
+      draw:function(g, c){
+        var p = Math.floor(g.score / 300) % 2 ? C.p.slice().reverse() : C.p, i, step = Math.floor(g.run / 9) % 2; dot(c, p[3], 0, 0, 176, 122);
+        g.cl.forEach(function(q){ dot(c, p[2], q[0], q[1], 18, 3); dot(c, p[2], q[0] + 4, q[1] - 3, 9, 3); });
+        dot(c, p[0], 0, 104, 176, 1); for (i = 0; i < 9; i++) dot(c, p[1], ((i * 23 - g.run) % 200 + 200) % 200 - 12, 108 + i * 5 % 11, 2 + i % 3, 1);
+        g.o.forEach(function(o){
+          if (o.fly != null) return art(c, p[0], Math.floor(g.run / 16) % 2 ? BIRD : BIRD2, o.x, 104 - o.fly - 8, 1);
+          for (var k = 0; k < o.n; k++){ var x = o.x + k * 8, y = 104 - o.h; dot(c, p[0], x + 2, y, 3, o.h); dot(c, p[0], x, y + 4, 1, 5); dot(c, p[0], x, y + 8, 2, 2); dot(c, p[0], x + 6, y + 3, 1, 5); dot(c, p[0], x + 5, y + 7, 2, 2); }
+        });
+        var low = g.duck > 0 && g.y >= 0, a = low ? LOW : DINO, legs = g.y < 0 ? LEGS[0] : LEGS[1 + step]; art(c, p[0], a, 20, 104 + g.y - a.length - 3, 1); art(c, p[0], legs, 20, 104 + g.y - 3, 1);
+      } },
+    // A cover of your own library that gets sharper: which song is it?
+    cover:{ name:'Cover up', how:'A cover gets sharper bit by bit. Which song is it? Quicker is more points.',
+      init:function(g){ g.ms = 100; g.r = 0; g.q = []; g.opt = []; g.told = 0; g.acc = 0; g.wait = true; g.tried = 0; this.find(g); },
+      // five songs whose covers can be read, from all over the library
+      find:function(g){
+        var t = K.T(), l = [], me = this; t.forEach(function(x){ if (!x.stem && x.title) l.push(x); });
+        for (var i = l.length - 1; i > 0; i--){ var r = Math.floor(Math.random() * (i + 1)), x = l[i]; l[i] = l[r]; l[r] = x; }
+        var seen = {}, look = function(k){
+          if (G !== g || !g.wait) return; if (g.q.length >= 5 || k >= l.length || k >= 80) return me.ready(g, l);
+          var x = l[k], u = null; try { u = window.__ppThumbSrc ? window.__ppThumbSrc(x) : null; } catch(e){globalThis.ppCaught&&ppCaught(e);} u = u || x.artUrl; if (!u || seen[u]) return k % 20 ? look(k + 1) : setTimeout(look, 0, k + 1); seen[u] = 1;
+          var im = new Image(), done = false, next = function(ok){ if (done) return; done = true; if (ok) try {
+              var m = K.middle(im), c = document.createElement('canvas'), h = c.getContext('2d', { willReadFrequently:true }); c.width = c.height = 56; h.imageSmoothingQuality = 'high'; h.fillStyle = '#fff'; h.fillRect(0, 0, 56, 56); h.drawImage(im, m.x, m.y, m.s, m.s, 0, 0, 56, 56);
+              var d = h.getImageData(0, 0, 56, 56).data, key = '', j; for (j = 0; j < 49; j++) key += (d[((j / 7 | 0) * 8 + 4) * 224 + (j % 7 * 8 + 4) * 4] >> 4) + ',';   // the same picture from another address
+              if (!seen[key]){ seen[key] = 1; g.q.push({ t:x, c:c }); }
+            } catch(e){globalThis.ppCaught&&ppCaught(e);} look(k + 1); };
+          im.onload = function(){ next(true); }; im.onerror = function(){ next(false); }; setTimeout(next, 2500, false); im.src = u;
+        };
+        look(0);
+      },
+      ready:function(g, l){ g.wait = false; if (g.q.length < 3){ clearTimeout(g.t0); g.st = 'none'; return K.render(); } g.l = l; this.ask(g); K.render(); },
+      ask:function(g){
+        var a = g.q[g.r].t, n = [a.title], al = function(x){ return (x.album || '').trim().toLowerCase(); }, l = g.l, s = Math.floor(Math.random() * l.length), i, x; g.pick = 0; g.t = 0; g.told = 0; g.k = '';
+        for (i = 0; i < l.length && n.length < 3; i++){ x = l[(s + i) % l.length]; if (n.indexOf(x.title) < 0 && (!al(x) || al(x) !== al(a))) n.push(x.title); }
+        for (i = 0; i < g.q.length && n.length < 3; i++) if (n.indexOf(g.q[i].t.title) < 0) n.push(g.q[i].t.title);
+        g.opt = n.sort(function(){ return Math.random() - 0.5; });
+      },
+      worth:function(g){ return Math.max(10, 100 - Math.floor(g.t / 12 * 9) * 10); }, tag:function(g){ return g.wait ? '' : g.r + 1 + '/' + g.q.length; },
+      spin:function(g, d){ g.acc += d; while (Math.abs(g.acc) >= 36){ var s = Math.sign(g.acc); g.acc -= s * 36; if (!g.told) g.pick = lim(g.pick + s, 0, g.opt.length - 1); } K.render(); },
+      step:function(g, dt){
+        if (g.wait) return;
+        if (g.told){ if ((g.told -= dt) <= 0){ g.told = 0; if (++g.r >= g.q.length) return g.over(); this.ask(g); K.render(); } return; }
+        var w = this.worth(g); g.t += dt; if (w !== this.worth(g)) K.render(); if (g.t > 13) this.answer(g, -1);
+      },
+      press:function(g){ if (!g.wait) this.answer(g, g.pick); }, tap:function(g, i){ if (!g.wait && !g.told){ g.pick = i; this.answer(g, i); } },
+      answer:function(g, i){ if (g.told) return; g.ok = g.opt[i] === g.q[g.r].t.title; if (g.ok) g.score += this.worth(g); g.told = 1.8; K.render(); },
+      html:function(g){
+        if (g.wait) return '<div class="pod-row"><span>Looking for covers</span><span></span></div>'; var a = g.q[g.r].t.title, S = K.wide() ? 176 : 112;
+        return '<div class="pod-col"><div style="display:flex;gap:14px;padding:8px 10px 0"><canvas id="pod-game" class="pod-px" width="56" height="56" style="flex:none;width:' + S + 'px;height:' + S + 'px;outline:2px solid var(--pi)" role="img" aria-label="A cover"></canvas><div style="font-size:24px;line-height:1.1"><div style="font-size:52px;line-height:44px">' + (g.told ? g.ok ? 'Yes!' : 'No' : this.worth(g)) + '</div><div style="height:27px">' + (g.told ? '' : 'points, going down') + '</div><div style="font-size:21px">Total ' + g.score + '</div></div></div><div>' +
+          g.opt.map(function(o, i){ return '<div class="pod-row' + K.on(i === g.pick) + '" data-tap="x:' + i + '" style="height:38px"><span class="pod-cut">' + esc(o) + '</span><span>' + (g.told && o === a ? '\u25c4' : '') + '</span></div>'; }).join('') + '</div></div>';
+      },
+      draw:function(g, c, el){
+        if (g.wait) return; var n = g.told ? 56 : [3, 4, 5, 6, 8, 10, 14][Math.min(6, Math.floor(g.t / 1.8))], k = [g.r, n, C.p[0]].join('|'); if (el._k === k) return; el._k = k;
+        var s = document.createElement('canvas'), h = s.getContext('2d'), src = g.q[g.r].c; s.width = s.height = n; h.imageSmoothingQuality = 'high';
+        for (var z = 28; z > n * 2 && z >= 7; z /= 2){ var m = document.createElement('canvas'); m.width = m.height = z; m.getContext('2d').drawImage(src, 0, 0, z, z); src = m; }
+        h.drawImage(src, 0, 0, n, n); c.imageSmoothingEnabled = false; c.drawImage(s, 0, 0, 56, 56); K.shade(c, 56, 56);
+      } },
+    // An earphone cable steered by the thumb
+    tangle:{ name:'Tangle', how:'Steer the cable with the wheel and collect notes. Don\u2019t cross yourself.',
+      init:function(g){ g.h = 0; g.c = []; for (var i = 0; i < 30; i++) g.c.push([40 + i, 61]); g.len = 30; g.v = 30; g.far = 0; this.place(g); },
+      place:function(g){ var n = 0; do { g.n = [14 + Math.random() * 148, 14 + Math.random() * 94]; } while (++n < 60 && g.c.some(function(p){ return hyp(p[0] - g.n[0], p[1] - g.n[1]) < 14; })); },
+      spin:function(g, d){ g.h += d * Math.PI / 180; },
+      step:function(g, dt){
+        for (g.far += g.v * dt; g.far >= 1; g.far--){
+          var p = g.c[g.c.length - 1], x = p[0] + Math.cos(g.h), y = p[1] + Math.sin(g.h), n = g.c.length - 9;
+          if (x < 4 || y < 4 || x > 172 || y > 118 || g.c.some(function(q, i){ return i < n && hyp(q[0] - x, q[1] - y) < 2.6; })) return g.over();
+          g.c.push([x, y]); if (hyp(g.n[0] - x, g.n[1] - y) < 9){ g.score++; g.len += 14; g.v = Math.min(64, g.v + 1.3); this.place(g); }
+          while (g.c.length > g.len) g.c.shift();
+        }
+      },
+      draw:function(g, c){
+        var p = C.p, e = g.c[g.c.length - 1], x = Math.cos(g.h), y = Math.sin(g.h), i; dot(c, p[0], 0, 0, 176, 122); dot(c, p[3], 2, 2, 172, 118);
+        g.c.forEach(function(q){ dot(c, p[1], q[0] - 1, q[1] - 1, 2); }); for (i = -3; i < 4; i++) dot(c, p[0], e[0] - x * i - 2, e[1] - y * i - 2, 4); dot(c, p[0], e[0] + x * 5 - 1, e[1] + y * 5 - 1, 2);
+        art(c, C.mark, NOTE, g.n[0] - 5, g.n[1] - 5, 2); dot(c, p[0], g.c[0][0] - 2, g.c[0][1] - 2, 4);
+      } }
+  };
+  var DINO = ['...........*****....', '..........*######...', '.........*########..', '........**##.#####..', '........**########..', '.........#########..', '.........#####......', '#.......########....', '#......######.......', '##....########......', '###..#######.#......', '############........', '.###########........', '..#########.........', '...#######..........', '....#####...........', '....#####...........'];
+  var LOW = ['................****....', '#.......####...*#####...', '##..########..**##.###..', '##############**######..', '.#####################..', '..###########.#######...', '...#########............', '....#######.............'];
+  var LEGS = [['....##.##...', '....#..#....', '....##.##...'], ['....##.##...', '....#...##..', '....##......'], ['....##.##...', '.....##.#...', '........##..']];
+  var BIRD = ['..#...........', '.##....#......', '###....##.....', '#######.###...', '..##########..', '....#####.....', '.....##.......', '..............'], BIRD2 = ['..............', '.##...........', '###...........', '#############.', '..##########..', '....#######...', '.....###......', '......#.......'];
+
+  K.VIEWS.focus = K.VIEWS.today = K.VIEWS.time = K.VIEWS.ring = K.VIEWS.podgame = 1;
+  K.NAMES.pend = 'Pendulum'; K.NAMES.podgames = 'Games';
+  window.PPPodPlay = { game:function(){ return G; }, games:GAMES };
+  if (window.PPPod.on()) K.render();
 })();
 </script>
 <!-- The phone's Back button: closes the top-most layer, one per press (MainActivity calls window.ppBack) -->
@@ -64038,7 +64624,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     function did(what){ window.ppBack.last = what; return true; }
     window.ppBack = function(){
       try {
-        if (window.PPPod){ var pod = window.PPPod.back(); if (pod !== null){ did('pod'); return pod; } }   // Pod mode covers the app: one screen back, then out
+        if (window.PPPod){ var pod = window.PPPod.back(); if (pod !== null){ did('pod'); return pod; } }   // PressPod covers the app: one screen back, then out
         // (The on-screen keyboard takes the first Back itself, before it ever reaches the app, so there is no step for it here.)
         var a = document.activeElement;
         if (a && a !== body && a.blur) try { a.blur(); } catch(e){globalThis.ppCaught&&ppCaught(e);}
