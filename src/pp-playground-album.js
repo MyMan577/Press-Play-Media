@@ -153,7 +153,7 @@
   function claimSet(gid){
     var si = setInfo(gid); if (!si.done || A.claimed[gid]) return;
     A.claimed[gid] = 1; PP.addStars(100, 'for completing ' + GAMES[gid].n, true);
-    try { if (window.__ppPoints && window.__ppPoints.earn) window.__ppPoints.earn(50, GAMES[gid].n + ' album set', true); } catch(e){}
+    try { if (window.__ppPoints && window.__ppPoints.earn) window.__ppPoints.earn(50, GAMES[gid].n + ' album set', true); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     PP.save(true); PP.chime(); PP.toast('🏆 ' + GAMES[gid].n + ' set complete: +100 ⭐ and 50 Points'); if (PP.checkAch) PP.checkAch();
   }
 

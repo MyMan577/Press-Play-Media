@@ -1072,7 +1072,7 @@
     var bg = localStorage.getItem('ppThemeBarV1');
     var m = document.querySelector('meta[name="theme-color"]');
     if (bg && m) m.setAttribute('content', bg);
-  } catch(e){}
+  } catch(e){globalThis.ppCaught&&ppCaught(e);}
 })();
 </script>
 <style id="pp-refined-css">
@@ -3134,6 +3134,262 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
 </style>
 </head>
 <body class="pp-alarm-page">
+<script id="pp-errlog">
+/* Error log: everything that goes wrong is noted on this phone only, so it can be copied into a bug report from Settings.
+   Nothing is sent anywhere. Loaded first so it also catches errors while the app starts. The alarm page loads it too.
+
+   What reaches it:
+     error, promise   nothing caught it, so whatever was running stopped there
+     handled          a catch block caught it and the app carried on. tools/assemble.py makes every catch block in the app
+                      report here (ppCaught), and .catch(...) on a promise does too, so nothing has to be added by hand
+     console          console.error, and a console.warn that is about a failure
+     load, playback   a script, style or picture of the app, a song or a video that would not load
+     freeze, stall    the page stopped answering, or a song or video should be playing but does not move
+     closed           Android ended the app: a crash, not responding, out of memory (StoragePlugin.exits)
+   What is left out: harmless() below, the browser's routine refusals, which change nothing for the person or the player.
+   The same problem again is counted on its first entry, so one that repeats cannot push the others out. */
+(function(){
+  var ALARM = /alarm\.html$/.test(location.pathname), KEY = ALARM ? 'ppErrorLogAlarm' : 'ppErrorLog', MAX = 150;
+  var SERIOUS = { error: 3, promise: 3, playback: 3, closed: 3, freeze: 3, stall: 3, load: 2, console: 1, handled: 0 };
+  var buf = null, timer = 0, dirty = false, wrote = 0;
+  function read(k){ try { var l = JSON.parse(localStorage.getItem(k)); return Array.isArray(l) ? l : []; } catch(e){ return []; } }
+  function load(){ return buf || (buf = read(KEY)); }
+  function flush(){ clearTimeout(timer); timer = 0; if (!dirty) return; dirty = false; wrote = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(load())); } catch(e){} sync(); }
+  // Saved at once for something serious (the app may be about to close), else within a second.
+  function save(now){ dirty = true; if (now && Date.now() - wrote > 1000) flush(); else if (!timer) timer = setTimeout(flush, 800); }
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', function(){ if (document.hidden) flush(); });
+
+  // ---- what was going on: the screen, and the last thing tapped (its name in the code, never a song's title) ----
+  var tap = '', tapAt = 0;
+  window.addEventListener('click', function(e){
+    var t = e.target && e.target.closest && (e.target.closest('button, a, input, select, summary, label, [role="button"], [data-act]') || e.target); if (!t) return;
+    var n = t.id ? '#' + t.id : '';
+    for (var i = 0; !n && i < t.attributes.length; i++){ var a = t.attributes[i]; if (/^data-/.test(a.name)) n = a.name + (/^[\w:|.-]{1,30}$/.test(a.value) ? '=' + a.value : ''); }
+    tap = n || t.tagName.toLowerCase() + (typeof t.className === 'string' && t.className ? '.' + t.className.trim().split(/\s+/)[0] : ''); tapAt = Date.now();
+  }, true);
+  function around(){
+    var b = document.body, o = [];
+    if (!b) return 'starting';
+    if (document.getElementById('pp-loader')) o.push('starting');
+    if (ALARM) o.push('alarm');
+    if (b.hasAttribute('data-pl-player')) o.push('player open, layout ' + (b.getAttribute('data-lsa-mode') || 'classic')); else if (b.getAttribute('data-pl-view')) o.push('on ' + b.getAttribute('data-pl-view'));
+    if (document.hidden) o.push('in the background');
+    if (tap && Date.now() - tapAt < 4000) o.push('just tapped ' + tap);
+    return o.join(', ');
+  }
+
+  // ---- adding ----
+  function add(kind, msg, where, at){
+    try {
+      msg = String(msg == null ? '' : msg).slice(0, 1500); if (!msg) return null;
+      var l = load(), t = at || Date.now(), i, x;
+      for (i = l.length - 1; i >= 0; i--) if (l[i].k === kind && l[i].m === msg && (l[i].w || '') === (where || '')) break;
+      if (i >= 0){ x = l.splice(i, 1)[0]; x.n = (x.n || 1) + 1; if (!x.f) x.f = x.t; x.t = t; }
+      else x = { t: t, k: kind, m: msg, w: where || '' };
+      if (!at) x.a = around();
+      l.push(x);
+      while (l.length > MAX){                                          // full: the oldest one the app got over goes first
+        for (i = 0; i < l.length - 1 && SERIOUS[l[i].k] !== 0; i++);
+        l.splice(i < l.length - 1 ? i : 0, 1);
+      }
+      save(SERIOUS[kind] === 3);
+      return x;
+    } catch(e){ return null; }
+  }
+  function describe(e){
+    if (e == null) return '';
+    if (typeof e !== 'object' && typeof e !== 'function') return String(e);
+    var name = e.name || '', msg = e.message || '', head = msg ? (name && msg.indexOf(name) !== 0 ? name + ': ' : '') + msg : name;
+    if (!head){ try { head = JSON.stringify(e); } catch(x){} if (!head || head === '{}') head = String(e); }
+    if (e.code != null && typeof e.code !== 'object' && String(e.code) !== '0' && !(typeof DOMException === 'function' && e instanceof DOMException)) head += ' (' + e.code + ')';
+    var st = e.stack ? String(e.stack).split('\n').filter(function(s){ return /^\s*at |@/.test(s); }).slice(0, 8).join('\n') : '';
+    return head + (st ? '\n' + st : '');
+  }
+  // An error object is noted once, however many hands it passes through (caught, printed, thrown on). If it turns out
+  // to be worse than it first looked, its entry is raised to the worse kind.
+  var known = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function note(kind, e, where, before){
+    var obj = e && typeof e === 'object', had = obj && known && known.get(e);
+    if (had){ if (had.x && SERIOUS[kind] > SERIOUS[had.x.k]){ had.x.k = kind; if (where) had.x.w = where; save(true); } return; }
+    if (harmless(e, kind)){ if (obj && known) known.set(e, {}); return; }
+    var x = add(kind, (before ? before + ' ' : '') + describe(e), where);
+    if (obj && known) known.set(e, { x: x });
+  }
+
+  // ---- what is not worth noting ----
+  var REFUSED = { AbortError: 1, NotAllowedError: 1 };                 // a play() cut short, something cancelled, a permission turned down
+  function harmless(e, kind){
+    var msg = String((e && e.message) || e || ''), name = (e && e.name) || '';
+    if (!msg && !name) return true;
+    if (REFUSED[name] || /^ResizeObserver loop|play\(\) request was interrupted|No active pointer with the given id/.test(msg)) return true;
+    if (/^(user )?cancell?ed\b|\bcancell?ed by (the )?user/i.test(msg)) return true;
+    if (navigator.onLine === false && /Failed to fetch|NetworkError|Load failed|Unable to resolve host/i.test(msg)) return true;   // no internet: nothing is broken
+    if (kind !== 'handled') return false;
+    // caught on purpose: asking whether something exists or is supported, and reading a setting that was never saved
+    if (name === 'NotSupportedError' || name === 'SecurityError') return true;
+    if (name === 'SyntaxError' && /Unexpected end of JSON input|"undefined" is not valid JSON/.test(msg)) return true;
+    return (e && e.code === 'UNIMPLEMENTED') || /not implemented on (web|android)/i.test(msg);
+  }
+
+  // ---- errors nothing caught, and things that would not load ----
+  window.addEventListener('error', function(e){
+    if (!e) return;
+    var t = e.target;
+    if (e.message){
+      var w = String(e.filename || '').split('/').pop() + ':' + (e.lineno || 0) + ':' + (e.colno || 0);
+      if (!harmless(e.error || e.message, 'error')) note('error', e.error || e.message, w);
+      return;
+    }
+    if (!t || !t.tagName) return;
+    if (t.tagName === 'SCRIPT') add('load', 'A script did not load: ' + (t.src || ''));
+    else if (t.tagName === 'LINK' && /stylesheet/.test(t.rel)) add('load', 'A style did not load: ' + (t.href || ''));
+    else if (t.tagName === 'IMG'){ if (t.isConnected && (/^(blob|file|content):/.test(t.src) || (t.src || '').indexOf(location.origin + '/') === 0)) add('load', 'A picture could not be shown' + (t.id || t.className ? ' (' + (t.id || String(t.className).split(' ')[0]) + ')' : '')); }
+    else if (t.tagName === 'AUDIO' || t.tagName === 'VIDEO'){
+      var el = (t.id && document.getElementById(t.id)) || t, er = el.error || t.error;       // by id: the native player stands in for it
+      if (!er || /Empty src|MEDIA_ELEMENT_ERROR: Empty/i.test(er.message || '') || !(el.currentSrc || el.src)) return;   // emptied on purpose
+      add('playback', (t.tagName === 'AUDIO' ? 'A song' : 'A video') + ' could not be played: ' + (er.message || '') + ' (code ' + er.code + ')');
+    }
+  }, true);
+  window.addEventListener('unhandledrejection', function(e){ if (e) note('promise', e.reason == null ? 'A promise failed without a reason' : e.reason); });
+  window.addEventListener('webglcontextlost', function(e){ if (e.target && e.target.isConnected) add('error', 'The graphics chip dropped a picture (WebGL context lost)' + (e.target.id ? ', ' + e.target.id : '')); }, true);
+
+  // ---- errors the app prints ----
+  function printed(args, warn){
+    var a = [].slice.call(args), err = a.find(function(x){ return x && typeof x === 'object' && (x instanceof Error || (typeof DOMException === 'function' && x instanceof DOMException)); });
+    var words = a.filter(function(x){ return x !== err; }).map(function(x){ if (x && typeof x === 'object'){ try { return JSON.stringify(x); } catch(e){} } return String(x); }).join(' ');
+    if (/^\s*(\x1b\[[\d;]*m)?\d{4}-\d\d-\d\d[^\n]*\[[WIV]:/.test(words)) return;                // the AI runtime's own warnings
+    if (err) note(warn ? 'handled' : 'console', err, '', words);
+    else if (words && !harmless(words, 'console') && (!warn || /fail|error|could ?n.t|could not|cannot|unavailable|corrupt|timed? ?out|crash/i.test(words))) add(warn ? 'handled' : 'console', words);
+  }
+  ['error', 'warn'].forEach(function(k){
+    var was = console[k];
+    console[k] = function(){ try { printed(arguments, k === 'warn'); } catch(e){} return was.apply(console, arguments); };
+  });
+
+  // ---- errors the app catches and carries on from ----
+  // At most 40 a second are looked at, so one thrown on every frame costs nothing.
+  var sec = 0, inSec = 0;
+  window.ppCaught = function(e){
+    try {
+      if (e == null) return;
+      var s = Math.floor(Date.now() / 1000); if (s !== sec){ sec = s; inSec = 0; } if (++inSec > 40) return;
+      note('handled', e);
+    } catch(x){}
+  };
+  var pc = Promise.prototype.catch;
+  Promise.prototype.catch = function(fn){
+    return pc.call(this, typeof fn !== 'function' ? fn : function(e){ window.ppCaught(e); return fn.call(this, e); });
+  };
+  // a background worker that does not start, or sends something that cannot be read, tells only its own object
+  if (window.Worker && window.Proxy){
+    var W = window.Worker;
+    window.Worker = new Proxy(W, { construct: function(T, args, N){
+      var w = Reflect.construct(T, args, N === window.Worker ? T : N);
+      w.addEventListener('error', function(e){ if (!e.message) add('load', 'A background worker did not start'); });   // its other errors reach the window above
+      w.addEventListener('messageerror', function(){ add('error', 'A message from a background worker could not be read'); });
+      return w;
+    } });
+  }
+
+  // ---- freezes: the page answered nothing for a second or more while on screen ----
+  // The start has its own check (loader-finish.js), so nothing is counted until the loading screen is gone.
+  var FREEZE = 1000;
+  (function(){
+    if (typeof PerformanceObserver !== 'function') return;
+    var types = PerformanceObserver.supportedEntryTypes || [], loaf = types.indexOf('long-animation-frame') >= 0; if (!loaf && types.indexOf('longtask') < 0) return;
+    var ready = 0;
+    new PerformanceObserver(function(list){
+      if (!ready){ if (document.body && !document.getElementById('pp-loader') && document.readyState === 'complete') ready = performance.now(); return; }
+      list.getEntries().forEach(function(x){
+        var ms = loaf ? x.blockingDuration : x.duration; if (ms < FREEZE || document.hidden) return;
+        var who = (x.scripts || []).slice().sort(function(a, b){ return b.duration - a.duration; }).slice(0, 3).map(function(s){
+          return '  ' + Math.round(s.duration) + ' ms in ' + (s.sourceFunctionName || 'a function') + ' (' + s.invoker + ') ' + String(s.sourceURL || '').split('/').pop() + (s.sourceCharPosition >= 0 ? ' at character ' + s.sourceCharPosition : ''); });
+        add('freeze', 'The app stopped answering for ' + (ms / 1000).toFixed(1) + ' s' + (who.length ? '\n' + who.join('\n') : ''));
+      });
+    }).observe({ type: loaf ? 'long-animation-frame' : 'longtask' });
+  })();
+
+  // ---- playback that should be moving and is not ----
+  var STUCK = 4000, GIVEUP = 15000, watch = {};
+  function look(id, kind){
+    var el = document.getElementById(id), w = watch[id] || (watch[id] = { pos: -1, at: 0, seen: 0, told: false }), now = performance.now(), S = el && el.__pp;
+    var gap = now - w.seen; w.seen = now;
+    var on = el && !el.paused && !el.ended && !(S && S.active && S.state === 'ready' && !S.playing) &&   // ready but held: a call or another app has the sound
+      (el.currentSrc || el.src) && !(el.duration > 0 && el.currentTime > el.duration - 0.7), pos = on ? el.currentTime : -1;
+    var src = on ? el.currentSrc || el.src : '';
+    var moved = !on || w.src !== src || Math.abs(pos - w.pos) > 0.05;
+    if (moved || gap > 3000){                                          // gap: the phone was asleep or held this page back, so nothing is known
+      if (moved && w.at && !w.gone && el && (!on || w.src === src) && now - w.at >= STUCK && gap <= 3000) tell(((now - w.at) / 1000).toFixed(0) + ' s, then ' + (on ? 'went on' : 'was stopped'));
+      w.pos = pos; w.src = src; w.at = on ? now : 0; w.gone = false; return;
+    }
+    if (!w.gone && now - w.at >= GIVEUP){ w.gone = true; tell('more than ' + GIVEUP / 1000 + ' s'); }
+    function tell(t){
+      var net = /^https?:/.test(w.src) && w.src.indexOf(location.origin) !== 0;
+      add('stall', 'A ' + kind + ' stood still for ' + t + ' (at ' + Math.round(Math.max(0, w.pos)) + ' s; ' + (S && S.active ? 'phone player, ' + S.state : 'web player, ready ' + el.readyState + ', network ' + el.networkState) + (el.seeking ? ', seeking' : '') + (net ? ', from the internet' : '') + ')');
+    }
+  }
+
+  // ---- the app closed by Android since last time (StoragePlugin.exits) ----
+  function exits(){
+    var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PPStorage, K = 'ppErrorLogExit'; if (ALARM || !P || !P.exits) return;
+    var since = 0; try { since = +localStorage.getItem(K) || 0; } catch(e){}
+    P.exits({ since: since }).then(function(r){
+      var newest = since;
+      ((r && r.list) || []).slice().reverse().forEach(function(x){ newest = Math.max(newest, x.t); add('closed', x.why + (x.more ? '\n' + x.more : ''), '', x.t); });
+      load().sort(function(a, b){ return a.t - b.t; }); save();
+      try { localStorage.setItem(K, String(newest)); } catch(e){}
+    }, function(){});
+  }
+
+  // ---- Settings > Error log ----
+  function all(){ return ALARM ? load() : load().concat(read('ppErrorLogAlarm')).sort(function(a, b){ return a.t - b.t; }); }
+  function text(){
+    var l = all(), out = ['Press Play ' + (+window.PP_BUILD ? (window.PP_VERSION || '1.0') + '.' + window.PP_BUILD : 'local build'), navigator.userAgent, 'Copied ' + new Date().toISOString(), ''];
+    if (!l.length) out.push('No errors noted.');
+    l.forEach(function(x){
+      out.push('[' + new Date(x.t).toISOString() + '] ' + x.k + (x.n > 1 ? ' (x' + x.n + (x.f ? ' since ' + new Date(x.f).toISOString() : '') + ')' : '') + (x.w ? ' at ' + x.w : ''));
+      if (x.a) out.push('While: ' + x.a);
+      out.push(x.m); out.push('');
+    });
+    return out.join('\n');
+  }
+  function sync(){
+    var el = document.getElementById('errlog-status'); if (!el) return;
+    var l = all(), n = l.length;
+    el.textContent = n ? n + ' problem' + (n === 1 ? '' : 's') + ' noted. The newest was ' + new Date(l[n - 1].t).toLocaleString() + '.' : 'No problems noted.';
+  }
+  function flash(btn, msg){ var o = btn.textContent; btn.textContent = msg; setTimeout(function(){ btn.textContent = o; }, 1800); }
+  function copy(btn){
+    var t = text();
+    var fallback = function(){
+      try {
+        var ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); var ok = document.execCommand('copy'); ta.remove();
+        flash(btn, ok ? 'Copied' : 'Could not copy');
+      } catch(e){ flash(btn, 'Could not copy'); }
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function(){ flash(btn, 'Copied'); }, fallback);
+      else fallback();
+    } catch(e){ fallback(); }
+  }
+  window.ppErrorLog = { add: add, text: text, clear: function(){ buf = []; dirty = false; try { localStorage.removeItem(KEY); localStorage.removeItem('ppErrorLogAlarm'); } catch(e){} sync(); } };
+  document.addEventListener('DOMContentLoaded', function(){
+    var c = document.getElementById('errlog-copy-btn'), s = document.getElementById('errlog-share-btn'), x = document.getElementById('errlog-clear-btn');
+    if (c) c.addEventListener('click', function(){ copy(c); });
+    if (x) x.addEventListener('click', function(){ window.ppErrorLog.clear(); });
+    var Sh = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+    if (s && Sh && Sh.share){
+      s.hidden = false;
+      s.addEventListener('click', function(){ Sh.share({ title: 'Press Play error log', text: text() }).then(null, function(){}); });
+    }
+    if (window.ppEvery) window.ppEvery(function(){ look('audio', 'song'); look('video-el', 'video'); }, 1000);
+    setTimeout(exits, 4000);
+    sync();
+  });
+})();
+</script>
 <script id="pp-alarm-shim">
 // ===================== The alarm page: stand-ins for the app =====================
 // The widgets were written for the whole app: they read the library through window.__ppApi / __ppHomeKit and work the
@@ -3146,10 +3402,10 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   'use strict';
   var P = window.PPAlarm || null;           // the native side; missing when this page is opened in a browser (for tests)
   var AP = window.__ppAlarmPage;
-  function parse(s, d){ try { return JSON.parse(s) || d; } catch(e){ return d; } }
+  function parse(s, d){ try { return JSON.parse(s) || d; } catch(e){globalThis.ppCaught&&ppCaught(e); return d; } }
   var INFO = P ? parse(P.info(), {}) : (window.__ppAlarmTest || {});
   AP.info = INFO;
-  var SNAP = {}; try { SNAP = JSON.parse(localStorage.getItem('ppRingSnapV1')) || {}; } catch(e){}
+  var SNAP = {}; try { SNAP = JSON.parse(localStorage.getItem('ppRingSnapV1')) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
   function artUrl(p){ return p ? (/^(https?:|data:|blob:)/.test(p) ? p : '/_capacitor_file_' + String(p).replace(/^file:\/\//, '')) : null; }
 
   // ---------- the library: the saved songs, then the alarm's songs that are not among them ----------
@@ -3170,7 +3426,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   var S = { i: -1, playing: false, pos: 0, dur: 0, vol: 100 };
   function pull(){ if (P) { var s = parse(P.state(), null); if (s) S = s; } else if (window.__ppAlarmTestState) S = window.__ppAlarmTestState; }
   pull();
-  function cmd(c, v){ if (P) try { P.cmd(c, v == null ? '' : String(v)); } catch(e){} setTimeout(sync, 60); }
+  function cmd(c, v){ if (P) try { P.cmd(c, v == null ? '' : String(v)); } catch(e){globalThis.ppCaught&&ppCaught(e);} setTimeout(sync, 60); }
   AP.cmd = cmd; AP.state = function(){ return S; };
   function curIdx(){ return S.id != null && byId[String(S.id)] != null ? byId[String(S.id)] : -1; }
 
@@ -3219,7 +3475,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     setTxt($('np-title'), t ? t.title : ''); setTxt($('np-artist'), t ? t.artist || '' : '');
     $('seek').value = S.dur ? Math.round(S.pos / S.dur * 1000) : 0;
     if (Date.now() - volBusy > 1500) $('volume').value = Math.round(S.vol);
-    if (ci !== lastCur){ lastCur = ci; try { document.dispatchEvent(new Event('pp-queue')); } catch(e){} }   // the queue widgets redraw
+    if (ci !== lastCur){ lastCur = ci; try { document.dispatchEvent(new Event('pp-queue')); } catch(e){globalThis.ppCaught&&ppCaught(e);} }   // the queue widgets redraw
   }
   setInterval(sync, 250);
   sync(true);
@@ -3310,7 +3566,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     playFrom(i, queue);
   });
   window.__ppThumbSrc = function(t){ return t && t.artUrl || null; };
-  window.__ppEdition = function(){ try { return localStorage.getItem('ppPlaygroundMode') === '1' ? 'playground' : localStorage.getItem('ppPlusMode') === '1' ? 'plus' : localStorage.getItem('ppPremiumMode') === '1' ? 'premium' : localStorage.getItem('ppFocusMode') === '1' ? 'focus' : ''; } catch(e){ return ''; } };
+  window.__ppEdition = function(){ try { return localStorage.getItem('ppPlaygroundMode') === '1' ? 'playground' : localStorage.getItem('ppPlusMode') === '1' ? 'plus' : localStorage.getItem('ppPremiumMode') === '1' ? 'premium' : localStorage.getItem('ppFocusMode') === '1' ? 'focus' : ''; } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; } };
   // a short message along the bottom (the widgets' toast)
   var tt = 0;
   window.ppToast = function(m){
@@ -3318,8 +3574,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (!el){ el = document.createElement('div'); el.id = 'pp-alarm-toast'; document.body.appendChild(el); }
     el.textContent = String(m || ''); el.classList.add('on'); clearTimeout(tt); tt = setTimeout(function(){ el.classList.remove('on'); }, 2600);
   };
-  window.ppCaught = function(e){ try { console.error(e); } catch(x){} };
-  try { if (localStorage.getItem('ppRefinedLook') !== '0') document.body.classList.add('pp-refined'); } catch(e){ document.body.classList.add('pp-refined'); }
+  try { if (localStorage.getItem('ppRefinedLook') !== '0') document.body.classList.add('pp-refined'); } catch(e){globalThis.ppCaught&&ppCaught(e); document.body.classList.add('pp-refined'); }
 })();
 </script>
 <script id="pp-theme">
@@ -3478,7 +3733,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     return !t || (stockColors(t) && t.round === 1 && t.font === 'default' && !Object.keys(t.s || {}).length);
   }
   function stockColors(t){ return Object.keys(STOCK).every(function(k){ return t.c[k] === STOCK[k]; }); }
-  function load(){ try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch(e){ return null; } }
+  function load(){ try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } }
   function stockTheme(){ return clean({ c: STOCK }); }
 
   // A stock grey -> the matching shade of the theme, by where its brightness sits between the stock anchors.
@@ -3543,7 +3798,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     try {
       if (!t || isStock(t)){ localStorage.removeItem(KEY); localStorage.removeItem(CSS_KEY); localStorage.removeItem(BAR_KEY); }
       else { localStorage.setItem(KEY, JSON.stringify(t)); localStorage.setItem(CSS_KEY, buildCss(t)); localStorage.setItem(BAR_KEY, t.c.bg); }
-    } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
   }
 
   var current = load();
@@ -3580,7 +3835,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var r = new FileReader();
     r.onload = function(){
       var data;
-      try { data = JSON.parse(r.result); } catch(e){ toast('That file is not a Press Play theme.'); return; }
+      try { data = JSON.parse(r.result); } catch(e){globalThis.ppCaught&&ppCaught(e); toast('That file is not a Press Play theme.'); return; }
       if (!data || data.kind !== 'press-play-theme' || !data.theme){ toast('That file is not a Press Play theme.'); return; }
       setTheme(data.theme, true);
       var api = bgApi(), b = data.backgrounds;
@@ -3597,11 +3852,11 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     };
     r.readAsText(file);
   }
-  function toast(m){ try { window.ppToast(m); } catch(e){} }
+  function toast(m){ try { window.ppToast(m); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
 
   // ---------- saved themes ----------
-  function savedList(){ try { var a = JSON.parse(localStorage.getItem(SAVED_KEY)); return Array.isArray(a) ? a.map(clean).filter(Boolean) : []; } catch(e){ return []; } }
-  function writeSaved(a){ try { localStorage.setItem(SAVED_KEY, JSON.stringify(a.slice(0, 30))); } catch(e){ toast('Could not save: storage is full.'); } }
+  function savedList(){ try { var a = JSON.parse(localStorage.getItem(SAVED_KEY)); return Array.isArray(a) ? a.map(clean).filter(Boolean) : []; } catch(e){globalThis.ppCaught&&ppCaught(e); return []; } }
+  function writeSaved(a){ try { localStorage.setItem(SAVED_KEY, JSON.stringify(a.slice(0, 30))); } catch(e){globalThis.ppCaught&&ppCaught(e); toast('Could not save: storage is full.'); } }
 
   // ---------- editor (in the Customize sheet) ----------
   var ui = null;
@@ -3798,7 +4053,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   var body = document.body;
   var kit = function(){ return window.__ppHomeKit || null; };
   var api = function(){ return window.__ppApi || null; };
-  function toast(m){ try { if (window.ppToast) window.ppToast(m); } catch(e){} }
+  function toast(m){ try { if (window.ppToast) window.ppToast(m); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
   function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
   function uid(){ return Math.random().toString(36).slice(2, 9); }
   function clone(x){ return JSON.parse(JSON.stringify(x)); }
@@ -3922,7 +4177,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function wapi(){ var A = api(); return A && A.w ? A.w : null; }
   function runAction(name, o){
     var a = ACTIONS[name]; if (!a || !a.run) return;
-    try { a.run(o); } catch(e){ toast('That did not work: ' + e.message); }
+    try { a.run(o); } catch(e){globalThis.ppCaught&&ppCaught(e); toast('That did not work: ' + e.message); }
   }
   window.ppRunAction = runPhoneAction;   // the phone's home screen widgets and app shortcuts (28-clip-naming-native-engine-glue.js)
 
@@ -3954,10 +4209,10 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var A = api(), w = wapi(), t = A ? A.tracks() : [], out = { up: [], pls: [], sleep: null, prog: null, cur: null, hist: [], fade: 0 };
     try {
       (w && w.upNext ? w.upNext(30) : []).forEach(function(i){ var x = t[i]; if (x) out.up.push({ id: String(x.dbId), t: x.title || '', a: x.artist || '', art: x.nativeArt || '' }); });
-    } catch(e){}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
     try {
       var ci = A && A.currentIndex ? A.currentIndex() : -1, c = ci >= 0 ? t[ci] : null; if (c) out.cur = { t: c.title || '', a: c.artist || '' };
-    } catch(e){}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
     try {
       if (A && A.playlists){
         A.playlists().filter(function(p){ return !p.libOnly; }).slice(0, 60).forEach(function(p){
@@ -3966,29 +4221,29 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
           out.pls.push({ id: id, n: p.name || '', c: n, art: art });
         });
       }
-    } catch(e){}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
     try {
       var s = w && w.sleep ? w.sleep() : null;
       if (s && s.mode && s.mode !== 'off') out.sleep = { mode: s.mode, end: s.mode === 'duration' && isFinite(s.ms) ? Math.round((Date.now() + s.ms) / 5000) * 5000 : 0, left: s.left || 0 };
       else out.sleep = { mode: 'off' };
-    } catch(e){}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
     // For widget buttons pressed while Android holds this page (WidgetActions.kt): Resume plays this history, and the
     // sleep buttons fade out as the app's own sleep timer does.
-    try { var K = kit(); if (K && K.history) out.hist = K.history().slice(0, 50).map(function(h){ return String(h.id); }); } catch(e){}
-    try { out.fade = +localStorage.getItem('ppSleepFade') || 0; } catch(e){}
+    try { var K = kit(); if (K && K.history) out.hist = K.history().slice(0, 50).map(function(h){ return String(h.id); }); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    try { out.fade = +localStorage.getItem('ppSleepFade') || 0; } catch(e){globalThis.ppCaught&&ppCaught(e);}
     try {
       if (window.__ppProgress){
         var g = window.__ppProgress(), hrs = 0;
-        try { hrs = ((JSON.parse(localStorage.getItem('pppSaveV1')) || {}).totalListenMs || 0) / 3600000; } catch(e){}
+        try { hrs = ((JSON.parse(localStorage.getItem('pppSaveV1')) || {}).totalListenMs || 0) / 3600000; } catch(e){globalThis.ppCaught&&ppCaught(e);}
         out.prog = { streak: g.streak || 0, best: g.best || 0, level: g.level || 0, shield: g.shield || 0, lastDay: g.lastDay || 0, hours: Math.round(hrs * 10) / 10 };
       }
-    } catch(e){}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
     return out;
   }
   function feed(){
     clearTimeout(feedTimer);
     var N = window.PPNative; if (!N || !N.widgetData) return;
-    var s; try { s = JSON.stringify(feedData()); } catch(e){ s = feedLast; }
+    var s; try { s = JSON.stringify(feedData()); } catch(e){globalThis.ppCaught&&ppCaught(e); s = feedLast; }
     if (s !== feedLast){ feedLast = s; N.widgetData(s).then(function(r){ feedWant = !r || r.want !== false; }, function(){}); }
     feedTimer = setTimeout(feed, feedWant ? 3000 : 30000);
   }
@@ -4005,7 +4260,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     try {
       var x = JSON.parse(localStorage.getItem(KEY));
       if (x && x.v === 1 && x.zones) return Object.assign(blank(), x);
-    } catch(e){}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
     return blank();
   }
   var undoStack = [], sigN = 0;
@@ -4013,18 +4268,18 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (editing === 'canvas'){ cvCommit(); return; }   // My player keeps its designs itself (pp-widgets-canvas.js)
     sigN++;
     try { localStorage.setItem(KEY, JSON.stringify(L)); }
-    catch(e){ toast('Could not save the layout: the phone’s app storage is full (big images?).'); }
+    catch(e){globalThis.ppCaught&&ppCaught(e); toast('Could not save the layout: the phone’s app storage is full (big images?).'); }
   }
   // Undo also covers where Settings' sections are (moved and removed in Edit layout, kept by pp-settings-groups.js).
   var SECS_KEY = 'ppSettingsArrV1';
-  function secsNow(){ try { return localStorage.getItem(SECS_KEY) || ''; } catch(e){ return ''; } }
+  function secsNow(){ try { return localStorage.getItem(SECS_KEY) || ''; } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; } }
   function remember(){ if (editing === 'canvas'){ cvRemember(); return; } undoStack.push(JSON.stringify({ L: L, secs: secsNow() })); if (undoStack.length > 40) undoStack.shift(); }
   function undo(){
     if (editing === 'canvas'){ cvDo('undo'); return; }
     if (!undoStack.length){ toast('Nothing to undo.'); return; }
     var u = JSON.parse(undoStack.pop()), was = u && u.L ? u : { L: u, secs: null };
     L = Object.assign(blank(), was.L); save(); if (window.__ppApplySizes) window.__ppApplySizes();
-    if (was.secs != null && was.secs !== secsNow()){ try { if (was.secs) localStorage.setItem(SECS_KEY, was.secs); else localStorage.removeItem(SECS_KEY); } catch(e){} if (window.__ppSettings) window.__ppSettings.run(); }
+    if (was.secs != null && was.secs !== secsNow()){ try { if (was.secs) localStorage.setItem(SECS_KEY, was.secs); else localStorage.removeItem(SECS_KEY); } catch(e){globalThis.ppCaught&&ppCaught(e);} if (window.__ppSettings) window.__ppSettings.run(); }
     refreshAll();
   }
 
@@ -4150,7 +4405,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       var C = A && A.counts ? A.counts() : null;   // the alarm page has only some of the library: it has the totals too
       if (C){ v = C.videos || 0; a = C.songs || 0; } else t.forEach(function(x){ if (x.stem) return; if (x.kind === 'video') v++; else a++; });
       var pls = C ? C.playlists || 0 : A ? A.playlists().filter(function(p){ return !p.libOnly; }).length : 0, hrs = 0;
-      try { var s = JSON.parse(localStorage.getItem('pppSaveV1')) || {}; hrs = (s.totalListenMs || 0) / 3600000; } catch(e){}
+      try { var s = JSON.parse(localStorage.getItem('pppSaveV1')) || {}; hrs = (s.totalListenMs || 0) / 3600000; } catch(e){globalThis.ppCaught&&ppCaught(e);}
       var cell = function(n, l){ return '<div class="pw-stat"><b>' + n + '</b><span>' + l + '</span></div>'; };
       var cells = (o.sv === false ? '' : cell(v, 'videos')) + (o.sa === false ? '' : cell(a, 'songs')) + (o.sp === false ? '' : cell(pls, 'playlists')) + (o.shr === false ? '' : cell(hrs < 10 ? hrs.toFixed(1) : Math.round(hrs), 'hours played'));
       var n = [o.sv, o.sa, o.sp, o.shr].filter(function(x){ return x !== false; }).length;
@@ -4161,7 +4416,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     render:function(o, c){ var q = playable().reverse(); return trackRow(o, 'Recently added', q, 'pw', subOf, { empty:'Nothing added yet.', max:12 }, c); } };
   T.most = { name:'Most played', icon:'fire', kind:'block', zones:['home','page'], desc:'What you come back to most', fields:NEWROW,
     render:function(o, c){
-      var A = api(), plays = {}; try { plays = (JSON.parse(localStorage.getItem('pppSaveV1')) || {}).trackPlays || {}; } catch(e){}
+      var A = api(), plays = {}; try { plays = (JSON.parse(localStorage.getItem('pppSaveV1')) || {}).trackPlays || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
       var t = A ? A.tracks() : [];
       var q = playable().filter(function(i){ return plays[t[i].dbId] && plays[t[i].dbId].count; })
         .sort(function(x, y){ return plays[t[y].dbId].count - plays[t[x].dbId].count; });
@@ -4238,13 +4493,13 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var up = el.querySelector('.pw-np-up');
     if (up){ var nx = has && st.W ? st.W.upNext(1)[0] : null, nt = nx != null ? st.A.tracks()[nx] : null; setText(up, nt ? 'Next: ' + nt.title : ''); }
     var img = el.querySelector('.pw-np-art img'), src = null; if (!img) return;
-    try { if (has && window.__ppThumbSrc) src = window.__ppThumbSrc(st.t); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    try { if (has && window.__ppThumbSrc) src = window.__ppThumbSrc(st.t); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     el.querySelector('.pw-np-art').classList.toggle('has-art', !!src);
     if (src && img.getAttribute('src') !== src) img.src = src;
   } };
 
   // ===================== more widgets =====================
-  function thumbOf(t){ try { return t && window.__ppThumbSrc ? window.__ppThumbSrc(t) : null; } catch(e){ return null; } }
+  function thumbOf(t){ try { return t && window.__ppThumbSrc ? window.__ppThumbSrc(t) : null; } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } }
   function artHTML(t, icon){ var s = thumbOf(t); return '<span class="pw-art">' + (s ? '<img alt="" loading="lazy" decoding="async" src="' + esc(s) + '">' : svg(icon || (t && t.kind === 'video' ? 'video' : 'music'))) + '</span>'; }
 
   // Makes a new playlist of everything in a random order and opens it (this used to sit on the Playlists page by itself).
@@ -4440,9 +4695,9 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
         (o.add === false ? '' : '<button type="button" class="ph-link" data-pw-act="bmadd">Add</button>') + '</div><div class="pw-bm-l"></div></div>');
     },
     live:function(el, st){
-      var raw = ''; try { raw = localStorage.getItem('playerBookmarksV1') || ''; } catch(e){}
+      var raw = ''; try { raw = localStorage.getItem('playerBookmarksV1') || ''; } catch(e){globalThis.ppCaught&&ppCaught(e);}
       var sig = (st.has ? st.t.dbId : '') + ':' + raw.length + ':' + raw.slice(-40); if (el._sig === sig) return; el._sig = sig;
-      var list = []; if (st.has){ try { list = (JSON.parse(raw || '{}') || {})[st.t.dbId] || []; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+      var list = []; if (st.has){ try { list = (JSON.parse(raw || '{}') || {})[st.t.dbId] || []; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
       el.querySelector('.pw-bm-l').innerHTML = !st.has ? '<div class="pw-empty">Play something to see its bookmarks.</div>' : !list.length ? '<div class="pw-empty">No bookmarks in this song yet.</div>'
         : list.map(function(b){ return '<button type="button" class="pw-li" data-pw-act="seek" data-s="' + (+b.t || 0) + '"><span class="pw-bm-t">' + fmtT(b.t) + '</span><span class="pw-li-t"><b>' + esc(b.label || 'Bookmark') + '</b></span></button>'; }).join('');
       liveHide(el, el.dataset.hide === '1' && !list.length);
@@ -4479,7 +4734,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
 
   // Rows of tracks: one genre from the smart tags, and what you stopped in the middle of.
   function genreMap(){
-    var V = window.PPVocals, tags = null; try { tags = V && V.loadTags ? V.loadTags() : null; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    var V = window.PPVocals, tags = null; try { tags = V && V.loadTags ? V.loadTags() : null; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     var A = api(), t = A ? A.tracks() : [], by = {};
     if (!tags) return by;
     playable().forEach(function(i){ var c = tags[String(t[i].dbId)], g = c && (c.gn || [])[0]; if (!g) return; var name = String(g[0]).split('---')[0].trim(); if (name) (by[name] = by[name] || []).push(i); });
@@ -4680,8 +4935,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
 
   // Stopwatch. Keeps running (and keeps its time) when you leave the app.
   var SW_KEY = 'ppStopwatchV1';
-  function swAll(){ try { return JSON.parse(localStorage.getItem(SW_KEY)) || {}; } catch(e){ return {}; } }
-  function swSave(a){ try { localStorage.setItem(SW_KEY, JSON.stringify(a)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+  function swAll(){ try { return JSON.parse(localStorage.getItem(SW_KEY)) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } }
+  function swSave(a){ try { localStorage.setItem(SW_KEY, JSON.stringify(a)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
   T.stopwatch = { name:'Stopwatch', icon:'clock', kind:'box', zones:['home','page','player','video'], w:'full', desc:'Start, pause, reset',
     fields:[['tenths','Show tenths','toggle',false],['size','Size','seg',SIZES],['card','On a card','toggle',true]],
     render:function(o, c, ctx, it){
@@ -4699,7 +4954,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
 
   // Battery (the phone's).
   var batt = null;
-  if (navigator.getBattery) try { navigator.getBattery().then(function(b){ batt = b; ['levelchange','chargingchange'].forEach(function(ev){ b.addEventListener(ev, liveSoon); }); liveSoon(); }).catch(function(){}); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+  if (navigator.getBattery) try { navigator.getBattery().then(function(b){ batt = b; ['levelchange','chargingchange'].forEach(function(ev){ b.addEventListener(ev, liveSoon); }); liveSoon(); }).catch(function(){}); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
   T.battery = { name:'Battery', icon:'bolt', kind:'box', zones:['home','page','player','video'], w:'half', desc:'How much charge the phone has',
     fields:[['look','Look','seg',[['bar','Bar'],['ring','Ring'],['text','Just the number']]],['card','On a card','toggle',true]],
     // the look's class is pw-bat-l-*: "pw-bat-bar" is the bar inside, and the Bar look used to get that same class,
@@ -4746,7 +5001,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       return card(o, '<div class="pw-text pw-rot pw-ts-' + (o.size || 'm') + (o.italic ? ' pw-italic' : '') + '" data-pw-live="rotate" data-every="' + esc(o.every || 'day') + '" data-lines="' + esc(JSON.stringify(lines)) + '"></div>');
     },
     live:function(el, st){
-      var lines = []; try { lines = JSON.parse(el.dataset.lines); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+      var lines = []; try { lines = JSON.parse(el.dataset.lines); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
       if (!lines.length) return;
       var ev = el.dataset.every, i;
       if (ev === 'day'){ var d = st.now; i = (d.getFullYear() * 372 + d.getMonth() * 31 + d.getDate()) % lines.length; }
@@ -4761,13 +5016,13 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // Canvas fidgets draw only while on screen, and the ones that can rest (spinner, knob) stop drawing when still.
   // What should outlive a restart (spin counts, popped bubbles, switch states) is kept in localStorage 'ppFidgetsV1'.
   var FZ = ['home','page','player'];
-  var FD_KEY = 'ppFidgetsV1', FDS = (function(){ try { return JSON.parse(localStorage.getItem(FD_KEY)) || {}; } catch(e){ return {}; } })(), fdSaveT = 0, FDM = {};
+  var FD_KEY = 'ppFidgetsV1', FDS = (function(){ try { return JSON.parse(localStorage.getItem(FD_KEY)) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } })(), fdSaveT = 0, FDM = {};
   function fdKeep(id, def){ if (!FDS[id] || typeof FDS[id] !== 'object') FDS[id] = def; return FDS[id]; }    // kept across restarts
   function fdMem(id, def){ if (!FDM[id]) FDM[id] = def; return FDM[id]; }                                    // kept across re-renders
-  function fdSave(){ clearTimeout(fdSaveT); fdSaveT = setTimeout(function(){ try { localStorage.setItem(FD_KEY, JSON.stringify(FDS)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }, 700); }
-  function fdOpts(el){ try { return JSON.parse(el.dataset.o || '{}') || {}; } catch(e){ return {}; } }
+  function fdSave(){ clearTimeout(fdSaveT); fdSaveT = setTimeout(function(){ try { localStorage.setItem(FD_KEY, JSON.stringify(FDS)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }, 700); }
+  function fdOpts(el){ try { return JSON.parse(el.dataset.o || '{}') || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } }
   function fdData(it, o, keys){ var x = {}; keys.forEach(function(k){ if (o[k] != null && o[k] !== '') x[k] = o[k]; }); return ' data-id="' + esc(it ? it.id : 'x') + '" data-o="' + esc(JSON.stringify(x)) + '"'; }
-  function fdBuzz(o, ms){ if (o.buzz === false || !navigator.vibrate) return; try { navigator.vibrate(ms); } catch(e){} }
+  function fdBuzz(o, ms){ if (o.buzz === false || !navigator.vibrate) return; try { navigator.vibrate(ms); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
   // Short synthesised clicks and pops (off unless switched on: some phones duck the music for any other sound).
   var fdCtx = null;
   function fdSound(o, kind){
@@ -4779,7 +5034,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       if (kind === 'pop'){ os.type = 'sine'; os.frequency.setValueAtTime(520 + Math.random() * 160, t); os.frequency.exponentialRampToValueAtTime(140, t + 0.07); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); }
       else { os.type = 'square'; os.frequency.setValueAtTime(kind === 'tick' ? 2400 : 1500, t); g.gain.setValueAtTime(kind === 'tick' ? 0.025 : 0.06, t); g.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'tick' ? 0.012 : 0.03)); }
       os.connect(g); g.connect(fdCtx.destination); os.start(t); os.stop(t + 0.12);
-    } catch(e){}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
   // Runs the action a fidget was set up with, and flashes the widget so you can see it did.
   var fdLast = {};
@@ -4871,7 +5126,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     cv.addEventListener('pointerdown', function(e){
       if (editing || id != null) return;
       if (!fdOwns(f, e.clientX, e.clientY)) return;          // on the empty part of the canvas: not the fidget's
-      id = e.pointerId; try { cv.setPointerCapture(id); } catch(x){} e.preventDefault(); h.down(fdPt(f, e), e); fdWake(f.cv ? cv.parentNode : cv);
+      id = e.pointerId; try { cv.setPointerCapture(id); } catch(x){globalThis.ppCaught&&ppCaught(x);} e.preventDefault(); h.down(fdPt(f, e), e); fdWake(f.cv ? cv.parentNode : cv);
     });
     cv.addEventListener('pointermove', function(e){ if (e.pointerId !== id) return; h.move(fdPt(f, e), e); });
     var up = function(e){ if (e.pointerId !== id) return; id = null; h.up(fdPt(f, e), e); fdWake(f.cv ? cv.parentNode : cv); };
@@ -5611,8 +5866,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   }
 
   // ===================== still more widgets =====================
-  function kept(key){ try { return JSON.parse(localStorage.getItem(key)) || {}; } catch(e){ return {}; } }
-  function keep(key, v){ try { localStorage.setItem(key, JSON.stringify(v)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+  function kept(key){ try { return JSON.parse(localStorage.getItem(key)) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } }
+  function keep(key, v){ try { localStorage.setItem(key, JSON.stringify(v)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
   function sameId(type, id, fn){ document.querySelectorAll('[data-pw-live="' + type + '"][data-id="' + id + '"]').forEach(fn); }
 
   // To-do list: tick things off, add them right on the widget.
@@ -5648,7 +5903,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var el = b.closest('[data-pw-live="todo"]'); if (!el) return;
     var op = b.dataset.pwTodoOp, i = +b.dataset.i;
     todoChange(el.dataset.id, function(l){
-      if (op === 'tog' && l[i]){ l[i].d = !l[i].d; if (l[i].d){ try { if (navigator.vibrate) navigator.vibrate(8); } catch(x){} } }
+      if (op === 'tog' && l[i]){ l[i].d = !l[i].d; if (l[i].d){ try { if (navigator.vibrate) navigator.vibrate(8); } catch(x){globalThis.ppCaught&&ppCaught(x);} } }
       else if (op === 'del') l.splice(i, 1);
       else if (op === 'clear') for (var k2 = l.length - 1; k2 >= 0; k2--) if (l[k2].d) l.splice(k2, 1);
     });
@@ -5686,7 +5941,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var el = b.closest('[data-pw-live="tally"]'); if (!el) return;
     var all = kept(TALLY_KEY), id = el.dataset.id, d = +b.dataset.pwTc, before = all[id] || 0, g = +el.dataset.goal;
     all[id] = b.dataset.pwTc === '0' ? 0 : Math.max(0, before + d); keep(TALLY_KEY, all);
-    try { if (navigator.vibrate) navigator.vibrate(g && before < g && all[id] >= g ? [30, 60, 30] : 6); } catch(x){}
+    try { if (navigator.vibrate) navigator.vibrate(g && before < g && all[id] >= g ? [30, 60, 30] : 6); } catch(x){globalThis.ppCaught&&ppCaught(x);}
     if (g && before < g && all[id] >= g) toast('Goal reached: ' + g + '!');
     if (b.classList.contains('pw-tc-v')){ b.classList.remove('pw-tc-bump'); void b.offsetWidth; b.classList.add('pw-tc-bump'); }
     sameId('tally', id, function(x){ T.tally.live(x); });
@@ -5717,7 +5972,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       var now = st.now, h12 = el.dataset.h12 === '1';
       el.querySelectorAll('[data-tz]').forEach(function(c){
         var tz = c.dataset.tz, t, there;
-        try { t = now.toLocaleTimeString(undefined, { hour:'numeric', minute:'2-digit', hour12:h12, timeZone:tz }); there = new Date(now.toLocaleString('en-US', { timeZone:tz })); } catch(e){ t = '—'; there = now; }
+        try { t = now.toLocaleTimeString(undefined, { hour:'numeric', minute:'2-digit', hour12:h12, timeZone:tz }); there = new Date(now.toLocaleString('en-US', { timeZone:tz })); } catch(e){globalThis.ppCaught&&ppCaught(e); t = '—'; there = now; }
         var here = new Date(now.toLocaleString('en-US')), diff = Math.round((there - here) / 1800000) / 2;
         var dd = there.getDate() !== here.getDate() ? (there > here ? 'Tomorrow, ' : 'Yesterday, ') : 'Today, ';
         setText(c.querySelector('b'), t);
@@ -5792,12 +6047,12 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var b = e.target.closest && e.target.closest('[data-pw-dice]'); if (!b || editing || b.classList.contains('pw-rolling')) return;
     var el = b.closest('[data-pw-live="dice"]'), r = diceRoll(b.dataset.kind, +b.dataset.max), n = 0;
     b.classList.add('pw-rolling');
-    try { if (navigator.vibrate) navigator.vibrate([8, 40, 8, 40, 8]); } catch(x){}
+    try { if (navigator.vibrate) navigator.vibrate([8, 40, 8, 40, 8]); } catch(x){globalThis.ppCaught&&ppCaught(x);}
     var shuffle = setInterval(function(){ n++; diceShow(b, diceRoll(b.dataset.kind, +b.dataset.max)); }, 90);
     setTimeout(function(){
       clearInterval(shuffle); b.classList.remove('pw-rolling'); diceShow(b, r);
       fdMem('dice:' + el.dataset.id, {}).r = r;
-      try { if (navigator.vibrate) navigator.vibrate(18); } catch(x){}
+      try { if (navigator.vibrate) navigator.vibrate(18); } catch(x){globalThis.ppCaught&&ppCaught(x);}
       if (b.dataset.after && ACTIONS[b.dataset.after] && ACTIONS[b.dataset.after].run) runAction(b.dataset.after);
     }, 620);
   });
@@ -5809,7 +6064,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // "On this day" and the weekly / monthly recap need their own log: { 'Y-M-D': { dbId: plays } }, about 400 days of it.
   var LOG_KEY = 'ppPlayLogV1';
   function dayKey(d){ return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
-  function playLog(){ try { return JSON.parse(localStorage.getItem(LOG_KEY)) || {}; } catch(e){ return {}; } }
+  function playLog(){ try { return JSON.parse(localStorage.getItem(LOG_KEY)) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } }
   (function(){
     var prev = window.__ppOnPlay;
     window.__ppOnPlay = function(t){
@@ -5821,12 +6076,12 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
           if (keys.length > 420) keys.sort(function(a, b){ return dayNum(a) - dayNum(b); }).slice(0, keys.length - 400).forEach(function(x){ delete log[x]; });
           localStorage.setItem(LOG_KEY, JSON.stringify(log));
         }
-      } catch(e){}
+      } catch(e){globalThis.ppCaught&&ppCaught(e);}
       if (prev) return prev.apply(this, arguments);
     };
   })();
   function dayNum(k){ var p = k.split('-'); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5); }
-  function portfolio(){ try { return JSON.parse(localStorage.getItem('pppSaveV1')) || {}; } catch(e){ return {}; } }
+  function portfolio(){ try { return JSON.parse(localStorage.getItem('pppSaveV1')) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } }
   function byDbId(){ var A = api(), m = new Map(); if (A) A.tracks().forEach(function(x, i){ if (!x.stem) m.set(String(x.dbId), i); }); return m; }
   function trackAt(i){ var A = api(); return A ? A.tracks()[i] : null; }
   function playOne(i, q){ var K = kit(); if (!K || i == null) return; K.playFrom(i, q && q.length ? q : [i]); }
@@ -5885,7 +6140,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function sotdPick(skip){
     var A = api(); if (!A) return null;
     var t = A.tracks(), tp = portfolio().trackPlays || {}, now = Date.now(), k = dayKey(new Date()), saved = {};
-    try { saved = JSON.parse(localStorage.getItem(SOTD_KEY)) || {}; } catch(e){}
+    try { saved = JSON.parse(localStorage.getItem(SOTD_KEY)) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
     if (saved.d !== k) saved = { d: k, seen: [] };
     var cur = saved.id != null ? byDbId().get(String(saved.id)) : null;
     if (!skip && cur != null) return { i: cur, why: saved.why };
@@ -5900,7 +6155,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     why = from === quiet ? 'You played it ' + plural(p.count, 'time') + ', last on ' + new Date(p.lastPlayed).toLocaleDateString(undefined, { day:'numeric', month:'short' }) + '.'
         : from === fresh ? 'You have never played this one.' : 'A pick from your library.';
     saved.id = String(t[i].dbId); saved.why = why; saved.seen.push(saved.id);
-    try { localStorage.setItem(SOTD_KEY, JSON.stringify(saved)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    try { localStorage.setItem(SOTD_KEY, JSON.stringify(saved)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     return { i: i, why: why };
   }
   T.sotd = { name:'Song of the day', icon:'sparkle', kind:'box', zones:['home','page','player'], w:'full', desc:'One song a day you have not played in a while',
@@ -5979,7 +6234,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     return he == null ? be : be == null ? he : he * 0.55 + be * 0.45;
   }
   function moodQueue(stop){
-    var V = window.PPVocals, tags = null; try { tags = V && V.loadTags ? V.loadTags() : null; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    var V = window.PPVocals, tags = null; try { tags = V && V.loadTags ? V.loadTags() : null; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     var A = api(); if (!A || !tags) return null;
     var t = A.tracks(), rated = [];
     playable().forEach(function(i){ var e = energyOf(tags[String(t[i].dbId)]); if (e != null && t[i].kind !== 'video') rated.push([i, e]); });
@@ -6001,7 +6256,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     live:function(el){ if (!el._md) moodInit(el); } };
   function moodSet(el, s, go){
     var m = fdMem('mood:' + el.dataset.id, { s: 2 });
-    if (s !== m.s){ m.s = s; try { if (navigator.vibrate) navigator.vibrate(6); } catch(x){} }
+    if (s !== m.s){ m.s = s; try { if (navigator.vibrate) navigator.vibrate(6); } catch(x){globalThis.ppCaught&&ppCaught(x);} }
     el.querySelector('.pw-md-knob').style.setProperty('--a', (s * 45 - 90) + 'deg');
     el.querySelector('.pw-md-knob').setAttribute('aria-valuenow', s);
     el.querySelectorAll('.pw-md-st').forEach(function(b, k){ b.classList.toggle('on', k === s); });
@@ -6024,7 +6279,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       if (a > 90) a -= 360;                         // below-left counts as the far left
       return Math.max(0, Math.min(4, Math.round((a + 180) / 45)));
     }
-    knob.addEventListener('pointerdown', function(e){ if (editing) return; id = e.pointerId; s0 = fdMem('mood:' + el.dataset.id, { s: 2 }).s; try { knob.setPointerCapture(id); } catch(x){} e.preventDefault(); });
+    knob.addEventListener('pointerdown', function(e){ if (editing) return; id = e.pointerId; s0 = fdMem('mood:' + el.dataset.id, { s: 2 }).s; try { knob.setPointerCapture(id); } catch(x){globalThis.ppCaught&&ppCaught(x);} e.preventDefault(); });
     knob.addEventListener('pointermove', function(e){ if (e.pointerId === id) moodSet(el, at(e), false); });
     var up = function(e){ if (e.pointerId !== id) return; id = null; var s = fdMem('mood:' + el.dataset.id, { s: 2 }).s; if (s !== s0 && el.dataset.play === '1') moodPlay(s); };
     knob.addEventListener('pointerup', up); knob.addEventListener('pointercancel', up);
@@ -6069,13 +6324,13 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     MIX.own = Date.now();
     if (st.playing) click('play-btn');
     mixApply();
-    MIX.els.forEach(function(a){ try { a.currentTime = pos; } catch(e){} });
+    MIX.els.forEach(function(a){ try { a.currentTime = pos; } catch(e){globalThis.ppCaught&&ppCaught(e);} });
     Promise.all(MIX.els.map(function(a){ return a.play(); })).catch(function(){ toast('The stems could not be played.'); mixStop(false); });
     MIX.on = true;
     clearInterval(MIX.sync);
     MIX.sync = setInterval(function(){
       var l = mixLead(); if (!l || !MIX.on) return;
-      MIX.els.forEach(function(a){ if (a !== l && Math.abs(a.currentTime - l.currentTime) > 0.06) try { a.currentTime = l.currentTime; } catch(e){} });
+      MIX.els.forEach(function(a){ if (a !== l && Math.abs(a.currentTime - l.currentTime) > 0.06) try { a.currentTime = l.currentTime; } catch(e){globalThis.ppCaught&&ppCaught(e);} });
       if (l.ended){ mixStop(false); return; }
       liveSoon();
     }, 400);
@@ -6086,8 +6341,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function mixStop(back, quiet){
     var was = MIX.on, pos = mixPos();
     MIX.on = false; clearInterval(MIX.sync);
-    MIX.els.forEach(function(a){ try { a.pause(); } catch(e){} });
-    if (quiet){ MIX.els.forEach(function(a){ a.removeAttribute('src'); try { a.load(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }); MIX.els = []; MIX.forId = null; }
+    MIX.els.forEach(function(a){ try { a.pause(); } catch(e){globalThis.ppCaught&&ppCaught(e);} });
+    if (quiet){ MIX.els.forEach(function(a){ a.removeAttribute('src'); try { a.load(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }); MIX.els = []; MIX.forId = null; }
     if (was && back){ var w = wapi(); if (w) w.seek(pos); MIX.own = Date.now(); if (!liveState().playing) click('play-btn'); }
     liveSoon();
   }
@@ -6164,7 +6419,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function lyricsFor(t){
     if (!t) return [];
     if (lrcCache.id === t.dbId) return lrcCache.lines;
-    var all = {}; try { all = JSON.parse(localStorage.getItem('playerLyricsV1')) || {}; } catch(e){}
+    var all = {}; try { all = JSON.parse(localStorage.getItem('playerLyricsV1')) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
     lrcCache = { id: t.dbId, lines: parseLrc(all[t.dbId]) };
     return lrcCache.lines;
   }
@@ -6323,13 +6578,13 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // Genres and feels from the smart tags as chips; tap one to play those songs shuffled.
   var VIBE_NAMES = { chill:'Chill', party:'Party', happy:'Happy', sad:'Sad', energetic:'Energetic', aggressive:'Intense', instrumental:'Instrumental', vocals:'Vocals', dance:'Dance', focus:'Focus', romantic:'Romantic', dark:'Dark' };
   function tagSets(kind){
-    var V = window.PPVocals, tags = null; try { tags = V && V.loadTags ? V.loadTags() : null; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    var V = window.PPVocals, tags = null; try { tags = V && V.loadTags ? V.loadTags() : null; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     var A = api(), sets = {}; if (!A || !tags) return sets;
     var t = A.tracks();
     playable().forEach(function(i){
       var c = tags[String(t[i].dbId)]; if (!c) return;
       if (kind !== 'vibe'){ var g = (c.gn || [])[0]; if (g){ var n = String(g[0]).split('---')[0].replace(/ music$/i, '').trim(); if (n) (sets['g:' + n] = sets['g:' + n] || { name: n, ids: [] }).ids.push(i); } }
-      if (kind !== 'genre' && V.vibes){ var vb = []; try { vb = V.vibes(c) || []; } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
+      if (kind !== 'genre' && V.vibes){ var vb = []; try { vb = V.vibes(c) || []; } catch(x){globalThis.ppCaught&&ppCaught(x); if (typeof ppCaught === "function") ppCaught(x); }
         vb.forEach(function(v){ if (v === 'vocals' || v === 'speech') return; var nm = VIBE_NAMES[v] || (v.charAt(0).toUpperCase() + v.slice(1)); (sets['v:' + v] = sets['v:' + v] || { name: nm, ids: [], vibe: 1 }).ids.push(i); }); }
     });
     return sets;
@@ -6352,7 +6607,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // How much room the library takes, split into videos and music, and the biggest files.
   function fmtBytes(n){ if (!n) return '0 MB'; var u = ['B','KB','MB','GB','TB'], i = Math.min(4, Math.floor(Math.log(n) / Math.log(1024))); return (n / Math.pow(1024, i)).toFixed(i >= 3 ? 1 : 0) + ' ' + u[i]; }
   var storeEst = null;
-  try { if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function(e){ storeEst = e; liveSoon(); }).catch(function(){}); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+  try { if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function(e){ storeEst = e; liveSoon(); }).catch(function(){}); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
   T.storage = { name:'Storage', icon:'folder', kind:'box', zones:['home','page'], w:'full', desc:'How much room your library takes, and its biggest files',
     fields:[['big','Show the biggest files','seg',[['0','None'],['','3'],['5','5']]],['card','On a card','toggle',true]],
     render:function(o){ return card(cardOn(o), '<div class="pw-sto" data-pw-live="storage" data-big="' + (o.big === '0' ? 0 : +o.big || 3) + '"></div>'); },
@@ -6414,7 +6669,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (sfx.state === 'suspended') sfx.resume();
     return sfx;
   }
-  function tagOf(t){ var V = window.PPVocals; try { var tg = V && V.loadTags ? V.loadTags() : null; return tg && t ? tg[String(t.dbId)] || null : null; } catch(e){ return null; } }
+  function tagOf(t){ var V = window.PPVocals; try { var tg = V && V.loadTags ? V.loadTags() : null; return tg && t ? tg[String(t.dbId)] || null : null; } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } }
   function songBpm(st){ var c = st && st.has ? tagOf(st.t) : null; return c && c.bpm ? +c.bpm : 0; }
 
   // ---------- Beat pad ----------
@@ -6460,7 +6715,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       p.addEventListener('pointerdown', function(e){
         if (editing) return; e.preventDefault();
         drum(p.dataset.pad); bpFlash(p);
-        if (el.dataset.buzz === '1') try { navigator.vibrate && navigator.vibrate(8); } catch(x){}
+        if (el.dataset.buzz === '1') try { navigator.vibrate && navigator.vibrate(8); } catch(x){globalThis.ppCaught&&ppCaught(x);}
         var L2 = B.loop; if (L2 && L2.rec){ var c = sfxCtx(); L2.hits.push([((c.currentTime - L2.t0) % L2.len + L2.len) % L2.len, p.dataset.pad]); }
       });
       p.addEventListener('touchstart', function(e){ e.ppNoTabSwipe = true; }, { passive: true });
@@ -6525,7 +6780,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       setText(el.querySelector('.pw-tt-s'), sb ? 'This song: ' + sb + ' BPM' + (m.bpm ? (Math.abs(m.bpm - sb) <= 3 || Math.abs(m.bpm * 2 - sb) <= 4 || Math.abs(m.bpm - sb * 2) <= 4 ? ' · spot on!' : '') : '') : m.taps.length === 1 ? 'Keep tapping…' : m.bpm ? m.taps.length + ' taps' : 'Tap at least four times.');
     } };
   function ttMatches(bpm){
-    var V = window.PPVocals, tags = null; try { tags = V && V.loadTags ? V.loadTags() : null; } catch(e){ if (typeof ppCaught === "function") ppCaught(e); }
+    var V = window.PPVocals, tags = null; try { tags = V && V.loadTags ? V.loadTags() : null; } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     var A = api(); if (!A || !tags) return [];
     var t = A.tracks();
     return playable().filter(function(i){ var c = tags[String(t[i].dbId)], b = c && +c.bpm; if (!b) return false; return [b, b * 2, b / 2].some(function(x){ return Math.abs(x - bpm) / bpm <= 0.05; }); });
@@ -6537,7 +6792,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     m.taps.push(now); if (m.taps.length > 9) m.taps.shift();
     if (m.taps.length >= 4){ var d = (m.taps[m.taps.length - 1] - m.taps[0]) / (m.taps.length - 1); m.bpm = Math.round(60000 / d); }
     b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit');
-    try { navigator.vibrate && navigator.vibrate(6); } catch(x){}
+    try { navigator.vibrate && navigator.vibrate(6); } catch(x){globalThis.ppCaught&&ppCaught(x);}
     T.taptempo.live(el, liveState());
   });
   document.addEventListener('click', function(e){
@@ -6558,7 +6813,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
         '<div class="pw-wh"><span class="pw-wh-t">Guess the song</span><span class="pw-gs-sc"></span></div><div class="pw-gs-m"></div></div>');
     },
     live:function(el){ var g = fdMem('gs:' + el.dataset.id, { phase: 'start', score: 0 }); if (el._ph !== g.phase + g.round){ el._ph = g.phase + g.round; gsDraw(el, g); } } };
-  function gsBest(){ try { return (JSON.parse(localStorage.getItem(GUESS_KEY)) || {}).best || 0; } catch(e){ return 0; } }
+  function gsBest(){ try { return (JSON.parse(localStorage.getItem(GUESS_KEY)) || {}).best || 0; } catch(e){globalThis.ppCaught&&ppCaught(e); return 0; } }
   function gsDraw(el, g){
     var t = api() ? api().tracks() : [], m = el.querySelector('.pw-gs-m');
     setText(el.querySelector('.pw-gs-sc'), g.score ? 'Run: ' + g.score : gsBest() ? 'Best: ' + gsBest() : '');
@@ -6569,7 +6824,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       '<div class="pw-gs-o">' + g.opts.map(function(i){ var cls = !done ? '' : i === g.ans ? ' ok' : i === g.pick ? ' no' : ' dim'; return '<button type="button" class="pw-gs-a' + cls + '" data-pw-gs="pick" data-i="' + i + '"' + (done ? ' disabled' : '') + '><b>' + esc(t[i].title) + '</b><small>' + esc(t[i].artist && t[i].artist !== 'Unknown artist' ? t[i].artist : '') + '</small></button>'; }).join('') + '</div>' +
       (done ? '<p class="pw-gs-res">' + (ok ? 'Yes! ' + (g.score > 1 ? g.score + ' in a row.' : '') : g.pick == null ? 'Time’s up.' : 'Not that one.') + '</p><div class="pw-sw-b"><button type="button" class="on" data-pw-gs="go">Next</button><button type="button" data-pw-gs="play" data-i="' + g.ans + '">Play it</button><button type="button" data-pw-gs="quit">Stop</button></div>' : '');
   }
-  function gsClip(stop){ if (GUESS.a){ try { GUESS.a.pause(); } catch(e){} if (stop){ GUESS.a.removeAttribute('src'); try { GUESS.a.load(); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } GUESS.a = null; } } }
+  function gsClip(stop){ if (GUESS.a){ try { GUESS.a.pause(); } catch(e){globalThis.ppCaught&&ppCaught(e);} if (stop){ GUESS.a.removeAttribute('src'); try { GUESS.a.load(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } GUESS.a = null; } } }
   function gsRound(el){
     var g = fdMem('gs:' + el.dataset.id, { phase: 'start', score: 0 }), A = api(); if (!A) return;
     var t = A.tracks(), pool = playable().filter(function(i){ return t[i].kind !== 'video' && t[i].url; });
@@ -6580,7 +6835,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     gsClip(true);
     var a = GUESS.a = new Audio(), secs = +el.dataset.secs || 5, round = g.round;
     a.preload = 'auto'; a.src = t[ans].url;
-    a.addEventListener('loadedmetadata', function(){ var d = isFinite(a.duration) ? a.duration : 60; try { a.currentTime = Math.max(0, d * (0.3 + Math.random() * 0.35) - secs / 2); } catch(e){} });
+    a.addEventListener('loadedmetadata', function(){ var d = isFinite(a.duration) ? a.duration : 60; try { a.currentTime = Math.max(0, d * (0.3 + Math.random() * 0.35) - secs / 2); } catch(e){globalThis.ppCaught&&ppCaught(e);} });
     a.addEventListener('seeked', function once(){
       a.removeEventListener('seeked', once); if (g.round !== round) return;
       a.play().then(function(){ g.phase = 'ask'; gsDraw(el, g); el._ph = g.phase + g.round; }).catch(function(){ toast('That song could not be played here.'); g.phase = 'start'; gsDraw(el, g); });
@@ -6596,8 +6851,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     else if (op === 'pick' && g.phase === 'ask'){
       g.pick = +b.dataset.i; var ok = g.pick === g.ans;
       g.phase = ok ? 'right' : 'wrong'; g.score = ok ? g.score + 1 : 0;
-      if (ok && g.score > gsBest()) try { localStorage.setItem(GUESS_KEY, JSON.stringify({ best: g.score })); } catch(x){ if (typeof ppCaught === "function") ppCaught(x); }
-      try { navigator.vibrate && navigator.vibrate(ok ? [20, 40, 20] : 120); } catch(x){}
+      if (ok && g.score > gsBest()) try { localStorage.setItem(GUESS_KEY, JSON.stringify({ best: g.score })); } catch(x){globalThis.ppCaught&&ppCaught(x); if (typeof ppCaught === "function") ppCaught(x); }
+      try { navigator.vibrate && navigator.vibrate(ok ? [20, 40, 20] : 120); } catch(x){globalThis.ppCaught&&ppCaught(x);}
       gsDraw(el, g); el._ph = g.phase + g.round;
     }
     else if (op === 'play'){ gsClip(true); GUESS.wasPlaying = false; g.phase = 'start'; g.score = 0; playOne(+b.dataset.i); gsDraw(el, g); }
@@ -6771,7 +7026,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     m.patUntil = Date.now() + 2200; m.last = Date.now(); m.said = '';
     var P = kept(PET_KEY), day = dayKey(new Date()); if (P.d !== day){ P.d = day; P.n = 0; } P.n++; keep(PET_KEY, P);
     for (var k = 0; k < 4; k++){ var h = document.createElement('span'); h.className = 'pw-pet-heart'; h.textContent = '♥'; h.style.left = (35 + Math.random() * 30) + '%'; h.style.animationDelay = (k * 0.12) + 's'; el.appendChild(h); setTimeout(function(x){ x.remove(); }.bind(null, h), 1500); }
-    try { navigator.vibrate && navigator.vibrate(10); } catch(x){}
+    try { navigator.vibrate && navigator.vibrate(10); } catch(x){globalThis.ppCaught&&ppCaught(x);}
     T.pet.live(el, liveState());
   });
 
@@ -6823,7 +7078,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var armId = null;
     arm.style.touchAction = 'none';
     arm.addEventListener('touchstart', function(e){ e.ppNoTabSwipe = true; }, { passive: true });
-    arm.addEventListener('pointerdown', function(e){ if (editing || !f.has) return; armId = e.pointerId; try { arm.setPointerCapture(armId); } catch(x){} f.armDrag = true; e.preventDefault(); e.stopPropagation(); });
+    arm.addEventListener('pointerdown', function(e){ if (editing || !f.has) return; armId = e.pointerId; try { arm.setPointerCapture(armId); } catch(x){globalThis.ppCaught&&ppCaught(x);} f.armDrag = true; e.preventDefault(); e.stopPropagation(); });
     arm.addEventListener('pointermove', function(e){
       if (e.pointerId !== armId) return;
       // the arm hangs down from its pivot and turns clockwise towards the middle of the record: the angle from the
@@ -6960,20 +7215,20 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // Press Play Lite ("Just play. Nothing else.") leaves Pendulum out: no tab, no widgets, and no alarm or Pomodoro goes
   // off (the phone's alarm clocks are taken away too). Everything is kept, and comes back when Lite is switched off.
   // Focus keeps it. Switching mode reloads the app, so this is read once.
-  var PEND_OFF = (function(){ try { return localStorage.getItem('ppLiteMode') === '1'; } catch(e){ return false; } })();   // POMO_ID: the tab's page id (pp-widgets-layout.js treats it as this tab)
+  var PEND_OFF = (function(){ try { return localStorage.getItem('ppLiteMode') === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } })();   // POMO_ID: the tab's page id (pp-widgets-layout.js treats it as this tab)
   // The alarm page (www/alarm.html, opened by AlarmActivity.kt when an alarm goes off on Android) runs this file too,
   // for the ringing screen and its widgets only: there nothing rings, ticks or is saved; Snooze and Stop go to the page.
   var ALPAGE = window.__ppAlarmPage || null;
   var PO_DEF = { focus: 25, short: 5, long: 15, every: 4, auto: true, goal: 8, chime: true, buzz: true, awake: false, fm: 'resume', bm: 'pause' };
   var PO_NAME = { focus: 'Focus', short: 'Short break', long: 'Long break' };
   var PO = (function(){
-    var p = {}; try { p = JSON.parse(localStorage.getItem(PO_KEY)) || {}; } catch(e){}
+    var p = {}; try { p = JSON.parse(localStorage.getItem(PO_KEY)) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
     p.s = Object.assign({}, PO_DEF, p.s || {});
     if (!PO_NAME[p.ph]) p.ph = 'focus';
     p.round = +p.round || 0; p.log = p.log || {}; p.hist = p.hist || []; p.task = p.task || '';
     return p;
   })();
-  function poSave(){ if (ALPAGE) return; try { localStorage.setItem(PO_KEY, JSON.stringify(PO)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
+  function poSave(){ if (ALPAGE) return; try { localStorage.setItem(PO_KEY, JSON.stringify(PO)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
   function poLen(ph){ return Math.max(1, +PO.s[ph] || PO_DEF[ph]) * 60000; }
   function poLeft(){ return PO.run ? Math.max(0, PO.end - Date.now()) : PO.left != null ? PO.left : poLen(PO.ph); }
   function poToday(){ return PO.log[dayKey(new Date())] || { n: 0, ms: 0 }; }
@@ -7012,7 +7267,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var t = poToday(), goal = +PO.s.goal || 0;
     var msg = next === 'focus' ? 'Break over. Back to it!' : (focusDone ? 'Nice work! ' + (goal && t.n === goal ? 'That’s your goal for today. ' : '') : '') + (next === 'long' ? 'Time for a long break.' : 'Take a short break.');
     if (!(RS.pomo && !document.hidden)) toast('🍅 ' + msg);
-    if (PO.s.buzz) try { navigator.vibrate && navigator.vibrate(next === 'focus' ? [120, 80, 120] : [250, 120, 250, 120, 250]); } catch(e){}
+    if (PO.s.buzz) try { navigator.vibrate && navigator.vibrate(next === 'focus' ? [120, 80, 120] : [250, 120, 250, 120, 250]); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     if (PO.s.chime) poChime(next);
   }
   // a soft bell: up for a break, down to go back to work
@@ -7087,7 +7342,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function poWake(){
     var want = PO.s.awake && PO.run && openPageId === POMO_ID && !document.hidden;
     if (want && !wakeLock && navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){ wakeLock = l; l.addEventListener('release', function(){ wakeLock = null; }); }).catch(function(){});
-    if (!want && wakeLock){ try { wakeLock.release(); } catch(e){} wakeLock = null; }
+    if (!want && wakeLock){ try { wakeLock.release(); } catch(e){globalThis.ppCaught&&ppCaught(e);} wakeLock = null; }
   }
   document.addEventListener('visibilitychange', poWake);
 
@@ -7103,8 +7358,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function tog(k, label, sub){ return '<label class="ppp-tog"><span><b>' + label + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span><input type="checkbox" data-ppp-set="' + k + '"' + (PO.s[k] ? ' checked' : '') + '></label>'; }
   function opts(list, cur){ return list.map(function(x){ return '<option value="' + esc(x[0]) + '"' + (String(cur) === String(x[0]) ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join(''); }
   var R = 46, CIRC = 2 * Math.PI * R;
-  var PEND_SEC_KEY = 'ppPendSec', pendSec = (function(){ try { return localStorage.getItem(PEND_SEC_KEY) === 'pomo' ? 'pomo' : 'alarms'; } catch(e){ return 'alarms'; } })();
-  function pendGo(sec){ pendSec = sec; try { localStorage.setItem(PEND_SEC_KEY, sec); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } if (openPageId === POMO_ID) renderPage(); else openPage(POMO_ID); }
+  var PEND_SEC_KEY = 'ppPendSec', pendSec = (function(){ try { return localStorage.getItem(PEND_SEC_KEY) === 'pomo' ? 'pomo' : 'alarms'; } catch(e){globalThis.ppCaught&&ppCaught(e); return 'alarms'; } })();
+  function pendGo(sec){ pendSec = sec; try { localStorage.setItem(PEND_SEC_KEY, sec); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } if (openPageId === POMO_ID) renderPage(); else openPage(POMO_ID); }
   // A part of Pendulum placed on another screen (Edit layout > Move to): Pendulum's page is drawn for it with every
   // other part taken out, so all the code that paints and handles the tab works on it as it is. Kept up to date as a live widget.
   function pendPartHTML(key, sel){
@@ -7253,7 +7508,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       var at = L.tabs.findIndex(function(t){ return t.type === 'view' && t.view === 'settings'; });
       L.tabs.splice(at < 0 ? L.tabs.length : at, 0, { id: 'pomo', type: 'page', page: POMO_ID });
       save(true); applyTabs();
-    } catch(e){}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }, 0);
 
   // ===================== Pendulum: alarms =====================
@@ -7265,9 +7520,9 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // your own music: 'song' (a.song, repeated) or 'shuffle' (songs shuffled from a.toneFrom: '' everything or a playlist
   // id). Kept in 'ppAlarmsV2'.
   var AL_KEY = 'ppAlarmsV2', DAY_N = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-  var AL = (function(){ var a = []; try { a = JSON.parse(localStorage.getItem(AL_KEY)) || []; } catch(e){} return Array.isArray(a) ? a : []; })();
+  var AL = (function(){ var a = []; try { a = JSON.parse(localStorage.getItem(AL_KEY)) || []; } catch(e){globalThis.ppCaught&&ppCaught(e);} return Array.isArray(a) ? a : []; })();
   var alOpen = null, RING = null;   // the alarm being edited in the tab; the alarm ringing now
-  function alSave(){ if (ALPAGE) return; try { localStorage.setItem(AL_KEY, JSON.stringify(AL)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } alNative(); }
+  function alSave(){ if (ALPAGE) return; try { localStorage.setItem(AL_KEY, JSON.stringify(AL)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } alNative(); }
   function alById(id){ return AL.filter(function(a){ return a.id === id; })[0] || null; }
   function alNew(){ return { id: 'a' + uid(), on: true, time: '07:30', days: [1, 2, 3, 4, 5], label: '', wake: 'sound', tone: 'classic', louder: true, out: 'speaker', music: '', fade: 1, snooze: 9, ringFor: 10, loud: false, pomo: false, last: Date.now() }; }
   // what an alarm wakes you to: 'sound' (an alarm tone), 'both' (the tone, then music after 30 s) or 'music'
@@ -7423,8 +7678,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       if (!((tk === 'phone' || loud && nativeSound()) && RING.native)) tonePlay(tk, { louder: a.louder !== false, loud: loud, id: a.id, label: a.label, speaker: loud || a.out !== 'phones', maxMs: Math.max(1000, at + alRingMin(a) * 60000 - Date.now()) });
       if (wake === 'both') beepT = setTimeout(function(){ toneStop(); startMusic(); RING && (RING.music = true); alPaint(); }, 30000);
     }
-    try { navigator.vibrate && navigator.vibrate([500, 250, 500, 250, 500]); } catch(e){}
-    if (alLoud(a)) buzzT = setInterval(function(){ try { navigator.vibrate && navigator.vibrate([1000, 300, 1000]); } catch(e){} }, 2600);   // super loud: it keeps shaking
+    try { navigator.vibrate && navigator.vibrate([500, 250, 500, 250, 500]); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    if (alLoud(a)) buzzT = setInterval(function(){ try { navigator.vibrate && navigator.vibrate([1000, 300, 1000]); } catch(e){globalThis.ppCaught&&ppCaught(e);} }, 2600);   // super loud: it keeps shaking
     if (!(RS.alarm && !document.hidden)) toast('⏰ ' + (a.label || 'Alarm') + ' · ' + fmtTime(a.time));   // the ringing screen says it already
     // show it: the Alarms part of the Pendulum tab, with Snooze and Stop
     if (!document.hidden){ pendSec = 'alarms'; if (openPageId !== POMO_ID) openPage(POMO_ID); else renderPage(); }
@@ -7433,7 +7688,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     RING.until = at + alRingMin(a) * 60000;
     setTimeout(function(){ if (RING && RING.id === a.id && RING.at === at){ alStop(false); toast('⏰ ' + (a.label || 'Alarm') + ' stopped by itself after ' + plural(alRingMin(a), 'minute') + '.'); } }, Math.max(1000, RING.until - Date.now()));
   }
-  function alStopSound(){ clearTimeout(beepT); clearInterval(fadeUpT); clearInterval(buzzT); beepT = fadeUpT = buzzT = 0; toneStop(); try { navigator.vibrate && navigator.vibrate(0); } catch(e){} }
+  function alStopSound(){ clearTimeout(beepT); clearInterval(fadeUpT); clearInterval(buzzT); beepT = fadeUpT = buzzT = 0; toneStop(); try { navigator.vibrate && navigator.vibrate(0); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
   function alStop(snooze){
     if (!RING) return;
     if (ALPAGE){   // the alarm page: Snooze and Stop go to the phone (and are noted for the app)
@@ -7512,7 +7767,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function alStartFor(a, t){   // seconds into song t (null: the beginning)
     if (a.start === 'at'){ var at = alStartSec(a); return at > 0 && !(t && t.duration > 0 && at > t.duration - 5) ? at : null; }
     if (a.start === 'resume'){
-      var A = api(), pos = {}; try { pos = (A && A.w && A.w.positions && A.w.positions()) || {}; } catch(e){}
+      var A = api(), pos = {}; try { pos = (A && A.w && A.w.positions && A.w.positions()) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
       var p = t && pos[t.dbId]; return p > 3 && !(t.duration > 0 && p > t.duration - 15) ? p : null;
     }
     return null;
@@ -7566,7 +7821,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
           t = alNext(Object.assign({}, a, { snoozeAt: null }), t);
         }
       });
-      try { ringSnapSave(); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
+      try { ringSnapSave(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); }
       N.alarms({ items: items }).then(function(r){ natExact = r && r.exact; if (r && r.screen) natAcc = { overlay: !!r.overlay, fullScreen: r.fullScreen !== false }; alPaint(); }).catch(function(){});
       alSaveSounds();
     }, 300);
@@ -7575,7 +7830,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // What Snooze and Stop did on the alarm screen (it leaves a note in 'ppAlarmActV1'): counted here, as if done in the
   // app. "Stop and focus" starts the focus session. Says whether anything changed.
   var ACT_KEY = 'ppAlarmActV1';
-  function alActs(){ var x = []; try { x = JSON.parse(localStorage.getItem(ACT_KEY)) || []; } catch(e){} return Array.isArray(x) ? x : []; }
+  function alActs(){ var x = []; try { x = JSON.parse(localStorage.getItem(ACT_KEY)) || []; } catch(e){globalThis.ppCaught&&ppCaught(e);} return Array.isArray(x) ? x : []; }
   function alMergeActs(){
     var acts = alActs(); if (!acts.length) return false;
     var focus = false;
@@ -7586,7 +7841,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       else { a.snoozed = 0; if (a.snoozeAt && a.snoozeAt <= (x.t || Date.now())) a.snoozeAt = null; if (!a.days || !a.days.length) a.on = false; if (x.focus) focus = true; }
     });
     if (ALPAGE) return true;   // the alarm page only reads them; the app clears them
-    try { localStorage.removeItem(ACT_KEY); } catch(e){}
+    try { localStorage.removeItem(ACT_KEY); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     alSave();
     if (focus){ PO.ph = 'focus'; PO.left = null; PO.run = false; poDo('go'); setTimeout(function(){ pendGo('pomo'); }, 600); toast('🍅 Focus started.'); }
     return true;
@@ -7597,7 +7852,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function alAskAccess(what){ var N = natN(); if (N && N.alarmScreen) N.alarmScreen({ ask: what }).catch(function(){}); }
   function alAccessOnce(){
     if (!natAcc || natAcc.overlay) return;
-    try { if (localStorage.getItem('ppAlarmOverlayAsked')) return; localStorage.setItem('ppAlarmOverlayAsked', '1'); } catch(e){ return; }
+    try { if (localStorage.getItem('ppAlarmOverlayAsked')) return; localStorage.setItem('ppAlarmOverlayAsked', '1'); } catch(e){globalThis.ppCaught&&ppCaught(e); return; }
     toast('So alarms can open by themselves, let Press Play display over other apps.');
     setTimeout(function(){ alAskAccess('overlay'); }, 1200);
   }
@@ -7829,7 +8084,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
           label: '', music: o.pl || '', fade: o.fade == null || o.fade === '' ? 1 : +o.fade, snooze: 9, pomo: false, last: Date.now() });
       });
       if (found.length) alSave();
-    } catch(e){}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }, 0);
 
   // ===================== alarm sounds =====================
@@ -7906,7 +8161,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (T.phone){ var N = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PPNotify; if (N && N.dismiss) N.dismiss({ id: T.phone }).catch(function(){}); return; }
     if (T.native){ var NS = nativeSound(); if (NS) NS.stopSound().catch(function(){}); return; }
     clearTimeout(T.timer);
-    try { var c = sfxCtx(); T.out.gain.cancelScheduledValues(c.currentTime); T.out.gain.setValueAtTime(T.out.gain.value, c.currentTime); T.out.gain.linearRampToValueAtTime(0, c.currentTime + 0.05); setTimeout(function(){ try { T.out.disconnect(); } catch(e){} }, 120); } catch(e){}
+    try { var c = sfxCtx(); T.out.gain.cancelScheduledValues(c.currentTime); T.out.gain.setValueAtTime(T.out.gain.value, c.currentTime); T.out.gain.linearRampToValueAtTime(0, c.currentTime + 0.05); setTimeout(function(){ try { T.out.disconnect(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }, 120); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
 
   // ---------- the sounds as WAV files, for the phone to play ----------
@@ -7942,9 +8197,9 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // what it needs (Snooze and Stop, or the next Pomodoro step), plus whatever widgets you put on it. Its widgets are the
   // layout zone 'ring', edited like a page (Edit what's on it); its settings are kept in 'ppRingV1'.
   var RS_KEY = 'ppRingV1', RS_IMG_KEY = 'ppRingImgV1';
-  var RS = (function(){ var r = {}; try { r = JSON.parse(localStorage.getItem(RS_KEY)) || {}; } catch(e){} return Object.assign({ alarm: true, pomo: true, bg: 'sunrise', dim: 20 }, r); })();
-  function rsSave(){ try { localStorage.setItem(RS_KEY, JSON.stringify(RS)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } }
-  function rsImg(){ try { return localStorage.getItem(RS_IMG_KEY) || ''; } catch(e){ return ''; } }
+  var RS = (function(){ var r = {}; try { r = JSON.parse(localStorage.getItem(RS_KEY)) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);} return Object.assign({ alarm: true, pomo: true, bg: 'sunrise', dim: 20 }, r); })();
+  function rsSave(){ try { localStorage.setItem(RS_KEY, JSON.stringify(RS)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
+  function rsImg(){ try { return localStorage.getItem(RS_IMG_KEY) || ''; } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; } }
   var RS_BGS = [['sunrise', 'Sunrise'], ['night', 'Night sky'], ['aurora', 'Aurora'], ['ocean', 'Ocean'], ['ember', 'Ember'], ['theme', 'Theme colour'], ['plain', 'Plain'], ['cover', 'Cover art'], ['custom', 'Your picture']];
   var ringEl = document.createElement('div'); ringEl.id = 'pp-ringscreen'; ringEl.hidden = true; ringEl.setAttribute('role', 'dialog'); ringEl.setAttribute('aria-modal', 'true');
   body.appendChild(ringEl);
@@ -8027,7 +8282,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function ringSnapSave(){
     if (ALPAGE) return;
     var A = api(), K = kit(), items = zoneItems('ring', false) || [];
-    if (!A || !natScreen() || !items.length || !AL.some(function(a){ return a.on; })){ try { localStorage.removeItem(SNAP_KEY); } catch(e){} return; }
+    if (!A || !natScreen() || !items.length || !AL.some(function(a){ return a.on; })){ try { localStorage.removeItem(SNAP_KEY); } catch(e){globalThis.ppCaught&&ppCaught(e);} return; }
     var t = A.tracks(), seen = {}, plSeen = {};
     var mark = function(x){ if (x && x.dbId != null && !x.stem) seen[x.dbId] = 1; };
     var thumb0 = window.__ppThumbSrc, card0 = K && K.cardHTML, row0 = K && K.listRowHTML, th0 = K && K.thumbHTML;
@@ -8041,9 +8296,9 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       box.innerHTML = renderZone('ring', null);
       body.appendChild(box);
       var st = liveState();
-      box.querySelectorAll('[data-pw-live]').forEach(function(el){ var d = T[el.dataset.pwLive]; if (d && d.live) try { d.live(el, st); } catch(e){} });
+      box.querySelectorAll('[data-pw-live]').forEach(function(el){ var d = T[el.dataset.pwLive]; if (d && d.live) try { d.live(el, st); } catch(e){globalThis.ppCaught&&ppCaught(e);} });
       box.querySelectorAll('[data-pl], [data-pw-plt]').forEach(function(el){ plSeen[el.dataset.pl || el.dataset.pwPlt] = 1; });
-    } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); }
     finally {
       window.__ppThumbSrc = thumb0;
       if (K){ K.cardHTML = card0; K.listRowHTML = row0; K.thumbHTML = th0; }
@@ -8056,10 +8311,10 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       q.slice(0, 50).forEach(function(i){ mark(t[i]); });
     });
     var ids = Object.keys(seen);
-    if (!ids.length && !pls.length){ try { localStorage.removeItem(SNAP_KEY); } catch(e){} return; }
+    if (!ids.length && !pls.length){ try { localStorage.removeItem(SNAP_KEY); } catch(e){globalThis.ppCaught&&ppCaught(e);} return; }
     var keepPl = {}; pls.forEach(function(p){ keepPl[p.id] = 1; });
-    var tags = null; try { tags = window.PPVocals && PPVocals.loadTags ? PPVocals.loadTags() : null; } catch(e){}
-    var pos = {}; try { pos = (A.w && A.w.positions && A.w.positions()) || {}; } catch(e){}
+    var tags = null; try { tags = window.PPVocals && PPVocals.loadTags ? PPVocals.loadTags() : null; } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    var pos = {}; try { pos = (A.w && A.w.positions && A.w.positions()) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
     var out = [], gn = {}, ps = {}, v = 0, a = 0;
     t.forEach(function(x){
       if (!x.stem){ if (x.kind === 'video') v++; else a++; }
@@ -8078,7 +8333,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var snap = { at: Date.now(), tracks: out, hist: hist, tags: gn, pos: ps,
       playlists: pls.map(function(p){ var c = {}; for (var k in p) if (k !== 'thumb' || String(p.thumb).length < 60000) c[k] = p[k]; return c; }),
       counts: { videos: v, songs: a, playlists: A.playlists().filter(function(p){ return !p.libOnly; }).length } };
-    try { localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); } catch(e){ try { localStorage.removeItem(SNAP_KEY); } catch(x){} }
+    try { localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); } catch(e){globalThis.ppCaught&&ppCaught(e); try { localStorage.removeItem(SNAP_KEY); } catch(x){globalThis.ppCaught&&ppCaught(x);} }
   }
   // the alarm page: its one job is this screen, for the alarm that is ringing (whether or not it is switched on for alarms)
   if (ALPAGE) ALPAGE.ring = function(id, at, until){ RING = { id: id, at: at || Date.now(), t0: Date.now(), until: until || 0 }; rsShow('alarm'); return !!alById(id); };
@@ -8129,7 +8384,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var f = rsFile, fs = [].slice.call(f.files || []); f.value = ''; if (!fs.length) return;
     var pr = Math.min(innerWidth, innerHeight) / Math.max(innerWidth, innerHeight);
     editPicture(fs, { preset:'screen', title:'Ringing screen picture', aspect: pr, out: 1280, quality: 0.84 }, function(url){
-      try { localStorage.setItem(RS_IMG_KEY, url); } catch(x){ toast('That picture is too big to keep. Try a smaller one.'); return; }
+      try { localStorage.setItem(RS_IMG_KEY, url); } catch(x){globalThis.ppCaught&&ppCaught(x); toast('That picture is too big to keep. Try a smaller one.'); return; }
       RS.bg = 'custom'; rsSave(); rsCardRefresh(); if (rsOn()) rsRender(); toast('Picture set for the ringing screen.');
     });
   });
@@ -8401,9 +8656,9 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   var EDIT_GROUPS = { player: ['player-top', 'player'], library: ['library', 'lib-mid'], playlists: ['playlists', 'pls-mid'],
     settings: ['set-top', 'set-play', 'set-lib', 'set-look', 'set-data', 'set-fun'], pendulum: ['pend-top'] };
   // Song size (Customize > Layout): scales the rows in the Library and on the Home playlist page.
-  function songSize(){ try { return localStorage.getItem('ppSongSize') || 'm'; } catch(e){ return 'm'; } }
+  function songSize(){ try { return localStorage.getItem('ppSongSize') || 'm'; } catch(e){globalThis.ppCaught&&ppCaught(e); return 'm'; } }
   function setSongSize(v){
-    try { if (v === 'm') localStorage.removeItem('ppSongSize'); else localStorage.setItem('ppSongSize', v); } catch(e){}
+    try { if (v === 'm') localStorage.removeItem('ppSongSize'); else localStorage.setItem('ppSongSize', v); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     if (v === 'm') document.body.removeAttribute('data-song-size'); else document.body.setAttribute('data-song-size', v);
   }
   setSongSize(songSize());
@@ -8444,7 +8699,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function itemHTML(it, c, ctx){
     var def = T[it.type]; if (!def) return '';
     var html = '';
-    try { html = def.render(it.o || {}, c, ctx, it) || ''; } catch(e){ html = '<div class="ph-empty">This widget hit a problem: ' + esc(e.message) + '</div>'; }
+    try { html = def.render(it.o || {}, c, ctx, it) || ''; } catch(e){globalThis.ppCaught&&ppCaught(e); html = '<div class="ph-empty">This widget hit a problem: ' + esc(e.message) + '</div>'; }
     return html;
   }
   function renderZone(zone, c){
@@ -8503,7 +8758,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var st = liveState();
     live.forEach(function(el){
       var d = T[el.dataset.pwLive];
-      if (d && d.live){ try { d.live(el, st); } catch(e){ console.error(e); } }
+      if (d && d.live){ try { d.live(el, st); } catch(e){globalThis.ppCaught&&ppCaught(e); console.error(e); } }
     });
     return live.length;
   }
@@ -8926,8 +9181,8 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   };
   // The things inside parts. id(el): what it is kept by; hidden(id) / setHidden(id, on); move(el, target, after).
   var SA_KEY = 'ppSettingsArrV1';
-  function sArr(){ var a = {}; try { a = JSON.parse(localStorage.getItem(SA_KEY) || '{}') || {}; } catch(e){} a.place = a.place || {}; a.order = a.order || {}; a.hide = a.hide || []; return a; }
-  function sArrSave(a){ try { localStorage.setItem(SA_KEY, JSON.stringify(a)); } catch(e){ if (typeof ppCaught === "function") ppCaught(e); } if (window.__ppSettings) window.__ppSettings.run(); }
+  function sArr(){ var a = {}; try { a = JSON.parse(localStorage.getItem(SA_KEY) || '{}') || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);} a.place = a.place || {}; a.order = a.order || {}; a.hide = a.hide || []; return a; }
+  function sArrSave(a){ try { localStorage.setItem(SA_KEY, JSON.stringify(a)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } if (window.__ppSettings) window.__ppSettings.run(); }
   var SUBS = {
     trk: { session:'library', sel:'#playlist > .track', what:'song',
       id: function(el){ var A = api(), t = A && A.tracks()[+el.dataset.dragIdx]; return t ? 'trk:' + t.dbId : null; },
@@ -9099,7 +9354,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     var r = el.getBoundingClientRect(), cur = old.z || 1, par = el.parentNode && el.parentNode.getBoundingClientRect ? el.parentNode.getBoundingClientRect().width : r.width;
     rsz = { sk: sk, mode: mode, x0: e.clientX, y0: e.clientY, w: r.width / cur, h: r.height / cur, z0: cur, z: cur, pw: Math.max(1, par / cur),
       w0: old.w || Math.min(1, r.width / Math.max(1, par)), h0: old.h0 || Math.round(r.height / cur), hpx: old.h || Math.round(r.height / cur), saved: false };
-    try { e.target.setPointerCapture(e.pointerId); } catch(err){}
+    try { e.target.setPointerCapture(e.pointerId); } catch(err){globalThis.ppCaught&&ppCaught(err);}
   }, true);
   partLayer.addEventListener('pointermove', function(e){
     if (!rsz) return;
@@ -9214,7 +9469,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     subDrag = { el:el, d:d, kind: el.dataset.pwSub, y0:e.clientY, lastY:e.clientY, sc: sc && sc !== document.body ? sc : document.scrollingElement, top0:0, target:null, after:false, raf:0 };
     subDrag.top0 = subDrag.sc.scrollTop;
     el.classList.add('pw-dragging'); body.classList.add('pw-drag-on');
-    try { h.setPointerCapture(e.pointerId); } catch(err){}
+    try { h.setPointerCapture(e.pointerId); } catch(err){globalThis.ppCaught&&ppCaught(err);}
   });
   partLayer.addEventListener('pointermove', function(e){
     var g = subDrag; if (!g) return;
@@ -9265,7 +9520,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function shLoad(){
     var c = { screen: 'wheel', wheel: {}, tab: 'bubble' }, s = null;
     Object.keys(SH_WHEEL_DEF).forEach(function(k){ c.wheel[k] = SH_WHEEL_DEF[k]; });
-    try { s = JSON.parse(localStorage.getItem(SH_KEY)); } catch(e){}
+    try { s = JSON.parse(localStorage.getItem(SH_KEY)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     if (s && typeof s === 'object'){
       if (s.screen === 'wheel' || s.screen === 'off') c.screen = s.screen;
       if (s.wheel) Object.keys(c.wheel).forEach(function(k){ if (typeof s.wheel[k] === 'string') c.wheel[k] = s.wheel[k]; });
@@ -9275,7 +9530,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     // From the old areas: the tab bar keeps its choice; a side's own command goes on the wheel; "Hold to edit the
     // layout" switched off takes Edit layout off it; both sides on Nothing means the screens' hold stays off.
     var o = null, lay = true;
-    try { o = JSON.parse(localStorage.getItem('ppHoldMap') || 'null'); lay = localStorage.getItem('ppHoldLayout') !== '0'; } catch(e){}
+    try { o = JSON.parse(localStorage.getItem('ppHoldMap') || 'null'); lay = localStorage.getItem('ppHoldLayout') !== '0'; } catch(e){globalThis.ppCaught&&ppCaught(e);}
     if (!lay) c.wheel.n = 'none';
     if (o){
       if (typeof o.tab === 'string') c.tab = o.tab;
@@ -9286,7 +9541,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     return c;
   }
   var SH = shLoad();
-  function shSave(){ try { localStorage.setItem(SH_KEY, JSON.stringify(SH)); } catch(e){ if (typeof ppCaught === 'function') ppCaught(e); } }
+  function shSave(){ try { localStorage.setItem(SH_KEY, JSON.stringify(SH)); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); } }
   window.__ppHoldTab = function(){ return SH.tab; };   // player-layout.js: only 'bubble' lets the Beat Bubble take the hold
   // Can be put on the wheel / the tab bar (shChoosable), and can run right now (shUsable: Edit layout follows its switch).
   function shChoosable(a){ return a === 'editlayout' || !!(ACTIONS[a] && ACTIONS[a].run && a !== 'page' && !ACTIONS[a].games); }
@@ -9505,7 +9760,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       else if (s === tabSel){ SH.tab = s.value; shSave(); }
     });
     sec.querySelector('#pp-hold-reset').addEventListener('click', function(){
-      try { localStorage.removeItem(SH_KEY); localStorage.removeItem('ppHoldMap'); localStorage.removeItem('ppHoldLayout'); } catch(e){}
+      try { localStorage.removeItem(SH_KEY); localStorage.removeItem('ppHoldMap'); localStorage.removeItem('ppHoldLayout'); } catch(e){globalThis.ppCaught&&ppCaught(e);}
       window.PPHoldWheel.resetAllowed();
       SH = shLoad(); shSave(); paint();
     });
@@ -9608,7 +9863,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     holdT = setTimeout(function(){
       if (!holdEl) return;
       var b = holdEl; holdEl = null; ateClick = Date.now();
-      try { if (navigator.vibrate) navigator.vibrate(12); } catch(err){}
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch(err){globalThis.ppCaught&&ppCaught(err);}
       runTap(b, 'hold');
     }, PPTouch.HOLD_MS);
   }, true);
@@ -9667,7 +9922,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       if (e.target.closest && e.target.closest('button:not(.pw-grab), input, select, textarea, a')) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       drag = true; moved = false; pid = e.pointerId; y0 = e.clientY; start = off; trail = [[performance.now(), e.clientY]];
-      try { e.currentTarget.setPointerCapture(pid); } catch(x){}
+      try { e.currentTarget.setPointerCapture(pid); } catch(x){globalThis.ppCaught&&ppCaught(x);}
     }
     function move(e){
       if (!drag || e.pointerId !== pid) return;
@@ -9806,7 +10061,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     drag = { id: h.dataset.pwDrag, box: box, zone: dz, x0: e.clientX, y0: e.clientY, target: null, after: false,
              scroller: sc && sc !== document.body ? sc : document.scrollingElement, raf: 0, lastY: e.clientY };
     box.classList.add('pw-dragging');
-    try { h.setPointerCapture(e.pointerId); } catch(err){}
+    try { h.setPointerCapture(e.pointerId); } catch(err){globalThis.ppCaught&&ppCaught(err);}
     body.classList.add('pw-drag-on');
   }, true);
   document.addEventListener('pointermove', function(e){
@@ -10093,7 +10348,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         // pictures that can be see-through (PNG, WebP, GIF) stay see-through, so a cut-out spins as a cut-out (picture fidgets)
         var alpha = /png|webp|gif/i.test(file.type || ''), url;
-        try { url = alpha ? c.toDataURL('image/webp', 0.9) : c.toDataURL('image/jpeg', 0.84); if (alpha && url.indexOf('data:image/webp') !== 0) url = c.toDataURL('image/png'); cb(url); } catch(e){ cb(r.result); }
+        try { url = alpha ? c.toDataURL('image/webp', 0.9) : c.toDataURL('image/jpeg', 0.84); if (alpha && url.indexOf('data:image/webp') !== 0) url = c.toDataURL('image/png'); cb(url); } catch(e){globalThis.ppCaught&&ppCaught(e); cb(r.result); }
       };
       img.onerror = function(){ toast('That picture could not be opened.'); };
       img.src = r.result;
@@ -10293,7 +10548,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
           if (it.type === 'stack') out.kids = (Array.isArray(it.kids) ? it.kids : []).filter(function(k){ return k && stackable(k.type); }).map(function(k){ return { id: String(k.id || uid()), type: k.type, o: cleanO(k.o) }; });
           return out; }); });
         remember(); L = x; save(); closePage(); refreshAll(); if (after) after(); toast('Layout loaded.');
-      } catch(e){ toast('That file is not a Press Play layout.'); }
+      } catch(e){globalThis.ppCaught&&ppCaught(e); toast('That file is not a Press Play layout.'); }
     };
     r.readAsText(file);
   }
@@ -10379,7 +10634,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   var AP = window.__ppAlarmPage, P = window.PPAlarm || null, I = AP.info || {};
   var ACT_KEY = 'ppAlarmActV1';
   function note(x){
-    try { var l = JSON.parse(localStorage.getItem(ACT_KEY)) || []; if (!Array.isArray(l)) l = []; l.push(x); localStorage.setItem(ACT_KEY, JSON.stringify(l.slice(-20))); } catch(e){}
+    try { var l = JSON.parse(localStorage.getItem(ACT_KEY)) || []; if (!Array.isArray(l)) l = []; l.push(x); localStorage.setItem(ACT_KEY, JSON.stringify(l.slice(-20))); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
   AP.done = function(a, at, snooze, mins, focus){
     var now = Date.now(), id = (a && a.id) || I.alarm || '';

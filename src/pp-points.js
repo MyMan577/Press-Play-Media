@@ -22,17 +22,17 @@
   function weekKey(){ var d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d); }
   function pick(a){ return a[Math.floor(Math.random() * a.length)]; }
   function shuffle(a){ a = a.slice(); for (var i = a.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
-  function jget(k){ try { var o = JSON.parse(localStorage.getItem(k)); return o && typeof o === 'object' ? o : null; } catch(e){ return null; } }
+  function jget(k){ try { var o = JSON.parse(localStorage.getItem(k)); return o && typeof o === 'object' ? o : null; } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } }
   function jpatch(k, fn, dflt){
     var o = jget(k);
     if (!o){ if (dflt === undefined) return false; o = dflt; }
     fn(o);
-    try { localStorage.setItem(k, JSON.stringify(o)); return true; } catch(e){ return false; }
+    try { localStorage.setItem(k, JSON.stringify(o)); return true; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; }
   }
-  function iget(k){ try { return Math.max(0, parseInt(localStorage.getItem(k) || '0', 10) || 0); } catch(e){ return 0; } }
-  function iadd(k, n){ try { localStorage.setItem(k, String(iget(k) + n)); return true; } catch(e){ return false; } }
+  function iget(k){ try { return Math.max(0, parseInt(localStorage.getItem(k) || '0', 10) || 0); } catch(e){globalThis.ppCaught&&ppCaught(e); return 0; } }
+  function iadd(k, n){ try { localStorage.setItem(k, String(iget(k) + n)); return true; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } }
   // Press Play Playground: every Press Play exclusive that a game checks for is free while the mode is on
-  function pgFree(){ try { return localStorage.getItem('ppPlaygroundMode') === '1'; } catch(e){ return false; } }
+  function pgFree(){ try { return localStorage.getItem('ppPlaygroundMode') === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } }
   // The Press Play Playground emblem, drawn as an image (a play-button ring, equalizer bars and sparkles). Each call gets its own gradient ids.
   var embN = 0;
   window.__ppEmblem = function(){
@@ -49,7 +49,7 @@
       + '<path d="M52 6l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z" fill="#ffb36e"/>'
       + '<path d="M11 8l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z" fill="#6ee7d0"/></svg>';
   };
-  function pgPts(){ try { return window.PPPlayground && window.PPPlayground.mult ? window.PPPlayground.mult('points') : 1; } catch(e){ return 1; } }
+  function pgPts(){ try { return window.PPPlayground && window.PPPlayground.mult ? window.PPPlayground.mult('points') : 1; } catch(e){globalThis.ppCaught&&ppCaught(e); return 1; } }
   function musicOn(){ var b = document.getElementById('play-btn'); return !!(b && b.classList.contains('is-playing')); }
   function lateHour(){ var h = new Date().getHours(); return h >= 21 || h < 4; }
 
@@ -72,7 +72,7 @@
     if (saveT){ clearTimeout(saveT); saveT = null; }
     if (!dirty) return;
     dirty = false;
-    try { localStorage.setItem(KEY, JSON.stringify(P)); } catch(e){}
+    try { localStorage.setItem(KEY, JSON.stringify(P)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
   window.addEventListener('pagehide', flush);
   document.addEventListener('visibilitychange', function(){ if (document.hidden) flush(); });
@@ -473,7 +473,7 @@
   // The song's beats, found by the beat-tracking AI (the one Stem Jam uses) the first time a game asks for them, in
   // the background, and kept for the last 40 songs. null until they are ready (or if they cannot be found).
   var beatMem = {}, beatBusy = null, BEAT_KEY = 'ppSongBeatsV1';
-  function beatStore(){ try { return JSON.parse(localStorage.getItem(BEAT_KEY)) || {}; } catch(e){ return {}; } }
+  function beatStore(){ try { return JSON.parse(localStorage.getItem(BEAT_KEY)) || {}; } catch(e){globalThis.ppCaught&&ppCaught(e); return {}; } }
   function songBeats(t){
     var id = String(t.dbId);
     if (beatMem[id] !== undefined) return beatMem[id];
@@ -488,7 +488,7 @@
       if (b.length >= 8) {
         var s2 = beatStore(); s2[id] = { b:b, at:Date.now() };
         var ids = Object.keys(s2).sort(function(x, y){ return s2[y].at - s2[x].at; }); ids.slice(40).forEach(function(k){ delete s2[k]; });
-        try { localStorage.setItem(BEAT_KEY, JSON.stringify(s2)); } catch(e){}
+        try { localStorage.setItem(BEAT_KEY, JSON.stringify(s2)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
       }
     }).catch(function(e){ console.warn('song beats', e); beatMem[id] = false; }).then(function(){ beatBusy = null; });
     return null;
@@ -496,13 +496,13 @@
   var hub = window.__ppHub = {
     song: function(g){
       var a = window.__ppApi, t = null;
-      try { t = a && a.tracks && a.tracks()[a.currentIndex()]; } catch(e){}
+      try { t = a && a.tracks && a.tracks()[a.currentIndex()]; } catch(e){globalThis.ppCaught&&ppCaught(e);}
       var pb = document.getElementById('play-btn');
       var playing = !!(t && pb && pb.classList.contains('is-playing'));
       if (!t) return { playing:false };
       var now = Date.now();
       if (t.dbId !== songTags.id || now - songTags.at > 10000){   // re-read now and then: the song may get tagged meanwhile
-        var c = null; try { c = (JSON.parse(localStorage.getItem('ppTagsV2')) || {})[t.dbId]; } catch(e){}
+        var c = null; try { c = (JSON.parse(localStorage.getItem('ppTagsV2')) || {})[t.dbId]; } catch(e){globalThis.ppCaught&&ppCaught(e);}
         songTags = { id:t.dbId, bpm:(c && c.bpm) || 0, key:(c && c.key) || '', at:now };
       }
       var bass = window.__ppBassLevel ? window.__ppBassLevel() : -1;
@@ -825,7 +825,7 @@
     if (armed !== key){ armed = key; clearTimeout(armT); armT = setTimeout(function(){ armed = null; changed(); }, 3000); changed(); return; }
     armed = null; clearTimeout(armT);
     var ok = false;
-    try { ok = fn(); } catch(e){ ok = false; }
+    try { ok = fn(); } catch(e){globalThis.ppCaught&&ppCaught(e); ok = false; }
     if (!ok){ toast('Couldn\'t buy that right now'); changed(); return; }
     P.pts -= price; P.spent += price; P.m.buys++; td().buys++; tw().buys++;
     P.log.unshift({ t:Date.now(), n:-price, d:label }); if (P.log.length > 40) P.log.length = 40;
@@ -996,7 +996,7 @@
     if (hubOpen()){ render(); return; }
     hubEl.classList.add('open'); render();
     requestAnimationFrame(function(){ hubEl.classList.add('shown'); });
-    try { history.pushState({ ppGames:1, ppHub:1 }, ''); } catch(e){}
+    try { history.pushState({ ppGames:1, ppHub:1 }, ''); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
   function hideHub(){ hubEl.classList.remove('open', 'shown'); armed = null; }
   function closeHub(){ if (history.state && history.state.ppHub) history.back(); else hideHub(); }

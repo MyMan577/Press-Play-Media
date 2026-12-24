@@ -7,12 +7,12 @@
   var KEY = 'ppPlaygroundV1', MODE = 'ppPlaygroundMode';
   var COL = ['#6ee7d0', '#8b5cff', '#ff5fd8', '#ffb36e'];
 
-  function on(){ try { return localStorage.getItem(MODE) === '1'; } catch(e){ return false; } }
+  function on(){ try { return localStorage.getItem(MODE) === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } }
   function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
   function dayKey(){ var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
-  function toast(m){ try { if (typeof showToast === 'function') showToast(m); } catch(e){} }
+  function toast(m){ try { if (typeof showToast === 'function') showToast(m); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
   function fmt(n){
-    try { if (window.PPClicker && window.PPClicker.fmt) return window.PPClicker.fmt(n); } catch(e){}
+    try { if (window.PPClicker && window.PPClicker.fmt) return window.PPClicker.fmt(n); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     return Math.round(n).toLocaleString();
   }
   function pick(a){ return a[Math.floor(Math.random() * a.length)]; }
@@ -26,7 +26,7 @@
   }
   function load(){
     var o = null, f = fresh();
-    try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch(e){}
+    try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     if (!o || typeof o !== 'object') return f;
     Object.keys(f).forEach(function(k){ if (!(k in o)) o[k] = f[k]; });
     ['charms', 'orders', 'opts', 'storm', 'wheel', 'drip', 'shield'].forEach(function(k){
@@ -38,9 +38,9 @@
   }
   var S = load(), saveT = null;
   function save(now){
-    if (now){ clearTimeout(saveT); saveT = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} return; }
+    if (now){ clearTimeout(saveT); saveT = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){globalThis.ppCaught&&ppCaught(e);} return; }
     if (saveT) return;
-    saveT = setTimeout(function(){ saveT = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }, 400);
+    saveT = setTimeout(function(){ saveT = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){globalThis.ppCaught&&ppCaught(e);} }, 400);
   }
   window.addEventListener('pagehide', function(){ save(true); });
 
@@ -64,8 +64,8 @@
     return n;
   };
   PP.spendStars = function(n){ n = Math.round(n); if (!(n >= 0) || S.stars < n) return false; S.stars -= n; S.spent = (S.spent || 0) + n; save(); refreshBalance(); checkAch(); return true; };
-  PP.addGrooves = function(n){ try { if (window.PPClicker && n > 0){ window.PPClicker.add(n); return true; } } catch(e){} return false; };
-  PP.ps = function(){ try { return window.PPClicker ? window.PPClicker.ps() : 0; } catch(e){ return 0; } };
+  PP.addGrooves = function(n){ try { if (window.PPClicker && n > 0){ window.PPClicker.add(n); return true; } } catch(e){globalThis.ppCaught&&ppCaught(e);} return false; };
+  PP.ps = function(){ try { return window.PPClicker ? window.PPClicker.ps() : 0; } catch(e){globalThis.ppCaught&&ppCaught(e); return 0; } };
 
   /* multipliers: charms, the Groove Storm, the album and the mode's own bonus */
   function stormActive(){ return S.storm.until > Date.now(); }
@@ -76,7 +76,7 @@
     activeIds().forEach(function(id){ var c = charmById(id); if (c && c.fx && c.fx[kind]) m *= lvFx(c.fx[kind], charmLv(id)); });
     if (stormActive() && (kind === 'click' || kind === 'ps')) m *= S.storm.mult;
     if (kind === 'xp') m *= 1.25;   // the mode's own bonus: 25% more EXP
-    multFns.forEach(function(fn){ try { m *= (fn(kind) || 1); } catch(e){} });
+    multFns.forEach(function(fn){ try { m *= (fn(kind) || 1); } catch(e){globalThis.ppCaught&&ppCaught(e);} });
     return m;
   };
 
@@ -124,7 +124,7 @@
       o.type = type || 'triangle'; o.frequency.setValueAtTime(f, t);
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v || 0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + (d || 0.12));
       o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + (d || 0.12) + 0.05);
-    } catch(e){}
+    } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
   PP.blip = blip;
   function chime(){ [523.25, 659.25, 783.99, 1046.5].forEach(function(f, i){ blip(f, 0.16, 'triangle', 0.1, i * 0.07); }); }
@@ -138,15 +138,15 @@
       var d = { vouchers:0, owned:{}, dupProgress:0, pullsSinceNew:0, crownCards:0, crownPlusCards:0, crownCoins:0, shopUnlocked:{} };
       Object.keys(d).forEach(function(k){ if (!(k in o)) o[k] = d[k]; });
       o.vouchers = (o.vouchers || 0) + n; localStorage.setItem('ccGachaState', JSON.stringify(o)); return true;
-    } catch(e){ return false; }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); return false; }
   }
   function cubeCoins(n){
     try {
       var o = JSON.parse(localStorage.getItem('dashcube-knight-v1') || 'null') || {};
       o.coins = (o.coins || 0) + n; localStorage.setItem('dashcube-knight-v1', JSON.stringify(o)); return true;
-    } catch(e){ return false; }
+    } catch(e){globalThis.ppCaught&&ppCaught(e); return false; }
   }
-  function giveBoost(g, k, n){ try { if (window.__ppPoints && window.__ppPoints.give){ window.__ppPoints.give(g, k, n); return true; } } catch(e){} return false; }
+  function giveBoost(g, k, n){ try { if (window.__ppPoints && window.__ppPoints.give){ window.__ppPoints.give(g, k, n); return true; } } catch(e){globalThis.ppCaught&&ppCaught(e);} return false; }
   var CHARMS = [
     // the app: the clicker, the wheel, orders, Points and EXP
     { id:'magnet',  cat:'app',   icon:'🧲', n:'Coin Magnet',     rar:'Common',    p:30,   fx:{ click:1.25 },        d:'Disc clicks give 25% more.' },
@@ -187,7 +187,7 @@
     S.storm = { until: Math.max(now, S.storm.until) + dur, mult: Math.max(m, stormActive() ? S.storm.mult : 0) };
     save(); toast('🌩️ Groove Storm! Clicks and grooves ×' + S.storm.mult + ' for ' + Math.round(dur / 60000) + ' min');
     // open the clicker for the storm, unless you've hidden it in Settings
-    try { if (window.PPClicker && !(window.PPClicker.isHidden && window.PPClicker.isHidden())) window.PPClicker.show(); } catch(e){}
+    try { if (window.PPClicker && !(window.PPClicker.isHidden && window.PPClicker.isHidden())) window.PPClicker.show(); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
   PP.startStorm = startStorm;
 
@@ -272,7 +272,7 @@
     var sm = PP.mult('spin') * (wid === 'daily' ? streakMult() : 1), ps = PP.ps();
     function gr(base){ var g = Math.round(base * sm); PP.addGrooves(g); return '+' + fmt(g) + ' grooves'; }
     function st(n){ var v = Math.round(n * sm); PP.addStars(v, '', true); return '+' + v + ' ⭐'; }
-    function pts(n){ try { if (window.__ppPoints && window.__ppPoints.earn){ window.__ppPoints.earn(n, 'Playground wheel', true); return '+' + n + ' Press Play Points'; } } catch(e){} return st(n / 5); }
+    function pts(n){ try { if (window.__ppPoints && window.__ppPoints.earn){ window.__ppPoints.earn(n, 'Playground wheel', true); return '+' + n + ' Press Play Points'; } } catch(e){globalThis.ppCaught&&ppCaught(e);} return st(n / 5); }
     switch (seg.k){
       case 'g1': return gr(Math.max(500, ps * 600));
       case 'g2': return gr(Math.max(2500, ps * 1800));
@@ -381,7 +381,7 @@
     var d = dayKey(); if (S.drip.day !== d) S.drip = { day: d, got: {} };
     activeIds().forEach(function(id){
       var c = charmById(id); if (!c || !c.drip || S.drip.got[id]) return;
-      var msg = ''; try { msg = c.drip(); } catch(e){}
+      var msg = ''; try { msg = c.drip(); } catch(e){globalThis.ppCaught&&ppCaught(e);}
       if (msg){ S.drip.got[id] = 1; save(true); toast(c.icon + ' ' + c.n + ': ' + msg); }
     });
   }
@@ -564,16 +564,16 @@
     if (!hubOpen()) return;
     var t = null; tabs.forEach(function(x){ if (x.id === curTab) t = x; });
     if (!t){ curTab = 'stage'; t = tabs[0]; }
-    if (activeDef && activeDef !== t && activeDef.onHide) { try { activeDef.onHide(); } catch(e){} }
+    if (activeDef && activeDef !== t && activeDef.onHide) { try { activeDef.onHide(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
     var y = bodyEl.scrollTop;
     activeDef = t; renderTabs();
     bodyEl.innerHTML = '';
-    try { t.render(bodyEl); } catch(e){ bodyEl.innerHTML = '<p class="pgr-note">This tab could not load.</p>'; }
+    try { t.render(bodyEl); } catch(e){globalThis.ppCaught&&ppCaught(e); bodyEl.innerHTML = '<p class="pgr-note">This tab could not load.</p>'; }
     bodyEl.scrollTop = y;
   }
   function setTab(id){
     if (curTab === id && activeDef) return;
-    if (activeDef && activeDef.onHide){ try { activeDef.onHide(); } catch(e){} }
+    if (activeDef && activeDef.onHide){ try { activeDef.onHide(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
     curTab = id; activeDef = null; bodyEl.scrollTop = 0; renderActive();
   }
   PP.reflow = function(id){ if (hubOpen() && curTab === id) renderActive(); };
@@ -584,12 +584,12 @@
       if (tab) curTab = tab;
       hub.classList.add('open'); activeDef = null; renderActive();
       requestAnimationFrame(function(){ hub.classList.add('shown'); });
-      try { history.pushState({ ppPg: 1 }, ''); } catch(e){}
+      try { history.pushState({ ppPg: 1 }, ''); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     } else if (tab){ if (tab === curTab) renderActive(); else setTab(tab); }
     updateFab();
   };
   function hideHub(){
-    if (activeDef && activeDef.onHide){ try { activeDef.onHide(); } catch(e){} }
+    if (activeDef && activeDef.onHide){ try { activeDef.onHide(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
     hub.classList.remove('open', 'shown'); activeDef = null; updateFab();
   }
   PP.close = function(){ if (history.state && history.state.ppPg) history.back(); else hideHub(); };
@@ -748,7 +748,7 @@
   /* ------------------------------------------------------------------ the floating button, Home strip, games grid, settings */
   var fab = document.createElement('button');
   fab.id = 'pgr-fab'; fab.type = 'button'; fab.setAttribute('aria-label', 'Open the Playground');
-  function emblem(){ try { return window.__ppEmblem ? window.__ppEmblem() : ''; } catch(e){ return ''; } }
+  function emblem(){ try { return window.__ppEmblem ? window.__ppEmblem() : ''; } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; } }
   fab.innerHTML = '<span class="pgr-emb">' + emblem() + '</span>';
   fab.addEventListener('click', function(e){
     if (Date.now() < fabSuppress){ e.preventDefault(); return; }   // the end of a drag isn't a tap
@@ -769,7 +769,7 @@
     fab.style.left = x + 'px'; fab.style.top = y + 'px'; fab.style.right = 'auto'; fab.style.bottom = 'auto';
   }
   function fabPlace(){
-    var p = null; try { p = JSON.parse(localStorage.getItem(FAB_POS)); } catch(e){}
+    var p = null; try { p = JSON.parse(localStorage.getItem(FAB_POS)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     if (p && isFinite(p.x) && isFinite(p.y)) fabMove(p.x, p.y);
   }
   (function(){
@@ -787,7 +787,7 @@
       if (moved){
         fab.classList.add('pgr-snap'); setTimeout(function(){ fab.classList.remove('pgr-snap'); }, 500);
         var r = fab.getBoundingClientRect();
-        try { localStorage.setItem(FAB_POS, JSON.stringify({ x: r.left, y: r.top })); } catch(e){}
+        try { localStorage.setItem(FAB_POS, JSON.stringify({ x: r.left, y: r.top })); } catch(e){globalThis.ppCaught&&ppCaught(e);}
         fabSuppress = Date.now() + 300;
       }
     }
@@ -870,7 +870,7 @@
     });
   };
   var achT = null;
-  function checkAch(){ clearTimeout(achT); achT = setTimeout(function(){ try { if (window.__ppPoints && window.__ppPoints.check) window.__ppPoints.check(); } catch(e){} }, 250); }
+  function checkAch(){ clearTimeout(achT); achT = setTimeout(function(){ try { if (window.__ppPoints && window.__ppPoints.check) window.__ppPoints.check(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }, 250); }
   PP.checkAch = checkAch;
   PP.registerAch(ACH);
 
@@ -889,7 +889,7 @@
     if (beat % 5 === 0){ decorateGrid(); buildSettings(); runDrips(); checkAch(); save(); }
     if (hubOpen()){
       refreshBalance();
-      if (activeDef && activeDef.live) { try { activeDef.live(); } catch(e){} }
+      if (activeDef && activeDef.live) { try { activeDef.live(); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
       renderTabs();
     } else updateFab();
   }, 1000);
