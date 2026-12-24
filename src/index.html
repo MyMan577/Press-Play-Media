@@ -8,7 +8,8 @@
 try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstalledAt', localStorage.length ? '0' : String(Date.now())); } catch (e) {}
 </script>
 <script id="pp-extras-boot">
-/* Add-ons: levels, games and the disc clicker are optional extras (Settings, Appearance, Add-ons; pp-extras.js).
+/* Features that can be switched off (Settings > Features; the list is in pp-extras.js). One that was never switched is on,
+   except levels, games and the disc clicker, which are optional extras:
    Runs in <head>, right after pp-installed and before anything else saves, so it can tell a new install from a phone that
    already used Press Play:
      new install            all three start off (the app opens as just the player)
@@ -32,6 +33,7 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     c.toggle('pp-x-nolevels', st.levels === false);
     c.toggle('pp-x-nogames', st.games === false);
     c.toggle('pp-x-noclicker', st.clicker === false);
+    for (var k in st) c.toggle('pp-off-' + k, st[k] === false);
   }
   window.ppExtra = function(n){ return st[n] !== false; };
   window.ppExtraSet = function(n, v){
@@ -40,6 +42,8 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     paint();
     try { window.dispatchEvent(new CustomEvent('ppextras', { detail: { name: n, on: !!v } })); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   };
+  // a button of the player's menu whose feature is off (the slot names are the feature names)
+  window.ppToolOff = function(n){ return st[n] === false; };
   paint();
 })();
 </script>
@@ -6007,6 +6011,22 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
         <div class="menu-item">
           <div class="menu-item-head">
             <div class="menu-item-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v4"/></svg>
+              <span>Disc clicker</span>
+            </div>
+            <label class="qb-toggle"><input type="checkbox" class="qb-checkbox" data-qb="clicker"> Quick bar</label>
+          </div>
+          <div class="menu-item-slot" data-slot="clicker">
+            <button class="pill-btn" id="clicker-btn" type="button" title="Disc clicker" aria-label="Disc clicker" data-item-wrapper="clicker">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v4"/></svg>
+              <span>Play</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="menu-item">
+          <div class="menu-item-head">
+            <div class="menu-item-title">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2" y="14" width="5" height="7" rx="2"/><rect x="17" y="14" width="5" height="7" rx="2"/></svg>
               <span>Headphone space</span>
             </div>
@@ -6546,17 +6566,20 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
       <div class="settings-section">
         <div class="settings-row">
           <div class="settings-row-text">
-            <div class="settings-row-title">🎵 Disc clicker tab</div>
-            <div class="settings-row-sub">Show the little game tab on the left edge.</div>
+            <div class="settings-row-title">Disc clicker tab</div>
+            <div class="settings-row-sub">A small tab at the side of the screen that opens the game. It is also in the player’s menu.</div>
           </div>
-          <button id="dc-sidebar-toggle" type="button" class="settings-toggle-btn">Hide</button>
+          <label class="settings-switch">
+            <input type="checkbox" id="dc-sidebar-toggle">
+            <span class="settings-switch-track"><span class="settings-switch-thumb"></span></span>
+          </label>
         </div>
       </div>
       <div class="settings-section">
         <div class="settings-row">
           <div class="settings-row-text">
             <div class="settings-row-title">Keep earning grooves in background</div>
-            <div class="settings-row-sub">Keep earning while the game tab is closed.</div>
+            <div class="settings-row-sub">Your disc clicker machines keep going at full speed while it is closed. Off, they still make a little.</div>
           </div>
           <label class="settings-switch">
             <input type="checkbox" id="dc-background-earn-toggle">
@@ -19049,7 +19072,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // real listeners already attached above) that we relocate between the
   // quick bar row and its slot inside the settings menu, rather than
   // cloning or rebuilding anything.
-  const QUICKBAR_ORDER = ['info', 'eq', 'boost', 'fx', 'speed', 'marks', 'abloop', 'cast', 'cutter', 'download', 'stems', 'mashup', 'spatial', 'sleep', 'framestep', 'viewmode', 'vizsens', 'latency', 'memc', 'upscale', 'appearance'];
+  const QUICKBAR_ORDER = ['info', 'eq', 'boost', 'fx', 'speed', 'marks', 'abloop', 'cast', 'cutter', 'download', 'stems', 'mashup', 'spatial', 'clicker', 'sleep', 'framestep', 'viewmode', 'vizsens', 'latency', 'memc', 'upscale', 'appearance'];
   const QUICKBAR_DEFAULT = ['speed', 'marks', 'abloop', 'cutter', 'sleep'];
   const QUICKBAR_KEY = 'playerQuickBar';
   // How many buttons the bar holds is the room the current player layout has for them (qbMeasure, below). These two are
@@ -19181,9 +19204,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // My player (pp-widgets-canvas.js): the tools of its design, wherever they stand on the screen.
   const canvasTools = () => { const C = window.PPCanvas; return C ? C.tools() : null; };
   function shownQuickBarItems(){
-    const mine = canvasTools(); if (mine) return mine.filter(x => QUICKBAR_ORDER.includes(x));
+    const mine = canvasTools(); if (mine) return mine.filter(x => QUICKBAR_ORDER.includes(x) && !toolOff(x));
     const out = [];
-    for (const x of quickBarItems) if (qbFits(out.concat(x))) out.push(x);
+    for (const x of quickBarItems) if (!toolOff(x) && qbFits(out.concat(x))) out.push(x);
     return out;
   }
   // Places on the bar in this layout: the ones used, and the ones left for more buttons (named buttons differ in width,
@@ -19207,11 +19230,12 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   }
   // Optional order the Layout studio sets for the pills on the bar; without it they keep the menu's order.
   const QUICKBAR_ORDER_KEY = 'playerQuickBarOrder';
+  const toolOff = x => !!(window.ppToolOff && window.ppToolOff(x));   // its feature is off (Settings > Features)
   function qbOrder(){
     let o = null; try { o = JSON.parse(localStorage.getItem(QUICKBAR_ORDER_KEY)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
     o = Array.isArray(o) ? o.filter(x => QUICKBAR_ORDER.includes(x)) : [];
     QUICKBAR_ORDER.forEach(x => { if (!o.includes(x)) o.push(x); });
-    return o;
+    return o.filter(x => !toolOff(x));
   }
   function renderQuickBar(){
     const shown = shownQuickBarItems(), want = [];
@@ -20197,7 +20221,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   function songSoundNow(){ return { s: playbackSpeed, f: pitchFollowsSpeed, r: Math.round(reverbMix * 100) / 100, p: pitchSemis }; }
   function songSoundApply(o){
     if (!o) return;
-    if (typeof o.s === 'number' && o.s >= SPEED_MIN && o.s <= SPEED_MAX) playbackSpeed = o.s;
+    if (typeof o.s === 'number' && !(window.ppToolOff && window.ppToolOff('speed')) && o.s >= SPEED_MIN && o.s <= SPEED_MAX) playbackSpeed = o.s;
     if (typeof o.r === 'number' && o.r >= 0 && o.r <= 1 && Math.abs(o.r - reverbMix) > 0.001){ reverbMix = o.r; try { refreshFxUI(); applyFxAll(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
     if (!!o.f !== pitchFollowsSpeed) setPitchFollows(!!o.f);
     const p = typeof o.p === 'number' ? o.p : 0; if (p !== pitchSemis) setPitchSemis(p, true);
@@ -20619,6 +20643,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   Object.keys(EQ_PRESETS).forEach(k => { EQ_PRESETS[k] = window.__ppEqNorm(EQ_PRESETS[k]); });
   let eqGains = EQ_PRESETS.flat.slice();
   let eqEnabled = false;
+  // on, and its feature not switched off (Settings > Features)
+  const eqLive = () => eqEnabled && !(window.ppToolOff && window.ppToolOff('eq'));
+  window.addEventListener('ppextras', e => { if (e.detail && e.detail.name === 'eq'){ Object.values(graphs).forEach(rewireFilterChain); applyEqAll(); } });
   let trackEqOverrideActive = false; // when true, eqGains/eqEnabled above are this track's own, not the universal ones
   let globalEqGains = EQ_PRESETS.flat.slice(); // universal ("all songs") EQ, kept aside while an override is active
   let globalEqEnabled = false;
@@ -21613,7 +21640,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       f.type = 'peaking';
       f.frequency.value = band.freq;
       f.Q.value = 1;
-      f.gain.value = eqEnabled ? eqGains[i] : 0;
+      f.gain.value = eqLive() ? eqGains[i] : 0;
       return f;
     });
     const trackGain = ctx.createGain();
@@ -21854,7 +21881,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // The parametric EQ (pp-peq.js), when on, follows the 10 bands: its preamp and one IIR filter per band, rebuilt
   // whenever its settings change (window.__ppRewireEq).
   function rewireFilterChain(g){
-    const useFilters = eqEnabled;
+    const useFilters = eqLive();
     const peqSig = window.PPPeq ? window.PPPeq.sig() : '';
     const want = (useFilters ? 'eq' : '-') + '|' + peqSig;
     if (g.filtersConnected === want) return; // already wired this way
@@ -22003,7 +22030,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
   function applyEqToGraph(g){
     if (!g.filters) return;
-    g.filters.forEach((f, i) => { rampParam(f.gain, eqEnabled ? eqGains[i] : 0); });
+    g.filters.forEach((f, i) => { rampParam(f.gain, eqLive() ? eqGains[i] : 0); });
   }
   function applyEqAll(){
     Object.values(graphs).forEach(applyEqToGraph);
@@ -25291,7 +25318,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     if (_prevTrack && _prevTrack !== t) try { ppTrackOvCapture(_prevTrack); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); }
     // Reset per-track extras, then restore anything saved for this track.
     abLoop = getSavedABLoop(t.dbId) || { a: null, b: null };
-    const savedBoost = getSavedTrackBoost(t.dbId);
+    const savedBoost = window.ppToolOff && window.ppToolOff('boost') ? null : getSavedTrackBoost(t.dbId);
     trackBoostOverrideActive = savedBoost != null;
     trackBoost = trackBoostOverrideActive ? savedBoost : 1;
 
@@ -27499,8 +27526,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
   function cutterFxLive(){
     return {
-      eq: eqEnabled ? eqGains.slice() : null,
-      eqActive: eqEnabled && eqGains.some(g => Math.abs(g) > 0.01),
+      eq: eqLive() ? eqGains.slice() : null,
+      eqActive: eqLive() && eqGains.some(g => Math.abs(g) > 0.01),
       gain: (trackBoostOverrideActive ? trackBoost : masterBoost) * rgFactor(),
       bass: bassBoost, reverb: reverbMix, filter: filterAmount, dist: distortionAmount,
       crush: bitcrushAmount, echo: echoMix, trem: tremoloAmount,
@@ -29637,7 +29664,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       ppCatalogCheck();
     };
     PPNative.setFxProvider(() => Object.assign({
-      eqOn: !!eqEnabled,
+      eqOn: !!eqLive(),
       eq: Array.from({ length: 10 }, (_, i) => +eqGains[i] || 0),
       gain: (trackBoostOverrideActive ? trackBoost : masterBoost) * ((typeof rgFactor === 'function' && +rgFactor()) || 1),
       bass: bassBoost, reverb: reverbMix, filter: filterAmount, distortion: distortionAmount,
@@ -31785,7 +31812,7 @@ async function ppMp4Chapters(blob){
     const tryIt = f => { try { f(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } };
     const label = (sel, fb) => { const b = document.querySelector(sel); return (b && b.textContent.trim()) || fb; };
     tryIt(() => {
-      c.eq = { on: !!eqEnabled, gains: eqGains.slice(), freqs: EQ_BANDS.map(b => b.freq),
+      c.eq = { on: !!eqLive(), gains: eqGains.slice(), freqs: EQ_BANDS.map(b => b.freq),
         presets: Object.keys(EQ_PRESETS).map(k => ({ id: k, label: label('[data-eq-preset="' + k + '"]', k), gains: EQ_PRESETS[k].slice() })) };
     });
     tryIt(() => {
@@ -32483,621 +32510,549 @@ async function ppMp4Chapters(blob){
 })();
 
   /* =====================================================================
-     Disc Clicker, small isolated side-game. Self-contained, its own
-     storage key, own class/id namespace (dc-*), no dependency on the
-     player's internal state.
+     Disc clicker: the rules of the game, with no page code, so tools/test_clicker.js can play it (the screen is
+     pp-clicker.js). Tapping and machines make grooves. On top of that:
+       in the groove   a tap while the mark on the turning disc passes the needle counts three times
+       heat            tapping on keeps multiplying taps, up to twice; it cools down when you stop
+       fever           a bar that fills by tapping; when full, a short time of far stronger taps and more production
+       golden notes    turn up now and then for a few seconds
+       gigs            short challenges that get harder, for as long as you like
+       goals           three at a time; a done one is replaced by the next
+       gold records    start over with everything stronger for good. Never happens by itself.
+     The save is the old one (grooves, generatorCounts, upgradesBought) with more fields, so old progress carries on.
   ===================================================================== */
-  (function(){
-    const SAVE_KEY = 'discClickerSaveV1';
+  window.PPClickCore = function(outside){
+  const GENERATORS = [
+    { id:'needle', icon:'needle', name:'Spare Needle',  baseCost:15,    ps:0.1  },
+    { id:'speaker', icon:'speaker', name:'Speaker',       baseCost:100,   ps:1    },
+    { id:'booth', icon:'booth', name:'DJ Booth',      baseCost:600,   ps:6    },
+    { id:'radio', icon:'radio', name:'Radio Station', baseCost:4000,  ps:35   },
+    { id:'label', icon:'tag', name:'Record Label',  baseCost:25000, ps:180  },
+    { id:'streaming', icon:'phones', name:'Streaming Platform',      baseCost:150000,    ps:1000    },
+    { id:'festival', icon:'tent', name:'Music Festival',          baseCost:900000,    ps:6000    },
+    { id:'chart', icon:'chart', name:'Global Chart Domination', baseCost:5500000,   ps:35000   },
+    { id:'tour', icon:'globe', name:'World Tour Empire',       baseCost:33000000,  ps:200000  },
+    { id:'monopoly', icon:'crown', name:'Music Industry Monopoly', baseCost:200000000, ps:1200000 },
+    { id:'metaverse', icon:'glasses', name:'Music Metaverse',          baseCost:1300000000,        ps:7500000        },
+    { id:'interstellar', icon:'sat', name:'Interstellar Broadcast',   baseCost:8500000000,        ps:48000000       },
+    { id:'galactic', icon:'galaxy', name:'Galactic Fanbase',         baseCost:55000000000,       ps:300000000      },
+    { id:'universal', icon:'burst', name:'Universal Anthem',         baseCost:350000000000,      ps:2000000000     },
+    { id:'multiverse', icon:'swirl', name:'Multiverse Tour',          baseCost:2200000000000,     ps:13000000000    },
+    { id:'cosmic', icon:'planet', name:'Cosmic Record Label',      baseCost:14000000000000,    ps:85000000000    },
+    { id:'timetravel', icon:'hour', name:'Time-Traveling DJ',        baseCost:90000000000000,    ps:550000000000   },
+    { id:'dimensional', icon:'wave', name:'Dimensional Soundwave',    baseCost:580000000000000,   ps:3500000000000  },
+    { id:'reality', icon:'orb', name:'Reality Remix Engine',     baseCost:3700000000000000,  ps:22000000000000 },
+    { id:'singularity', icon:'inf', name:'Infinite Groove Singularity', baseCost:24000000000000000, ps:145000000000000 },
+  ];
+  const CLICK_UPGRADES = [
+    { id:'cu1',  name:'Better Needle',    cost:50,          add:1     },
+    { id:'cu2',  name:'Vinyl Polish',     cost:300,         add:2     },
+    { id:'cu3',  name:'Amp Boost',        cost:1500,        add:5     },
+    { id:'cu4',  name:'Gold Cartridge',   cost:8000,        add:12    },
+    { id:'cu5',  name:'Turntable Tune-up',icon:'🎛️', cost:40000,       add:30    },
+    { id:'cu6',  name:'Diamond Stylus',   cost:200000,      add:75    },
+    { id:'cu7',  name:'Studio Monitor',   cost:1000000,     add:180   },
+    { id:'cu8',  name:'Mixing Console',   cost:5000000,     add:420   },
+    { id:'cu9',  name:'Mastering Suite',  cost:25000000,    add:1000  },
+    { id:'cu10', name:'Signature Series', cost:125000000,   add:2400  },
+    { id:'cu11', name:'Platinum Pressing',icon:'🥇', cost:600000000,   add:5500  },
+    { id:'cu12', name:'Legendary Groove', cost:3000000000,  add:13000 },
+  ];
 
-    const GENERATORS = [
-      { id:'needle',  name:'Spare Needle',  icon:'🪡', baseCost:15,    ps:0.1  },
-      { id:'speaker', name:'Speaker',       icon:'🔊', baseCost:100,   ps:1    },
-      { id:'booth',   name:'DJ Booth',      icon:'🎚️', baseCost:600,   ps:6    },
-      { id:'radio',   name:'Radio Station', icon:'📡', baseCost:4000,  ps:35   },
-      { id:'label',   name:'Record Label',  icon:'🏷️', baseCost:25000, ps:180  },
-      { id:'streaming', name:'Streaming Platform',      icon:'🎧', baseCost:150000,    ps:1000    },
-      { id:'festival',  name:'Music Festival',          icon:'🎪', baseCost:900000,    ps:6000    },
-      { id:'chart',     name:'Global Chart Domination', icon:'📊', baseCost:5500000,   ps:35000   },
-      { id:'tour',      name:'World Tour Empire',       icon:'🌍', baseCost:33000000,  ps:200000  },
-      { id:'monopoly',  name:'Music Industry Monopoly', icon:'👑', baseCost:200000000, ps:1200000 },
-      { id:'metaverse',    name:'Music Metaverse',          icon:'🕶️', baseCost:1300000000,        ps:7500000        },
-      { id:'interstellar', name:'Interstellar Broadcast',   icon:'🛰️', baseCost:8500000000,        ps:48000000       },
-      { id:'galactic',     name:'Galactic Fanbase',         icon:'🌌', baseCost:55000000000,       ps:300000000      },
-      { id:'universal',    name:'Universal Anthem',         icon:'🎇', baseCost:350000000000,      ps:2000000000     },
-      { id:'multiverse',   name:'Multiverse Tour',          icon:'🌀', baseCost:2200000000000,     ps:13000000000    },
-      { id:'cosmic',       name:'Cosmic Record Label',      icon:'🪐', baseCost:14000000000000,    ps:85000000000    },
-      { id:'timetravel',   name:'Time-Traveling DJ',        icon:'⏳', baseCost:90000000000000,    ps:550000000000   },
-      { id:'dimensional',  name:'Dimensional Soundwave',    icon:'🌈', baseCost:580000000000000,   ps:3500000000000  },
-      { id:'reality',      name:'Reality Remix Engine',     icon:'🔮', baseCost:3700000000000000,  ps:22000000000000 },
-      { id:'singularity',  name:'Infinite Groove Singularity', icon:'♾️', baseCost:24000000000000000, ps:145000000000000 },
+  // Per-generator multiplier upgrades: unlock once you own enough of that
+  // generator, then multiply that generator's individual output. Stacks
+  // multiplicatively with other tiers on the same generator.
+  const GEN_UPGRADES = [
+    { id:'gu-needle-1',  name:'Needle Calibration',  cost:500,      gen:'needle',  requires:10, mult:2 },
+    { id:'gu-needle-2',  name:'Needle Assembly Line',icon:'🏭', cost:5000,     gen:'needle',  requires:25, mult:2 },
+    { id:'gu-needle-3',  name:'Needle Automation',   cost:50000,    gen:'needle',  requires:50, mult:2 },
+    { id:'gu-speaker-1', name:'Speaker Tuning',      cost:3000,     gen:'speaker', requires:10, mult:2 },
+    { id:'gu-speaker-2', name:'Stadium Speakers',    cost:30000,    gen:'speaker', requires:25, mult:2 },
+    { id:'gu-speaker-3', name:'Arena Speakers',      cost:300000,   gen:'speaker', requires:50, mult:2 },
+    { id:'gu-booth-1',   name:'Booth Soundproofing', cost:18000,    gen:'booth',   requires:10, mult:2 },
+    { id:'gu-booth-2',   name:'Booth Network',       cost:180000,   gen:'booth',   requires:25, mult:2 },
+    { id:'gu-radio-1',   name:'Radio Syndication',   cost:120000,   gen:'radio',   requires:10, mult:2 },
+    { id:'gu-radio-2',   name:'Satellite Uplink',    cost:1200000,  gen:'radio',   requires:25, mult:2 },
+    { id:'gu-label-1',   name:'Label Marketing',     cost:750000,   gen:'label',   requires:10, mult:2 },
+    { id:'gu-label-2',   name:'Global Distribution', cost:7500000,  gen:'label',   requires:25, mult:2 },
+    { id:'gu-needle-4',  name:'Needle Precision Array',   cost:500000,     gen:'needle',  requires:100, mult:2 },
+    { id:'gu-needle-5',  name:'Needle AI Tracking',       cost:5000000,    gen:'needle',  requires:200, mult:2 },
+    { id:'gu-speaker-4', name:'Concert Hall Speakers',    cost:3000000,    gen:'speaker', requires:100, mult:2 },
+    { id:'gu-speaker-5', name:'Festival Sound System',    cost:30000000,   gen:'speaker', requires:200, mult:2 },
+    { id:'gu-booth-3',   name:'Booth Holographic Deck',   cost:1800000,    gen:'booth',   requires:50,  mult:2 },
+    { id:'gu-booth-4',   name:'Booth AI DJ',              cost:18000000,   gen:'booth',   requires:100, mult:2 },
+    { id:'gu-radio-3',   name:'Global Broadcast Network', cost:12000000,   gen:'radio',   requires:50,  mult:2 },
+    { id:'gu-radio-4',   name:'Interstellar Signal',      cost:120000000,  gen:'radio',   requires:100, mult:2 },
+    { id:'gu-label-3',   name:'Label Franchise',          cost:75000000,   gen:'label',   requires:50,  mult:2 },
+    { id:'gu-label-4',   name:'Label Empire',             cost:750000000,  gen:'label',   requires:100, mult:2 },
+  ];
+
+  // Global multipliers: apply on top of everything else, to either click
+  // power or total generator output.
+  const GLOBAL_UPGRADES = [
+    { id:'gl1', name:'Fan Mail',        cost:10000,       kind:'click', mult:1.5  },
+    { id:'gl2', name:'Radio Airplay',   cost:60000,       kind:'ps',    mult:1.25 },
+    { id:'gl3', name:'World Tour',      cost:300000,      kind:'click', mult:1.5  },
+    { id:'gl4', name:'Chart Topper',    cost:1500000,     kind:'ps',    mult:1.25 },
+    { id:'gl5', name:'Award Season',    cost:8000000,     kind:'click', mult:2    },
+    { id:'gl6', name:'Streaming Deal',  cost:40000000,    kind:'ps',    mult:1.5  },
+    { id:'gl7', name:'Hall of Fame',    cost:200000000,   kind:'click', mult:2    },
+    { id:'gl8', name:'Legacy Label',    cost:1000000000,  kind:'ps',    mult:2    },
+    { id:'gl9', name:'Greatest Hits',   cost:5000000000,  kind:'click', mult:2.5  },
+    { id:'gl10',name:'Music Icon',      cost:20000000000, kind:'ps',    mult:2.5  },
+  ];
+
+    const MILES = [25, 50, 100, 150, 200, 250, 300, 400, 500];   // each one owned makes that machine a quarter stronger
+    const GOLD0 = 1e8;   // earned in one run before the first gold record
+    const PERKS = [
+      { id:'start',  icon:'flag',  name:'Head start',   max:5, cost:n => 3 + n * 5,  text:n => 'New runs begin with ' + formatNum(startGrooves(n)) + ' grooves' },
+      { id:'steady', icon:'needle',name:'Steady hand',  max:4, cost:n => 3 + n * 6,  text:n => 'The mark is ' + n * 20 + '% wider' },
+      { id:'fever',  icon:'flame', name:'Long fever',   max:5, cost:n => 4 + n * 6,  text:n => 'Fever lasts ' + n * 2 + ' seconds longer' },
+      { id:'luck',   icon:'note',  name:'Golden ear',   max:5, cost:n => 4 + n * 7,  text:n => 'Golden notes come ' + n * 12 + '% sooner' },
+      { id:'night',  icon:'moon',  name:'Night shift',  max:5, cost:n => 5 + n * 8,  text:n => 'Machines earn ' + (10 + n * 10) + '% while you are away' },
+      { id:'auto',   icon:'hand',  name:'Auto-DJ',      max:5, cost:n => 8 + n * 12, text:n => n + (n === 1 ? ' tap' : ' taps') + ' a second by itself, while open' }
     ];
-    const CLICK_UPGRADES = [
-      { id:'cu1',  name:'Better Needle',    icon:'✨', cost:50,          add:1     },
-      { id:'cu2',  name:'Vinyl Polish',     icon:'🧴', cost:300,         add:2     },
-      { id:'cu3',  name:'Amp Boost',        icon:'📢', cost:1500,        add:5     },
-      { id:'cu4',  name:'Gold Cartridge',   icon:'🏆', cost:8000,        add:12    },
-      { id:'cu5',  name:'Turntable Tune-up',icon:'🎛️', cost:40000,       add:30    },
-      { id:'cu6',  name:'Diamond Stylus',   icon:'💎', cost:200000,      add:75    },
-      { id:'cu7',  name:'Studio Monitor',   icon:'🎧', cost:1000000,     add:180   },
-      { id:'cu8',  name:'Mixing Console',   icon:'🎚️', cost:5000000,     add:420   },
-      { id:'cu9',  name:'Mastering Suite',  icon:'🎼', cost:25000000,    add:1000  },
-      { id:'cu10', name:'Signature Series', icon:'✒️', cost:125000000,   add:2400  },
-      { id:'cu11', name:'Platinum Pressing',icon:'🥇', cost:600000000,   add:5500  },
-      { id:'cu12', name:'Legendary Groove', icon:'🌟', cost:3000000000,  add:13000 },
+    const VENUES = ['Garage', 'School hall', 'Café', 'Small club', 'Rooftop', 'Beach bar', 'Big club', 'Theatre', 'Arena', 'Stadium', 'Festival', 'Main stage'];
+    const GOALS = [
+      { id:'taps',   unit:n => 'Tap the disc ' + n + ' times',             n:l => Math.min(600, 80 + l * 20) },
+      { id:'groove', unit:n => 'Hit the mark ' + n + ' times',             n:l => Math.min(80, 10 + l * 3) },
+      { id:'gigs',   unit:n => 'Win ' + n + (n > 1 ? ' gigs' : ' gig'),     n:l => Math.min(5, 1 + Math.floor(l / 4)) },
+      { id:'fevers', unit:n => 'Start ' + n + (n > 1 ? ' fevers' : ' fever'), n:l => Math.min(6, 1 + Math.floor(l / 3)) },
+      { id:'buys',   unit:n => 'Buy ' + n + ' machines',                   n:l => Math.min(60, 8 + l * 3) },
+      { id:'notes',  unit:n => 'Catch ' + n + (n > 1 ? ' golden notes' : ' golden note'), n:l => Math.min(5, 1 + Math.floor(l / 4)) }
+    ];
+    const SHELF = [
+      ['First hundred', 'Tap 100 times', s => s.stats.taps, 100], ['Sore finger', 'Tap 5,000 times', s => s.stats.taps, 5000], ['Tireless', 'Tap 50,000 times', s => s.stats.taps, 50000],
+      ['Good timing', 'Hit the mark 100 times', s => s.stats.groove, 100], ['Human metronome', 'Hit the mark 2,000 times', s => s.stats.groove, 2000],
+      ['Opening act', 'Win 3 gigs', s => s.stats.gigs, 3], ['Headliner', 'Win 25 gigs', s => s.stats.gigs, 25], ['Residency', 'Win 100 gigs', s => s.stats.gigs, 100],
+      ['It’s catching', 'Start 10 fevers', s => s.stats.fevers, 10], ['Fever dream', 'Start 100 fevers', s => s.stats.fevers, 100],
+      ['Golden touch', 'Catch 10 golden notes', s => s.stats.notes, 10], ['Collector', 'Own 100 machines', s => machines(s), 100], ['Warehouse', 'Own 1,000 machines', s => machines(s), 1000],
+      ['Gone gold', 'Press your first gold records', s => s.pressings, 1], ['Discography', 'Press gold records 10 times', s => s.pressings, 10], ['To do: done', 'Finish 30 goals', s => s.goalsDone, 30]
     ];
 
-    // Per-generator multiplier upgrades: unlock once you own enough of that
-    // generator, then multiply that generator's individual output. Stacks
-    // multiplicatively with other tiers on the same generator.
-    const GEN_UPGRADES = [
-      { id:'gu-needle-1',  name:'Needle Calibration',  icon:'🔧', cost:500,      gen:'needle',  requires:10, mult:2 },
-      { id:'gu-needle-2',  name:'Needle Assembly Line',icon:'🏭', cost:5000,     gen:'needle',  requires:25, mult:2 },
-      { id:'gu-needle-3',  name:'Needle Automation',   icon:'🤖', cost:50000,    gen:'needle',  requires:50, mult:2 },
-      { id:'gu-speaker-1', name:'Speaker Tuning',      icon:'🎼', cost:3000,     gen:'speaker', requires:10, mult:2 },
-      { id:'gu-speaker-2', name:'Stadium Speakers',    icon:'🏟️', cost:30000,    gen:'speaker', requires:25, mult:2 },
-      { id:'gu-speaker-3', name:'Arena Speakers',      icon:'🎪', cost:300000,   gen:'speaker', requires:50, mult:2 },
-      { id:'gu-booth-1',   name:'Booth Soundproofing', icon:'🧱', cost:18000,    gen:'booth',   requires:10, mult:2 },
-      { id:'gu-booth-2',   name:'Booth Network',       icon:'🌐', cost:180000,   gen:'booth',   requires:25, mult:2 },
-      { id:'gu-radio-1',   name:'Radio Syndication',   icon:'📶', cost:120000,   gen:'radio',   requires:10, mult:2 },
-      { id:'gu-radio-2',   name:'Satellite Uplink',    icon:'🛰️', cost:1200000,  gen:'radio',   requires:25, mult:2 },
-      { id:'gu-label-1',   name:'Label Marketing',     icon:'📣', cost:750000,   gen:'label',   requires:10, mult:2 },
-      { id:'gu-label-2',   name:'Global Distribution', icon:'🌍', cost:7500000,  gen:'label',   requires:25, mult:2 },
-      { id:'gu-needle-4',  name:'Needle Precision Array',   icon:'🎯', cost:500000,     gen:'needle',  requires:100, mult:2 },
-      { id:'gu-needle-5',  name:'Needle AI Tracking',       icon:'🧠', cost:5000000,    gen:'needle',  requires:200, mult:2 },
-      { id:'gu-speaker-4', name:'Concert Hall Speakers',    icon:'🏛️', cost:3000000,    gen:'speaker', requires:100, mult:2 },
-      { id:'gu-speaker-5', name:'Festival Sound System',    icon:'🎆', cost:30000000,   gen:'speaker', requires:200, mult:2 },
-      { id:'gu-booth-3',   name:'Booth Holographic Deck',   icon:'🌀', cost:1800000,    gen:'booth',   requires:50,  mult:2 },
-      { id:'gu-booth-4',   name:'Booth AI DJ',              icon:'🤖', cost:18000000,   gen:'booth',   requires:100, mult:2 },
-      { id:'gu-radio-3',   name:'Global Broadcast Network', icon:'🌐', cost:12000000,   gen:'radio',   requires:50,  mult:2 },
-      { id:'gu-radio-4',   name:'Interstellar Signal',      icon:'🛸', cost:120000000,  gen:'radio',   requires:100, mult:2 },
-      { id:'gu-label-3',   name:'Label Franchise',          icon:'🏢', cost:75000000,   gen:'label',   requires:50,  mult:2 },
-      { id:'gu-label-4',   name:'Label Empire',             icon:'👑', cost:750000000,  gen:'label',   requires:100, mult:2 },
-    ];
-
-    // Global multipliers: apply on top of everything else, to either click
-    // power or total generator output.
-    const GLOBAL_UPGRADES = [
-      { id:'gl1', name:'Fan Mail',        icon:'💌', cost:10000,       kind:'click', mult:1.5  },
-      { id:'gl2', name:'Radio Airplay',   icon:'📻', cost:60000,       kind:'ps',    mult:1.25 },
-      { id:'gl3', name:'World Tour',      icon:'🌎', cost:300000,      kind:'click', mult:1.5  },
-      { id:'gl4', name:'Chart Topper',    icon:'📈', cost:1500000,     kind:'ps',    mult:1.25 },
-      { id:'gl5', name:'Award Season',    icon:'🏅', cost:8000000,     kind:'click', mult:2    },
-      { id:'gl6', name:'Streaming Deal',  icon:'💽', cost:40000000,    kind:'ps',    mult:1.5  },
-      { id:'gl7', name:'Hall of Fame',    icon:'🎖️', cost:200000000,   kind:'click', mult:2    },
-      { id:'gl8', name:'Legacy Label',    icon:'🏛️', cost:1000000000,  kind:'ps',    mult:2    },
-      { id:'gl9', name:'Greatest Hits',   icon:'💿', cost:5000000000,  kind:'click', mult:2.5  },
-      { id:'gl10',name:'Music Icon',      icon:'👑', cost:20000000000, kind:'ps',    mult:2.5  },
-    ];
-
-    let state = {
-      grooves: 0,
-      generatorCounts: {},
-      upgradesBought: {},
-    };
-
-    function loadState(){
-      try {
-        const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
-        if (saved && typeof saved === 'object'){
-          state.grooves = typeof saved.grooves === 'number' ? saved.grooves : 0;
-          state.generatorCounts = saved.generatorCounts || {};
-          state.upgradesBought = saved.upgradesBought || {};
-        }
-      } catch(e){globalThis.ppCaught&&ppCaught(e); /* ignore */ }
+    function fresh(){
+      return { grooves:0, generatorCounts:{}, upgradesBought:{}, v:2, run:0, gold:0, goldEver:0, pressings:0, perks:{}, gig:1, goals:[], goalsDone:0, last:0,
+        stats:{ taps:0, groove:0, gigs:0, fevers:0, notes:0, buys:0 }, shelf:{} };
     }
-    function saveState(){
-      try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch(e){globalThis.ppCaught&&ppCaught(e); /* storage full */ }
-    }
+    let s = fresh();
+    // what is only true right now, and not saved
+    const now = { t:0, heat:0, charge:0, fever:0, rush:0, hands:0, note:0, nextNote:30, lastTap:-9, lastTurn:-1, gig:null, autoT:0 };
 
-    // Press Play Playground charms, the album and the Groove Storm scale click power and production.
-    const pgMult = k => { try { return (window.PPPlayground && window.PPPlayground.mult) ? window.PPPlayground.mult(k) : 1; } catch(e){globalThis.ppCaught&&ppCaught(e); return 1; } };
-    function generatorCost(gen){
-      const owned = state.generatorCounts[gen.id] || 0;
-      return Math.round(gen.baseCost * Math.pow(1.15, owned));
+    const num = (v, d) => typeof v === 'number' && isFinite(v) && v >= 0 ? v : d;
+    function load(o){
+      s = fresh(); if (!o || typeof o !== 'object') return;
+      s.grooves = num(o.grooves, 0);
+      ['generatorCounts', 'upgradesBought', 'perks', 'shelf'].forEach(k => { if (o[k] && typeof o[k] === 'object') s[k] = o[k]; });
+      ['gold', 'goldEver', 'pressings', 'goalsDone', 'last'].forEach(k => { s[k] = num(o[k], 0); });
+      s.gig = Math.max(1, num(o.gig, 1));
+      if (o.stats) Object.keys(s.stats).forEach(k => { s.stats[k] = num(o.stats[k], 0); });
+      if (Array.isArray(o.goals)) s.goals = o.goals.filter(g => g && GOALS.some(d => d.id === g.id) && g.n > 0).slice(0, 3);
+      // A save from the old game has no count of what was earned: everything in hand and everything spent counts.
+      s.run = typeof o.run === 'number' ? num(o.run, 0) : worth();
+      fillGoals();
     }
-    // Click power and total production are derived on the fly from which
-    // upgrades are owned (rather than stored/mutated directly), so
-    // multiplier upgrades stack correctly regardless of purchase order.
+    function worth(){
+      let w = s.grooves;
+      GENERATORS.forEach(g => { const n = num(s.generatorCounts[g.id], 0); if (n) w += g.baseCost * (Math.pow(1.15, n) - 1) / 0.15; });
+      [CLICK_UPGRADES, GEN_UPGRADES, GLOBAL_UPGRADES].forEach(l => l.forEach(u => { if (s.upgradesBought[u.id]) w += u.cost; }));
+      return w;
+    }
+    function machines(st){ return Object.keys(st.generatorCounts).reduce((a, k) => a + num(st.generatorCounts[k], 0), 0); }
+    const owned = id => num(s.generatorCounts[id], 0), perk = id => num(s.perks[id], 0);
+    const startGrooves = n => n ? 100 * Math.pow(12, n) : 0;
+
+    function earn(n){ if (!(n > 0) || !isFinite(n)) return; s.grooves += n; s.run += n; }
+    // Every gold record ever pressed: 4% on everything. Every trophy: 2%.
+    function forever(){ return (1 + s.goldEver * 0.04) * (1 + Object.keys(s.shelf).length * 0.02); }
+
+    // The price of n more of a machine, and how many the grooves in hand can buy.
+    function cost(gen, n){ const o = owned(gen.id); n = n || 1; let c = 0; for (let i = 0; i < n; i++) c += Math.round(gen.baseCost * Math.pow(1.15, o + i)); return c; }
+    function canBuy(gen){ let n = 0, left = s.grooves, o = owned(gen.id); for (; n < 500; n++){ const c = Math.round(gen.baseCost * Math.pow(1.15, o + n)); if (c > left) break; left -= c; } return n; }
+    function miles(n){ let m = 1; for (let i = 0; i < MILES.length && n >= MILES[i]; i++) m *= 1.25; return m; }
+    function nextMile(n){ return MILES.find(x => x > n) || 0; }
+
+    // Tap strength and production are worked out from what is owned, so the order things were bought in never matters.
     function clickPower(){
-      let power = 1 + CLICK_UPGRADES.reduce((sum, u) => sum + (state.upgradesBought[u.id] ? u.add : 0), 0);
-      GLOBAL_UPGRADES.forEach(u => {
-        if (u.kind === 'click' && state.upgradesBought[u.id]) power *= u.mult;
-      });
-      return power * pgMult('click');
+      let p = 1 + CLICK_UPGRADES.reduce((a, u) => a + (s.upgradesBought[u.id] ? u.add : 0), 0);
+      GLOBAL_UPGRADES.forEach(u => { if (u.kind === 'click' && s.upgradesBought[u.id]) p *= u.mult; });
+      return (p + basePs() * 0.003) * forever() * outside('click');   // and a little of a second's production, so taps never stop mattering
     }
-    function totalPs(){
-      let sum = GENERATORS.reduce((total, gen) => {
-        const owned = state.generatorCounts[gen.id] || 0;
-        let mult = 1;
-        GEN_UPGRADES.forEach(u => {
-          if (u.gen === gen.id && state.upgradesBought[u.id]) mult *= u.mult;
-        });
-        return total + owned * gen.ps * mult;
-      }, 0);
-      GLOBAL_UPGRADES.forEach(u => {
-        if (u.kind === 'ps' && state.upgradesBought[u.id]) sum *= u.mult;
-      });
-      return sum * pgMult('ps');
+    function genPs(gen){ let m = 1; GEN_UPGRADES.forEach(u => { if (u.gen === gen.id && s.upgradesBought[u.id]) m *= u.mult; }); return gen.ps * m * miles(owned(gen.id)); }
+    function allPs(){ let m = 1; GLOBAL_UPGRADES.forEach(u => { if (u.kind === 'ps' && s.upgradesBought[u.id]) m *= u.mult; }); return m; }
+    function basePs(){ return GENERATORS.reduce((a, g) => a + owned(g.id) * genPs(g), 0) * allPs(); }
+    function steadyPs(){ return basePs() * forever() * outside('ps'); }
+    function totalPs(){ return steadyPs() * (now.fever > 0 ? 1.5 : 1) * (now.rush > 0 ? 3 : 1); }
+    const heatMult = () => 1 + now.heat / 100;   // 1 to 2
+    const tapMult = () => heatMult() * (now.fever > 0 ? 3 : 1) * (now.hands > 0 ? 5 : 1);
+
+    // ---------- tapping ----------
+    // turn: how far the disc has turned (whole turns count up). The mark passes the needle at every whole turn.
+    const markWidth = () => 0.085 * (1 + perk('steady') * 0.2);
+    function onMark(turn){ const f = turn - Math.floor(turn); return f < markWidth() || f > 1 - markWidth(); }
+    function tap(turn){
+      const which = Math.round(turn), hit = onMark(turn) && which !== now.lastTurn;
+      if (hit) now.lastTurn = which;
+      const got = clickPower() * tapMult() * (hit ? 3 : 1);
+      earn(got); now.lastTap = now.t;
+      now.heat = Math.min(100, now.heat + (hit ? 7 : 2.5));
+      if (now.fever <= 0) now.charge = Math.min(100, now.charge + (hit ? 2 : 0.35));
+      count('taps', 1); if (hit) count('groove', 1);
+      const g = now.gig;
+      if (g){ if (g.kind === 'taps') g.have++; else if (g.kind === 'groove') g.have = Math.max(0, g.have + (hit ? 1 : -0.5)); else g.have = Math.min(100, g.have + (hit ? 9 : 2.2)); }
+      return { got, hit };
     }
+    function startFever(){ if (now.charge < 100 || now.fever > 0) return false; now.charge = 0; now.fever = 10 + perk('fever') * 2; count('fevers', 1); return true; }
+
+    // ---------- golden notes ----------
+    const noteGap = () => (45 + Math.random() * 50) / (1 + perk('luck') * 0.12);
+    function catchNote(r){
+      if (now.note <= 0) return ''; now.note = 0; now.nextNote = noteGap(); count('notes', 1);
+      r = r === undefined ? Math.random() : r;
+      if (r < 0.45){ const g = Math.max(clickPower() * 40, steadyPs() * 40); earn(g); return '+' + formatNum(g) + ' grooves'; }
+      if (r < 0.75){ now.rush = 20; return 'Machines ×3 for 20 seconds'; }
+      if (r < 0.95){ now.hands = 12; return 'Taps ×5 for 12 seconds'; }
+      if (now.fever <= 0) now.charge = 100; return 'The fever bar is full';
+    }
+
+    // ---------- gigs ----------
+    const KINDS = ['crowd', 'groove', 'taps'];
+    // round: how long one turn of the disc takes, in seconds
+    function gigInfo(round){
+      const l = s.gig, kind = KINDS[(l - 1) % 3], time = 20, turns = time / (round || 2);
+      const need = kind === 'taps' ? Math.min(150, 50 + l * 3) : kind === 'groove' ? Math.max(3, Math.floor(turns * Math.min(0.8, 0.45 + l * 0.012))) : 0;
+      return { level:l, kind, time, need, drain: 9 + Math.min(9, l * 0.35), venue: VENUES[Math.min(VENUES.length - 1, Math.floor((l - 1) / 3))],
+        text: kind === 'taps' ? 'Tap ' + need + ' times in ' + time + ' seconds' : kind === 'groove' ? 'Hit the mark ' + need + ' times. Misses cost half a hit' : 'Keep the crowd going for ' + time + ' seconds',
+        pay: Math.max(clickPower() * 40, steadyPs() * 25) * Math.min(3, 1 + l * 0.05), gold: l % 10 === 0 ? 1 : 0 };
+    }
+    function startGig(round){ if (now.gig) return; const g = gigInfo(round); now.gig = Object.assign(g, { left:g.time, have: g.kind === 'crowd' ? 50 : 0 }); }
+    function endGig(won){
+      const g = now.gig; now.gig = null; if (!won) return { won:false };
+      earn(g.pay); if (g.gold){ s.gold += g.gold; s.goldEver += g.gold; }
+      s.gig++; count('gigs', 1); return { won:true, pay:g.pay, gold:g.gold };
+    }
+
+    // ---------- goals and trophies ----------
+    function fillGoals(){
+      while (s.goals.length < 3){
+        const free = GOALS.filter(d => !s.goals.some(g => g.id === d.id)), d = free[Math.floor(Math.random() * free.length)];
+        s.goals.push({ id:d.id, n:d.n(Math.floor(s.goalsDone / 2)), have:0 });
+      }
+    }
+    function count(id, n){ s.stats[id] += n; s.goals.forEach(g => { if (g.id === id) g.have = Math.min(g.n, g.have + n); }); }
+    const goalText = g => GOALS.find(d => d.id === g.id).unit(g.n), goalPay = () => Math.max(clickPower() * 40, steadyPs() * 40);
+    function claimGoal(id){
+      const i = s.goals.findIndex(g => g.id === id); if (i < 0 || s.goals[i].have < s.goals[i].n) return 0;
+      const p = goalPay(); earn(p); s.goals.splice(i, 1); s.goalsDone++; fillGoals(); return p;
+    }
+    function newTrophies(){ const out = []; SHELF.forEach(t => { if (!s.shelf[t[0]] && t[2](s) >= t[3]){ s.shelf[t[0]] = 1; out.push(t[0]); } }); return out; }
+
+    // ---------- buying ----------
+    function buyGen(gen, n){ const c = cost(gen, n); if (!(n > 0) || s.grooves < c) return false; s.grooves -= c; s.generatorCounts[gen.id] = owned(gen.id) + n; count('buys', n); return true; }
+    function buyUp(u){ if (s.upgradesBought[u.id] || s.grooves < u.cost || locked(u)) return false; s.grooves -= u.cost; s.upgradesBought[u.id] = true; return true; }
+    const locked = u => !!u.gen && owned(u.gen) < u.requires;
+    function buyPerk(p){ const n = perk(p.id), c = p.cost(n); if (n >= p.max || s.gold < c) return false; s.gold -= c; s.perks[p.id] = n + 1; return true; }
+
+    // ---------- gold records: starting over, stronger ----------
+    const goldFor = () => s.run < GOLD0 ? 0 : Math.floor(Math.pow(s.run / GOLD0, 0.2) * 3);
+    const nextGoldAt = () => Math.max(GOLD0, Math.pow((goldFor() + 1) / 3, 5) * GOLD0);
+    function press(){
+      const n = goldFor(); if (n < 1) return 0;
+      s.gold += n; s.goldEver += n; s.pressings++; s.grooves = startGrooves(perk('start')); s.run = 0; s.generatorCounts = {}; s.upgradesBought = {};
+      Object.assign(now, { heat:0, charge:0, fever:0, rush:0, hands:0, gig:null });
+      return n;
+    }
+
+    // ---------- time ----------
+    // dt in seconds; open: the game is on screen. Returns what happened, for the screen to show.
+    function tick(dt, open){
+      const ev = {}; now.t += dt; earn(totalPs() * dt);
+      if (!open) return ev;
+      ['fever', 'rush', 'hands'].forEach(k => { if (now[k] > 0) now[k] = Math.max(0, now[k] - dt); });
+      if (now.t - now.lastTap > 1.2) now.heat = Math.max(0, now.heat - 14 * dt);
+      if (now.note > 0){ now.note -= dt; if (now.note <= 0) now.nextNote = noteGap(); }
+      else if ((now.nextNote -= dt) <= 0) now.note = 9;
+      if (perk('auto')) earn(clickPower() * perk('auto') * dt);
+      const g = now.gig;
+      if (g){
+        g.left -= dt; if (g.kind === 'crowd') g.have -= g.drain * dt;
+        if (g.kind === 'crowd' ? g.have <= 0 : false) ev.gig = endGig(false);
+        else if (g.kind !== 'crowd' && g.have >= g.need) ev.gig = endGig(true);
+        else if (g.left <= 0) ev.gig = endGig(g.kind === 'crowd');
+      }
+      return ev;
+    }
+    // What the machines made while nobody was looking (seconds away): a tenth of normal, at most 8 hours, more with Night shift.
+    function away(sec){ if (!(sec > 60)) return 0; const n = steadyPs() * Math.min(sec, 8 * 3600) * (0.1 + perk('night') * 0.1); earn(n); return n; }
+
     function formatNum(n){
       if (n < 1000) return (Math.round(n * 10) / 10).toString();
-      if (n < 1e6) return (n/1e3).toFixed(n < 1e4 ? 2 : 1) + 'K';
-      if (n < 1e9) return (n/1e6).toFixed(2) + 'M';
-      if (n < 1e12) return (n/1e9).toFixed(2) + 'B';
-      if (n < 1e15) return (n/1e12).toFixed(2) + 'T';
-      if (n < 1e18) return (n/1e15).toFixed(2) + 'Qa';
-      return (n/1e18).toFixed(2) + 'Qi';
+      const u = ['K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc']; let i = -1; while (n >= 1000 && i < u.length - 1){ n /= 1000; i++; }
+      return n >= 1e6 ? n.toExponential(2) : n.toFixed(n < 10 || i > 0 ? 2 : 1) + u[i];
     }
+    fillGoals();
+    return { GENERATORS, CLICK_UPGRADES, GEN_UPGRADES, GLOBAL_UPGRADES, PERKS, SHELF, get s(){ return s; }, now, load, earn, owned, perk, cost, canBuy, nextMile, genPs, allPs, clickPower, steadyPs, totalPs, forever, heatMult, tapMult,
+      markWidth, tap, startFever, catchNote, gigInfo, startGig, endGig, goalText, goalPay, claimGoal, newTrophies, buyGen, buyUp, locked, buyPerk, goldFor, nextGoldAt, startGrooves, press, tick, away, formatNum };
+  };
+  /* =====================================================================
+     Disc clicker: its sheet over the player (the rules are pp-clicker-core.js). Opened by its button in the player's menu,
+     the quick bar, a button widget or Settings > Features; the old tab at the side of the screen is a choice in Settings.
+     Rows are made once and then only changed, so a long game stays light. Nothing runs while it is closed, unless
+     "Keep earning grooves in background" is on; what the machines made meanwhile is added when it opens.
+  ===================================================================== */
+  (function(){
+    const SAVE_KEY = 'discClickerSaveV1', BG_KEY = 'discClickerBackgroundEarnV1', TAB_KEY = 'ppClickerTabV1', TURN = 2000;
+    const mult = k => { try { return window.PPPlayground && window.PPPlayground.mult ? window.PPPlayground.mult(k) : 1; } catch(e){globalThis.ppCaught&&ppCaught(e); return 1; } };
+    const C = window.PPClickCore(mult), now = C.now, fmt = C.formatNum;
+    // messages show just above the sheet while it is open (the app's own would be behind it)
+    function say(t){
+      const m = document.getElementById('dc-msg'); if (!m || !isOpen()){ if (window.ppToast) window.ppToast(t); return; }
+      const p = document.createElement('p'); p.textContent = t; m.appendChild(p); while (m.children.length > 2) m.firstChild.remove(); setTimeout(() => p.remove(), 3200);
+    }
+    const buzz = n => { try { if (navigator.vibrate) navigator.vibrate(n); } catch(e){globalThis.ppCaught&&ppCaught(e);} };
+    const read = k => { try { return localStorage.getItem(k); } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } }, write = (k, v) => { try { localStorage.setItem(k, v); } catch(e){globalThis.ppCaught&&ppCaught(e);} };
+    const feature = () => !window.ppExtra || window.ppExtra('clicker');
+    try { C.load(JSON.parse(read(SAVE_KEY) || 'null')); } catch(e){globalThis.ppCaught&&ppCaught(e); C.load(null); }
+    let dirty = false;
+    function save(){ dirty = false; C.s.last = Date.now(); write(SAVE_KEY, JSON.stringify(C.s)); }
 
-    // ---------- Build DOM ----------
-    const root = document.createElement('div');
-    root.id = 'dc-widget';
-    root.innerHTML = `
-      <div id="dc-panel">
-        <div id="dc-header">
-          <span id="dc-title">🎵 Disc Clicker</span>
+    const P = {
+      needle:'<path d="M12 3v12M9.500 15h5L12 21z"/>', speaker:'<rect x="6" y="3" width="12" height="18" rx="2.500"/><circle cx="12" cy="14.500" r="3.200"/><path d="M12 7h.01"/>', booth:'<circle cx="8" cy="13" r="4.500"/><path d="M16 5v14M20 5v14M14.500 10h3M18.500 14h3"/>',
+      radio:'<path d="M12 12v9M8.500 21h7"/><circle cx="12" cy="10" r="1.500"/><path d="M8 14a6 6 0 010-8M16 6a6 6 0 010 8M5 16.500a10 10 0 010-13M19 3.500a10 10 0 010 13"/>', tag:'<path d="M3 12V4a1 1 0 011-1h8l9 9-9 9z"/><path d="M7.500 7.500h.01"/>', phones:'<path d="M4 15v-3a8 8 0 0116 0v3"/><rect x="3" y="14" width="4.500" height="7" rx="2"/><rect x="16.500" y="14" width="4.500" height="7" rx="2"/>',
+      tent:'<path d="M12 4L3 20h18zM12 11l-4 9M12 11l4 9M12 4V2"/>', chart:'<path d="M4 20V11M10 20V5M16 20v-6M22 20H2M16 8l4-4M17 4h3v3"/>', globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.500 5 12.500 0 18M12 3c-5 5.500-5 12.500 0 18"/>', crown:'<path d="M3 18h18M4 15L3 6l5 4 4-6 4 6 5-4-1 9z"/>',
+      glasses:'<path d="M3 9h18v5a3 3 0 01-3 3h-2.500L12 14l-3.500 3H6a3 3 0 01-3-3z"/>', sat:'<path d="M9 9l6 6M7 3l4 4-4 4-4-4zM17 13l4 4-4 4-4-4z"/><path d="M4 16a4 4 0 004 4"/>', galaxy:'<ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-25 12 12)"/><circle cx="12" cy="12" r="2.500"/>', burst:'<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3"/>',
+      swirl:'<path d="M12 12a2 2 0 11-2 2 5 5 0 115 5 8 8 0 01-8-8 9 9 0 019-8"/>', planet:'<circle cx="12" cy="12" r="5"/><path d="M7.500 14.500C3 17 2 19 3 19.500c2 1 8-2 12-5.500s6.500-8 5.500-9.500c-.6-.8-3 0-5.500 2"/>', hour:'<path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/>', wave:'<path d="M2 12c2-8 4-8 6 0s4 8 6 0 4-8 8 0"/>',
+      orb:'<circle cx="12" cy="10" r="7"/><path d="M7 20h10M9 6.500A4 4 0 0112 5"/>', inf:'<path d="M12 12c-2-3-4-4.500-6-4.500a4.500 4.500 0 000 9c2 0 4-1.500 6-4.500s4-4.500 6-4.500a4.500 4.500 0 010 9c-2 0-4-1.500-6-4.500z"/>',
+      hand:'<path d="M9 11V5a1.500 1.500 0 013 0v5M12 10V8.500a1.500 1.500 0 013 0V11M15 11v-1a1.500 1.500 0 013 0v5a6 6 0 01-6 6h-.5a6 6 0 01-4.800-2.500L4 14a1.500 1.500 0 012.500-1.500L9 15v-4"/>', gear:'<circle cx="12" cy="12" r="3.200"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200"/>', all:'<path d="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/>',
+      flag:'<path d="M5 21V4h12l-2.500 4L17 12H5"/>', flame:'<path d="M12 21a6.500 6.500 0 006.500-6.500c0-5-5-6-4.500-11.500-4 2-5 5-4.500 8-1.500 0-2-1.500-2-2.500-1.500 2-2 4-2 6A6.500 6.500 0 0012 21z"/>', note:'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>', moon:'<path d="M20 14A8.500 8.500 0 0110 4a8.500 8.500 0 1010 10z"/>',
+      disc:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>', check:'<path d="M4 12l5 5L20 6"/>', cup:'<path d="M7 4h10v6a5 5 0 01-10 0zM7 6H4c0 3 1 5 3 5M17 6h3c0 3-1 5-3 5M12 15v4M8 20h8"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>'
+    };
+    const svg = (k, s) => `<svg viewBox="0 0 24 24" width="${s || 22}" height="${s || 22}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k] || P.disc}</svg>`;
+
+    // ---------- the sheet ----------
+    const tabWrap = document.createElement('div'); tabWrap.id = 'dc-widget';
+    tabWrap.innerHTML = `<button id="dc-tab" type="button" aria-label="Open the disc clicker">${svg('disc', 16)}</button>`;
+    const sheet = document.createElement('div'); sheet.id = 'dc-sheet'; sheet.hidden = true;
+    sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Disc clicker');
+    const TABS = [['make', 'Machines'], ['up', 'Upgrades'], ['gig', 'Gigs'], ['rec', 'Records']];
+    sheet.innerHTML = `
+      <div id="dc-msg" role="status"></div>
+      <div class="dc-grab" aria-hidden="true"><i></i></div>
+      <button type="button" class="dc-x" aria-label="Close">${svg('x', 20)}</button>
+      <div class="dc-top">
+        <button type="button" id="dc-disc" aria-label="Tap the disc"><span class="dc-rec"><i></i></span><b class="dc-pin"></b></button>
+        <div class="dc-sum">
+          <div class="dc-n" id="dc-groove-count"></div>
+          <div class="dc-ps"></div>
+          <div class="dc-heat"><i></i></div>
+          <div class="dc-tp"></div>
         </div>
-        <div id="dc-stats">
-          <div id="dc-groove-count">0 grooves</div>
-          <div id="dc-ps">0 / sec</div>
-        </div>
-        <div id="dc-disc-wrap">
-          <button id="dc-disc" aria-label="Click the disc" type="button">
-            <svg viewBox="0 0 120 120" width="100" height="100">
-              <circle cx="60" cy="60" r="58" fill="url(#dc-grad)" stroke="var(--line)" stroke-width="1"/>
-              <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="1"/>
-              <circle cx="60" cy="60" r="38" fill="none" stroke="rgba(0,0,0,0.3)" stroke-width="1"/>
-              <circle cx="60" cy="60" r="28" fill="none" stroke="rgba(0,0,0,0.25)" stroke-width="1"/>
-              <circle cx="60" cy="60" r="16" fill="var(--bg-elev)" stroke="var(--line)" stroke-width="1"/>
-              <circle cx="60" cy="60" r="4" fill="var(--accent)"/>
-              <defs>
-                <radialGradient id="dc-grad" cx="50%" cy="50%" r="70%">
-                  <stop offset="0%" stop-color="#2a2b31"/>
-                  <stop offset="100%" stop-color="#111116"/>
-                </radialGradient>
-              </defs>
-            </svg>
-          </button>
-          <div id="dc-click-power">+<span id="dc-click-power-val">1</span> per click</div>
-        </div>
-        <div id="dc-shop">
-          <div class="dc-shop-section">
-            <div class="dc-shop-label">Click upgrades</div>
-            <div id="dc-click-upgrades"></div>
-          </div>
-          <div class="dc-shop-section">
-            <div class="dc-shop-label">Generators</div>
-            <div id="dc-generators"></div>
-          </div>
-          <div class="dc-shop-section">
-            <div class="dc-shop-label">Generator upgrades</div>
-            <div id="dc-gen-upgrades"></div>
-          </div>
-          <div class="dc-shop-section">
-            <div class="dc-shop-label">Global upgrades</div>
-            <div id="dc-global-upgrades"></div>
-          </div>
-        </div>
+        <button type="button" class="dc-note" hidden aria-label="Catch the golden note">${svg('note', 24)}</button>
       </div>
-      <button id="dc-tab" type="button" aria-label="Open disc clicker game" aria-expanded="false">🎵</button>
-    `;
-    document.body.appendChild(root);
+      <button type="button" class="dc-fev"><i></i><span></span></button>
+      <div class="dc-gig" hidden><div><b></b><span></span></div><s><i></i></s></div>
+      <div class="dc-tabs" role="tablist">${TABS.map(t => `<button type="button" role="tab" data-dc-tab="${t[0]}">${t[1]}<em hidden></em></button>`).join('')}</div>
+      <div class="dc-body"></div>`;
+    document.body.appendChild(tabWrap); document.body.appendChild(sheet);
+    const q = s => sheet.querySelector(s), disc = q('#dc-disc'), rec = q('.dc-rec'), bodyEl = q('.dc-body');
+    const el = { n:q('.dc-n'), ps:q('.dc-ps'), heat:q('.dc-heat i'), tp:q('.dc-tp'), note:q('.dc-note'), fev:q('.dc-fev'), fevI:q('.dc-fev i'), fevT:q('.dc-fev span'), gig:q('.dc-gig'), gigB:q('.dc-gig b'), gigT:q('.dc-gig span'), gigI:q('.dc-gig s i') };
+    const text = (e, t) => { if (e && e.textContent !== t) e.textContent = t; };
 
-    const style = document.createElement('style');
-    style.textContent = `
-      #dc-widget{
-        position:fixed; left:0; top:50%;
-        transform:translateY(-50%) translateX(-280px);
-        display:flex; flex-direction:row; align-items:stretch;
-        z-index:60;
-        transition:transform .3s ease;
-        font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
-        user-select:none; -webkit-user-select:none; -moz-user-select:none;
-        -webkit-tap-highlight-color:transparent;
-      }
-      #dc-widget *{
-        -webkit-tap-highlight-color:transparent;
-      }
-      #dc-widget button{
-        -webkit-touch-callout:none;
-      }
-      #dc-disc, #dc-disc svg, #dc-disc *{
-        outline:none;
-      }
-      #dc-disc:focus{ outline:none; }
-      #dc-disc::-moz-focus-inner{ border:0; }
-      #dc-widget.dc-open{ transform:translateY(-50%) translateX(0); }
-      #dc-panel{
-        width:280px;
-        max-height:78vh;
-        background:var(--bg-elev);
-        border:1px solid var(--line);
-        border-left:none;
-        border-radius:0 14px 14px 0;
-        box-shadow:0 10px 30px rgba(0,0,0,0.45);
-        display:flex; flex-direction:column;
-        overflow:hidden;
-      }
-      #dc-tab{
-        width:22px; flex-shrink:0;
-        background:var(--bg-elev);
-        border:1px solid var(--line);
-        border-left:none;
-        border-radius:0 8px 8px 0;
-        color:var(--text-dim);
-        font-size:12px;
-        cursor:pointer;
-        display:flex; align-items:center; justify-content:center;
-        writing-mode:vertical-rl;
-        align-self:center;
-        height:64px;
-        transition:color .15s, background .15s;
-      }
-      #dc-tab:hover{ color:var(--accent); background:#1a2422; }
-      #dc-header{
-        padding:14px 16px 10px 16px;
-        border-bottom:1px solid var(--line);
-        flex-shrink:0;
-      }
-      #dc-title{ font-size:13px; font-weight:600; color:var(--text); }
-      #dc-stats{
-        padding:10px 16px 0 16px;
-        flex-shrink:0;
-      }
-      #dc-groove-count{ font-size:18px; font-weight:700; color:var(--text); }
-      #dc-ps{ font-size:11px; color:var(--text-dim); margin-top:2px; }
-      #dc-disc-wrap{
-        display:flex; flex-direction:column; align-items:center;
-        padding:14px 16px 10px 16px;
-        flex-shrink:0;
-      }
-      #dc-disc{
-        background:none; border:none; padding:0; cursor:pointer;
-        border-radius:50%;
-        line-height:0;
-        transition:transform .08s ease;
-      }
-      #dc-disc:active{ transform:scale(0.94); }
-      #dc-disc.dc-wobble{ animation:dc-wobble-kf .38s ease; }
-      @keyframes dc-wobble-kf{
-        0%{ transform:rotate(0deg) scale(1); }
-        20%{ transform:rotate(-9deg) scale(1.05); }
-        45%{ transform:rotate(7deg) scale(1.03); }
-        70%{ transform:rotate(-4deg) scale(1.01); }
-        100%{ transform:rotate(0deg) scale(1); }
-      }
-      #dc-click-power{ font-size:11px; color:var(--text-dim); margin-top:8px; }
-      #dc-click-power-val{ color:var(--accent); font-weight:600; }
-      #dc-shop{
-        flex:1;
-        overflow-y:auto;
-        padding:6px 12px 14px 12px;
-      }
-      .dc-shop-label{
-        font-size:10px; letter-spacing:0.4px; text-transform:uppercase;
-        color:var(--text-dim); margin:10px 4px 6px 4px;
-      }
-      .dc-item{
-        display:flex; align-items:center; gap:10px;
-        width:100%;
-        background:var(--bg);
-        border:1px solid var(--line);
-        border-radius:9px;
-        padding:8px 10px;
-        margin-bottom:6px;
-        cursor:pointer;
-        text-align:left;
-        color:var(--text);
-        transition:border-color .12s, opacity .12s;
-      }
-      .dc-item:hover:not(:disabled){ border-color:var(--accent-dim); }
-      .dc-item:disabled{ opacity:0.45; cursor:default; }
-      .dc-item-icon{ font-size:17px; flex-shrink:0; width:20px; text-align:center; }
-      .dc-item-info{ flex:1; min-width:0; }
-      .dc-item-name{ font-size:12px; font-weight:600; }
-      .dc-item-sub{ font-size:10.5px; color:var(--text-dim); margin-top:1px; }
-      .dc-item-cost{ font-size:11px; color:var(--accent); font-weight:600; white-space:nowrap; }
-      .dc-floater{
-        position:absolute;
-        font-size:13px; font-weight:700; color:var(--accent);
-        pointer-events:none;
-        animation:dc-float-kf .8s ease forwards;
-      }
-      @keyframes dc-float-kf{
-        0%{ opacity:1; transform:translate(-50%, 0); }
-        100%{ opacity:0; transform:translate(-50%, -36px); }
-      }
-    `;
-    document.head.appendChild(style);
-
-    const tabBtn = root.querySelector('#dc-tab');
-    const discBtn = root.querySelector('#dc-disc');
-    const grooveCountEl = root.querySelector('#dc-groove-count');
-    const psEl = root.querySelector('#dc-ps');
-    const clickPowerValEl = root.querySelector('#dc-click-power-val');
-    const clickUpgradesWrap = root.querySelector('#dc-click-upgrades');
-    const generatorsWrap = root.querySelector('#dc-generators');
-    const genUpgradesWrap = root.querySelector('#dc-gen-upgrades');
-    const globalUpgradesWrap = root.querySelector('#dc-global-upgrades');
-    const sidebarToggleBtn = document.getElementById('dc-sidebar-toggle');
-
-    const HIDDEN_KEY = 'discClickerHiddenV1';
-    function isHidden(){
-      try { return localStorage.getItem(HIDDEN_KEY) === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; }
+    // The disc turns once every four beats of the song that plays (when its tempo is known), otherwise in two seconds.
+    let turnMs = TURN, spin = null, t0 = 0;
+    function songTurn(){
+      try { const a = window.__ppApi, t = a && a.tracks()[a.currentIndex()], g = t && window.PPVocals && window.PPVocals.loadTags && window.PPVocals.loadTags()[String(t.dbId)], b = g && +g.bpm;
+        if (b > 30 && b < 400 && document.getElementById('play-btn').classList.contains('is-playing')){ let m = 240000 / b; while (m < 1400) m *= 2; while (m > 2800) m /= 2; return m; } } catch(e){globalThis.ppCaught&&ppCaught(e); /* no tags */ }
+      return TURN;
     }
-    function setHidden(hidden){
-      root.style.display = hidden ? 'none' : '';
-      if (hidden) root.classList.remove('dc-open');
-      if (sidebarToggleBtn){
-        sidebarToggleBtn.textContent = hidden ? '🎵 Show game tab' : '🎵 Hide game tab';
-      }
-      try { localStorage.setItem(HIDDEN_KEY, hidden ? '1' : '0'); } catch(e){globalThis.ppCaught&&ppCaught(e); /* ignore */ }
+    function startSpin(){
+      if (spin) spin.cancel(); turnMs = songTurn(); t0 = performance.now();
+      spin = rec.animate([{ transform:'rotate(0deg)' }, { transform:'rotate(360deg)' }], { duration:turnMs, iterations:Infinity });
     }
-    if (sidebarToggleBtn){
-      sidebarToggleBtn.addEventListener('click', () => {
-        setHidden(!isHidden());
+    const turnNow = () => (spin && spin.currentTime != null ? spin.currentTime : performance.now() - t0) / turnMs + 1;
+
+    // ---------- lists ----------
+    let tab = 'make', amount = 1, rows = [], sure = false;
+    const cardRow = (attr, icon) => `<button type="button" class="dc-row" ${attr}><span class="dc-ic">${svg(icon)}</span><span class="dc-t"><b></b><small></small></span><span class="dc-c"></span></button>`;
+    function row(b, title, sub, cost, can, cls){
+      text(b.querySelector('.dc-t b'), title); text(b.querySelector('.dc-t small'), sub); text(b.querySelector('.dc-c'), cost);
+      b.classList.toggle('can', can); b.setAttribute('aria-disabled', can ? 'false' : 'true'); if (cls !== undefined) b.classList.toggle('done', cls);
+    }
+    const UPS = C.CLICK_UPGRADES.concat(C.GEN_UPGRADES, C.GLOBAL_UPGRADES).sort((a, b) => a.cost - b.cost);
+    const genOf = id => C.GENERATORS.find(g => g.id === id);
+    const upText = u => u.gen ? genOf(u.gen).name + ' ×' + u.mult : u.kind ? (u.kind === 'click' ? 'Taps ×' : 'All machines ×') + u.mult : '+' + fmt(u.add) + ' for every tap';
+    const upShown = () => UPS.filter(u => !C.s.upgradesBought[u.id] && (!u.gen || C.owned(u.gen) > 0)).slice(0, 14);
+    const genShown = () => { let top = -1; C.GENERATORS.forEach((g, i) => { if (C.owned(g.id) || C.s.run >= g.baseCost * 0.6) top = i; }); return C.GENERATORS.slice(0, Math.max(3, top + 2)).reverse(); };
+    let shape = '';
+    function shapeNow(){   // the list is made again only when what is in it changes
+      const s = C.s;
+      return tab + ':' + (tab === 'make' ? genShown().length + '/' + amount : tab === 'up' ? upShown().map(u => u.id).join() : tab === 'gig' ? s.gig + (now.gig ? 'on' : '') + s.goals.map(g => g.id + g.n).join() : Object.keys(s.shelf).length + '/' + s.pressings + sure);
+    }
+    function build(){
+      const s = C.s; shape = shapeNow(); let h = '';
+      if (tab === 'make') h = `<div class="dc-amt" role="group" aria-label="How many to buy">${[1, 10, 0].map(n => `<button type="button" data-dc-amt="${n}" class="${n === amount ? 'on' : ''}">${n ? '×' + n : 'Max'}</button>`).join('')}</div><div class="dc-list">${genShown().map(g => cardRow(`data-dc-gen="${g.id}"`, g.icon)).join('')}</div>`;
+      if (tab === 'up'){
+        const l = upShown(), have = UPS.filter(u => s.upgradesBought[u.id]).length;
+        h = (l.length ? `<div class="dc-list">${l.map(u => cardRow(`data-dc-up="${u.id}"`, u.gen ? genOf(u.gen).icon : u.kind === 'ps' ? 'all' : 'hand')).join('')}</div>` : '<p class="dc-p">You own every upgrade there is to have right now.</p>') + `<p class="dc-p">${have} of ${UPS.length} bought</p>`;
+      }
+      if (tab === 'gig'){
+        const g = C.gigInfo(turnMs / 1000);
+        h = `<div class="dc-card"><small>Gig ${g.level}</small><b class="dc-big">${g.venue}</b><p>${g.text}</p><p class="dc-pay"></p><button type="button" class="dc-go" data-dc-gig="1">${now.gig ? 'Give up' : 'Play the gig'}</button></div>
+          <h5>Goals</h5><div class="dc-list">${s.goals.map(x => `<button type="button" class="dc-row dc-goal" data-dc-goal="${x.id}"><span class="dc-t"><b></b><s><i></i></s></span><span class="dc-c"></span></button>`).join('')}</div>`;
+      }
+      if (tab === 'rec'){
+        h = `<div class="dc-card"><small>Gold records</small><b class="dc-big" data-dc="gold"></b><p data-dc="goldp"></p>` +
+          (sure ? `<p><b>This starts you over.</b> Your grooves, machines and upgrades go. Gold records, extras, trophies, gigs and goals stay.</p><div class="dc-two"><button type="button" data-dc-press="0">Not now</button><button type="button" class="dc-go" data-dc-press="2">Yes, press them</button></div>` : '<button type="button" class="dc-go" data-dc-press="1"></button>') +
+          `</div><h5>Extras, for good</h5><div class="dc-list">${C.PERKS.map(p => cardRow(`data-dc-perk="${p.id}"`, p.icon)).join('')}</div>
+          <h5>Trophies, ${Object.keys(s.shelf).length} of ${C.SHELF.length}</h5><p class="dc-p">Each one makes everything 2% stronger.</p><div class="dc-list">${C.SHELF.map(t => `<div class="dc-row dc-tro${s.shelf[t[0]] ? ' done' : ''}"><span class="dc-ic">${svg(s.shelf[t[0]] ? 'cup' : 'disc')}</span><span class="dc-t"><b>${t[0]}</b><small>${t[1]}</small></span></div>`).join('')}</div>`;
+      }
+      const top = bodyEl.scrollTop, same = bodyEl.dataset.tab === tab; bodyEl.innerHTML = h; bodyEl.dataset.tab = tab; bodyEl.scrollTop = same ? top : 0;
+      rows = [].slice.call(bodyEl.querySelectorAll('.dc-row')); fill();
+    }
+    function buyN(g){ return amount || Math.max(1, C.canBuy(g)); }
+    function fill(){
+      const s = C.s;
+      rows.forEach(b => {
+        const d = b.dataset;
+        if (d.dcGen){
+          const g = genOf(d.dcGen), n = buyN(g), c = C.cost(g, n), o = C.owned(g.id), nm = C.nextMile(o), each = C.genPs(g) * C.allPs() * C.forever();
+          row(b, g.name + (n > 1 ? ' ×' + n : ''), (o ? o + ' owned, ' : '') + '+' + fmt(each) + ' each' + (o && nm ? '. Stronger at ' + nm : ''), fmt(c), s.grooves >= c); b.classList.toggle('new', !o);
+        } else if (d.dcUp){
+          const u = UPS.find(x => x.id === d.dcUp), lock = C.locked(u);
+          row(b, u.name, lock ? 'Needs ' + u.requires + ' × ' + genOf(u.gen).name + ' (you have ' + C.owned(u.gen) + ')' : upText(u), fmt(u.cost), !lock && s.grooves >= u.cost);
+        } else if (d.dcPerk){
+          const p = C.PERKS.find(x => x.id === d.dcPerk), n = C.perk(p.id), full = n >= p.max;
+          row(b, p.name + (n ? ' ' + n : ''), p.text(full ? n : n + 1), full ? 'Full' : p.cost(n) + ' gold', !full && s.gold >= p.cost(n), full);
+        } else if (d.dcGoal){
+          const g = s.goals.find(x => x.id === d.dcGoal); if (!g) return; const ok = g.have >= g.n;
+          text(b.querySelector('b'), C.goalText(g)); text(b.querySelector('.dc-c'), ok ? 'Collect' : g.have + '/' + g.n); b.querySelector('i').style.width = Math.round(g.have / g.n * 100) + '%'; b.classList.toggle('can', ok);
+        }
       });
+      if (tab === 'gig' && !now.gig){ const g = C.gigInfo(turnMs / 1000); text(bodyEl.querySelector('.dc-pay'), 'Pays ' + fmt(g.pay) + ' grooves' + (g.gold ? ' and 1 gold record' : '')); }
+      if (tab === 'rec'){
+        const n = C.goldFor(), b = bodyEl.querySelector('[data-dc-press="1"]');
+        text(bodyEl.querySelector('[data-dc=gold]'), s.gold + (s.goldEver !== s.gold ? ' to spend' : ''));
+        text(bodyEl.querySelector('[data-dc=goldp]'), 'Every gold record you ever pressed makes everything 4% stronger, for good. Now: ×' + C.forever().toFixed(2) + '. ' + (n ? 'The next one comes at ' : 'The first one comes at ') + fmt(C.nextGoldAt()) + ' earned in this run; you have ' + fmt(s.run) + '.');
+        if (b){ text(b, n ? 'Press ' + n + (n > 1 ? ' gold records' : ' gold record') + ' and start over' : 'Not enough earned yet'); b.classList.toggle('no', !n); }
+      }
     }
-    setHidden(isHidden());
+    function dots(){
+      const s = C.s, on = { make:false, up: upShown().some(u => !C.locked(u) && s.grooves >= u.cost), gig: s.goals.some(g => g.have >= g.n), rec: C.PERKS.some(p => C.perk(p.id) < p.max && s.gold >= p.cost(C.perk(p.id))) };
+      sheet.querySelectorAll('[data-dc-tab]').forEach(b => { const e = b.querySelector('em'); if (e.hidden === on[b.dataset.dcTab]) e.hidden = !on[b.dataset.dcTab]; });
+    }
+    function stats(){
+      const s = C.s, hot = now.fever > 0, boosts = [];
+      if (now.rush > 0) boosts.push('Machines ×3, ' + Math.ceil(now.rush) + ' s'); if (now.hands > 0) boosts.push('Taps ×5, ' + Math.ceil(now.hands) + ' s');
+      text(el.n, fmt(s.grooves)); text(el.ps, 'grooves, ' + fmt(C.totalPs()) + ' each second'); text(el.tp, boosts.length ? boosts.join('. ') : '+' + fmt(C.clickPower() * C.tapMult()) + ' a tap');
+      el.heat.style.transform = 'scaleX(' + (now.heat / 100).toFixed(3) + ')';
+      const full = now.charge >= 100; sheet.classList.toggle('dc-hot', hot); el.fev.classList.toggle('full', full && !hot);
+      el.fevI.style.transform = 'scaleX(' + (hot ? now.fever / (10 + C.perk('fever') * 2) : now.charge / 100).toFixed(3) + ')';
+      text(el.fevT, hot ? 'Fever! Taps ×3' : full ? 'Start the fever' : 'Fever');
+      if (el.note.hidden !== !(now.note > 0)){ el.note.hidden = !(now.note > 0); if (!el.note.hidden){ el.note.style.top = 6 + Math.random() * 50 + 'px'; el.note.style.right = 44 + Math.random() * 60 + 'px'; } }
+      const g = now.gig; if (el.gig.hidden !== !g) el.gig.hidden = !g;
+      if (g){ text(el.gigB, g.kind === 'crowd' ? 'Keep the crowd going' : g.kind === 'groove' ? 'Hit the mark: ' + Math.floor(g.have) + ' of ' + g.need : 'Tap: ' + g.have + ' of ' + g.need); text(el.gigT, Math.ceil(g.left) + ' s'); el.gigI.style.transform = 'scaleX(' + Math.min(1, g.kind === 'crowd' ? g.have / 100 : g.have / g.need).toFixed(3) + ')'; }
+    }
+    function draw(){ if (sheet.hidden) return; stats(); if (shape !== shapeNow()) build(); else fill(); dots(); sheet.querySelectorAll('[data-dc-tab]').forEach(b => { const on = b.dataset.dcTab === tab; if (b.classList.contains('on') !== on){ b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); } }); }
 
-    // Off by default: with the panel closed (or the tab backgrounded), the
-    // tick interval skips both the groove accrual math and - more
-    // importantly - the renderShop() DOM rebuild it triggers, since neither
-    // does anything useful when nobody can see the numbers change. That's
-    // a straight performance-vs-idle-progress tradeoff, so it's a setting
-    // rather than just always-on or always-off: some people want their
-    // generators to keep earning no matter what, others would rather the
-    // game not spend any cycles while it's tucked away.
-    const BACKGROUND_EARN_KEY = 'discClickerBackgroundEarnV1';
-    const backgroundEarnToggle = document.getElementById('dc-background-earn-toggle');
-    function isBackgroundEarnOn(){
-      if (window.ppExtra && !window.ppExtra('clicker')) return false;   // Add-ons: switched off, so it rests
-      try { return localStorage.getItem(BACKGROUND_EARN_KEY) === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; }
+    // ---------- playing ----------
+    function floatUp(t, cls, x, y){ const f = document.createElement('span'); f.className = 'dc-fl ' + (cls || ''); f.textContent = t; f.style.left = x + 'px'; f.style.top = y + 'px'; q('.dc-top').appendChild(f); setTimeout(() => f.remove(), 750); }
+    function hit(e){
+      const r = C.tap(turnNow()), top = q('.dc-top').getBoundingClientRect(), d = disc.getBoundingClientRect();
+      try { if (window.PPPlayground) window.PPPlayground.stat('clicks', 1); } catch(x){globalThis.ppCaught&&ppCaught(x);}
+      if (sheet.querySelectorAll('.dc-fl').length < 14) floatUp('+' + fmt(r.got), r.hit ? 'hit' : '', (e && e.clientX ? e.clientX : d.left + d.width / 2) - top.left + (Math.random() * 30 - 15), (e && e.clientY ? e.clientY : d.top + 20) - top.top - 18);
+      if (r.hit){ buzz(8); disc.classList.remove('ok'); void disc.offsetWidth; disc.classList.add('ok'); }
+      dirty = true; stats();
     }
-    function setBackgroundEarn(on){
-      if (backgroundEarnToggle) backgroundEarnToggle.checked = on;
-      try { localStorage.setItem(BACKGROUND_EARN_KEY, on ? '1' : '0'); } catch(e){globalThis.ppCaught&&ppCaught(e); /* ignore */ }
-    }
-    if (backgroundEarnToggle){
-      backgroundEarnToggle.checked = isBackgroundEarnOn();
-      backgroundEarnToggle.addEventListener('change', () => {
-        setBackgroundEarn(backgroundEarnToggle.checked);
-        renderAll();
-      });
-    }
-    // The panel is "active" (worth spending cycles on) when it's open, or
-    // whenever background earning is explicitly turned on.
-    function shouldRunGameLoop(){
-      if (window.ppSaver) return false;                 // Lite and Focus: the clicker is hidden and earns nothing
-      if (document.hidden) return isBackgroundEarnOn();
-      return root.classList.contains('dc-open') || isBackgroundEarnOn();
-    }
+    // pointerdown, not click: a tap counts the moment the finger lands, and several fingers can play
+    disc.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button) return; e.preventDefault(); hit(e); });
+    disc.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat){ e.preventDefault(); hit(null); } });
+    disc.addEventListener('contextmenu', e => e.preventDefault());
+    el.fev.addEventListener('click', () => { if (C.startFever()){ buzz(25); save(); draw(); } else if (!(now.fever > 0)) say('Tap the disc to fill the fever bar. Hitting the mark at the top fills it faster.'); });
+    el.note.addEventListener('pointerdown', e => { e.preventDefault(); const t = C.catchNote(); if (t){ buzz(15); say(t); save(); draw(); } });
+    el.note.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter'){ const t = C.catchNote(); if (t){ say(t); draw(); } } });
+    function gigDone(g){ if (!g) return; buzz(g.won ? [20, 40, 20] : 60); say(g.won ? 'Gig done! +' + fmt(g.pay) + ' grooves' + (g.gold ? ' and a gold record' : '') : 'The crowd went home. Try that gig again whenever you like.'); save(); }
 
-    tabBtn.addEventListener('click', () => {
-      const open = root.classList.toggle('dc-open');
-      tabBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (open) renderAll(); // catch up the display after any skipped ticks while closed
+    sheet.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return; const d = b.dataset, s = C.s; let ok = true;
+      if (b.classList.contains('dc-x')) return close();
+      if (d.dcTab){ tab = d.dcTab; sure = false; draw(); return; }
+      if (d.dcAmt){ amount = +d.dcAmt; build(); return; }
+      if (d.dcGen){ const g = genOf(d.dcGen); ok = C.buyGen(g, buyN(g)); }
+      else if (d.dcUp) ok = C.buyUp(UPS.find(u => u.id === d.dcUp));
+      else if (d.dcPerk) ok = C.buyPerk(C.PERKS.find(p => p.id === d.dcPerk));
+      else if (d.dcGoal){ const p = C.claimGoal(d.dcGoal); ok = !!p; if (p) say('Goal done! +' + fmt(p) + ' grooves'); }
+      else if (d.dcGig){ if (now.gig) gigDone(C.endGig(false)); else { startSpin(); C.startGig(turnMs / 1000); bodyEl.scrollTop = 0; } }
+      else if (d.dcPress){
+        if (d.dcPress === '1'){ if (!C.goldFor()) return; sure = true; } else { if (d.dcPress === '2'){ const n = C.press(); if (n){ buzz([30, 60, 30]); say('Pressed ' + n + (n > 1 ? ' gold records!' : ' gold record!') + ' Everything is ×' + C.forever().toFixed(2) + ' now.'); tab = 'make'; } } sure = false; }
+      } else return;
+      if (ok){ save(); trophies(); } draw();
     });
+    function trophies(){ C.newTrophies().forEach(t => say('Trophy: ' + t + '. Everything is 2% stronger.')); }
 
-    // Rapid clicking can trigger the browser's native text-selection
-    // highlight on surrounding content; blocking mousedown's default
-    // stops that without interfering with the click event itself.
-    discBtn.addEventListener('mousedown', (e) => e.preventDefault());
-    tabBtn.addEventListener('mousedown', (e) => e.preventDefault());
+    // ---------- opening and closing ----------
+    const isOpen = () => !sheet.hidden;
+    function open(){
+      if (!feature()){ say('The disc clicker is off. Switch it on in Settings, Features.'); return; }
+      if (window.ppSaver){ say('The disc clicker rests in this app mode.'); return; }
+      const m = document.getElementById('menu-overlay'); if (m) m.classList.remove('open');
+      if (isOpen()) return;
+      const got = bgOn() || !C.s.last ? 0 : C.away((Date.now() - C.s.last) / 1000);
+      sheet.hidden = false; sheet.style.transform = ''; last = performance.now(); startSpin(); save(); shape = ''; draw(); run();
+      if (got >= 1) say('While you were away your machines made ' + fmt(got) + ' grooves.');
+    }
+    function close(){ if (!isOpen()) return; if (now.gig) C.endGig(false); sheet.hidden = true; if (spin){ spin.cancel(); spin = null; } save(); run(); }
+    // pulled down by its top edge: away
+    (function(){
+      const g = q('.dc-grab'); let y = 0, on = false, dy = 0;
+      g.addEventListener('pointerdown', e => { on = true; y = e.clientY; dy = 0; try { g.setPointerCapture(e.pointerId); } catch(x){globalThis.ppCaught&&ppCaught(x);} });
+      g.addEventListener('pointermove', e => { if (!on) return; dy = Math.max(0, e.clientY - y); sheet.style.transform = 'translateY(' + dy + 'px)'; });
+      const up = () => { if (!on) return; on = false; sheet.style.transform = ''; if (dy > 70) close(); };
+      g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+    })();
 
-    discBtn.addEventListener('click', (e) => {
-      const power = clickPower();
-      state.grooves += power;
-      try { if (window.PPPlayground) window.PPPlayground.stat('clicks', 1); } catch(e2){globalThis.ppCaught&&ppCaught(e2); if (typeof ppCaught === "function") ppCaught(e2); }
-      discBtn.classList.remove('dc-wobble');
-      void discBtn.offsetWidth; // restart animation
-      discBtn.classList.add('dc-wobble');
-
-      const floater = document.createElement('div');
-      floater.className = 'dc-floater';
-      floater.textContent = '+' + formatNum(power);
-      const rect = discBtn.getBoundingClientRect();
-      const wrapRect = root.querySelector('#dc-disc-wrap').getBoundingClientRect();
-      floater.style.left = (rect.left - wrapRect.left + rect.width/2) + 'px';
-      floater.style.top = '0px';
-      root.querySelector('#dc-disc-wrap').style.position = 'relative';
-      root.querySelector('#dc-disc-wrap').appendChild(floater);
-      setTimeout(() => floater.remove(), 800);
-
-      renderStats();
-      renderShop();
-      saveState();
+    // ---------- time ----------
+    function bgOn(){ return feature() && !window.ppSaver && read(BG_KEY) === '1'; }
+    let last = performance.now(), timer = 0, beat = 0;
+    function step(){
+      const t = performance.now(), dt = Math.min(3600, Math.max(0, (t - last) / 1000)), playing = isOpen() && !document.hidden; last = t;
+      if (window.ppSaver && isOpen()){ close(); return; }
+      if (isOpen() && document.hidden && !bgOn()){ C.s.last = C.s.last || Date.now(); return; }
+      const e = C.tick(dt, playing); dirty = true; if (e.gig) gigDone(e.gig);
+      if (playing){ draw(); if (++beat % 10 === 0) trophies(); if (beat % 50 === 0){ save(); if (!now.gig && Math.abs(songTurn() - turnMs) > 20) startSpin(); } }
+      else if (++beat % 10 === 0) save();
+    }
+    function run(){ clearInterval(timer); timer = 0; if (isOpen() || bgOn()){ last = performance.now(); timer = setInterval(step, isOpen() ? 100 : 2000); } }
+    // Left with the sheet open: what the machines make until the app is back counts as "away".
+    document.addEventListener('visibilitychange', () => {
+      if (!isOpen()) return;
+      if (document.hidden){ if (now.gig) C.endGig(false); save(); }
+      else if (!bgOn()){ const got = C.away((Date.now() - C.s.last) / 1000); last = performance.now(); save(); if (got >= 1) say('While you were away your machines made ' + fmt(got) + ' grooves.'); }
     });
+    // A restored backup writes the save itself and reloads the page: __ppSkipUnloadSave keeps this from writing over it.
+    window.addEventListener('beforeunload', () => { if (dirty && !window.__ppSkipUnloadSave) save(); });
+    window.addEventListener('ppextras', e => { if (!e.detail || e.detail.name !== 'clicker') return; if (!e.detail.on) close(); else save(); run(); });
 
-    function buyGenerator(gen){
-      const cost = generatorCost(gen);
-      if (state.grooves < cost) return;
-      state.grooves -= cost;
-      state.generatorCounts[gen.id] = (state.generatorCounts[gen.id] || 0) + 1;
-      renderAll();
-      saveState();
-    }
-    // Shared by click upgrades, generator upgrades, and global upgrades:
-    // all of them just flip an upgradesBought flag and deduct cost, since
-    // their effects are read live by clickPower()/totalPs().
-    function buyUpgrade(up){
-      if (state.upgradesBought[up.id]) return;
-      if (state.grooves < up.cost) return;
-      state.grooves -= up.cost;
-      state.upgradesBought[up.id] = true;
-      renderAll();
-      saveState();
-    }
+    // ---------- Settings: the side tab and earning in the background ----------
+    const tabBtn = document.getElementById('dc-sidebar-toggle'), bgBox = document.getElementById('dc-background-earn-toggle');
+    function sideTab(on){ tabWrap.hidden = !on; if (tabBtn) tabBtn.checked = on; }
+    sideTab(read(TAB_KEY) === '1');
+    if (tabBtn) tabBtn.addEventListener('change', () => { write(TAB_KEY, tabBtn.checked ? '1' : '0'); sideTab(tabBtn.checked); });
+    if (bgBox){ bgBox.checked = read(BG_KEY) === '1'; bgBox.addEventListener('change', () => { C.s.last = Date.now(); write(BG_KEY, bgBox.checked ? '1' : '0'); run(); }); }
+    tabWrap.querySelector('#dc-tab').addEventListener('click', () => isOpen() ? close() : open());
+    const btn = document.getElementById('clicker-btn'); if (btn) btn.addEventListener('click', open);
+    // Earning in the background was on while the app was closed: that time counts as away.
+    if (bgOn() && C.s.last) C.away((Date.now() - C.s.last) / 1000);
+    run();
 
-    function renderStats(){
-      grooveCountEl.textContent = formatNum(state.grooves) + ' grooves';
-      psEl.textContent = formatNum(totalPs()) + ' / sec';
-      clickPowerValEl.textContent = formatNum(clickPower());
-    }
-
-    function renderShop(){
-      clickUpgradesWrap.innerHTML = '';
-      CLICK_UPGRADES.forEach(up => {
-        const bought = !!state.upgradesBought[up.id];
-        const btn = document.createElement('button');
-        btn.className = 'dc-item';
-        btn.type = 'button';
-        btn.disabled = bought || state.grooves < up.cost;
-        btn.innerHTML = `
-          <span class="dc-item-icon">${up.icon}</span>
-          <span class="dc-item-info">
-            <div class="dc-item-name">${up.name}</div>
-            <div class="dc-item-sub">+${formatNum(up.add)} per click</div>
-          </span>
-          <span class="dc-item-cost">${bought ? 'Owned' : formatNum(up.cost)}</span>
-        `;
-        if (!bought) btn.addEventListener('click', () => buyUpgrade(up));
-        clickUpgradesWrap.appendChild(btn);
-      });
-
-      generatorsWrap.innerHTML = '';
-      GENERATORS.forEach(gen => {
-        const cost = generatorCost(gen);
-        const owned = state.generatorCounts[gen.id] || 0;
-        const btn = document.createElement('button');
-        btn.className = 'dc-item';
-        btn.type = 'button';
-        btn.disabled = state.grooves < cost;
-        btn.innerHTML = `
-          <span class="dc-item-icon">${gen.icon}</span>
-          <span class="dc-item-info">
-            <div class="dc-item-name">${gen.name} ${owned ? '<span style="color:var(--text-dim)">x'+owned+'</span>' : ''}</div>
-            <div class="dc-item-sub">+${formatNum(gen.ps)}/sec each</div>
-          </span>
-          <span class="dc-item-cost">${formatNum(cost)}</span>
-        `;
-        btn.addEventListener('click', () => buyGenerator(gen));
-        generatorsWrap.appendChild(btn);
-      });
-
-      genUpgradesWrap.innerHTML = '';
-      GEN_UPGRADES.forEach(up => {
-        const bought = !!state.upgradesBought[up.id];
-        const genName = GENERATORS.find(g => g.id === up.gen).name;
-        const btn = document.createElement('button');
-        btn.className = 'dc-item';
-        btn.type = 'button';
-        btn.disabled = bought || state.grooves < up.cost;
-        btn.innerHTML = `
-          <span class="dc-item-icon">${up.icon}</span>
-          <span class="dc-item-info">
-            <div class="dc-item-name">${up.name}</div>
-            <div class="dc-item-sub">${genName} x${up.mult} output</div>
-          </span>
-          <span class="dc-item-cost">${bought ? 'Owned' : formatNum(up.cost)}</span>
-        `;
-        if (!bought) btn.addEventListener('click', () => buyUpgrade(up));
-        genUpgradesWrap.appendChild(btn);
-      });
-
-      globalUpgradesWrap.innerHTML = '';
-      GLOBAL_UPGRADES.forEach(up => {
-        const bought = !!state.upgradesBought[up.id];
-        const btn = document.createElement('button');
-        btn.className = 'dc-item';
-        btn.type = 'button';
-        btn.disabled = bought || state.grooves < up.cost;
-        btn.innerHTML = `
-          <span class="dc-item-icon">${up.icon}</span>
-          <span class="dc-item-info">
-            <div class="dc-item-name">${up.name}</div>
-            <div class="dc-item-sub">${up.kind === 'click' ? 'Click power' : 'All production'} x${up.mult}</div>
-          </span>
-          <span class="dc-item-cost">${bought ? 'Owned' : formatNum(up.cost)}</span>
-        `;
-        if (!bought) btn.addEventListener('click', () => buyUpgrade(up));
-        globalUpgradesWrap.appendChild(btn);
-      });
-    }
-
-    function renderAll(){
-      renderStats();
-      renderShop();
-    }
-    // Used by Press Play Playground: orders, the wheel, rewards and games add grooves, and charms can spend them.
-    window.PPClicker = {
-      grooves: () => state.grooves,
-      ps: () => totalPs(),
-      clickPower: () => clickPower(),
-      fmt: formatNum,
-      add: (n) => { if (!(n > 0)) return; state.grooves += n; renderStats(); saveState(); },
-      spend: (n) => { if (!(n > 0) || state.grooves < n) return false; state.grooves -= n; renderAll(); saveState(); return true; },
-      isHidden: () => isHidden(),
-      show: () => { setHidden(false); root.classList.add('dc-open'); tabBtn.setAttribute('aria-expanded', 'true'); renderAll(); }
-    };
-
-    // ---------- Game loop ----------
-    const TICK_MS = 200;
-    setInterval(() => {
-      if (!shouldRunGameLoop()) return; // panel closed (or tab backgrounded) and background earning is off - nothing to update
-      const ps = totalPs();
-      if (ps > 0){
-        state.grooves += ps * (TICK_MS/1000);
-        renderStats();
-        // Refresh shop affordability periodically without full re-render churn.
-        renderShop();
-      }
-    }, TICK_MS);
-
-    setInterval(saveState, 5000);
-    // Restoring a progress/settings backup writes the new save straight to
-    // localStorage and then reloads the page - which fires this same
-    // beforeunload handler in between, and it would happily overwrite that
-    // freshly-restored value with whatever's still sitting in memory from
-    // before the restore. window.__ppSkipUnloadSave is set right before
-    // that reload specifically to stop this from clobbering it.
-    window.addEventListener('beforeunload', () => { if (!window.__ppSkipUnloadSave) saveState(); });
-
-    loadState();
-    renderAll();
-
-    // Expose the grooves currency to other modules (the EXP shop lives in
-    // a separate closure and has no other way to read or spend it). Spends
-    // always go through this function so the balance check and the
-    // deduction happen together and this widget's own UI stays in sync.
-    window.PPXpGrooves = {
-      getGrooves: () => state.grooves,
-      spendGrooves: (amount) => {
-        if (typeof amount !== 'number' || amount <= 0 || state.grooves < amount) return false;
-        state.grooves -= amount;
-        saveState();
-        renderAll();
-        return true;
-      },
-      // Unlike spendGrooves, this never fails for insufficient funds - it
-      // just takes whatever is left (clamped at 0) and reports back how
-      // much was actually taken. Used by the sprint-upgrade drain,
-      // which needs to be able to bottom the player out at zero grooves
-      // rather than block on an affordability check.
-      forceDeductGrooves: (amount) => {
-        if (typeof amount !== 'number' || amount <= 0) return 0;
-        const taken = Math.min(amount, state.grooves);
-        state.grooves -= taken;
-        saveState();
-        renderAll();
-        return taken;
-      },
-      // Small, deliberately modest one-off rewards (e.g. the optional
-      // Playmedia quiz) go through here rather than touching state.grooves
-      // directly, so every credit to the balance is saved and re-rendered
-      // the same way.
-      addGrooves: (amount) => {
-        if (typeof amount !== 'number' || amount <= 0) return false;
-        state.grooves += amount;
-        saveState();
-        renderAll();
-        return true;
-      },
-      formatNum
-    };
+    // ---------- for the rest of the app: the EXP shop, Playground, Bloopy and the portfolio read and spend grooves ----------
+    const change = f => { const r = f(); save(); draw(); return r; };
+    const pays = n => typeof n === 'number' && n > 0;
+    const spend = n => pays(n) && C.s.grooves >= n && change(() => { C.s.grooves -= n; return true; });
+    const add = n => pays(n) && change(() => { C.earn(n); return true; });
+    window.PPClicker = { grooves: () => C.s.grooves, ps: () => C.steadyPs(), clickPower: () => C.clickPower(), fmt, add, spend, isHidden: () => !feature(), show: open, close, state: () => C };
+    window.PPXpGrooves = { getGrooves: () => C.s.grooves, spendGrooves: spend, addGrooves: add, formatNum: fmt,
+      // takes what is there, down to nothing, and says how much that was (the sprint's drain)
+      forceDeductGrooves: n => { if (!pays(n)) return 0; const t = Math.min(n, C.s.grooves); return change(() => { C.s.grooves -= t; return t; }); } };
   })();
-
   /* =====================================================================
      Press Play Portfolio, a Wrapped-style retrospective. Self-contained,
      its own storage key, own class/id namespace (ppp-*). Reads real usage
@@ -34303,6 +34258,13 @@ async function ppMp4Chapters(blob){
       getRank: () => rankForLevel(currentLevel()),
       isUnlocked,
       refreshUnlocks: () => refreshAllUnlockUI(),
+      // everything the Progress screen shows (pp-progress.js)
+      page: () => {
+        const li = levelInfo(state.xp), g = window.PPXpGrooves ? window.PPXpGrooves.getGrooves() : 0;
+        return { level: li.level, into: li.xpIntoLevel, need: li.xpForNext, rank: rankForLevel(li.level).name, streak: state.streak.count, best: state.streak.best || 0, lastDay: state.streak.lastDay, today: localDayNumber(), streakMult: streakMultiplier(),
+          boost: effectiveXpMultiplier(), afford: TEMP_EXP_ITEMS.concat(INSTANT_LEVEL_ITEMS, SPRINT_ITEMS).filter(x => x.cost <= g).length,
+          rewards: REWARDS.map(r => { const b = BG_PRESETS.find(p => p.level === r.level && !p.pg && !p.unlock); return { level: r.level, desc: r.desc, c1: b && b.color1, c2: b && b.color2 }; }) };
+      },
       // ---- rewards bought with Press Play Points (Games > Shop) ----
       shopLevelPct: (pct) => {
         const before = levelInfo(state.xp).level, info = levelInfo(state.xp);
@@ -37680,7 +37642,7 @@ async function ppMp4Chapters(blob){
 body.pp-lite #ppxp-badge-slot, body.pp-lite #ppxp-expshop-entry-section,
 body.pp-lite #ppxp-quiz-entry-section, body.pp-lite #ppxp-rank-entry-section,
 body.pp-lite #ppxp-accent-section, body.pp-lite #ppp-entry-section,
-body.pp-lite #dc-widget,
+body.pp-lite :is(#dc-widget, #dc-sheet), body.pp-lite .menu-item:has([data-slot="clicker"]), body.pp-lite [data-item-wrapper="clicker"],
 body.pp-lite .settings-section:has(#dc-sidebar-toggle),
 body.pp-lite .settings-section:has(#dc-background-earn-toggle),
 body.pp-lite .ppxp-eq-pro-btn, body.pp-lite #ppxp-eq-custom, body.pp-lite .ppxp-quick, body.pp-lite #ppxp-perks-section, body.pp-lite #ppxp-bg-presets,
@@ -38106,13 +38068,13 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   }
   setTimeout(notice,1500);
   var st=document.createElement('style');
-  st.textContent='body.pp-premium #ppxp-badge-slot,body.pp-premium #ppxp-expshop-entry-section,body.pp-premium #ppxp-quiz-entry-section,body.pp-premium #ppxp-rank-entry-section,body.pp-premium #dc-widget,body.pp-premium .settings-section:has(#dc-sidebar-toggle),body.pp-premium .settings-section:has(#dc-background-earn-toggle){display:none !important}';
+  st.textContent='body.pp-premium #ppxp-badge-slot,body.pp-premium #ppxp-expshop-entry-section,body.pp-premium #ppxp-quiz-entry-section,body.pp-premium #ppxp-rank-entry-section,body.pp-premium #dc-widget,body.pp-premium #dc-sheet,body.pp-premium .menu-item:has([data-slot="clicker"]),body.pp-premium [data-item-wrapper="clicker"],body.pp-premium .settings-section:has(#dc-sidebar-toggle),body.pp-premium .settings-section:has(#dc-background-earn-toggle){display:none !important}';
   document.head.appendChild(st);
   // Focus: everything Premium hides, plus the games and Points (entries, quest toasts), Bloopy (mascot, pop-ups,
   // assistant button, "Ask Bloopy" tip rows), the clicker, and toy/reward widgets (fidgets, drawings, level, game).
   // Decoration that repaints the screen non-stop is frozen: animated backgrounds and frosted-glass blur.
   var stF=document.createElement('style');
-  stF.textContent='body.pp-focus #ppxp-badge-slot,body.pp-focus #ppxp-expshop-entry-section,body.pp-focus #ppxp-quiz-entry-section,body.pp-focus #ppxp-rank-entry-section,body.pp-focus #ppp-entry-section,body.pp-focus #pp-marathon-section,body.pp-focus #dc-widget,body.pp-focus .settings-section:has(#dc-sidebar-toggle),body.pp-focus .settings-section:has(#dc-background-earn-toggle),body.pp-focus .pp-games-btn,body.pp-focus [data-pp-games],body.pp-focus #ppv-mrow,body.pp-focus #ppv-mfloat,body.pp-focus #pgr-fab,body.pp-focus #ppv-cfab,body.pp-focus #ppv-chat,body.pp-focus .bl-top,body.pp-focus #ppx-toast{display:none !important}'
+  stF.textContent='body.pp-focus #ppxp-badge-slot,body.pp-focus #ppxp-expshop-entry-section,body.pp-focus #ppxp-quiz-entry-section,body.pp-focus #ppxp-rank-entry-section,body.pp-focus #ppp-entry-section,body.pp-focus #pp-marathon-section,body.pp-focus #dc-widget,body.pp-focus #dc-sheet,body.pp-focus .menu-item:has([data-slot="clicker"]),body.pp-focus [data-item-wrapper="clicker"],body.pp-focus .settings-section:has(#dc-sidebar-toggle),body.pp-focus .settings-section:has(#dc-background-earn-toggle),body.pp-focus .pp-games-btn,body.pp-focus [data-pp-games],body.pp-focus #ppv-mrow,body.pp-focus #ppv-mfloat,body.pp-focus #pgr-fab,body.pp-focus #ppv-cfab,body.pp-focus #ppv-chat,body.pp-focus .bl-top,body.pp-focus #ppx-toast{display:none !important}'
     // Widgets that are toys, games or rewards rather than the player: hidden where they sit and left out of the Add sheet.
     +'body.pp-focus .pw-t-level,body.pp-focus .pw-t-game,body.pp-focus .pw-t-bloopy,body.pp-focus .pw-t-playground,body.pp-focus .pw-t-games,body.pp-focus .pw-t-drawing,body.pp-focus .pw-t-spinner,body.pp-focus .pw-t-nebula,body.pp-focus .pw-t-popit,body.pp-focus .pw-t-switches,body.pp-focus .pw-t-knob,body.pp-focus .pw-t-squishy,body.pp-focus .pw-add-tile[data-type="level"],body.pp-focus .pw-add-tile[data-type="game"],body.pp-focus .pw-add-tile[data-type="bloopy"],body.pp-focus .pw-add-tile[data-type="playground"],body.pp-focus .pw-add-tile[data-type="games"],body.pp-focus .pw-add-tile[data-type="drawing"],body.pp-focus .pw-add-tile[data-type="spinner"],body.pp-focus .pw-add-tile[data-type="nebula"],body.pp-focus .pw-add-tile[data-type="popit"],body.pp-focus .pw-add-tile[data-type="switches"],body.pp-focus .pw-add-tile[data-type="knob"],body.pp-focus .pw-add-tile[data-type="squishy"]{display:none !important}'
     +'body.pp-focus .ppxp-anim-bg{animation:none !important}'
@@ -38246,70 +38208,176 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
 })();
 </script>
 <script id="pp-extras">
-// Settings > Downloads > Add-ons: three switches for the optional extras. State and first-run defaults are in
-// pp-extras-boot.js (it puts pp-x-nolevels / pp-x-nogames / pp-x-noclicker on <html>); this file hides what each one
-// covers and draws the switches. Hiding never deletes anything.
+// Settings > Features: every part of the app that can be switched off, as cards with a small picture and a switch. Tapping
+// a card opens that feature's own page. What is on is kept by pp-extras-boot.js (ppExtra / ppExtraSet / ppToolOff); this
+// file hides what a switched-off feature covers, puts its effect back to normal, and draws the cards. Nothing saved is
+// ever deleted: a feature switched on again finds its settings as they were.
+//
+// A feature (MODS):
+//   id, name, group, line (one short line), more (its page), where (the places it shows up)
+//   hide      what disappears while it is off (CSS selectors); tool:1 adds its button in the player menu and quick bar
+//   off, on   put its effect back to normal / as it was. off() may return a text: the reason it cannot go off now
+//   get, set  for a feature with a switch of its own somewhere else (Tilt, Bloopy)
+//   open      [label, function]: the button on its page
 (function(){
   if (!window.ppExtra) return;
-  var H = 'html.pp-x-nolevels ', G = 'html.pp-x-nogames ', C = 'html.pp-x-noclicker ';
-  var rules = [
-    // Levels: the level badge, rank, EXP shop, quizzes and The Marathon, and the level widget
-    [H, ['#ppxp-badge-slot', '#ppxp-expshop-entry-section', '#ppxp-quiz-entry-section', '#ppxp-rank-entry-section', '#pp-marathon-section',
-         '.pw-t-level', '.pw-add-tile[data-type="level"]']],
-    // Games: the Games button and screen, Points and its quest toasts, the Playground button, game widgets
-    [G, ['.pp-games-btn', '[data-pp-games]', '#ppx-toast', '#pgr-fab', '.pw-t-game', '.pw-t-games', '.pw-t-playground',
-         '.pw-add-tile[data-type="game"]', '.pw-add-tile[data-type="games"]', '.pw-add-tile[data-type="playground"]']],
-    // Disc clicker: its tab on the disc, its settings and the portfolio
-    [C, ['#dc-widget', '#ppp-entry-section', '.settings-section:has(#dc-sidebar-toggle)', '.settings-section:has(#dc-background-earn-toggle)']]
+  var $ = function(id){ return document.getElementById(id); }, root = document.documentElement;
+  var MEM = 'ppExtrasMemV1';   // what a feature was set to when it went off
+  function mem(id, v){
+    var m = {}; try { m = JSON.parse(localStorage.getItem(MEM) || '{}') || {}; } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    if (v === undefined) return m[id];
+    if (v === null) delete m[id]; else m[id] = v;
+    try { localStorage.setItem(MEM, JSON.stringify(m)); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+  }
+  function click(id){ var b = $(id); if (b) b.click(); return !!b; }
+  function setRange(el, v){ if (!el) return; el.value = v; el.dispatchEvent(new Event('input', { bubbles:true })); el.dispatchEvent(new Event('change', { bubbles:true })); }
+  // sliders of a pop-up: remembered and reset, and put back later
+  function keepSliders(id, box, reset){ var o = {}; document.querySelectorAll(box + ' input[type=range][id]').forEach(function(s){ o[s.id] = s.value; }); mem(id, o); click(reset); }
+  function putSliders(id){ var o = mem(id); if (o) Object.keys(o).forEach(function(k){ var s = $(k); if (s && s.value !== o[k]) setRange(s, o[k]); }); mem(id, null); }
+  function settings(g){ return function(){ if (window.__ppSettings) window.__ppSettings.open(g); }; }
+  var api = function(){ return window.__ppApi && window.__ppApi.w; };
+
+  var I = {
+    eq:'<path d="M5 21v-7M5 10V3M12 21v-9M12 8V3M19 21v-5M19 12V3M2 14h6M9 8h6M16 16h6"/>', speed:'<path d="M4 17a9 9 0 1116 0"/><path d="M12 14l4-5"/>', cast:'<path d="M3 17a4 4 0 014 4M3 13a8 8 0 018 8M3 8V6a2 2 0 012-2h14a2 2 0 012 2v12a2 2 0 01-2 2h-5"/>',
+    mix:'<circle cx="8.500" cy="12" r="5.500"/><circle cx="15.500" cy="12" r="5.500"/>', phones:'<path d="M4 15v-3a8 8 0 0116 0v3"/><rect x="3" y="14" width="4.500" height="7" rx="2"/><rect x="16.500" y="14" width="4.500" height="7" rx="2"/>', loop:'<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/>',
+    mark:'<path d="M6 3h12v18l-6-4-6 4z"/>', alarm:'<circle cx="12" cy="13" r="7.500"/><path d="M12 9v4l2.500 2M4 5l3-2M20 5l-3-2"/>', film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14M3 12h18"/>', big:'<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'
+  };
+  function svg(k, s){ return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + I[k] + '</svg>'; }
+  function bars(list, cls){ return list.map(function(h, i){ return '<i' + (cls && cls(i) ? ' class="on"' : '') + ' style="height:' + h + '%"></i>'; }).join(''); }
+  function line(t, p){ return '<div><small>' + t + '</small><s><i style="width:' + p + '%"></i></s></div>'; }
+  var PIC = {
+    eq:function(){ return '<div class="fx-eq">' + bars([40,65,90,70,50,60,82,58]) + '</div>'; },
+    boost:function(){ return '<b class="fx-n">200%</b>'; },
+    fx:function(){ return '<div class="fx-knobs"><i></i><i></i><i></i></div>'; },
+    speed:function(){ return '<b class="fx-n">1.25x</b>'; },
+    spatial:function(){ return svg('phones', 38); },
+    marks:function(){ return '<div class="fx-ly"><p>and the lights go</p><p class="on">down in the city</p><p>one more time</p></div>'; },
+    abloop:function(){ return '<div class="fx-ab"><b>A</b><s></s><b>B</b></div>'; },
+    cutter:function(){ return '<div class="fx-eq fx-wv">' + bars([30,55,80,45,70,95,60,40,75,50,30,60], function(i){ return i > 2 && i < 9; }) + '</div>'; },
+    sleep:function(){ return '<b class="fx-n">24:10</b>'; },
+    stems:function(){ return '<div class="fx-st">' + line('Vocals', 85) + line('Drums', 40) + line('Bass', 62) + '</div>'; },
+    mashup:function(){ return svg('mix', 40); },
+    bloopy:function(){ return '<p class="fx-say">Play something calm</p>'; },
+    memc:function(){ return '<div class="fx-mo"><i></i><i></i><i></i><i></i></div>'; },
+    upscale:function(){ return svg('big', 34); },
+    cast:function(){ return svg('cast', 36); },
+    pendulum:function(){ return '<b class="fx-n">07:00</b>'; },
+    levels:function(){ var l = 1, p = 0; try { var i = window.PPXpApi.levelInfo ? window.PPXpApi.levelInfo() : null; l = window.PPXpApi.getLevel(); if (i && i.xpForNext) p = Math.round(i.xpIntoLevel / i.xpForNext * 100); } catch(e){globalThis.ppCaught&&ppCaught(e);} return '<div class="fx-lv"><b>' + l + '</b><div>' + line('Level ' + l, p) + '</div></div>'; },
+    games:function(){ var G = window.__ppGames, h = ''; try { G.list.slice(0, 3).forEach(function(g){ h += '<span>' + G.art(g) + '</span>'; }); } catch(e){globalThis.ppCaught&&ppCaught(e); h = ''; } return h ? '<div class="fx-gm">' + h + '</div>' : ''; },
+    clicker:function(){ return '<div class="fx-disc"></div>'; },
+    tilt:function(){ return '<div class="fx-tl"><i></i><i></i></div>'; }
+  };
+
+  var MENU = 'The player’s menu', BAR = 'The quick bar', MINE = 'Your own player designs';
+  var MODS = [
+    { id:'eq', name:'Equalizer', group:'Music', tool:1, line:'Shape the sound, with presets', where:[MENU, BAR, 'The Equalizer widget'], hide:['.pw-t-eq', '.pw-add-tile[data-type="eq"]'], more:'Off, the sound plays as it was recorded. Your bands and presets are kept.' },
+    { id:'marks', name:'Lyrics and bookmarks', group:'Music', tool:1, line:'Words in time, bookmarks and chapters', where:[MENU, BAR], hide:['.pw-t-bookmarks', '.pw-add-tile[data-type="bookmarks"]'], more:'Off, the button and the bookmarks widget are gone. Saved lyrics and bookmarks are kept.' },
+    { id:'speed', name:'Speed and pitch', group:'Music', tool:1, line:'Slower, faster, higher, lower', where:[MENU, BAR, 'The Speed widget'], hide:['.pw-t-speed', '.pw-add-tile[data-type="speed"]'], off:function(){ keepSliders('speed', '#speed-dropdown', 'speed-reset-btn'); }, on:function(){ putSliders('speed'); }, more:'Off, everything plays at normal speed.' },
+    { id:'boost', name:'Volume boost', group:'Music', tool:1, line:'Louder than the phone’s maximum', where:[MENU, BAR], off:function(){ var s = $('master-boost-slider'); if (s){ mem('boost', s.value); setRange(s, 100); } }, on:function(){ var v = mem('boost'); if (v) setRange($('master-boost-slider'), v); mem('boost', null); }, more:'Off, songs play at their own volume.' },
+    { id:'fx', name:'DJ effects', group:'Music', tool:1, line:'Bass, reverb, echo and more', where:[MENU, BAR], off:function(){ keepSliders('fx', '#fx-dropdown', 'fx-reset-btn'); }, on:function(){ putSliders('fx'); }, more:'Off, all effects are off too. Their settings come back when you switch it on.' },
+    { id:'spatial', name:'Headphone space', group:'Music', tool:1, line:'Sound around you on headphones', where:[MENU, BAR], off:function(){ if (window.PPSpatial) window.PPSpatial.close(); }, more:'Makes a version of a song with the instruments placed round you.' },
+    { id:'sleep', name:'Sleep timer', group:'Music', tool:1, line:'Stops the music later', where:[MENU, BAR, 'The Sleep timer widget'], hide:['.pw-t-sleeper', '.pw-add-tile[data-type="sleeper"]'], off:function(){ if (api() && api().sleepOff) api().sleepOff(); }, more:'Off, a timer that is running stops too.' },
+    { id:'abloop', name:'A-B loop', group:'Music', tool:1, line:'Repeat one part of a song', where:[MENU, BAR], off:function(){ click('ab-clear'); }, more:'Set a start and an end, and that part plays over and over.' },
+    { id:'cutter', name:'Clip cutter', group:'Music', tool:1, line:'Save a part of a song or video', where:[MENU, BAR], more:'Cut a clip and keep it as its own file.' },
+    { id:'stems', name:'Stems', group:'Smart', tool:1, line:'Vocals, drums and bass apart', where:[MENU, BAR, 'The Stems widget'], hide:['.pw-t-stems', '.pw-add-tile[data-type="stems"]'], more:'Songs that are already split are kept.' },
+    { id:'mashup', name:'Mashup', group:'Smart', tool:1, line:'Two songs at once', where:[MENU, BAR], off:function(){ if (window.PPMashup) window.PPMashup.close(); }, more:'The vocals of one song over the music of another.' },
+    { id:'bloopy', name:'Bloopy', group:'Smart', line:'Ask for music in words', where:['A button over the app', 'The Bloopy widget'], own:'ppv-chat-on', open:['Bloopy’s settings', settings('ai')], more:'A small helper you can talk to. What he learned is kept while he is off.' },
+    { id:'memc', name:'Motion smoothing', group:'Video', tool:1, line:'Smoother movement in videos', where:[MENU, BAR], off:function(){ var m = 'off'; try { m = localStorage.getItem('playerMemcMode') || 'off'; } catch(e){globalThis.ppCaught&&ppCaught(e);} mem('memc', m); var b = document.querySelector('[data-memc-mode="off"]'); if (b) b.click(); }, on:function(){ var v = mem('memc'), b = v && document.querySelector('[data-memc-mode="' + v + '"]'); if (b) b.click(); mem('memc', null); }, more:'Off, videos play with the frames they have.' },
+    { id:'upscale', name:'Picture enhance', group:'Video', tool:1, line:'Sharper, cleaner videos', where:[MENU, BAR], off:function(){ var c = $('enh-apply'), on = !!c && c.classList.contains('on'); mem('upscale', on ? '1' : '0'); if (on) c.click(); }, on:function(){ var c = $('enh-apply'); if (c && mem('upscale') === '1' && !c.classList.contains('on')) c.click(); mem('upscale', null); }, more:'Off, videos show as they are. Your settings are kept.' },
+    { id:'cast', name:'Casting', group:'Video', tool:1, line:'Play on a TV or speaker', where:[MENU, BAR], more:'Send what is playing to a Chromecast, or open it in VLC.' },
+    { id:'pendulum', name:'Pendulum', group:'Pages', line:'Alarms and a focus timer', where:['Its own tab', 'The Alarm and Focus widgets'], hide:['.pw-t-alarm', '.pw-t-focus', '.pw-t-pendpart', '.pw-add-tile[data-type="alarm"]', '.pw-add-tile[data-type="focus"]', '#pw-lp [data-lp="edit:pendulum"]', '[data-addtab="page:__clock"]'],
+      off:function(){ var a = []; try { a = JSON.parse(localStorage.getItem('ppAlarmsV2') || '[]') || []; } catch(e){globalThis.ppCaught&&ppCaught(e);} if (!Array.isArray(a)) a = a.list || []; if (a.some(function(x){ return x && x.on; })) return 'An alarm is on. Turn it off in Pendulum first, so you don’t miss it.'; }, open:['Open Pendulum', function(){ if (window.PPWidgets) window.PPWidgets.openPage('__clock'); }], more:'Wake up with your music, or work in focused rounds. Your alarms are kept while it is off.' },
+    { id:'levels', name:'Progress', group:'Fun', line:'Level, streak and rewards', where:['The level badge', 'Settings, Progress & games', 'The Level widget'], open:['Open Progress', settings('fun')],
+      hide:['#ppxp-badge-slot', '#ppxp-expshop-entry-section', '#ppxp-quiz-entry-section', '#ppxp-rank-entry-section', '#pp-marathon-section', '#pp-progress-section', '.pw-t-level', '.pw-add-tile[data-type="level"]'], more:'Off, every level reward is unlocked, and your level keeps counting quietly in case you switch it back on.' },
+    { id:'games', name:'Games', group:'Fun', line:'Games, quests and Points', where:['The Games button', 'The Games widgets'], open:['Open Games', function(){ var b = document.querySelector('.pp-games-btn'); if (b) b.click(); }],
+      hide:['.pp-games-btn', '[data-pp-games]', '#ppx-toast', '#pgr-fab', '.pw-t-game', '.pw-t-games', '.pw-t-playground', '.pw-add-tile[data-type="game"]', '.pw-add-tile[data-type="games"]', '.pw-add-tile[data-type="playground"]'], more:'Your game saves and Points are kept while it is off.' },
+    { id:'clicker', name:'Disc clicker', group:'Fun', tool:1, line:'Tap the disc, build an empire', where:[MENU, BAR, 'A button widget', 'A tab at the side, if you want it (Progress & games)'], open:['Play', function(){ if (window.PPClicker) window.PPClicker.show(); }],
+      hide:['#dc-widget', '#dc-sheet', '.settings-section:has(#dc-sidebar-toggle)', '.settings-section:has(#dc-background-earn-toggle)'], more:'Your grooves and everything you own are kept while it is off.' },
+    { id:'tilt', name:'Tilt', group:'Fun', line:'Depth when you move the phone', where:['The background and the cover', 'Videos, with their own switch'], own:'pp-plx-toggle', more:'' }
   ];
-  var css = rules.map(function(r){ return r[1].map(function(s){ return r[0] + s; }).join(','); }).join(',') + '{display:none !important}';
+  var BY = {}; MODS.forEach(function(m){ BY[m.id] = m; });
+
+  // ---------- hiding what is off ----------
+  var css = MODS.map(function(m){
+    var l = (m.hide || []).slice();
+    if (m.tool) l.push('.menu-item:has(> .menu-item-slot[data-slot="' + m.id + '"])', '.menu-item:has([data-slot="' + m.id + '"])', '[data-item-wrapper="' + m.id + '"]');
+    return l.length ? l.map(function(s){ return 'html.pp-off-' + m.id + ' ' + s; }).join(',') + '{display:none !important}' : '';
+  }).join('\n');
   var st = document.createElement('style'); st.id = 'pp-extras-style'; st.textContent = css; document.head.appendChild(st);
 
-  // a small picture for each add-on (also used by pp-parallax.js through window.ppAddonIcon)
-  var IC = {
-    levels: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
-    games: '<path d="M7.6 7h8.8a4.6 4.6 0 014.5 3.8l.8 4.4a2.4 2.4 0 01-4.2 2l-1.9-2.2H8.4l-1.9 2.2a2.4 2.4 0 01-4.2-2l.8-4.4A4.6 4.6 0 017.6 7z"/><path d="M8 10v3M6.5 11.5h3"/><circle cx="16" cy="11" r=".6"/>',
-    clicker: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3a9 9 0 016.4 2.6"/>',
-    parallax: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 9l-1.5 3L3 15M21 9l1.5 3L21 15"/>',
-    video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>'
-  };
-  window.ppAddonIcon = function(k){ return '<span class="ppx-ico ppx-ico-' + k + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[k] || '') + '</svg></span>'; };
-  var ITEMS = [
-    ['levels', 'Levels and rewards', 'Your level, streak, rank, EXP shop and the quizzes. With this off, every level reward (EQ presets, backgrounds, accent colour and the rest) is unlocked, and your level keeps counting quietly in case you turn it back on.'],
-    ['games', 'Games and Points', 'The Games screen with its ten games, Press Play Points and the Points shop. Your game saves and Points are kept while it is off.'],
-    ['clicker', 'Disc clicker', 'The clicker game on the disc and its portfolio. Its progress is kept while it is off.']
-  ];
-  function build(){
-    if (document.getElementById('pp-extras-section')) return;
-    var pane = document.getElementById('sidebar-pane-settings'); if (!pane) return;
-    var sec = document.createElement('div'); sec.className = 'settings-section'; sec.id = 'pp-extras-section';
-    var h = '<div class="settings-section-label">Add-ons</div>' +
-      '<div class="settings-row-sub ppx-intro">Optional extras. Switch on the ones you want; switching one off only hides it and never deletes progress.</div>';
-    ITEMS.forEach(function(it){
-      h += '<div class="settings-row ppx-tile">' + window.ppAddonIcon(it[0]) + '<div class="settings-row-text"><div class="settings-row-title"></div><div class="settings-row-sub"></div></div>' +
-        '<label class="settings-switch"><input type="checkbox" data-pp-extra="' + it[0] + '"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>';
+  function own(m){ return m.own ? $(m.own) : null; }
+  function isOn(m){ return m.own ? !!(own(m) && own(m).checked) : window.ppExtra(m.id); }
+  function set(m, v){
+    if (isOn(m) === v) return true;
+    if (m.own){ var c = own(m); if (!c) return false; c.checked = v; c.dispatchEvent(new Event('change', { bubbles:true })); return true; }
+    try {
+      if (!v && m.off){ var why = m.off(); if (typeof why === 'string'){ if (window.ppToast) window.ppToast(why); return false; } }
+      window.ppExtraSet(m.id, v);
+      if (v && m.on) m.on();
+    } catch(e){globalThis.ppCaught&&ppCaught(e); window.ppExtraSet(m.id, v); }
+    if (m.id === 'levels') try { window.PPXpApi.refreshUnlocks(); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    if (m.tool && window.__ppQuickBar) window.__ppQuickBar.refresh();
+    return true;
+  }
+  // An action, widget or gesture for something that is off says so (pp-widgets.js, runAction)
+  window.ppModOff = function(id){ var m = BY[id]; return m && !m.own && !window.ppExtra(id) ? m.name + ' is off. Switch it on in Settings, Features.' : ''; };
+  window.PPModules = { list:MODS, isOn:function(id){ return !!BY[id] && isOn(BY[id]); }, set:function(id, v){ return !!BY[id] && set(BY[id], v); }, back:function(){ return up(); }, open:function(id){ if (window.__ppSettings) window.__ppSettings.open('feat'); detail(id); } };
+
+  // ---------- the page ----------
+  var sec = null, grid = null, box = null, cur = '', last = 0, filter = 'All', GROUPS = ['Music', 'Video', 'Smart', 'Pages', 'Fun'];
+  function sw(m){ return '<label class="settings-switch"><input type="checkbox" data-pp-extra="' + m.id + '" aria-label="' + m.name + '"' + (isOn(m) ? ' checked' : '') + '><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label>'; }
+  function draw(){
+    if (!grid) return;
+    var n = MODS.filter(isOn).length;
+    var h = '<div class="fx-chips" role="group" aria-label="Show">' + ['All'].concat(GROUPS).map(function(g){ return '<button type="button" data-fx-g="' + g + '"' + (g === filter ? ' class="on" aria-pressed="true"' : '') + '>' + g + '</button>'; }).join('') + '</div><p class="fx-cnt">' + n + ' of ' + MODS.length + ' on. Switching one off never deletes anything.</p>';
+    GROUPS.forEach(function(g){
+      if (filter !== 'All' && filter !== g) return;
+      h += '<h4>' + g + '</h4><div class="fx-grid">' + MODS.filter(function(m){ return m.group === g && (!m.own || own(m)); }).map(function(m){
+        return '<div class="fx-card' + (isOn(m) ? '' : ' off') + '" data-fx="' + m.id + '"><button type="button" class="fx-pic" data-fx-open="' + m.id + '" aria-label="About ' + m.name + '">' + PIC[m.id]() + '</button><div class="fx-row"><b data-fx-open="' + m.id + '">' + m.name + '</b>' + sw(m) + '</div></div>'; }).join('') + '</div>';
     });
-    sec.innerHTML = h;
-    var rows = sec.querySelectorAll('.settings-row');
-    ITEMS.forEach(function(it, i){
-      rows[i].querySelector('.settings-row-title').textContent = it[1];
-      rows[i].querySelector('.settings-row-sub').textContent = it[2];
-      var cb = rows[i].querySelector('input');
-      cb.checked = window.ppExtra(it[0]);
-      cb.addEventListener('change', function(){
-        window.ppExtraSet(it[0], cb.checked);
-        try { if (window.PPXpApi && window.PPXpApi.refreshUnlocks) window.PPXpApi.refreshUnlocks(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); }
-        try { if (window.ppToast) window.ppToast(it[1] + (cb.checked ? ' on' : ' off: hidden, nothing deleted')); } catch(e){globalThis.ppCaught&&ppCaught(e);}
-      });
+    grid.innerHTML = h;
+  }
+  function plxHome(){ ['pp-plx-row', 'pp-plx-video-row'].forEach(function(id){ var r = $(id); if (r && r.parentNode !== sec) sec.appendChild(r); }); }
+  function detail(id){
+    var m = BY[id]; if (!box) return; plxHome(); cur = m ? id : '';
+    var ti = document.querySelector('.pp-sg[data-sg="feat"] > .pp-sg-title span'); if (ti) ti.textContent = m ? m.name : 'Features';
+    box.hidden = !m; grid.hidden = !!m; if (!m){ box.innerHTML = ''; draw(); return; }
+    box.innerHTML = (id === 'tilt' ? '' : '<div class="fx-hero' + (isOn(m) ? '' : ' off') + '">' + PIC[id]() + '</div><div class="fx-ttl"><div><b>' + m.line + '</b></div>' + sw(m) + '</div><p class="fx-more">' + m.more + '</p>') +
+      '<div class="fx-tilt"></div><h4>Where it shows up</h4><ul class="fx-where">' + m.where.map(function(w){ return '<li>' + w + '</li>'; }).join('') + '</ul>' +
+      (m.open && isOn(m) ? '<button type="button" class="fx-go" data-fx-go="' + id + '">' + m.open[0] + '</button>' : '');
+    if (id === 'tilt') ['pp-plx-row', 'pp-plx-video-row'].forEach(function(r){ if ($(r)) box.querySelector('.fx-tilt').appendChild($(r)); });
+    var sb = $('sidebar'); if (sb) sb.scrollTop = 0;
+  }
+  function build(){
+    var pane = $('sidebar-pane-settings'); if ($('pp-extras-section') || !pane) return;
+    sec = document.createElement('div'); sec.className = 'settings-section'; sec.id = 'pp-extras-section';
+    grid = document.createElement('div'); grid.className = 'fx-page'; box = document.createElement('div'); box.className = 'fx-page'; box.hidden = true;
+    sec.appendChild(grid); sec.appendChild(box); draw();
+    sec.addEventListener('click', function(e){
+      var t = e.target.closest('[data-fx-g],[data-fx-open],[data-fx-go]'); if (!t) return;
+      if (t.dataset.fxG){ filter = t.dataset.fxG; draw(); }
+      else if (t.dataset.fxOpen){ last = ($('sidebar') || {}).scrollTop || 0; detail(t.dataset.fxOpen); }
+      else BY[t.dataset.fxGo].open[1]();
+    });
+    sec.addEventListener('change', function(e){
+      var c = e.target.closest('[data-pp-extra]'); if (!c) return; var m = BY[c.dataset.ppExtra], v = c.checked;
+      if (!set(m, v)){ c.checked = isOn(m); return; }
+      if (window.ppToast) window.ppToast(m.name + (v ? ' on' : ' off'));
+      if (cur) detail(cur); else { c.closest('.fx-card').classList.toggle('off', !v); grid.querySelector('.fx-cnt').textContent = MODS.filter(isOn).length + ' of ' + MODS.length + ' on. Switching one off never deletes anything.'; }
     });
     pane.appendChild(sec);
   }
   build();
-  // Settings groups (pp-settings-groups.js) picks the section up and files it under Appearance.
+  // The arrow at the top, and the phone's Back button (pp-back.js), leave a feature's page for the cards first.
+  function up(){ if (!cur || !sec || !sec.getClientRects().length) return false; var y = last; detail(''); var sb = $('sidebar'); if (sb) sb.scrollTop = y; return true; }
+  document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('.pp-sg[data-sg="feat"] .pp-sg-back') && up()){ e.preventDefault(); e.stopPropagation(); } }, true);
+  // Settings groups (pp-settings-groups.js) picks the section up. Opening it again starts at the cards.
+  window.addEventListener('ppsetgroup', function(e){ if (e.detail === 'feat') detail(''); });
+  root.classList.add('pp-features');
 })();
 </script>
 <script id="pp-parallax">
-// Tilt parallax (Settings > Downloads > Add-ons). Off by default.
+// Tilt parallax (Settings > Features > Tilt). Off by default.
 //
 // Tilting the phone moves the screen in layers. The background is the far plane and stays put; on top of it every
 // main screen has several depth planes: headings and text float a little, chips and pills more, pictures more again,
@@ -38875,7 +38943,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function(){ recenter(false); });
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) recenter(false); });
 
-  // ---------- its card in Add-ons: switch, strength and a live preview you can also drag ----------
+  // ---------- its options, on its page in Settings > Features: switch, strength and a live preview you can also drag ----------
   var cb = null, noteEl = null;
   function note(t){ if (noteEl) noteEl.textContent = t; }
   function sync(){
@@ -39732,6 +39800,52 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
 })();
 </script>
 <script id="pp-settings-groups">
+// Settings > Progress & games: one screen for level, rank, XP, streak and the next reward, with the ways to earn more under
+// it. The EXP shop, quiz, ranks and The Marathon still build their own entries (they open their windows); those entries are
+// kept out of sight and pressed from here. Read only: levels, streak and prices live in main/32 to 36.
+(function(){
+  var pane = document.getElementById('sidebar-pane-settings'); if (!pane || !window.PPXpApi || !window.PPXpApi.page) return;
+  var $ = function(id){ return document.getElementById(id); };
+  var IC = {
+    bolt:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>', ask:'<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 115 .3c0 1.700-2.500 2-2.500 3.700M12 16.800h.01"/>', flag:'<path d="M5 21V4h12l-2.500 4L17 12H5"/>',
+    star:'<path d="M12 4l2.500 5.200 5.500.8-4 4 1 5.600-5-2.700-5 2.700 1-5.600-4-4 5.500-.8z"/>', flame:'<path d="M12 21a6.500 6.500 0 006.500-6.500c0-5-5-6-4.500-11.500-4 2-5 5-4.500 8-1.500 0-2-1.500-2-2.500-1.500 2-2 4-2 6A6.500 6.500 0 0012 21z"/>', tick:'<path d="M6 12.500l4 4 8-9"/>'
+  };
+  function svg(k, s){ return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg>'; }
+  function num(n){ return Math.round(n).toLocaleString('en-US'); }
+  function ls(k){ try { return localStorage.getItem(k); } catch(e){globalThis.ppCaught&&ppCaught(e); return null; } }
+  // tile: [name, icon, its entry in Settings, the line under the name]
+  var TILES = [
+    ['XP boosts', 'bolt', 'ppxp-expshop-open-row', function(p){ return p.boost > 1 ? '×' + +p.boost.toFixed(2) + ' XP right now' : p.afford ? p.afford + ' you can afford' : 'Bought with grooves'; }],
+    ['Quiz', 'ask', 'ppxp-quiz-open-row', function(){ var b = ls('ppxpQuizBestV2'); return b ? 'Best: ' + b + '%' : 'Over 70% earns more XP'; }],
+    ['The Marathon', 'flag', 'pp-marathon-row', function(){ var b = parseInt(ls('ppMarathonBestV1') || '0', 10); return b ? 'Best: ' + b + '%' : '30 quick questions'; }],
+    ['Rewards', 'star', 'ppxp-view-rank-row', function(p){ return p.rewards.filter(function(r){ return r.level <= p.level; }).length + ' of ' + p.rewards.length + ' unlocked'; }]
+  ];
+  var sec = document.createElement('div'); sec.className = 'settings-section'; sec.id = 'pp-progress-section'; pane.appendChild(sec);
+  var sig = '';
+  function draw(){
+    var p = window.PPXpApi.page(), pct = Math.min(100, p.into / p.need * 100);
+    var next = p.rewards.filter(function(r){ return r.level > p.level; })[0], prev = p.rewards.filter(function(r){ return r.level <= p.level; }).pop();
+    // this week, Monday first; the day numbers are the streak's own (local days)
+    var dow = (new Date().getDay() + 6) % 7, names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], week = '', from = p.lastDay - p.streak + 1, alive = p.today - p.lastDay <= 2;
+    for (var i = 0; i < 7; i++){ var d = p.today - dow + i, on = p.streak > 0 && alive && d >= from && d <= p.lastDay; week += '<li class="' + (on ? 'on' : '') + (i === dow ? ' now' : '') + '" aria-label="' + names[i] + (on ? ', listened' : '') + '"><i>' + (on ? svg('tick', 15) : '') + '</i>' + names[i][0] + '</li>'; }
+    var h = '<div class="pg-hero"><div class="pg-ring" style="--p:' + pct.toFixed(1) + '"><b>' + p.level + '</b><small>level</small></div><div><b class="pg-rank">' + p.rank + '</b><small>' + num(p.into) + ' of ' + num(p.need) + ' XP</small>' +
+      '<span class="pg-fire' + (p.streak && alive ? '' : ' no') + '">' + svg('flame', 18) + (p.streak && alive ? p.streak + ' day streak' : 'No streak yet') + '</span></div></div><ul class="pg-week">' + week + '</ul>' +
+      (p.streak && alive ? '<p class="pg-p">' + (p.lastDay === p.today ? 'Today counts already. ' : 'Listen today to keep it going. ') + 'Your streak gives ' + Math.round((p.streakMult - 1) * 100) + '% more XP. Best: ' + p.best + (p.best === 1 ? ' day.' : ' days.') + '</p>' : '<p class="pg-p">Listen on two days in a row to start one. It gives you more XP every day.</p>');
+    if (next){
+      var a = prev ? prev.level : 1, w = Math.max(3, Math.min(100, (p.level + pct / 100 - a) / (next.level - a) * 100));
+      h += '<h4>Next reward</h4><button type="button" class="pg-next" data-pg="ppxp-view-rank-row"><span class="pg-sw" style="background:' + (next.c1 ? 'linear-gradient(135deg,' + next.c1 + ',' + next.c2 + ')' : 'conic-gradient(#ff7d7d,#f5b35c,#8ee07a,#6ee7d0,#6aa8ff,#c28bff,#ff7d7d)') + '"></span><span class="pg-nt"><b>' + next.desc + '</b><small>At level ' + next.level + '</small><s><i style="width:' + w.toFixed(1) + '%"></i></s></span></button>';
+    }
+    h += '<div class="pg-tiles">' + TILES.filter(function(t){ return $(t[2]); }).map(function(t){ return '<button type="button" data-pg="' + t[2] + '">' + svg(t[1], 24) + '<b>' + t[0] + '</b><small>' + t[3](p) + '</small></button>'; }).join('') + '</div>';
+    if (h !== sig){ sig = h; sec.innerHTML = h; }
+  }
+  sec.addEventListener('click', function(e){ var b = e.target.closest('[data-pg]'), r = b && $(b.dataset.pg); if (r) r.click(); });
+  function soon(){ setTimeout(draw, 0); }
+  window.addEventListener('ppsetgroup', function(e){ if (e.detail === 'fun') draw(); });
+  document.addEventListener('click', function(e){ if (sec.getClientRects().length && e.target.closest && e.target.closest('[id^="ppxp-"], #pp-mar-overlay')) soon(); });   // a window opened from here was closed or used
+  draw();
+  // The level badge at the top of Settings opens this screen.
+  var slot = $('ppxp-badge-slot'); if (slot) slot.addEventListener('click', function(){ if (window.__ppSettings) window.__ppSettings.open('fun'); });
+})();
 // Settings, sorted into groups (styles: pp-settings-groups.css).
 // Every .settings-section is moved into the card of its group. Then, by default, Settings opens on a short menu: a search
 // box and one row per group. Tapping a group shows just that group, with a back arrow (Back on the phone works too).
@@ -39741,6 +39855,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   var pane=document.getElementById('sidebar-pane-settings'); if(!pane)return;
   // [key, title, icon, what it holds]
   var GROUPS=[
+    ['feat','Features','grid','Turn parts of the app on or off'],
     ['play','Playback & audio','play','Crossfade, sound quality, decoders, where you left off'],
     ['video','Video & subtitles','film','Video player, frame drops, subtitle styling'],
     ['gest','Gestures & controls','hand','Taps, holds and swipes on the player'],
@@ -39751,10 +39866,11 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     ['priv','Privacy & internet','shield','Offline mode and everything that goes online'],
     ['notif','Notifications','bell','Reminders, rewards and streaks'],
     ['data','Backup & storage','box','Storage, backups, your progress'],
-    ['dl','Downloads','down','Add-ons, AI models, language packs'],
-    ['fun','Rewards & games','star','Level, shop, quizzes and games'],
+    ['dl','Downloads','down','AI models and language packs'],
+    ['fun','Progress & games','star','Level, streak, rewards and the disc clicker'],
     ['about','Updates & about','info','App updates, error log, credits']];
   var ICON={
+    grid:'<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><path d="M17.25 14v6.500M14 17.250h6.500"/>',
     play:'<path d="M7 5l12 7-12 7z"/>',
     film:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M3 15h18M8 5v4M16 5v4M8 15v4M16 15v4"/>',
     hand:'<path d="M8 13V5.5a1.5 1.5 0 013 0V12m0-1.5v-6a1.5 1.5 0 013 0V12m0-5.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1a6 6 0 01-5-2.7l-2.6-4a1.5 1.5 0 012.4-1.8L8 15"/>',
@@ -39811,6 +39927,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
   function pick(sec){
     var id=sec.id||'';
     if(id==='ppxp-badge-slot')return null;
+    if(id==='pp-extras-section')return 'feat';   // Features is a page of its own
     var k=key(sec),pl=A0.place&&A0.place[k]; pl=OLD[pl]||pl;
     if(pl&&cards[pl])return pl;
     var ft=((sec.querySelector('.settings-row-title')||{}).textContent||'').trim();
@@ -39823,7 +39940,6 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     if(id==='playback-position-section'||id==='audio-quality-section'||id==='leave-section'||sec.querySelector('#xf-mode'))return 'play';
     if(id==='extras-settings-section'||id==='playlists-manager-section'||id==='auto-scan-section'||sec.querySelector('#detailed-mode-toggle')||/^Keep MP3 conversions/.test(ft))return 'lib';
     if(id==='downloads-section')return 'dl';
-    if(id==='pp-extras-section')return 'dl';
     if(id==='peq-section'||id==='geq31-section')return 'play';
     if(id==='storage-section'||id==='progress-section')return 'data';
     if(id==='player-layouts-section'||id==='home-layouts-section'||id==='thumbs-section'||id==='tab-headers-section'||/^Retro layout/.test(ft))return 'layout';
@@ -39851,10 +39967,10 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
       var sm2=document.createElement('summary'); sm2.textContent='Backup speed'; d2.appendChild(sm2);
       bs.parentNode.insertBefore(d2,bs); d2.appendChild(bs);
     }
-    var ax=document.getElementById('pp-extras-section');   // Add-ons lead the Downloads card
-    if(ax&&ax.parentNode===cards.dl&&cards.dl.firstElementChild!==ax&&!((A0.order||{}).dl||[]).length)cards.dl.insertBefore(ax,cards.dl.firstElementChild);
     var lo=document.getElementById('player-layouts-section');   // the player's layout leads the Layout card
     if(lo&&lo.parentNode===cards.layout&&cards.layout.firstElementChild!==lo&&!((A0.order||{}).layout||[]).length)cards.layout.insertBefore(lo,cards.layout.firstElementChild);
+    var pg=document.getElementById('pp-progress-section');   // Progress leads its card
+    if(pg&&pg.parentNode===cards.fun&&cards.fun.firstElementChild!==pg&&!((A0.order||{}).fun||[]).length)cards.fun.insertBefore(pg,cards.fun.firstElementChild);
     var cz=document.getElementById('pw-customize-section');   // Customize leads the Appearance card
     if(cz&&cz.parentNode===cards.look&&cards.look.firstElementChild!==cz&&!((A0.order||{}).look||[]).length)cards.look.insertBefore(cz,cards.look.firstElementChild);
     // the user's order inside each group: only moved when it differs, so this never sets off another pass
@@ -39870,7 +39986,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     });
     var hid=A0.hide||[], every=pane.querySelectorAll('.settings-section');
     // Credits can never be hidden (the licences require them to stay available), even if an older version saved it as hidden.
-    for(var j=0;j<every.length;j++){ var on=hid.indexOf(key(every[j]))>=0&&every[j].id!=='credits-section'; if(every[j].classList.contains('ls-sec-hidden')!==on)every[j].classList.toggle('ls-sec-hidden',on); }
+    for(var j=0;j<every.length;j++){ var on=hid.indexOf(key(every[j]))>=0&&every[j].id!=='credits-section'&&every[j].id!=='pp-extras-section'; if(every[j].classList.contains('ls-sec-hidden')!==on)every[j].classList.toggle('ls-sec-hidden',on); }
     var cr=document.getElementById('credits-section');   // the group holding Credits never folds it away (pp-layout-studio.css)
     GROUPS.forEach(function(g){
       var hc=!!cr&&cards[g[0]].contains(cr); if(wraps[g[0]].classList.contains('pp-sg-credits')!==hc)wraps[g[0]].classList.toggle('pp-sg-credits',hc);
@@ -39906,6 +40022,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     GROUPS.forEach(function(x){ wraps[x[0]].classList.toggle('pp-sg-on',x[0]===cur); });
     if(push&&cur){ try{ history.pushState({ppSet:cur},''); }catch(e){globalThis.ppCaught&&ppCaught(e);} }
     var sc=document.getElementById('sidebar'); if(sc)sc.scrollTop=0; pane.scrollTop=0;
+    try{ window.dispatchEvent(new CustomEvent('ppsetgroup',{detail:cur})); }catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
   function back(){ if(history.state&&history.state.ppSet){ history.back(); } else show(''); }
   // which group holds an element (for links that jump to a setting, and for search hits)
@@ -39959,7 +40076,7 @@ body.pp-lite .pp-adv, body.pp-lite .pp-sg[data-sg="fun"], body.pp-lite #pw-custo
     if(busy)return;
     for(var i=0;i<ms.length;i++){ var t=ms[i].target; t=t&&t.nodeType===1?t:t&&t.parentElement; if(!t||!t.closest||(!t.closest('.ls-slot')&&!t.closest('#pp-sg-home'))){ sched(); return; } }
   }).observe(pane,{childList:true,subtree:true});
-  window.__ppSettings={ key:key, groups:GROUPS, card:function(g){ build(); return cards[OLD[g]||g]; }, wrap:function(g){ build(); return wraps[OLD[g]||g]; }, adv:function(){ return null; }, run:function(){ run(); },
+  window.__ppSettings={ up:function(){ if(!cur||!menuOn()||!pane.getClientRects().length)return false; back(); return true; }, key:key, groups:GROUPS, card:function(g){ build(); return cards[OLD[g]||g]; }, wrap:function(g){ build(); return wraps[OLD[g]||g]; }, adv:function(){ return null; }, run:function(){ run(); },
     open:function(target){ build(); var g=typeof target==='string'&&cards[target]?target:groupOf(typeof target==='string'?document.getElementById(target):target); if(g)show(g,true); return !!g; }, home:function(){ show(''); } };
 })();
 </script>
@@ -39982,19 +40099,48 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
 #tab-headers-section .th-none{ visibility:hidden; }
 </style>
 <style id="pp-downloads-css">
-/* Settings > Downloads: the Add-ons tiles (pp-extras.js, pp-parallax.js) and the downloads list (downloadsManager in the
-   AI script). Each add-on and each download is a card with a coloured picture, its name, what it is and its size. */
-#pp-extras-section .ppx-intro{ margin-bottom:12px; }
-#pp-extras-section .ppx-tile{ align-items:center; gap:12px; padding:12px; margin-top:8px; border-radius:calc(14px*var(--ui-round,1));
-  background:color-mix(in srgb, var(--text) 5%, transparent); border:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
-#pp-extras-section .ppx-tile .settings-row-text{ min-width:0; }
-.ppx-ico, .dl-ico{ position:relative; overflow:hidden; flex:0 0 40px; width:40px; height:40px; border-radius:calc(12px*var(--ui-round,1)); display:grid; place-items:center; color:#fff;
-  background:linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #7c5cff)); box-shadow:0 4px 14px color-mix(in srgb, var(--accent) 25%, transparent); }
-.ppx-ico-levels{ background:linear-gradient(135deg,#f6c453,#f08a3c); box-shadow:0 4px 14px rgba(240,138,60,.25); }
-.ppx-ico-games{ background:linear-gradient(135deg,#8b5cff,#ff5fd8); box-shadow:0 4px 14px rgba(139,92,255,.25); }
-.ppx-ico-clicker{ background:linear-gradient(135deg,#39d5ff,#3a7bff); box-shadow:0 4px 14px rgba(58,123,255,.25); }
-.ppx-ico-video{ background:linear-gradient(135deg,#ff6a3d,#ff5fd8); box-shadow:0 4px 14px rgba(255,106,61,.25); }
-.ppx-ico-parallax{ background:linear-gradient(135deg,#6ee7d0,#2bb38f); box-shadow:0 4px 14px rgba(43,179,143,.25); }
+/* Settings > Downloads: the downloads list (downloadsManager in the AI script). Settings > Features: pp-extras.js. */
+.dl-ico{ position:relative; overflow:hidden; flex:0 0 40px; width:40px; height:40px; border-radius:calc(12px*var(--ui-round,1)); display:grid; place-items:center; color:#fff; }
+.ppx-ico{ display:none; }
+
+/* ---------- Features: cards with a small picture and a switch, and each feature's own page ---------- */
+#pp-extras-section{ --fx-b:color-mix(in srgb, var(--text) 6%, transparent); --fx-r:calc(18px*var(--ui-round,1)); }
+#pp-extras-section > :is(#pp-plx-row, #pp-plx-video-row){ display:none !important; }
+.fx-chips{ display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; margin:0 -2px; padding:2px; }
+.fx-chips button{ flex:none; min-height:38px; padding:0 15px; border:0; border-radius:calc(20px*var(--ui-round,1)); background:var(--fx-b); color:var(--text-dim); font:600 13px/1 inherit; font-family:inherit; cursor:pointer; }
+.fx-chips button.on{ background:var(--text); color:var(--bg); }
+.fx-page h4{ margin:20px 2px 9px; font-size:14px; font-weight:650; color:var(--text); }
+.fx-cnt{ margin:12px 2px 0; font-size:12.5px; color:var(--text-dim); }
+.fx-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(145px, 1fr)); gap:10px; }
+/* what an app mode leaves out anyway needs no switch there */
+body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-fx="clicker"], [data-fx="games"]), body.pp-lite .fx-card[data-fx="pendulum"], body.pp-focus .fx-card[data-fx="bloopy"]{ display:none; }
+.fx-card{ min-width:0; padding:9px; border-radius:var(--fx-r); background:var(--fx-b); }
+.fx-pic{ display:flex; align-items:center; justify-content:center; width:100%; height:80px; padding:0; border:0; border-radius:calc(12px*var(--ui-round,1)); background:color-mix(in srgb, var(--bg) 75%, transparent); color:var(--accent); overflow:hidden; cursor:pointer; font-family:inherit; }
+.fx-pic, .fx-hero{ transition:opacity .2s ease; } .fx-card.off .fx-pic, .fx-hero.off{ opacity:.4; }
+.fx-row{ display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:46px; padding:4px 3px 0; }
+.fx-row b{ font-size:13.5px; font-weight:650; line-height:1.25; color:var(--text); cursor:pointer; min-width:0; } .fx-card.off .fx-row b{ color:var(--text-dim); }
+.fx-page :is(p, ul){ margin-block:0; } .fx-cnt{ margin-top:12px !important; }
+.fx-n{ font-size:27px; font-weight:750; color:var(--text); font-variant-numeric:tabular-nums; }
+.fx-eq{ display:flex; align-items:flex-end; gap:7px; height:56px; } .fx-eq i{ width:8px; border-radius:4px; background:var(--accent); }
+.fx-wv{ align-items:center; gap:5px; } .fx-wv i{ width:5px; background:color-mix(in srgb, var(--text) 25%, transparent); } .fx-wv i.on{ background:var(--accent); }
+.fx-knobs{ display:flex; gap:12px; } .fx-knobs i{ width:32px; height:32px; border-radius:50%; border:3px solid var(--accent); border-bottom-color:color-mix(in srgb, var(--text) 18%, transparent); } .fx-knobs i:nth-child(2){ rotate:50deg; } .fx-knobs i:nth-child(3){ rotate:-60deg; }
+.fx-ly{ text-align:center; font-size:11px; line-height:1.5; color:var(--text-dim); } .fx-ly .on{ font-size:13px; font-weight:700; color:var(--text); }
+.fx-ab{ display:flex; align-items:center; gap:7px; width:74%; } .fx-ab b{ font-size:14px; } .fx-ab s{ flex:1; height:5px; border-radius:3px; background:var(--accent); }
+.fx-st{ width:84%; } .fx-st > div, .fx-lv > div > div{ display:flex; align-items:center; gap:8px; margin:5px 0; } .fx-page s{ display:block; } .fx-st s, .fx-lv s{ flex:1; height:5px; border-radius:3px; background:color-mix(in srgb, var(--text) 16%, transparent); overflow:hidden; } .fx-st s i, .fx-lv s i{ display:block; height:100%; background:var(--accent); } .fx-st small{ width:40px; text-align:left; font-size:10.5px; color:var(--text-dim); }
+.fx-lv{ display:flex; align-items:center; gap:11px; width:86%; } .fx-lv > b{ flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:50%; border:3px solid var(--accent); font-size:15px; color:var(--text); } .fx-lv > div{ flex:1; } .fx-lv > div > div{ display:block; text-align:left; } .fx-lv small{ font-size:11.5px; color:var(--text-dim); } .fx-lv s{ margin-top:5px; }
+.fx-say{ padding:7px 11px; border-radius:13px 13px 3px 13px; background:var(--accent); color:var(--on-accent, #08110f); font-size:12px; font-weight:650; }
+.fx-mo{ display:flex; } .fx-mo i{ width:30px; height:30px; margin-left:-13px; border-radius:50%; background:var(--accent); opacity:.18; } .fx-mo i:nth-child(1){ margin:0; } .fx-mo i:nth-child(2){ opacity:.35; } .fx-mo i:nth-child(3){ opacity:.6; } .fx-mo i:nth-child(4){ opacity:1; }
+.fx-gm{ display:flex; gap:7px; } .fx-gm span{ width:40px; height:40px; border-radius:calc(11px*var(--ui-round,1)); overflow:hidden; } .fx-gm :is(img, svg, canvas){ width:100%; height:100%; object-fit:cover; display:block; }
+.fx-disc{ width:58px; height:58px; border-radius:50%; background:radial-gradient(circle, var(--bg) 0 8%, var(--accent) 9% 27%, #17191e 28% 47%, #2b2e36 48% 49%, #17191e 50% 66%, #2b2e36 67% 68%, #17191e 69%); box-shadow:0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent); }
+.fx-tl{ position:relative; width:44px; height:44px; transform:perspective(200px) rotateY(24deg) rotateX(10deg); } .fx-tl i{ position:absolute; inset:0; border-radius:11px; background:color-mix(in srgb, var(--accent) 35%, var(--bg)); } .fx-tl i + i{ inset:-6px 6px 6px -6px; background:var(--accent); }
+.fx-hero{ display:flex; align-items:center; justify-content:center; height:190px; border-radius:var(--fx-r); background:var(--fx-b); color:var(--accent); overflow:hidden; } .fx-hero > *{ zoom:1.9; max-width:52%; } .fx-hero > .fx-gm{ zoom:1.7; max-width:none; }
+.fx-ttl{ display:flex; align-items:center; justify-content:space-between; gap:14px; margin:18px 2px 8px; } .fx-ttl b{ display:block; font-size:20px; font-weight:700; color:var(--text); } .fx-ttl small{ font-size:13px; color:var(--text-dim); }
+.fx-more{ margin:0 2px !important; font-size:14px; line-height:1.5; color:var(--text); }
+.fx-where{ list-style:none; padding:0 14px; border-radius:var(--fx-r); background:var(--fx-b); font-size:14px; color:var(--text); } .fx-where li{ padding:12px 0; } .fx-where li + li{ border-top:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+.fx-go{ width:100%; min-height:48px; margin-top:14px; border:0; border-radius:calc(24px*var(--ui-round,1)); background:var(--accent); color:var(--on-accent, #08110f); font:700 15px/1 inherit; font-family:inherit; cursor:pointer; }
+.fx-tilt .settings-row{ align-items:center; gap:12px; padding:14px; margin-bottom:10px; border-radius:var(--fx-r); background:var(--fx-b); border:0; }
+.fx-tilt .settings-row-text{ flex:1 1 auto; min-width:0; }
+.fx-page :is(button, b[data-fx-open]):focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 
 #downloads-section .dl-h{ margin:18px 0 4px; font-size:11px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; color:var(--text-dim); }
 #downloads-section .dl-bar{ height:6px; margin:10px 0 2px; border-radius:3px; background:color-mix(in srgb, var(--text) 10%, transparent); overflow:hidden; }
@@ -40020,7 +40166,64 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
 #downloads-section .dl-msg{ margin-top:4px; }
 #downloads-section .dl-none, #downloads-section .dl-foot{ margin-top:8px; }
 /* the text takes the room between the picture and the switch or button */
-#pp-extras-section .ppx-tile .settings-row-text, #downloads-section .dl-card .dl-t{ flex:1 1 auto; }
+#downloads-section .dl-card .dl-t{ flex:1 1 auto; }
+/* The disc clicker's sheet (pp-clicker.js) */
+#dc-widget{ position:fixed; left:0; top:50%; z-index:60; transform:translateY(-50%); }
+#dc-widget[hidden], #dc-sheet[hidden]{ display:none !important; }
+#dc-tab{ display:grid; place-items:center; width:26px; height:64px; padding:0; border:1px solid var(--line); border-left:0; border-radius:0 calc(12px*var(--ui-round,1)) calc(12px*var(--ui-round,1)) 0; background:var(--bg-elev); color:var(--text-dim); cursor:pointer; }
+#dc-sheet{
+  --dc-b:color-mix(in srgb, var(--text) 6%, transparent); --dc-r:calc(18px*var(--ui-round,1)); --dc-gold:#f2c14e;
+  position:fixed; left:0; right:0; bottom:0; z-index:99990; height:min(66vh, 620px); display:flex; flex-direction:column; box-sizing:border-box; max-width:560px; margin:0 auto; padding:0 16px calc(env(safe-area-inset-bottom, 0px) + 6px);
+  border-radius:calc(28px*var(--ui-round,1)) calc(28px*var(--ui-round,1)) 0 0; border:1px solid color-mix(in srgb, var(--text) 12%, transparent); border-bottom:0; background:var(--bg-elev); color:var(--text); box-shadow:0 -14px 40px rgba(0,0,0,.45);
+  user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; animation:dcIn .24s cubic-bezier(.2,.8,.2,1);
+}
+@keyframes dcIn{ from{ transform:translateY(60px); opacity:0; } }
+#dc-sheet button{ font-family:inherit; cursor:pointer; -webkit-touch-callout:none; } #dc-sheet button:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+#dc-sheet p{ margin:0; } #dc-sheet s{ display:block; text-decoration:none; }
+.dc-grab{ flex:none; display:grid; place-items:center; height:24px; touch-action:none; cursor:grab; } .dc-grab i{ width:38px; height:4px; border-radius:2px; background:color-mix(in srgb, var(--text) 25%, transparent); }
+#dc-msg{ position:absolute; left:14px; right:14px; bottom:calc(100% + 10px); display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; } #dc-msg p{ padding:11px 16px; border-radius:calc(18px*var(--ui-round,1)); background:var(--bg-elev); border:1px solid color-mix(in srgb, var(--text) 14%, transparent); box-shadow:0 8px 24px rgba(0,0,0,.4); font-size:14px; animation:dcIn .2s ease; }
+.dc-x{ position:absolute; right:10px; top:10px; z-index:2; display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; background:none; color:var(--text-dim); }
+.dc-top{ position:relative; flex:none; display:flex; align-items:center; gap:18px; }
+#dc-disc{ position:relative; flex:none; width:128px; height:128px; padding:0; border:0; border-radius:50%; background:none; touch-action:none; } #dc-disc:active .dc-rec{ scale:.95; }
+.dc-rec{ position:absolute; inset:8px 0 0 8px; width:112px; height:112px; border-radius:50%; transition:scale .06s; box-shadow:0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent); background:radial-gradient(circle, var(--bg) 0 7%, var(--accent) 8% 26%, #17191e 27% 44%, #2a2d35 45% 46%, #17191e 47% 61%, #2a2d35 62% 63%, #17191e 64%); }
+.dc-rec i{ position:absolute; left:50%; top:3px; width:16px; height:30px; margin-left:-8px; border-radius:8px; background:var(--accent); }
+.dc-pin{ position:absolute; left:50%; top:-3px; margin-left:-8px; border:8px solid transparent; border-top:11px solid var(--text); border-bottom:0; }
+#dc-disc.ok::after{ content:""; position:absolute; inset:8px; border-radius:50%; border:3px solid var(--accent); animation:dcOk .4s ease-out both; } @keyframes dcOk{ to{ transform:scale(1.18); opacity:0; } }
+.dc-sum{ flex:1; min-width:0; padding-right:30px; } .dc-n{ font-size:32px; font-weight:750; line-height:1.1; font-variant-numeric:tabular-nums; white-space:nowrap; } .dc-ps, .dc-tp{ font-size:13px; color:var(--text-dim); font-variant-numeric:tabular-nums; } .dc-tp{ color:var(--accent); font-weight:650; }
+.dc-heat{ height:5px; margin:9px 0 6px; border-radius:3px; background:var(--dc-b); overflow:hidden; } .dc-heat i{ display:block; height:100%; background:linear-gradient(90deg, var(--accent), #ff9a4d); transform-origin:0 50%; transform:scaleX(0); transition:transform .1s linear; }
+.dc-note{ position:absolute; z-index:3; display:grid; place-items:center; width:52px; height:52px; padding:0; border:0; border-radius:50%; background:var(--dc-gold); color:#2b1d00; box-shadow:0 0 0 7px color-mix(in srgb, var(--dc-gold) 25%, transparent); animation:dcNote .8s ease-in-out infinite alternate; } .dc-note[hidden]{ display:none; } @keyframes dcNote{ to{ transform:translateY(-7px) rotate(9deg); } }
+.dc-fl{ position:absolute; z-index:2; pointer-events:none; font-size:14px; font-weight:700; color:var(--text); animation:dcFl .75s ease-out both; } .dc-fl.hit{ font-size:19px; color:var(--accent); } @keyframes dcFl{ to{ transform:translateY(-42px); opacity:0; } }
+.dc-fev{ position:relative; flex:none; height:40px; margin:12px 0 0; padding:0; border:0; border-radius:calc(20px*var(--ui-round,1)); overflow:hidden; background:var(--dc-b); color:var(--text); font-size:13.5px; font-weight:700; }
+.dc-hot .dc-fev{ background:color-mix(in srgb, #ff7a45 35%, #3a3a40); } .dc-fev i{ position:absolute; inset:0; background:linear-gradient(90deg, color-mix(in srgb, #ff7a45 45%, transparent), #ff7a45); transform-origin:0 50%; transform:scaleX(0); transition:transform .12s linear; } .dc-fev span{ position:relative; } .dc-fev.full, .dc-hot .dc-fev{ color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.6); } .dc-fev.full{ animation:dcFull .7s ease-in-out infinite alternate; } @keyframes dcFull{ to{ box-shadow:0 0 0 5px rgba(255,122,69,.3); } }
+.dc-hot .dc-rec{ box-shadow:0 0 0 5px rgba(255,122,69,.5), 0 0 30px rgba(255,122,69,.5); }
+.dc-gig{ flex:none; margin-top:10px; padding:10px 14px 12px; border-radius:var(--dc-r); background:color-mix(in srgb, var(--accent) 16%, transparent); } .dc-gig[hidden]{ display:none; } .dc-gig > div{ display:flex; justify-content:space-between; font-size:14px; font-variant-numeric:tabular-nums; } .dc-gig s{ height:8px; margin-top:8px; border-radius:4px; overflow:hidden; background:color-mix(in srgb, var(--text) 14%, transparent); } .dc-gig s i{ display:block; height:100%; background:var(--accent); transform-origin:0 50%; transition:transform .1s linear; }
+.dc-tabs{ flex:none; display:flex; margin:12px 0 10px; padding:4px; border-radius:calc(16px*var(--ui-round,1)); background:var(--dc-b); } .dc-tabs button{ position:relative; flex:1; min-width:0; min-height:40px; padding:0 2px; border:0; border-radius:calc(12px*var(--ui-round,1)); background:none; color:var(--text-dim); font-size:13px; font-weight:650; } .dc-tabs button.on{ background:var(--text); color:var(--bg); }
+.dc-tabs em{ position:absolute; right:7px; top:7px; width:7px; height:7px; border-radius:50%; background:var(--accent); } .dc-tabs em[hidden]{ display:none; }
+.dc-body{ flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; padding-bottom:14px; }
+.dc-amt{ display:flex; gap:8px; margin-bottom:10px; } .dc-amt button{ min-width:56px; min-height:36px; border:0; border-radius:calc(18px*var(--ui-round,1)); background:var(--dc-b); color:var(--text-dim); font-size:13px; font-weight:650; } .dc-amt .on{ background:color-mix(in srgb, var(--accent) 22%, transparent); color:var(--accent); }
+.dc-list{ border-radius:var(--dc-r); background:var(--dc-b); padding:0 14px; }
+.dc-row{ display:flex; align-items:center; gap:12px; box-sizing:border-box; width:100%; min-height:60px; padding:8px 0; border:0; border-top:1px solid color-mix(in srgb, var(--text) 8%, transparent); background:none; color:var(--text); text-align:left; } .dc-row:first-child{ border-top:0; }
+.dc-ic{ flex:none; display:grid; color:var(--text-dim); } .dc-t{ flex:1; min-width:0; } .dc-t b{ display:block; font-size:14.500px; font-weight:650; } .dc-t small{ display:block; margin-top:2px; font-size:12.500px; color:var(--text-dim); font-variant-numeric:tabular-nums; }
+.dc-c{ flex:none; min-width:42px; padding:8px 13px; border-radius:calc(18px*var(--ui-round,1)); background:color-mix(in srgb, var(--text) 9%, transparent); color:var(--text-dim); text-align:center; font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; }
+.dc-row.can .dc-c{ background:var(--accent); color:var(--on-accent, #08110f); } .dc-row.can .dc-ic, .dc-row.done .dc-ic{ color:var(--accent); } .dc-row.can:active{ opacity:.7; } .dc-row.new:not(.can) .dc-t b, .dc-tro:not(.done) b{ color:var(--text-dim); }
+.dc-goal s{ height:5px; margin-top:7px; border-radius:3px; overflow:hidden; background:color-mix(in srgb, var(--text) 14%, transparent); } .dc-goal s i{ display:block; height:100%; background:var(--accent); }
+.dc-card{ padding:16px; border-radius:var(--dc-r); background:var(--dc-b); } .dc-card small{ font-size:12.500px; color:var(--text-dim); } .dc-card p{ margin-top:7px !important; font-size:14px; line-height:1.45; } .dc-big{ display:block; font-size:22px; font-weight:750; } .dc-pay{ color:var(--accent); font-weight:650; }
+.dc-go, .dc-two button{ width:100%; min-height:46px; margin-top:14px; padding:0 14px; border:0; border-radius:calc(23px*var(--ui-round,1)); background:color-mix(in srgb, var(--text) 10%, transparent); color:var(--text); font-size:14.500px; font-weight:700; } #dc-sheet .dc-go:not(.no){ background:var(--accent); color:var(--on-accent, #08110f); } .dc-go.no{ color:var(--text-dim); } .dc-two{ display:flex; gap:10px; }
+#dc-sheet h5{ margin:18px 2px 8px; font-size:14px; font-weight:650; } .dc-p{ padding:10px 2px; font-size:13px; color:var(--text-dim); } h5 + .dc-p{ padding-top:0; }
+@media (orientation:landscape) and (max-height:560px){ #dc-sheet{ left:auto; right:0; top:0; height:auto; width:min(430px, 52vw); margin:0; padding-top:env(safe-area-inset-top, 0px); border-radius:calc(24px*var(--ui-round,1)) 0 0 calc(24px*var(--ui-round,1)); border-bottom:1px solid color-mix(in srgb, var(--text) 12%, transparent); } .dc-grab{ height:12px; } .dc-grab i{ display:none; } #dc-disc{ zoom:.8; } #dc-msg{ bottom:12px; } .dc-fev{ margin-top:8px; height:36px; } .dc-tabs{ margin:8px 0; } }
+/* Settings > Progress & games (pp-progress.js). The windows' own entries are pressed from its tiles. */
+#sidebar-pane-settings :is(#ppxp-expshop-entry-section, #ppxp-quiz-entry-section, #ppxp-rank-entry-section, #pp-marathon-section){ display:none !important; }
+:is(body.pp-lite, body.pp-premium, body.pp-focus, html.pp-off-levels) #pp-progress-section{ display:none !important; }
+#ppxp-badge-slot{ cursor:pointer; }
+#pp-progress-section{ --pg-b:color-mix(in srgb, var(--text) 6%, transparent); --pg-r:calc(18px*var(--ui-round,1)); }
+.pg-hero{ display:flex; align-items:center; gap:18px; padding:4px 2px 18px; } .pg-hero small{ display:block; font-size:13px; color:var(--text-dim); font-variant-numeric:tabular-nums; }
+.pg-ring{ flex:none; display:grid; place-content:center; width:112px; height:112px; border-radius:50%; text-align:center; background:radial-gradient(circle, var(--bg-elev) 0 63%, transparent 64%), conic-gradient(var(--accent) calc(var(--p)*1%), color-mix(in srgb, var(--text) 14%, transparent) 0); } .pg-ring b{ font-size:34px; font-weight:750; line-height:1; color:var(--text); }
+.pg-rank{ display:block; margin-bottom:3px; font-size:19px; font-weight:700; line-height:1.2; color:var(--text); } .pg-fire{ display:flex; align-items:center; gap:6px; margin-top:10px; font-size:14.500px; font-weight:650; color:#f5b35c; } .pg-fire.no{ color:var(--text-dim); }
+.pg-week{ list-style:none; display:flex; justify-content:space-between; margin:0; padding:13px 14px 11px; border-radius:var(--pg-r); background:var(--pg-b); } .pg-week li{ display:grid; justify-items:center; gap:6px; font-size:12px; color:var(--text-dim); } .pg-week i{ display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:color-mix(in srgb, var(--text) 9%, transparent); color:var(--on-accent, #08110f); } .pg-week .on i{ background:var(--accent); } .pg-week .now{ color:var(--text); font-weight:700; }
+.pg-p{ margin:10px 2px 0; font-size:13px; line-height:1.45; color:var(--text-dim); } #pp-progress-section h4{ margin:20px 2px 9px; font-size:14px; font-weight:650; color:var(--text); }
+#pp-progress-section button{ border:0; font-family:inherit; text-align:left; color:var(--text); background:var(--pg-b); border-radius:var(--pg-r); cursor:pointer; } #pp-progress-section button:active{ opacity:.7; } #pp-progress-section button:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.pg-next{ display:flex; align-items:center; gap:14px; width:100%; padding:12px; } .pg-sw{ flex:none; width:62px; height:62px; border-radius:calc(14px*var(--ui-round,1)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent); } .pg-nt{ flex:1; min-width:0; } .pg-nt b{ display:block; font-size:14.500px; font-weight:650; line-height:1.3; } .pg-nt small{ font-size:12.500px; color:var(--text-dim); } .pg-nt s{ display:block; height:6px; margin-top:8px; border-radius:3px; overflow:hidden; background:color-mix(in srgb, var(--text) 14%, transparent); } .pg-nt s i{ display:block; height:100%; border-radius:3px; background:var(--accent); }
+.pg-tiles{ display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:10px; margin-top:12px; } .pg-tiles button{ padding:15px 14px; } .pg-tiles svg{ display:block; margin-bottom:16px; color:var(--accent); } .pg-tiles b{ display:block; font-size:14.500px; font-weight:650; } .pg-tiles small{ display:block; margin-top:2px; font-size:12.500px; color:var(--text-dim); }
 </style>
 <script id="pp-tab-headers">
 /* Settings, Headers and Games button: hide the title and/or the Games button at the top of each tab.
@@ -40186,7 +40389,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   .pp-games-btn{
     position:relative; flex:0 0 auto; display:inline-flex; align-items:center; gap:8px;
     height:36px; padding:0 14px 0 4px; border-radius:calc(999px*var(--ui-round,1)); cursor:pointer;
-    font:600 14px/1 inherit; font-family:inherit; color:#fff; letter-spacing:.2px;
+    font:600 14px/1 inherit; font-family:inherit; color:var(--text, #fff); letter-spacing:.2px;
     border:1px solid transparent;
     background:linear-gradient(180deg,var(--g-1c1e26,#1c1e26),var(--g-131419,#131419)) padding-box,
                linear-gradient(120deg,#6ee7d0,#8b5cff 70%,#ff5fd8) border-box;
@@ -40209,7 +40412,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   /* Games page */
   #pp-games{
     position:fixed; inset:0; z-index:2147482000; display:none; flex-direction:column;
-    background:radial-gradient(120% 60% at 50% -10%, rgba(139,92,255,.16), transparent 60%), var(--bg, var(--g-0c0d10,#0c0d10));
+    background:var(--bg, var(--g-0c0d10,#0c0d10));
     color:var(--text, #e8e9ec); padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);
     opacity:0; transform:translateY(12px); transition:opacity .18s ease, transform .22s ease;
   }
@@ -40220,14 +40423,20 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   .ppg-back:active{ background:rgba(255,255,255,.08); }
   .ppg-back svg{ width:24px; height:24px; }
   .ppg-title{ font-size:24px; font-weight:700; margin:0; letter-spacing:.2px; }
-  .ppg-sub{ color:var(--text-dim, #8b8c93); font-size:13px; padding:0 24px 18px; }
-  .ppg-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:22px 16px; padding:0 20px 32px; overflow-y:auto; }
-  .ppg-card{ display:flex; flex-direction:column; justify-content:flex-start; align-self:start; border:0; background:none; color:inherit; text-align:left; padding:0; cursor:pointer; font-family:inherit; -webkit-tap-highlight-color:transparent; }
+  .ppg-body{ flex:1; min-height:0; overflow-y:auto; padding:8px 20px 32px; scrollbar-width:none; }
+  .ppg-body > *{ max-width:900px; margin-left:auto; margin-right:auto; }
+  .ppg-hero{ position:relative; display:flex; align-items:flex-end; gap:12px; box-sizing:border-box; width:100%; height:clamp(170px, 27vh, 260px); padding:16px; border:0; border-radius:calc(24px*var(--ui-round,1)); overflow:hidden; color:#fff; text-align:left; font-family:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .ppg-hero img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; } .ppg-hero::after{ content:""; position:absolute; inset:0; background:linear-gradient(transparent 15%, rgba(5,6,8,.9)); }
+  .ppg-ht{ position:relative; z-index:1; flex:1; min-width:0; } .ppg-ht small{ font-size:13px; opacity:.85; } .ppg-ht b{ display:block; font-size:22px; font-weight:750; line-height:1.2; } .ppg-ht em{ display:block; margin-top:3px; font-style:normal; font-size:12.500px; opacity:.8; line-height:1.35; }
+  .ppg-play{ position:relative; z-index:1; flex:none; display:inline-flex; align-items:center; gap:7px; height:42px; padding:0 18px 0 14px; border-radius:calc(21px*var(--ui-round,1)); background:var(--accent, #6ee7d0); color:var(--on-accent, #08110f); font-size:14.500px; font-weight:700; } .ppg-hero:active{ filter:brightness(.88); }
+  .ppg-h{ margin-top:22px; margin-bottom:0; font-size:16px; font-weight:700; } .ppg-sub{ color:var(--text-dim, #8b8c93); font-size:13px; padding:3px 0 14px; }
+  .ppg-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(98px, 1fr)); gap:16px 12px; }
+  .ppg-card{ display:flex; flex-direction:column; justify-content:flex-start; align-self:start; min-width:0; border:0; background:none; color:inherit; text-align:left; padding:0; cursor:pointer; font-family:inherit; -webkit-tap-highlight-color:transparent; }
+  .ppg-hero:focus-visible, .ppg-card:focus-visible{ outline:2px solid var(--accent, #6ee7d0); outline-offset:3px; }
   .ppg-art{ position:relative; aspect-ratio:1; border-radius:24%; overflow:hidden; box-shadow:0 14px 28px -12px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.06); transition:transform .15s ease; }
   .ppg-art img{ width:100%; height:100%; display:block; object-fit:cover; }
   .ppg-card:active .ppg-art{ transform:scale(.96); }
-  .ppg-name{ font-size:15px; font-weight:600; margin-top:10px; }
-  .ppg-tag{ font-size:12.5px; color:var(--text-dim, #8b8c93); margin-top:3px; line-height:1.35; }
+  .ppg-name{ font-size:13px; font-weight:600; margin-top:8px; line-height:1.25; }
 
   /* Game view */
   #pp-game{ position:fixed; inset:0; z-index:2147483000; display:none; background:#000; }
@@ -40396,21 +40605,31 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
   grid.id = 'pp-games';
   grid.setAttribute('role', 'dialog'); grid.setAttribute('aria-label', 'Games');
   grid.innerHTML = '<div class="ppg-head"><button type="button" class="ppg-back" aria-label="Back">' + CHEV + '</button><h1 class="ppg-title">Games</h1></div>' +
-    '<div class="ppg-sub">' + GAMES.length + (window.__ppWeb ? ' games. Progress is saved in this browser.' : ' games. Your music keeps playing.') + '</div>' +
+    '<div class="ppg-body"><button type="button" class="ppg-hero" data-game=""></button><h2 class="ppg-h">All games</h2><div class="ppg-sub">' + GAMES.length + (window.__ppWeb ? ' games. Progress is saved in this browser.' : ' games. Your music keeps playing.') + '</div>' +
     '<div class="ppg-grid">' + GAMES.map(function(g){
       return '<button type="button" class="ppg-card" data-game="' + g.id + '"><div class="ppg-art" style="background:' + g.bg + '">' + artHTML(g) + '</div>' +
-        '<div class="ppg-name">' + esc(g.name) + '</div><div class="ppg-tag">' + esc(g.tag) + '</div></button>';
-    }).join('') + '</div>';
+        '<div class="ppg-name">' + esc(g.name) + '</div></button>';
+    }).join('') + '</div></div>';
   document.body.appendChild(grid);
+  // The game played last leads the page, over its own scene; before the first one, Beat Buddies.
+  var hero = grid.querySelector('.ppg-hero'), LASTG = 'ppLastGameV1';
+  function drawHero(){
+    var id = null; try { id = localStorage.getItem(LASTG); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    var g = GAMES.filter(function(x){ return x.id === id; })[0], had = !!g; g = g || GAMES.filter(function(x){ return x.id === 'beats'; })[0] || GAMES[0];
+    if (hero.dataset.game === g.id && hero.dataset.had === String(had)) return;
+    hero.dataset.game = g.id; hero.dataset.had = had; hero.style.background = g.bg;
+    hero.innerHTML = '<img src="' + (g.loading || g.icon) + '" alt=""><span class="ppg-ht"><small>' + (had ? 'Keep playing' : 'Try this one') + '</small><b>' + esc(g.name) + '</b><em>' + esc(g.tag) + '</em></span><span class="ppg-play"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 4.500v15l12-7.500z"/></svg>Play</span>';
+  }
+  drawHero();
   window.__ppGames = { list: GAMES, grid: grid, art: artHTML, open: function(id){ openGame(id); } };   // read by the Press Play Points hub below
   grid.querySelector('.ppg-back').addEventListener('click', closeGrid);
   grid.addEventListener('click', function(e){
-    var c = e.target.closest('.ppg-card'); if (c) openGame(c.getAttribute('data-game'));
+    var c = e.target.closest('.ppg-card, .ppg-hero'); if (c) openGame(c.getAttribute('data-game'));
   });
 
   function openGrid(){
     if (grid.classList.contains('open')) return;
-    grid.classList.add('open');
+    drawHero(); grid.classList.add('open');
     requestAnimationFrame(function(){ grid.classList.add('shown'); });
     try { history.pushState({ ppGames:1 }, ''); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
@@ -40757,6 +40976,8 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     var g = GAMES.filter(function(x){ return x.id === id; })[0];
     if (!g || current) return;
     current = g;
+    try { localStorage.setItem(LASTG, g.id); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+    setTimeout(drawHero, 600);   // behind the game by then
     if (g.id === 'campaign') ctSyncOff();   // the game itself syncs while it is open
     view.innerHTML = '';
     var load = document.createElement('div');
@@ -40804,6 +41025,7 @@ body.pp-th-pendulum-head .ppp-h > div:first-child{ display:none; }
     if (window.__ppHub) window.__ppHub.sessionEnd();
     view.classList.remove('open');
     view.innerHTML = '';   // unloads the game and its sound
+    drawHero();
     var wasCampaign = current && current.id === 'campaign';
     frame = null; current = null;
     if (wasCampaign) setTimeout(ctSyncOn, 3000);
@@ -44856,6 +45078,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       if (h.length) K.playFrom(h[0], h); else toast('Nothing played yet.'); } },
     player:    { label:'Open player', icon:'headphones', run:function(){ var K = kit(); if (K && K.hasTrack()) K.openPlayer(); else toast('Play something first.'); } },
     games:     { label:'Games', icon:'game', games:true },
+    clicker:   { label:'Disc clicker', icon:'music', run:function(){ if (window.PPClicker) window.PPClicker.show(); } },
     home:      { label:'Home', icon:'home', run:function(){ goView('home'); } },
     playlists: { label:'Playlists', icon:'list', run:function(){ goView('playlists'); } },
     library:   { label:'Library', icon:'library', run:function(){ goView('library'); } },
@@ -44882,6 +45105,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   function wapi(){ var A = api(); return A && A.w ? A.w : null; }
   function runAction(name, o){
     var a = ACTIONS[name]; if (!a || !a.run) return;
+    var fo = window.ppModOff && ppModOff(/^sleep/.test(name) ? 'sleep' : name); if (fo){ toast(fo); return; }
     try { a.run(o); } catch(e){globalThis.ppCaught&&ppCaught(e); toast('That did not work: ' + e.message); }
   }
   window.ppRunAction = runPhoneAction;   // the phone's home screen widgets and app shortcuts (28-clip-naming-native-engine-glue.js)
@@ -47920,7 +48144,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   // Press Play Lite ("Just play. Nothing else.") leaves Pendulum out: no tab, no widgets, and no alarm or Pomodoro goes
   // off (the phone's alarm clocks are taken away too). Everything is kept, and comes back when Lite is switched off.
   // Focus keeps it. Switching mode reloads the app, so this is read once.
-  var PEND_OFF = (function(){ try { return localStorage.getItem('ppLiteMode') === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } })();   // POMO_ID: the tab's page id (pp-widgets-layout.js treats it as this tab)
+  var PEND_LITE = (function(){ try { return localStorage.getItem('ppLiteMode') === '1'; } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } })(), PEND_OFF = PEND_LITE || !!(window.ppToolOff && window.ppToolOff('pendulum'));
+  window.addEventListener('ppextras', function(e){ if (e.detail && e.detail.name === 'pendulum'){ PEND_OFF = PEND_LITE || !e.detail.on; if (PEND_OFF && openPageId === POMO_ID) closePage(); applyTabs(); } });
+     // POMO_ID: the tab's page id (pp-widgets-layout.js treats it as this tab)
   // The alarm page (www/alarm.html, opened by AlarmActivity.kt when an alarm goes off on Android) runs this file too,
   // for the ringing screen and its widgets only: there nothing rings, ticks or is saved; Snooze and Stop go to the page.
   var ALPAGE = window.__ppAlarmPage || null;
@@ -48198,7 +48424,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       setText(el.querySelector('.pw-po-task'), PO.task ? 'On: ' + PO.task : '');
     } };
   P.tomato = '<path d="M12 7.5c-4.6 0-8 2.9-8 6.6S7.4 21 12 21s8-3.2 8-6.9-3.4-6.6-8-6.6z"/><path d="M12 7.5c-.6-1.8-2.3-2.9-4.4-3 .9 1.6 2.5 2.6 4.4 3zm0 0c.6-1.8 2.3-2.9 4.4-3-.9 1.6-2.5 2.6-4.4 3zM12 7.5V3.5"/>';
-  function pendLite(){ toast('Pendulum isn’t part of Press Play Lite. Your alarms are kept for when you switch Lite off.'); }
+  function pendLite(){ toast(!PEND_LITE ? ppModOff('pendulum') : 'Pendulum isn’t part of Press Play Lite. Your alarms are kept for when you switch Lite off.'); }
   ACTIONS.pomodoro = { label:'Pomodoro (Pendulum)', icon:'tomato', run:function(){ if (PEND_OFF) pendLite(); else pendGo('pomo'); } };
   ACTIONS.alarms = { label:'Alarms (Pendulum)', icon:'alarm', run:function(){ if (PEND_OFF) pendLite(); else pendGo('alarms'); } };
   P.alarm = '<circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 14.5 15"/><path d="M5 3 2 6M19 3l3 3M7 20l-1.5 2M17 20l1.5 2"/>';
@@ -49865,6 +50091,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (it.type === 'p-bar') out.rows = Math.round(cvNum(it.rows, 1, 8, 1));
     ['lock', 'hide'].forEach(function(k){ if (it[k]) out[k] = true; });
     if (it.group) out.group = String(it.group).replace(/\W/g, '').slice(0, 20);
+    // (before 2.12.1228 pulling the corner of these made only their box taller, sometimes taller than the screen)
+    if (/^p-(cc|vtools)$/.test(it.type) && out.h > out.w * .6){ var h1 = Math.min(42, out.w / 2); out.y += (out.h - h1) / 2; out.h = h1; }
     if (it.type === 'p-tool' && !/^[a-z]+$/.test(out.o.t || '')) return null;
     if (it.type === 'stack') out.kids = (Array.isArray(it.kids) ? it.kids : []).filter(function(k){ return k && stackable(k.type); }).map(function(k){ return { id:String(k.id || uid()).replace(/[^\w-]/g, '').slice(0, 20) || uid(), type:k.type, o:cvCleanO(k.o, k.type) }; });
     return out;
@@ -50040,16 +50268,23 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   function cvPlace(it, a, A){
     var b = cvBox(it, a, A.w, A.h), k = cvEd ? cvEd.k : 1, d = T[it.type];
     b.x += A.l; b.y += A.t;
-    if (d.fix && cvEd){ b.fx = cvEd.ox + b.x * k; b.fy = cvEd.oy + b.y * k; b.k = k; }
+    if (d.fix && cvEd){ b.fx = cvEd.ox + (b.x + b.w / 2) * k - b.w / 2; b.fy = cvEd.oy + (b.y + b.h / 2) * k - b.h / 2; b.k = k; }   // made smaller, and turned, round its own middle
     return b;
   }
   var CV_SHAPE = { square:'0', circle:'50%', squircle:'30%', leaf:'42% 8% 42% 8%', arch:'50% 50% 8% 8% / 38% 38% 8% 8%', hexagon:'0' };
-  function cvPos(b, fix){ return 'left:' + cvPx(b.fx != null ? b.fx : b.x) + ';top:' + cvPx(b.fy != null ? b.fy : b.y) + ';width:' + cvPx(b.w) + ';height:' + cvPx(b.h) + ';' + (b.k ? 'scale:' + b.k + ';transform-origin:0 0;' : ''); }
+  function cvPos(b, fix){ return 'left:' + cvPx(b.fx != null ? b.fx : b.x) + ';top:' + cvPx(b.fy != null ? b.fy : b.y) + ';width:' + cvPx(b.w) + ';height:' + cvPx(b.h) + ';' + (b.k ? 'scale:' + b.k + ';transform-origin:50% 50%;' : ''); }
   function cvWhen(it){
     if (cvEd || CV_KEEP[it.type]) return '';
     return { playing:':not(.tt-on)', paused:'.tt-on', music:'.pl-vlay', video:':not(.pl-vlay)' }[it.o.when] || '';
   }
+  // rows of the app's own buttons (CC, the video buttons) grow with their box, as far as there is room across
+  function cvRowZoom(key, b){
+    var z = b.h / 42, n = key === 'cc' ? 2 : [].filter.call(document.querySelectorAll('#video-tools .video-tool-btn'), function(x){ return x.getClientRects().length; }).length || 8;
+    if (z > 1) z = Math.max(1, Math.min(z, b.w / (n * 42)));
+    return Math.round(Math.max(.6, z) * 100) / 100;
+  }
   function cvRules(it, i, a, A){
+    if (it.type === 'p-tool' && window.ppToolOff && ppToolOff(it.o.t)) return [];   // its feature is off
     var d = T[it.type], o = it.o, b = cvPlace(it, a, A), z = i + 2, css = [], imp = function(s){ return s.split(';').filter(Boolean).map(function(x){ return x + '!important'; }).join(';'); };
     var hid = cvWhen(it), box = CV_B + ' #main .pc-w[data-wid="' + it.id + '"]', rot = it.r ? 'rotate:' + (Math.round(it.r * 10) / 10) + 'deg;' : '';
     var fx = (o.op != null && +o.op < 100 ? 'opacity:' + Math.max(.1, o.op / 100) + ';' : '') + (+o.bl ? 'filter:blur(' + Math.min(40, +o.bl) + 'px);' : ''), ink = cvInk(o), size = Math.min(b.w, b.h);
@@ -50089,6 +50324,8 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
       css.push(S + '{' + imp('display:block;padding:0;zoom:1;overflow:hidden;white-space:nowrap;text-align:' + al + ';font-size:' + cvPx(fs) + ';line-height:' + cvPx(b.h) + ';' + pos + rot + fx + font) + '}');
     } else {
       css.push(S + '{' + imp('display:flex;align-items:center;padding:0;' + pos + rot + fx + (key === 'vtools' ? 'justify-content:center;gap:2px;opacity:1;background:none;border:none;' : key === 'cc' ? 'justify-content:flex-end;gap:4px;' : '') + (ink ? '--accent:' + ink + ';color:' + ink + ';' : '')) + '}');
+      if (key === 'cc' || key === 'vtools') css.push(S + (key === 'cc' ? ' > *' : ' .video-tool-btn') + '{zoom:' + cvRowZoom(key, b) + '!important}');
+      if ((key === 'seek' || key === 'vol') && b.h > 34) css.push(S + ' > :is(input, svg){zoom:' + Math.min(4, Math.round(b.h / .34) / 100) + '!important}');   // a taller slider is a thicker one
     }
     if (hid) css.push(S.replace(CV_B, CV_B + hid) + '{display:none!important}');
     return css;
@@ -50336,9 +50573,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   // What you see of an item, which can be smaller than the room it has: a video inside a square cover, the icon of a
   // button, a short title. The outline goes round that. An item with a look of its own (a card, an edge) fills its room.
   function cvRaw(it){ return { x:it.x, y:it.y, w:it.w, h:it.h, r:it.r || 0 }; }
-  function cvHug(it){   // 'v' the video, 'b' a button, 't' a line of text or a row of buttons, '' the whole room
+  function cvHug(it){   // 'v' the video, 'b' a button or a row of them, 't' a line of text, '' the whole room
     var d = T[it.type], o = it.o; if (it.type === 'p-cover') return body.classList.contains('pl-vlay') && window.PPVideoFit && PPVideoFit.picAny() ? 'v' : '';
-    return o.bx || o.bd || o.sh ? '' : d.btn ? 'b' : d.txt || /^p-(vtools|cc)$/.test(it.type) ? 't' : '';
+    return o.bx || o.bd || o.sh ? '' : d.btn || /^p-(vtools|cc)$/.test(it.type) ? 'b' : d.txt ? 't' : '';
   }
   var cvSeenC = {};
   function cvSeen(it){
@@ -50349,7 +50586,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     if (!c || c.key !== key){
       if (it.r) e.style.setProperty('rotate', 'none', 'important');   // measured straight, turned again at once
       var b = e.getBoundingClientRect(), x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, add = function(q){ if (q.width < 1 || q.height < 1) return; x0 = Math.min(x0, q.left); y0 = Math.min(y0, q.top); x1 = Math.max(x1, q.right); y1 = Math.max(y1, q.bottom); };
-      e.querySelectorAll('svg').forEach(function(v){ add(v.getBoundingClientRect()); });
+      e.querySelectorAll(it.type === 'p-cc' ? 'button' : 'svg').forEach(function(v){ add(v.getBoundingClientRect()); });
       if (it.type !== 'p-vtools'){ var tw = document.createTreeWalker(e, 4), n, rg = document.createRange(); while ((n = tw.nextNode())) if (n.data.trim()){ rg.selectNodeContents(n); [].forEach.call(rg.getClientRects(), add); } }
       if (it.r) e.style.removeProperty('rotate');
       x0 = Math.max(x0, b.left); y0 = Math.max(y0, b.top); x1 = Math.min(x1, b.right); y1 = Math.min(y1, b.bottom);
@@ -51289,7 +51526,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
     'set-top': [
       ['set-level', 'Level', '#sidebar-pane-settings > #ppxp-badge-slot'], ['sg-play', 'Playback', SGS('play')], ['sg-lib', 'Library & playlists', SGS('lib')],
       ['sg-look', 'Appearance', SGS('look'), E], ['sg-layout', 'Layout', SGS('layout')], ['sg-data', 'Backup & storage', SGS('data')], ['sg-dl', 'Downloads', SGS('dl')],
-      ['sg-fun', 'Rewards & games', SGS('fun')], ['sg-credits', 'Credits', SGS('credits'), E], ['set-smart', 'Smart playlists', '#sidebar-pane-settings > #ppv-smartset']],
+      ['sg-fun', 'Progress & games', SGS('fun')], ['sg-credits', 'Credits', SGS('credits'), E], ['set-smart', 'Smart playlists', '#sidebar-pane-settings > #ppv-smartset']],
     'pend-top': [
       ['pd-head', 'Header', PG + ' > .ppp-h'], ['pd-sw', 'Alarms / Pomodoro switch', PG + ' > .ppd-sw', E],
       ['pa-list', 'Your alarms', PG + ' .ppd-body > .ppa', E], ['pa-ring', 'Ringing screen (alarms)', PG + ' .ppd-body > .prs-card'],
@@ -52205,7 +52442,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 
   var ZNAMES = { home:'Home', player:'Above the controls', 'player-top':'Top of the player', video:'Over the video', playlists:'Top of Playlists', library:'Top of the Library',
     'lib-mid':'In the list', 'pls-mid':'Among your playlists', settings:'Settings', 'set-top':'Top of Settings', 'set-play':'After Playback', 'set-lib':'After Library & playlists',
-    'set-look':'After Appearance', 'set-data':'After Backup & storage', 'set-fun':'After Rewards & games', ring:'the ringing screen', 'pend-top':'Pendulum' };
+    'set-look':'After Appearance', 'set-data':'After Backup & storage', 'set-fun':'After Progress & games', ring:'the ringing screen', 'pend-top':'Pendulum' };
   function zoneName(z){ return ZNAMES[z] || ((pageById(z.slice(5)) || {}).name || 'Page'); }
   function sessionName(ed){ return ed === 'player' ? 'the player' : ed === 'video' ? 'the video overlay' : ed === 'library' ? 'the Library' : ed === 'playlists' ? 'Playlists' : ed === 'settings' ? 'Settings' : ed === 'pendulum' ? 'Pendulum' : zoneName(ed); }
   function currentZoneOnScreen(){ var K = kit(); return rsOn() ? 'ring' : openPageId === POMO_ID ? 'pendulum' : openPageId ? 'page:' + openPageId : body.hasAttribute('data-pl-player') ? (body.classList.contains('pl-video') ? 'video' : 'player') : K && K.view() === 'playlists' ? 'playlists' : K && K.view() === 'library' ? 'library' : K && K.view() === 'settings' ? 'settings' : 'home'; }
@@ -55943,7 +56180,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 (function(){
   var body = document.body, $ = function(id){ return document.getElementById(id); };
   var NAMES = { 'speed-btn':'Speed', 'extras-btn':'Marks', 'ab-loop-btn':'A-B', 'cutter-btn':'Cut', 'download-btn':'Download', 'sleep-btn':'Timer', 'eq-btn':'EQ', 'boost-btn':'Boost',
-    'fx-btn':'Effects', 'cast-btn':'Cast', 'song-info-btn':'Info', 'ppv-btn':'Stems', 'mashup-btn':'Mashup', 'spatial-btn':'Space', 'customize-btn':'Look', 'viz-sens-btn':'Sens.' };
+    'fx-btn':'Effects', 'cast-btn':'Cast', 'song-info-btn':'Info', 'ppv-btn':'Stems', 'mashup-btn':'Mashup', 'clicker-btn':'Clicker', 'spatial-btn':'Space', 'customize-btn':'Look', 'viz-sens-btn':'Sens.' };
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
   // short names for the pills (Big cover and Up next show them)
   function names(){
@@ -59585,10 +59822,9 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
         }
         var cancel = document.querySelector('#select-bar [data-act="cancel"], #ph-select-bar [data-act="cancel"]');
         if (cancel && shown(cancel)){ cancel.click(); return did('select'); }
+        if (window.PPModules && window.PPModules.back()) return did('feature page');   // back to the cards in Settings > Features
+        if (window.__ppSettings && window.__ppSettings.up()) return did('settings page');   // a page of Settings: back to its list
         if (historyLayer()){ history.back(); return did('history ' + JSON.stringify(history.state)); }
-        // The disc clicker's slide-out panel.
-        var dc = document.getElementById('dc-widget'), dcTab = document.getElementById('dc-tab');
-        if (dc && dcTab && dc.classList.contains('dc-open') && shown(dc)){ dcTab.click(); return did('disc clicker'); }
         // The mini player flipped over to Up next: flip it back.
         if (body.classList.contains('pl-info-face')){ body.classList.remove('pl-info-face'); return did('info bar'); }
         var qb = window.__ppQueueBoard;

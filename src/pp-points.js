@@ -841,13 +841,15 @@
     '.ppx-coin{width:1em;height:1em;display:inline-block;vertical-align:-.15em;flex:0 0 auto;border-radius:50%;background:linear-gradient(135deg,#6ee7d0,#8b5cff 60%,#ff5fd8)}',
     '.ppx-coin svg{width:100%;height:100%;display:block}',
     '.ppg-head{padding-right:16px}',
-    '.ppx-pill{margin-left:auto;display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px 0 9px;border-radius:999px;cursor:pointer;font:700 15px/1 inherit;font-family:inherit;color:#fff;position:relative;',
-    ' border:1px solid transparent;background:linear-gradient(180deg,#1c1e26,#131419) padding-box,linear-gradient(120deg,#6ee7d0,#8b5cff 70%,#ff5fd8) border-box;-webkit-tap-highlight-color:transparent}',
+    '.ppx-pill{margin-left:auto;display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px 0 9px;border-radius:999px;cursor:pointer;font:700 15px/1 inherit;font-family:inherit;color:var(--text,#fff);position:relative;',
+    ' border:0;background:color-mix(in srgb,var(--text,#e8e9ec) 9%,transparent);-webkit-tap-highlight-color:transparent}',
     '.ppx-pill .ppx-coin{width:20px;height:20px}',
     '.ppx-pill:active{transform:scale(.95)}',
     '.ppx-dot{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;border-radius:9px;background:#ff5f7a;color:#fff;font:700 11px/18px inherit;font-family:inherit;text-align:center;padding:0 4px;box-sizing:border-box;box-shadow:0 0 0 2px #0c0d10}',
-    '.ppx-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:0 20px 18px}',
-    '.ppx-tile{position:relative;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);border-radius:16px;padding:11px 12px;text-align:left;color:inherit;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;min-width:0}',
+    '.ppx-strip{padding-top:12px}.ppx-links{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}',
+    '.ppx-today{display:block;box-sizing:border-box;width:100%;padding:14px 16px;border:0;border-radius:calc(18px*var(--ui-round,1));background:color-mix(in srgb,var(--text,#e8e9ec) 6%,transparent);color:inherit;font-family:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}.ppx-today:active{opacity:.75}',
+    '.ppx-tr{display:flex;justify-content:space-between;align-items:baseline}.ppx-today b{font-size:15px;font-weight:700}.ppx-today small{font-size:12.5px;color:var(--text-dim,#8b8c93)}.ppx-today i{display:block;height:6px;margin:10px 0 9px;border-radius:3px;overflow:hidden;background:color-mix(in srgb,var(--text,#e8e9ec) 14%,transparent)}.ppx-today s{display:block;height:100%;border-radius:3px;background:var(--accent,#6ee7d0)}',
+    '.ppx-tile{position:relative;border:0;background:color-mix(in srgb,var(--text,#e8e9ec) 6%,transparent);border-radius:calc(18px*var(--ui-round,1));padding:13px 16px;text-align:left;color:inherit;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;min-width:0}',
     '.ppx-tile:active{background:rgba(255,255,255,.09)}',
     '.ppx-tile b{display:block;font-size:14px;font-weight:700;margin-bottom:3px}',
     '.ppx-tile span{display:block;font-size:12px;color:var(--text-dim,#8b8c93);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -937,15 +939,15 @@
     setTimeout(function(){ if (t.parentNode) t.parentNode.removeChild(t); }, 3600);
   }
 
-  // ---- Games page: points pill and three tiles ----
+  // ---- Games page: points pill, and today's quests under the big game ----
   var grid = window.__ppGames.grid;
-  var head = grid.querySelector('.ppg-head'), sub = grid.querySelector('.ppg-sub');
+  var head = grid.querySelector('.ppg-head'), hero = grid.querySelector('.ppg-hero');
   var pill = document.createElement('button');
   pill.type = 'button'; pill.className = 'ppx-pill'; pill.setAttribute('aria-label', 'Press Play Points');
   head.appendChild(pill);
   var strip = document.createElement('div');
   strip.className = 'ppx-strip';
-  sub.parentNode.insertBefore(strip, sub.nextSibling);
+  hero.parentNode.insertBefore(strip, hero.nextSibling);
   pill.addEventListener('click', function(){ openHub(claimable() ? 'quests' : 'shop'); });
   strip.addEventListener('click', function(e){ var t = e.target.closest('[data-tab]'); if (t) openHub(t.getAttribute('data-tab')); });
 
@@ -965,13 +967,16 @@
     return { have:have, all:all };
   }
   function renderStrip(){
-    var c = claimable(), D = qd(), W = qw(), at = achTotals();
+    var c = claimable(), D = qd(), at = achTotals();
     var dDone = D.list.filter(function(q){ return q.c; }).length;
     pill.innerHTML = COIN + '<span>' + fmt(P.pts) + '</span>' + (c ? '<span class="ppx-dot">' + c + '</span>' : '');
+    // what to do next: a finished quest to claim, else the one furthest along
+    var next = D.list.filter(function(q){ return !q.c; }).map(function(q){ return { q:q, f:Math.min(1, prog(q, td()) / q.n) }; }).sort(function(a, b){ return b.f - a.f; })[0];
     strip.innerHTML =
-      '<button type="button" class="ppx-tile" data-tab="quests"><b>Quests</b><span>' + dDone + '/' + D.list.length + ' today</span>' + (c ? '<span class="ppx-dot">' + c + '</span>' : '') + '</button>' +
-      '<button type="button" class="ppx-tile" data-tab="ach"><b>Achievements</b><span>' + at.have + ' of ' + at.all + '</span></button>' +
-      '<button type="button" class="ppx-tile" data-tab="shop"><b>Shop</b><span>' + COIN + ' ' + fmt(P.pts) + ' points</span></button>';
+      '<button type="button" class="ppx-today" data-tab="quests"><span class="ppx-tr"><b>Today’s quests</b><small>' + dDone + ' of ' + D.list.length + '</small></span><i><s style="width:' + (D.list.length ? dDone / D.list.length * 100 : 0) + '%"></s></i>' +
+      '<small>' + (c ? c + (c > 1 ? ' rewards' : ' reward') + ' to claim' : next ? 'Next: ' + esc(next.q.t) + ', +' + next.q.p : 'All done. New ones tomorrow.') + '</small></button>' +
+      '<div class="ppx-links"><button type="button" class="ppx-tile" data-tab="ach"><b>Achievements</b><span>' + at.have + ' of ' + at.all + '</span></button>' +
+      '<button type="button" class="ppx-tile" data-tab="shop"><b>Shop</b><span>' + fmt(P.pts) + ' points to spend</span></button></div>';
   }
 
   // ---- the hub page ----
