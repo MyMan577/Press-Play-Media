@@ -43732,6 +43732,7 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
 
   /* pages the user made */
   #pw-page{ display:none; }
+  .pw-page-out{ display:none; } body[data-tb="hidden"]:not(.pw-editing) .pw-page-out{ display:grid; place-items:center; width:46px; height:46px; margin:-8px 0 4px 12px; padding:0; border:0; background:none; color:var(--text); } .pw-page-out svg{ width:24px; height:24px; }
   body.player-layout[data-pw-page] #pw-page{
     display:block; position:fixed; left:0; right:0; top:0; z-index:31; overflow-y:auto; overflow-x:hidden; background:var(--bg);
     bottom:calc(var(--pl-bar) + env(safe-area-inset-bottom, 0px));
@@ -52428,6 +52429,8 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     openPageId = id; body.setAttribute('data-pw-page', id);
     renderPage(); pageEl.scrollTop = 0; syncTabs();
   }
+  // With the tab bar hidden, an arrow at the top leads out (CSS shows it only then)
+  pageEl.addEventListener('click', function(e){ if (e.target.closest('.pw-page-out') && window.ppBack) window.ppBack(); });
   function closePage(){
     if (!openPageId) return;
     openPageId = null; body.removeAttribute('data-pw-page'); pageEl.innerHTML = ''; pageEl.style.background = ''; syncTabs(); poWake();
@@ -52437,7 +52440,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     if (openPageId === POMO_ID){ pageBg(); pomoPage(pageEl); poWake(); return; }   // Press Play Pendulum (pp-widgets-pendulum.js)
     var top = pageEl.scrollTop;
     var editingThis = editing === 'page:' + openPageId, empty = !(L.zones['page:' + openPageId] || []).length;
-    pageEl.innerHTML = renderZone('page:' + openPageId, null) +
+    pageEl.innerHTML = (editingThis ? '' : '<button type="button" class="pw-page-out" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>') + renderZone('page:' + openPageId, null) +
       (empty && !editingThis ? '<div class="pw-page-empty">' + svg('page') + '<b>This page is empty</b><span>Long-press an empty spot here, or use Your pages in Customize, to add a clock, buttons, rows of videos and more.</span></div>' : '');
     pageEl.scrollTop = top; pageBg();
     if (kit()) kit().observe(pageEl);
@@ -61492,9 +61495,13 @@ body.cz-open :is(#pl-tabbar, #tb-grip){ visibility:hidden; }
     back2 = false; stack = page && page !== 'home' ? ['home', page] : ['home']; el.hidden = false; body.classList.add('cz-open'); draw();
   }
   function close(){ if (!el || el.hidden) return; giveBack(); el.hidden = true; body.classList.remove('cz-open'); main.innerHTML = ''; stack = []; q = ''; }
-  function back(){ if (!el || el.hidden) return false; if (q || !el.querySelector('.cz-q').hidden){ q = ''; draw(); } else if (stack.length > 1){ stack.pop(); draw(); } else close(); return true; }
+  function back(){ if (!el || el.hidden) return false; if (q || !el.querySelector('.cz-q').hidden){ q = ''; draw(); } else if (stack.length > 1){ stack.pop(); draw(); } else { close(); goWas(); } return true; }
   // The editor on a real screen closes this page by itself once it can start; when it is done, this comes back.
-  function edit(z){ var from = stack.slice(); W().edit(z); if (el.hidden) back2 = from; }
+  // Leaving Customize after that goes back to the screen (or the player) it was opened from, not to the one that was edited.
+  var was = null;
+  function whereWas(){ if (was) return; var t = document.querySelector('#pl-tabbar button.active'), k = K(); was = { tab:t && (t.dataset.pwTab ? '[data-pw-tab="' + t.dataset.pwTab + '"]' : t.dataset.plView ? '[data-pl-view="' + t.dataset.plView + '"]' : ''), player:!!(k && k.playerOpen && k.playerOpen()) }; }
+  function goWas(){ var w = was, k = K(); was = null; if (!w) return; var t = w.tab && document.querySelector('#pl-tabbar button' + w.tab); if (t && !t.classList.contains('active')) t.click(); if (w.player && k && k.openPlayer && !k.playerOpen()) k.openPlayer(); }
+  function edit(z){ var from = stack.slice(); whereWas(); W().edit(z); if (el.hidden) back2 = from; }
   window.addEventListener('ppeditend', function(){ var s = back2; back2 = false; if (!s) return; setTimeout(function(){ if (body.classList.contains('pw-editing')) return; open(); stack = s; draw(); }, 0); });
 
   function lib(k, v){ S().setOpt('lib', k, v); }
@@ -61513,12 +61520,12 @@ body.cz-open :is(#pl-tabbar, #tb-grip){ visibility:hidden; }
     if (k === 'go') go(v);
     else if (k === 'edit') edit(v);
     else if (k === 'bg'){ go('style'); var b = main.querySelector('.ppth-switch [data-p="bg"]'); if (b) b.click(); }
-    else if (k === 'newpage'){ var from = stack.slice(); W().newPage(function(){ if (el.hidden) back2 = from; }); }
+    else if (k === 'newpage'){ var from = stack.slice(); whereWas(); W().newPage(function(){ if (el.hidden) back2 = from; }); }
     else if (k === 'loading') window.PPLoaderStudio.open();
     else if (k === 'bubble') window.PPBeatBubble.open();
-    else if (k === 'set'){ close(); if (K() && K().playerOpen && K().playerOpen() && K().closePlayer) K().closePlayer(); W().run('settings'); setTimeout(function(){ if (window.__ppSettings) window.__ppSettings.open(v); }, 60); }
+    else if (k === 'set'){ was = null; close(); if (K() && K().playerOpen && K().playerOpen() && K().closePlayer) K().closePlayer(); W().run('settings'); setTimeout(function(){ if (window.__ppSettings) window.__ppSettings.open(v); }, 60); }
     else if (k === 'arr') W().arrangeSheet(v);
-    else if (k === 'openpage'){ close(); if (K() && K().closePlayer && K().playerOpen()) K().closePlayer(); W().openPage(v); }
+    else if (k === 'openpage'){ was = null; close(); if (K() && K().closePlayer && K().playerOpen()) K().closePlayer(); W().openPage(v); }
     else if (k === 'delpage'){ if (sure(t, a)){ W().deletePage(v); toast('Page deleted.'); back(); } }
     else if (k === 'export') W().exportFile();
     else if (k === 'import') main.querySelector('[data-czf]').click();
@@ -61615,7 +61622,7 @@ body.cz-open :is(#pl-tabbar, #tb-grip){ visibility:hidden; }
 .su-add{ display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:52px; border:0; background:none; color:var(--accent); font-size:14.500px; font-weight:650; } .su-add svg{ width:18px; height:18px; } .cz-hr .settings-switch{ margin-right:4px; }
 body.su-meas #pp-customize{ z-index:1; } body.su-meas.cz-open #main{ visibility:visible; }
 /* what you see when it happens */
-#su-msg{ position:fixed; z-index:100000; left:50%; top:calc(env(safe-area-inset-top, 0px) + 12px); display:flex; align-items:center; gap:14px; width:min(calc(100vw - 28px), 440px); box-sizing:border-box; min-height:58px; padding:9px 8px 9px 17px; border:1px solid var(--line); border-radius:calc(17px*var(--ui-round,1)); background:var(--bg-elev); color:var(--text); box-shadow:0 10px 34px rgba(0,0,0,.42); translate:-50% calc(-100% - 60px); visibility:hidden; transition:translate .28s cubic-bezier(.2,.8,.2,1), visibility 0s .28s; }
+#su-msg{ position:fixed; z-index:100000; left:50%; top:calc(env(safe-area-inset-top, 0px) + 64px); display:flex; align-items:center; gap:14px; width:min(calc(100vw - 28px), 440px); box-sizing:border-box; min-height:58px; padding:9px 8px 9px 17px; border:1px solid var(--line); border-radius:calc(17px*var(--ui-round,1)); background:var(--bg-elev); color:var(--text); box-shadow:0 10px 34px rgba(0,0,0,.42); translate:-50% calc(-100% - 110px); visibility:hidden; transition:translate .28s cubic-bezier(.2,.8,.2,1), visibility 0s .28s; }
 #su-msg.on{ translate:-50% 0; visibility:visible; transition:translate .28s cubic-bezier(.2,.8,.2,1); } #su-msg > svg{ flex:none; width:23px; height:23px; color:var(--accent); } #su-msg span{ flex:1; min-width:0; } #su-msg b{ display:block; font-size:14.500px; font-weight:650; } #su-msg small{ display:block; margin-top:2px; font-size:12.500px; line-height:1.35; color:var(--text-dim); } #su-msg button{ flex:none; min-height:42px; padding:0 13px; border:0; background:none; color:var(--accent); font:inherit; font-size:14.500px; font-weight:650; }
 @media (prefers-reduced-motion:reduce){ #su-msg, .su-card{ transition:none !important; } }
 @media (orientation:landscape) and (max-height:520px){ .su-card{ flex-basis:120px; } .su-swipe{ padding-left:calc(50% - 42px); padding-right:calc(50% - 42px); } .su-ph.big{ border-radius:17px; } .su-card{ border-radius:21px; } }
@@ -62195,9 +62202,12 @@ body.su-meas #pp-customize{ z-index:1; } body.su-meas.cz-open #main{ visibility:
         var qb = window.__ppQueueBoard;
         if (qb && qb.flipped && qb.flipped()){ qb.flip(false); return did('up next'); }
         var tabs = document.getElementById('pl-tabbar');
-        if (tabs && shown(tabs)){
+        // (Home counts even when the row of tabs has it scrolled out of sight, or the whole bar is hidden: a page of your own
+        // must never be a place with no way out.)
+        if (tabs && !body.hasAttribute('data-pl-player') && (shown(tabs) || body.getAttribute('data-tb') === 'hidden')){
           var on = tabs.querySelector('button.active'), home = tabs.querySelector('[data-pl-view="home"]');
-          if (on && home && on !== home && shown(home)){ home.click(); return did('home tab'); }
+          if (!home || getComputedStyle(home).display === 'none') home = [].find.call(tabs.querySelectorAll('button'), function(b){ return getComputedStyle(b).display !== 'none' && !b.hasAttribute('data-pw-tab'); });
+          if (home && on !== home){ home.click(); return did('home tab'); }
         }
       } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); }
       return did('') && false;
