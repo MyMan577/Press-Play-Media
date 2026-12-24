@@ -1,4 +1,4 @@
-const CACHE_NAME = 'press-play-media-v299';
+const CACHE_NAME = 'press-play-media-v300';
 // The app and the scripts it loads at start. Games, alarm.html, pp-sr-models.js and CREDITS.txt are cached the first time they are opened.
 const CORE_ASSETS = [
   './',
@@ -229,6 +229,8 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   // Big AI model downloads from Hugging Face skip this cache; the app stores them itself.
   if (/(^|\.)(huggingface\.co|hf\.co)$/.test(new URL(event.request.url).hostname)) return;
+  // Lyrics searches are asked anew each time, or a song once not found would never be found.
+  if (/^(lrclib\.net|api\.lyrics\.ovh|api\.textyl\.co)$/.test(new URL(event.request.url).hostname)) return;
   event.respondWith((async () => {
     const r = !isAppShellRequest(event.request) ? await cacheFirst(event.request)
       : (await getMode()) === 'cached' ? await shellCacheFirst(event.request) : await networkFirst(event.request);
