@@ -25890,6 +25890,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       else if (act === 'trk-conv') convertToMp3(i);
       else if (act === 'trk-rm'){ if (plId) removeTrackFromPlaylist(i, plId); }
     },
+    // the song that is on plays on; this list is what follows it (PressPod: the same song picked from another list)
+    playFrom: queue => { playQueue = queueCtxArr = queue; shuffleOrder = []; playingQueued = false; queueAnchorId = null; detectQueuePlaylist(); saveUserQueue(); },
     play: (i, queue) => { playQueue = queue; shuffleOrder = []; loadTrack(i, true); },
     pause: () => { if (isPlaying) togglePlay(); },   // the stem checker pauses the song while its clips are played
     // Edit layout (pp-widgets-layout.js): move a song in the Library list, as its drag handle does. False when the
@@ -63573,7 +63575,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
 .pod-sub{ position:absolute; left:4px; right:4px; bottom:3px; text-align:center; font-size:20px; line-height:17px; color:#fff; text-shadow:1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000, -1px -1px #000; white-space:pre-line; text-wrap:balance; }
 .pod-sub.up{ bottom:auto; top:3px; }
 .pod-sub.long{ font-size:17px; line-height:14px; }
-.pod-say{ position:absolute; left:14px; right:14px; top:50%; transform:translateY(-50%); min-height:52px; padding:8px; display:flex; align-items:center; justify-content:center; text-align:center; background:var(--pl); border:3px solid var(--pi); font-size:26px; line-height:1.1; }
+.pod-say{ pointer-events:none; position:absolute; left:14px; right:14px; top:50%; transform:translateY(-50%); min-height:52px; padding:8px; display:flex; align-items:center; justify-content:center; text-align:center; background:var(--pl); border:3px solid var(--pi); font-size:26px; line-height:1.1; }
 .pod-eq{ position:relative; width:20px; height:138px; border:2px solid var(--pi); }
 .pod-eq i{ position:absolute; left:0; right:0; background:var(--pi); }
 
@@ -63603,7 +63605,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
 <script id="pp-pod-js">
 // PressPod (window.PPPod): the whole app as a small screen and a wheel. It is one layer over the app (#pp-pod) and plays
 // through the app's own player, queue, playlists and settings: nothing is copied, so leaving it changes nothing.
-//   ppPodV1  { on, look, body, scr, px, fps, full, fit, speed, clicks, vib, touch, hold, side, subs }
+//   ppPodV1  { on, body, scr, px, fps, full, fit, speed, clicks, vib, touch, hold, side, subs, told }
 // Screens are a stack of { id, arg, name, sel, off }: LISTS makes the rows of a list, VIEWS names what is not a list.
 // render() writes the screen as HTML and patch() changes only what is different, so it can run as often as it likes.
 // Video: the page's own <video> is drawn small into a canvas (a hidden video goes on). With Android's own video
@@ -63616,30 +63618,30 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   if (window.__ppAlarmPage || !window.__ppApi) return;
   var KEY = 'ppPodV1', ROOT = document.documentElement, $ = function(id){ return document.getElementById(id); };
   var A = window.__ppApi, H = window.__ppHomeKit || {};
-  var P = { on:false, look:'classic', body:0, scr:'', px:220, fps:24, full:false, fit:'Fit', speed:'Normal', clicks:false, vib:true, touch:true, hold:'Options', side:'Right', subs:true };
+  var P = { on:false, body:0, scr:'Original', px:220, fps:24, full:false, fit:'Fit', speed:'Normal', clicks:false, vib:true, touch:true, hold:'Options', side:'Right', subs:true };
   try { Object.assign(P, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+  // (once there was a choice of three looks, a case and a screen in one: what it showed is kept as those two)
+  if ('look' in P){ if (P.body) P.body--; else P.body = { color:1, coral:8 }[P.look] || 0; P.scr = P.scr || { color:'Full color', coral:'Blue' }[P.look] || 'Original'; delete P.look; }
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(P)); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
 
-  // ---------- the three looks ----------
+  // ---------- colors: three whole designs that cases and screens are taken from ----------
   var SKINS = {
-    classic:{ label:'Classic', pal:[[66,66,64],[120,119,116],[173,173,169],[227,226,221]], v:{ pb:'#f0f0ec', pz:'#c9cac4', pl:'#e3e2dd', pi:'#424240', ps:'#424240', psink:'inset 0 2px 4px rgba(0,0,0,.35), 0 1px 0 #fff', pwell:'#b4b5af', pwelle:'0 1px 0 rgba(255,255,255,.8)', pw:'linear-gradient(180deg, #d9dad5, #cfd0cb)', pwe:'inset 0 1px 1px rgba(255,255,255,.45), inset 0 -1px 2px rgba(0,0,0,.1)', pc:'linear-gradient(180deg, #e6e6e2, #ddded9)', pce:'inset 0 1px 1px rgba(255,255,255,.45), inset 0 -1px 2px rgba(0,0,0,.1)', pcp:'#cbccc6', pd0:'rgba(50,52,46,.46)', pd1:'rgba(50,52,46,.09)', pm:'#555751', pg:'.34' } },
-    color:{ label:'Color', pal:null, dark:1, v:{ pb:'#1d1e21', pz:'#050506', pl:'#f4f6f8', pi:'#15212e', ps:'#1f63c9', psink:'inset 0 2px 4px #000, 0 1px 0 #3a3c40', pwell:'#0a0a0b', pwelle:'0 1px 0 rgba(255,255,255,.07)', pw:'linear-gradient(180deg, #393b40, #303236)', pwe:'inset 0 1px 1px rgba(255,255,255,.09), inset 0 -1px 2px rgba(0,0,0,.3)', pc:'linear-gradient(180deg, #2b2d31, #25272a)', pce:'inset 0 1px 1px rgba(255,255,255,.09), inset 0 -1px 2px rgba(0,0,0,.3)', pcp:'#1c1d20', pd0:'rgba(0,0,0,.78)', pd1:'rgba(0,0,0,.2)', pm:'#e4e5e7', pg:'.3' } },
-    coral:{ label:'Coral', pal:[[13,47,74],[54,103,137],[108,163,194],[169,220,242]], v:{ pb:'#e8614d', pz:'#8f3022', pl:'#a9dcf2', pi:'#0d2f4a', ps:'#0d2f4a', psink:'inset 0 2px 4px rgba(0,0,0,.45), 0 1px 0 #f58a78', pwell:'#a8402f', pwelle:'0 1px 0 rgba(255,255,255,.2)', pw:'linear-gradient(180deg, #f6ebe3, #ecdfd6)', pwe:'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(120,60,40,.14)', pc:'linear-gradient(180deg, #e8644f, #dd5a46)', pce:'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(120,60,40,.14)', pcp:'#c94c39', pd0:'rgba(110,50,30,.46)', pd1:'rgba(110,50,30,.09)', pm:'#8a2c1d', pg:'.3' } }
+    classic:{ pal:[[66,66,64],[120,119,116],[173,173,169],[227,226,221]], v:{ pb:'#f0f0ec', pz:'#c9cac4', pl:'#e3e2dd', pi:'#424240', ps:'#424240', psink:'inset 0 2px 4px rgba(0,0,0,.35), 0 1px 0 #fff', pwell:'#b4b5af', pwelle:'0 1px 0 rgba(255,255,255,.8)', pw:'linear-gradient(180deg, #d9dad5, #cfd0cb)', pwe:'inset 0 1px 1px rgba(255,255,255,.45), inset 0 -1px 2px rgba(0,0,0,.1)', pc:'linear-gradient(180deg, #e6e6e2, #ddded9)', pce:'inset 0 1px 1px rgba(255,255,255,.45), inset 0 -1px 2px rgba(0,0,0,.1)', pcp:'#cbccc6', pd0:'rgba(50,52,46,.46)', pd1:'rgba(50,52,46,.09)', pm:'#555751', pg:'.34' } },
+    color:{ pal:null, dark:1, v:{ pb:'#1d1e21', pz:'#050506', pl:'#f4f6f8', pi:'#15212e', ps:'#1f63c9', psink:'inset 0 2px 4px #000, 0 1px 0 #3a3c40', pwell:'#0a0a0b', pwelle:'0 1px 0 rgba(255,255,255,.07)', pw:'linear-gradient(180deg, #393b40, #303236)', pwe:'inset 0 1px 1px rgba(255,255,255,.09), inset 0 -1px 2px rgba(0,0,0,.3)', pc:'linear-gradient(180deg, #2b2d31, #25272a)', pce:'inset 0 1px 1px rgba(255,255,255,.09), inset 0 -1px 2px rgba(0,0,0,.3)', pcp:'#1c1d20', pd0:'rgba(0,0,0,.78)', pd1:'rgba(0,0,0,.2)', pm:'#e4e5e7', pg:'.3' } },
+    coral:{ pal:[[13,47,74],[54,103,137],[108,163,194],[169,220,242]], v:{ pb:'#e8614d', pz:'#8f3022', pl:'#a9dcf2', pi:'#0d2f4a', ps:'#0d2f4a', psink:'inset 0 2px 4px rgba(0,0,0,.45), 0 1px 0 #f58a78', pwell:'#a8402f', pwelle:'0 1px 0 rgba(255,255,255,.2)', pw:'linear-gradient(180deg, #f6ebe3, #ecdfd6)', pwe:'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(120,60,40,.14)', pc:'linear-gradient(180deg, #e8644f, #dd5a46)', pce:'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(120,60,40,.14)', pcp:'#c94c39', pd0:'rgba(110,50,30,.46)', pd1:'rgba(110,50,30,.09)', pm:'#8a2c1d', pg:'.3' } }
   };
-  function skin(){ return SKINS[P.look] || SKINS.classic; }
-  // The screen's colors are its look's, or chosen on their own. Original is the first iPod's screen, a warm gray measured from
+  // The screen's colors. Original is the first iPod's screen, a warm gray measured from
   // product photos of it (Apple's for the paper); it, Blue and Green draw everything on the screen in their four shades, covers
   // and video too.
   var GREEN = { pal:[[32,39,31],[88,100,84],[143,156,135],[195,205,185]], v:{ pl:'#c3cdb9', pi:'#20271f', ps:'#20271f' } };
   var SCREENS = { Original:SKINS.classic, 'Full color':SKINS.color, Blue:SKINS.coral, Green:GREEN };
-  function screen(){ return SCREENS[P.scr] || skin(); }
+  function screen(){ return SCREENS[P.scr] || SCREENS.Original; }
   function screenName(){ return Object.keys(SCREENS).filter(function(k){ return SCREENS[k] === screen(); })[0]; }
-  // The case can have a color of its own; its shades, the wheel's marks and the center are made from that one color.
-  var CASES = [['As the look'], ['White', 'classic'], ['Black', 'color'], ['Silver', '#c3c7cb'], ['Blue', '#5f9fd0'], ['Green', '#8fbf5a'], ['Pink', '#e58bb0'], ['Gold', '#d3b26a'], ['Orange', '#ee8a33'], ['Coral', 'coral'], ['Red', '#c22a35'], ['Purple', '#8765b5']];
+  // The case: one of the designs, or a color its shades, the wheel's marks and the center are made from.
+  var CASES = [['White', 'classic'], ['Black', 'color'], ['Silver', '#c3c7cb'], ['Blue', '#5f9fd0'], ['Green', '#8fbf5a'], ['Pink', '#e58bb0'], ['Gold', '#d3b26a'], ['Orange', '#ee8a33'], ['Coral', 'coral'], ['Red', '#c22a35'], ['Purple', '#8765b5']];
   function mix(c, to, k){ return '#' + [1, 3, 5].map(function(i){ return Math.round(parseInt(c.substr(i, 2), 16) * (1 - k) + to * k).toString(16).padStart(2, '0'); }).join(''); }
   function shell(){
-    var c = CASES[P.body] && CASES[P.body][1]; if (!c) return null;
-    var o = {}, v = SKINS[c] ? SKINS[c].v : null;
+    var c = (CASES[P.body] || CASES[0])[1], o = {}, v = SKINS[c] ? SKINS[c].v : null;
     if (v){ Object.keys(v).forEach(function(k){ if (!/^p[lis]$/.test(k)) o[k] = v[k]; }); return o; }   // (the screen's colors are screen()'s)
     var edge = 'inset 0 1px 1px rgba(255,255,255,.5), inset 0 -1px 2px rgba(0,0,0,.12)';
     return { pb:c, pz:mix(c, 0, 0.45), psink:'inset 0 2px 4px rgba(0,0,0,.45), 0 1px 0 ' + mix(c, 255, 0.35), pwell:mix(c, 0, 0.3), pwelle:'0 1px 0 rgba(255,255,255,.25)', pw:'linear-gradient(180deg, #f1f1ef, #e6e6e3)', pwe:edge,
@@ -63649,7 +63651,8 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   // ---------- the screen: how fine pictures and video are, and how many frames a second ----------
   // The last of a generation is how many colors a full color screen shows at it; the others keep their four shades.
   // Frames are a setting of their own (0: as many as the video has).
-  var GENS = [['First', 160, '512'], ['Photo', 220, '65K'], ['Video', 320, '65K'], ['Touch', 480, 'All']], RATES = [12, 15, 24, 30, 0];
+  var GENS = [['Tiny', 80, '512'], ['Mini', 138, '512'], ['First', 160, '512'], ['Nano', 176, '65K'], ['Photo', 220, '65K'], ['Video', 320, '65K'], ['Touch', 480, 'All'], ['Fine', 640, 'All'], ['Retina', 960, 'All']],
+    RATES = [6, 8, 10, 12, 15, 20, 24, 25, 30, 40, 50, 60, 0];
   function gen(){ return P.full ? null : GENS.filter(function(g){ return g[1] === P.px; })[0] || null; }
   function setGen(g){ P.px = g[1]; P.full = false; save(); }
   function depth(){ return GENS.reduce(function(a, g){ return g[1] <= P.px ? g : a; })[2]; }
@@ -63698,7 +63701,9 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   }
   function back(){
     if (stack.length < 2) return false; if (XV[view()] && XV[view()].back && XV[view()].back()) return true;
-    leaveDial(); stack.pop(); mode = 'time'; osd = true; moved(); render(); return true;
+    var was = top().id; leaveDial(); stack.pop(); mode = 'time'; osd = true; moved(); render();
+    if (!P.told && song() && (was === 'now' || was === 'video')){ P.told = true; save(); say('Hold MENU to go back to the song'); }
+    return true;
   }
   // The sleep timer starts when its screen is left, not at every step on the way to the number.
   function leaveDial(){ if (top().id === 'dial' && top().arg === 'sleep' && sleepPick !== null){ if (sleepPick) A.w.sleepFor(sleepPick); else A.w.sleepOff(); sleepPick = null; } }
@@ -63741,10 +63746,22 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   function libTop(){ stack.forEach(function(e){ if (e.id === 'lib'){ e.sel = 1; e.off = 0; } }); }   // sorted or filtered anew: back to the first song
   function likedId(){ try { return localStorage.getItem('ppLikedPl') || ''; } catch(e){globalThis.ppCaught&&ppCaught(e); return ''; } }
 
-  function start(i, list){
+  function start(i, list, anew){
     var t = T()[i]; if (!t) return;
-    A.play(i, list.slice()); target = i;
+    target = i;
+    // The song that is on already goes on where it is: only what plays after it changes
+    if (i === cur() && !anew){ A.playFrom(list.slice()); if (!playing()) click('play-btn'); toSong(); return; }
+    A.play(i, list.slice());
     push(t.kind === 'video' ? 'video' : 'now');
+  }
+  // The screen of the song that is playing, from anywhere: the one still open under the menus, or a new one, as it was left.
+  function toSong(){
+    var t = song(), id = t && t.kind === 'video' ? 'video' : 'now'; if (!t) return false;
+    if (top().id === id) return true;
+    var V = XV[view()]; if (V && V.back && V.back()) return true;   // (an alarm that rings stays)
+    leaveDial(); if (typer) typer.blur(); asking = false;
+    for (var i = stack.length - 1; i > 0; i--) if (stack[i].id === id){ stack.length = i; break; }
+    push(id); return true;
   }
   function songs(list, side, queue){ return list.map(function(i){ var t = T()[i] || {}; return { name:t.title || 'Untitled', side:side ? side(t, i) : t.kind === 'video' ? 'Video' : '', song:i, act:function(){ start(i, queue || list); } }; }); }
   function go(name, id, arg, side){ return { name:name, side:side || '>', act:function(){ push(id, arg, name); } }; }
@@ -63769,6 +63786,8 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   }
   function dial(name, k){ return { name:name, side:DIALS[k].fmt(DIALS[k].get()), act:function(){ push('dial', k, name); } }; }
 
+  function screenRows(){ return [dial('Resolution', 'screen'), dial('Frame rate', 'fps'), choice('Screen color', Object.keys(SCREENS), screenName(), function(v){ P.scr = v; save(); dress(); }), dial('Case color', 'body')]; }
+
   // ---------- numbers set with the wheel ----------
   var DIALS = {
     speed:{ lo:0.25, hi:4, step:0.05, fmt:function(v){ return (+v).toFixed(2) + 'x'; }, note:'Prev and next still change songs', get:function(){ return +$('speed-slider').value; }, set:function(v){ slide($('speed-slider'), v); } },
@@ -63778,9 +63797,9 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     latency:{ lo:-500, hi:1000, step:10, fmt:function(v){ return v + 'ms'; }, note:'Lines sound up with video', get:function(){ return A.tune.latency(); }, set:function(v){ A.tune.latency(v); } },
     subsize:{ lo:50, hi:250, step:10, fmt:function(v){ return v + '%'; }, note:'Shown on videos', get:function(){ return +$('sub-scale').value; }, set:function(v){ slide($('sub-scale'), v); } },
     body:{ lo:0, hi:CASES.length - 1, step:1, fmt:function(v){ return (CASES[v] || CASES[0])[0]; }, note:'Scroll to try them on', get:function(){ return P.body; }, set:function(v){ if (v !== P.body){ P.body = v; save(); dress(); } } },
-    screen:{ lo:0, hi:4, step:1, get:function(){ if (P.full) return 4; for (var i = 3; i > 0 && GENS[i][1] > P.px; i--); return i; }, set:function(v){ if (v > 3){ P.full = true; save(); } else setGen(GENS[v]); },
-      fmt:function(v){ return v > 3 ? 'Full res' : GENS[v][0] + ' ' + GENS[v][1]; }, get note(){ return P.full ? 'Video just as it is' : 'For covers and videos'; } },
-    fps:{ lo:0, hi:RATES.length - 1, step:1, fmt:function(v){ return RATES[v] ? RATES[v] + ' fps' : 'Full'; }, get note(){ return P.fps ? 'Frames a second' : 'As many as the video has'; }, get:function(){ return Math.max(0, RATES.indexOf(P.fps)); }, set:function(v){ P.fps = RATES[v]; save(); } },
+    screen:{ lo:0, hi:GENS.length, step:1, get:function(){ var n = GENS.length; if (P.full) return n; for (var i = n - 1; i > 0 && GENS[i][1] > P.px; i--); return i; }, set:function(v){ if (v >= GENS.length){ P.full = true; save(); } else setGen(GENS[v]); },
+      fmt:function(v){ return v >= GENS.length ? 'Full res' : GENS[v][0] + ' ' + GENS[v][1]; }, get note(){ return P.full ? 'Video just as it is' : 'For covers and videos'; } },
+    fps:{ lo:0, hi:RATES.length - 1, step:1, fmt:function(v){ return RATES[v] ? RATES[v] + ' fps' : 'Full'; }, get note(){ return P.fps ? 'Frames a second' : 'As many as the video has'; }, get:function(){ var i = RATES.indexOf(P.fps); return i < 0 ? 6 : i; }, set:function(v){ P.fps = RATES[v]; save(); } },
     fade:{ lo:1, hi:12, step:1, fmt:function(v){ return v + 's'; }, note:'Songs blend together', get:function(){ return +($('xf-secs') || {}).value || 5; }, set:function(v){ slide($('xf-secs'), v); } }
   };
   function turnDial(d){ var D = DIALS[top().arg], v = D.get(), n = Math.round(v / D.step) + d; if (d > 0 && Math.round(v / D.step) * D.step > v + 1e-6) n--; if (d < 0 && Math.round(v / D.step) * D.step < v - 1e-6) n++; D.set(lim(Math.round(n * D.step * 100) / 100, D.lo, D.hi)); }
@@ -63834,9 +63853,9 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
 
   // ---------- the lists ----------
   var LISTS = {
-    main:function(){ return [updateRow(), go('Home', 'home'), libraryRow(), go('Music', 'music'), go('Videos', 'videos'), go('Search', 'letters'), go('Sound', 'sound')].concat(EXT.rows ? EXT.rows() : [], [go('Add music', 'add'), go('Settings', 'settings'),
-      { name:'Shuffle songs', side:'', act:function(){ var q = all('audio').slice(); if (!q.length) return say('No songs yet'); for (var i = q.length - 1; i > 0; i--){ var r = Math.floor(Math.random() * (i + 1)), x = q[i]; q[i] = q[r]; q[r] = x; } start(q[0], q); } }], song() ? [go('Now playing', 'now')] : []); },
-    home:function(){ return (song() ? [{ name:'Continue', side:clock(time().t), act:function(){ push(song().kind === 'video' ? 'video' : 'now'); } }] : []).concat([go('Recently played', 'recent'), go('Recently added', 'newest'), go('Most played', 'most'), go('Liked songs', 'pl', likedId() || '-')]); },
+    main:function(){ return [updateRow(), song() ? { name:'Now playing', side:'>', act:toSong } : null, go('Home', 'home'), libraryRow(), go('Music', 'music'), go('Videos', 'videos'), go('Search', 'letters'), go('Sound', 'sound')].concat(EXT.rows ? EXT.rows() : [], [go('Add music', 'add'), go('Settings', 'settings'),
+      { name:'Shuffle songs', side:'', act:function(){ var q = all('audio').slice(); if (!q.length) return say('No songs yet'); for (var i = q.length - 1; i > 0; i--){ var r = Math.floor(Math.random() * (i + 1)), x = q[i]; q[i] = q[r]; q[r] = x; } start(q[0], q, true); } }]); },
+    home:function(){ return (song() ? [{ name:'Continue', side:clock(time().t), act:toSong }] : []).concat([go('Recently played', 'recent'), go('Recently added', 'newest'), go('Most played', 'most'), go('Liked songs', 'pl', likedId() || '-')]); },
     recent:function(){ var at = {}; T().forEach(function(t, i){ at[t.dbId] = i; }); return songs((H.history ? H.history() : []).map(function(h){ return at[h.id]; }).filter(function(i){ return i != null; })); },
     newest:function(){ var t = T(); return songs(kept('new', function(){ return t.map(function(x, i){ return i; }).filter(function(i){ return !t[i].stem; }).sort(function(a, b){ return added(t[b]) - added(t[a]) || b - a; }).slice(0, 100); })); },
     most:function(){ var p = plays(), t = T(), l = t.map(function(x, i){ return i; }).filter(function(i){ return count(p[t[i].dbId]) > 0; }).sort(function(a, b){ return count(p[t[b].dbId]) - count(p[t[a].dbId]); }).slice(0, 50); return songs(l, function(x){ return String(count(p[x.dbId])); }); },
@@ -63863,7 +63882,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     group:function(a){ var i = a.indexOf('\n'), g = groups(a.slice(0, i)).find(function(x){ return x.name === a.slice(i + 1); }); return songs(g ? g.list : []); },
     queue:function(){
       var q = window.__ppQueue && window.__ppQueue.state(200), t = T(); if (!q || !song()) return [];
-      return [{ name:song().title, side:'Playing', song:cur(), act:function(){ push(song().kind === 'video' ? 'video' : 'now'); } }].concat(q.up.map(function(u, k){ var i = u && u.i != null ? u.i : u, x = t[i] || {}; return { name:x.title || '', side:x.duration ? clock(x.duration) : '', song:i, act:function(){ window.__ppQueue.jumpAt(k); top().sel = 0; top().off = 0; } }; }));
+      return [{ name:song().title, side:'Playing', song:cur(), act:toSong }].concat(q.up.map(function(u, k){ var i = u && u.i != null ? u.i : u, x = t[i] || {}; return { name:x.title || '', side:x.duration ? clock(x.duration) : '', song:i, act:function(){ window.__ppQueue.jumpAt(k); top().sel = 0; top().off = 0; } }; }));
     },
     options:function(){
       var x = T()[target]; if (!x) return []; var here = target === cur(), l = [
@@ -63871,7 +63890,8 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
         { name:'Play next', side:'', act:function(){ if (here) return say('It is playing now'); window.__ppQueue.add([target], true); say('Plays next'); } },
         { name:'Add to queue', side:'', act:function(){ window.__ppQueue.add([target], false); say('Added to the queue'); } }];
       if (here) l.push(go('Lyrics', 'lyrics'));
-      l.push(go('Queue', 'queue'), go('Add to playlist', 'addto'), go('Song info', 'info'), dial('Resolution', 'screen'), dial('Frame rate', 'fps'));
+      l.push(go('Queue', 'queue'), go('Add to playlist', 'addto'), go('Song info', 'info'));
+      l = l.concat(screenRows());
       if (x.kind === 'video') l.push(choice('Picture shape', ['Fit', 'Fill'], P.fit, function(v){ P.fit = v; save(); }), mine('Subtitles', 'subs'), dial('Latency', 'latency'));
       if (EXT.more) l = l.concat(EXT.more(x, here));
       return l.concat([shuffleRow(), repeatRow(), go('Sound', 'sound')], here ? [go('A-B loop', 'loop'), go('Visualizer', 'viz')] : []);
@@ -63885,7 +63905,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     presets:function(){ return [].slice.call(document.querySelectorAll('#eq-preset-row [data-eq-preset]')).filter(function(b){ return !/^\ud83d\udd12/.test(b.textContent.trim()); }).map(function(b){ return { name:b.textContent.trim(), side:b.classList.contains('active') ? 'On' : '', act:function(){ b.click(); } }; }); },
     add:function(){ return [{ name:'Files', side:'', act:function(){ click('add-files-btn'); } }, { name:'Folder', side:'', act:function(){ click('add-folder-btn'); } }].concat(window.PPNative && PPNative.enabled ? [{ name:'Scan this phone', side:'', act:function(){ click('add-device-btn'); } }] : [], A.found().length ? [go('New on this phone', 'found', null, String(A.found().length))] : []); },
     found:function(){ var f = A.found(); return (f.length ? [{ name:'Add them all', side:String(f.length), act:function(){ A.takeFound(f.slice()); say('Added'); back(); } }] : []).concat(f.map(function(x){ return { name:x.title || x.name, side:x.kind === 'video' ? 'Video' : 'Add', act:function(){ A.takeFound([x]); say('Added'); } }; })); },
-    settings:function(){ return [{ name:'Look', side:skin().label, act:function(){ var k = Object.keys(SKINS); P.look = k[(k.indexOf(P.look) + 1) % k.length]; save(); dress(); } }, dial('Case color', 'body'), choice('Screen color', Object.keys(SCREENS), screenName(), function(v){ P.scr = SCREENS[v] === skin() ? '' : v; save(); dress(); }), dial('Resolution', 'screen'), dial('Frame rate', 'fps'), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library settings', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave PressPod', 'note', 'leave')]; },
+    settings:function(){ return [].concat(screenRows(), go('Wheel, controls', 'wheel'), go('Playback, audio', 'playback'), go('Video, subtitles', 'picture'), go('Library settings', 'library'), go('Privacy', 'privacy'), go('Features', 'features'), go('Updates, about', 'about'), go('Leave PressPod', 'note', 'leave')); },
     wheel:function(){ return [choice('Wheel speed', ['Slow', 'Normal', 'Fast'], P.speed, function(v){ P.speed = v; save(); }), mine('Wheel clicks', 'clicks'), mine('Vibrate', 'vib'), choice('Hold center for', ['Options', 'Seek', 'Screen'], P.hold, function(v){ P.hold = v; save(); }), choice('Wheel side', ['Right', 'Left'], P.side, function(v){ P.side = v; save(); place(); }), mine('Touch screen', 'touch')]; },
     playback:function(){ var x = $('xf-mode'); return [shuffleRow(), repeatRow(), pick('Between songs', 'xf-mode'), x && x.value === 'crossfade' ? dial('Crossfade', 'fade') : null, sw('Keep my place', 'remember-position-toggle'), sw('Even loudness', 'rg-toggle'), sw('Hi-res output', 'hires-toggle'), sw('Upconvert 16-bit', 'up16-toggle'), sw('USB DAC direct', 'bitperfect-toggle'), pick('Audio decoder', 'adec-select')]; },
     picture:function(){ return [choice('Picture shape', ['Fit', 'Fill'], P.fit, function(v){ P.fit = v; save(); }), mine('Subtitles', 'subs'), dial('Latency', 'latency'), sw('Lossless latency', 'lossless-latency-toggle'), pick('Video decoder', 'vdec-select')]; },
@@ -63906,9 +63926,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   var asks = false;
   function updateRow(){ var U = window.PPUpdate, f = U && U.state().found; return f ? { name:'New version', side:f, act:function(){ push('updates', null, 'Updates'); } } : null; }
   function heard(){ if (asks && P.on && window.PPUpdate) say(PPUpdate.state().msg); asks = false; }
-  // (the row comes first on the main menu: what was picked there stays picked)
-  var newWas = false;
-  window.addEventListener('ppupdate', function(){ var n = !!updateRow(); if (n !== newWas && stack[0].id === 'main') stack[0].sel = Math.max(0, stack[0].sel + (n ? 1 : -1)); newWas = n; heard(); render(); });
+  window.addEventListener('ppupdate', function(){ heard(); render(); });
   function shuffleRow(){ var on = !!(window.__ppQueue && window.__ppQueue.state(1).shuffle); return onoff('Shuffle', on, function(){ click('shuffle-btn'); }); }
   function repeatRow(){ var r = window.__ppQueue ? window.__ppQueue.state(1).repeat : 0, s = ['Off', 'All', 'One', 'Play once'][r] || 'Off'; return { name:'Repeat', side:s, act:function(){ click('repeat-btn'); } }; }
   function wrap(s, n){ n = n || 38; var o = []; s.split(/\r?\n/).forEach(function(l){ l = l.replace(/([=#*-])\1{5,}/g, ''); while (l.length > n){ var c = l.lastIndexOf(' ', n); if (c < 12) c = n; o.push(l.slice(0, c)); l = l.slice(c).trim(); } if (l || o[o.length - 1]) o.push(l); }); return o; }
@@ -63929,7 +63947,10 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   function rows(){
     var e = top(), k = e.id === 'lib' ? 'lib\n' + (e.arg == null ? '' : 'k' + e.arg) + '\n' + A.libraryVersion() + sig() : e.id === 'songs' || e.id === 'videos' || e.id === 'group' || e.id === 'by' ? e.id + '\n' + e.arg + sig() : '';
     if (k && k === rowsKey) return rowsAt;
-    rowsAt = (LISTS[e.id] ? LISTS[e.id](e.arg) : []).filter(Boolean); rowsKey = k; return rowsAt;
+    rowsAt = (LISTS[e.id] ? LISTS[e.id](e.arg) : []).filter(Boolean); rowsKey = k;
+    // (New version and Now playing come and go on top of the main menu: what was picked there stays picked)
+    if (e.id === 'main'){ var n = rowsAt.findIndex(function(x){ return x.name === 'Home'; }); if (e.first != null) e.sel = Math.max(0, e.sel + n - e.first); e.first = n; }
+    return rowsAt;
   }
   function fits(){ return wide ? 8 : 6; }
   function first(len){ var e = top(), n = fits(), o = e.off == null ? e.sel - n + 1 : lim(e.off, e.sel - n + 1, e.sel); return Math.max(0, Math.min(len - n, o)); }
@@ -64001,7 +64022,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     var d = m.d || (t && t.duration) || 0, at = seek ? m.t : Math.floor(m.t * steps(d)) / steps(d), left2 = Math.max(0, Math.round(d) - Math.floor(m.t)), pct = vol ? A.tune.vol() : d ? at / d * 100 : 0;
     if (!picture){
       var b = Math.ceil(batt.level * 3), title = e.id === 'lyrics' && t ? t.title : e.name || NAMES[e.id] || '';
-      o += '<div class="pod-bar"><svg width="18" height="18" viewBox="0 0 9 9" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="' + (playing() ? 'M1 0h2v1h2v1h2v1h1v3H7v1H5v1H3v1H1z' : 'M1 0h3v9H1zM5 0h3v9H5z') + '"></path></svg><span>' + esc(title) + '</span>' + (EXT.tag ? EXT.tag() : '') +
+      o += '<div class="pod-bar" data-tap="top"><svg width="18" height="18" viewBox="0 0 9 9" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="' + (playing() ? 'M1 0h2v1h2v1h2v1h1v3H7v1H5v1H3v1H1z' : 'M1 0h3v9H1zM5 0h3v9H5z') + '"></path></svg><span>' + esc(title) + '</span>' + (EXT.tag ? EXT.tag() : '') +
         '<svg width="28" height="16" viewBox="0 0 14 8" fill="currentColor" role="img" aria-label="Battery ' + Math.round(batt.level * 100) + '%" shape-rendering="crispEdges"><path d="M0 0h12v8H0zM1 1v6h10V1zM12 2h2v4h-2z" fill-rule="evenodd"></path><path d="' + ['', 'M2 2h2v4H2z', 'M2 2h2v4H2zM5 2h2v4H5z', 'M2 2h2v4H2zM5 2h2v4H5zM8 2h2v4H8z'][b] + '"></path></svg></div>';
     }
     if (v === 'list'){
@@ -64094,7 +64115,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     pace();
     var h = html(); if (h !== lastHtml){ lastHtml = h; tpl.innerHTML = h; patch(lcd, tpl.content); }
     var c = lcd.querySelector('canvas'), k = c ? c.dataset.pic : '';
-    if (k === 'cover') cover(c); else if (k) film(c);
+    if (k === 'cover') cover(c); else if (k) film(k === 'video' && !c._any ? unpark(c) : c);
   }
 
   // ---------- pictures ----------
@@ -64148,8 +64169,15 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   function film(c){
     var k = c.dataset.pic + c.width;
     if (film.c === c && film.k === k){ if (c.dataset.pic === 'video') again(c); return; }
-    if (film.c !== c) drop(film.c);
+    if (film.c !== c) park(film.c);
     film.c = c; film.k = k; film.rest = 0; film.until = performance.now() + 1500; film.look = look(c); loop(++run);
+  }
+  // A video's canvas is kept with its last picture while other screens are open, so coming back shows that at once.
+  var kept1 = null, keptOf = null, boxT = 0;
+  function park(c){ if (!c || c === kept1) return; if (P.on && c.dataset.pic === 'video' && c._gl && c._any && c._of === song()){ drop(kept1); kept1 = c; keptOf = c._of; } else drop(c); }
+  function unpark(c){
+    var k = kept1; if (!k || c === k) return c; if (keptOf !== song() || !k._gl || k._gl.isContextLost()){ kept1 = null; drop(k); return c; }
+    kept1 = null; k.width = c.width; k.height = c.height; k.className = c.className; c.replaceWith(k); paint(k); return k;
   }
   function live(c, id){ return id === run && P.on && c.isConnected; }
   function wake(ms){ film.until = Math.max(film.until || 0, performance.now() + ms); if (film.rest && film.rest === run && film.c){ film.rest = 0; loop(run); } }
@@ -64164,19 +64192,24 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   }
   // Android's own video player draws behind this layer, only as large as the copy made of it needs (sendRect in
   // native-bridge.js asks for this width; 0 while no video is on the screen)
-  function copyW(){ return P.full ? 720 : Math.max(320, film.c ? film.c.width : P.px); }
-  function want(){ return P.on && top().id === 'video' && native() ? Math.min(1440, copyW() * 2) : 0; }
+  function copyW(){ return P.full ? 720 : lim(film.c ? film.c.width : P.px, 320, 960); }
+  // Closing that box and opening it again is a moment without a picture, so it stays a while after its screen was left.
+  function want(){
+    if (!P.on || !native()) return (boxT = 0); var n = performance.now(), here = top().id === 'video';
+    if (here) boxT = n; else if (!boxT || n - boxT > 120000) return 0;
+    return here || !rectWas ? Math.min(1440, copyW() * 2) : rectWas;
+  }
   var rectWas = 0;
   function rect(){ var w = want(); if (w !== rectWas){ rectWas = w; if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect(); if (w) wake(1500); } }
   function loop(id){
-    var c = film.c; if (!live(c, id)){ if (id === run){ drop(c); film.c = null; } return; }
+    var c = film.c; if (!live(c, id)){ if (id === run){ park(c); film.c = null; } return; }
     var kind = c.dataset.pic;
     if (document.hidden){ film.rest = id; return; }
     if (kind === 'viz'){ if (viz(c) || playing()) setTimeout(loop, 66, id); else film.rest = id; return; }
     if (!playing() && c._any && performance.now() > film.until){ film.rest = id; return; }   // a paused picture is drawn once
     if (native()){
       rect(); var ms = wait(); if (ms){ setTimeout(loop, ms, id); return; }
-      PPNative.snapshot({ w:copyW() }).then(createImageBitmap).then(function(b){ if (live(c, id)) draw(c, b, b.width, b.height, true); b.close(); film.miss = 0; if (playing()) loop(id); else setTimeout(loop, 200, id); }, function(){ film.miss = (film.miss || 0) + 1; if (film.miss > 8) still(c); setTimeout(loop, 300, id); });
+      PPNative.snapshot({ w:copyW() }).then(createImageBitmap).then(function(b){ if (live(c, id)) draw(c, b, b.width, b.height, true); b.close(); film.miss = 0; if (playing()) loop(id); else setTimeout(loop, 200, id); }, function(){ film.miss = (film.miss || 0) + 1; if (film.miss > 8 && c._of !== song()) still(c); setTimeout(loop, 300, id); });
       return;
     }
     var v = $('video-el'); if (!v || v.paused || !wait()) frame(c);
@@ -64204,7 +64237,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     if (crop){ var a = $('video-el'), r = a && a.videoWidth ? a.videoWidth / a.videoHeight : 0; if (r){ if (sw / sh > r * 1.02){ var nw = sh * r; sx = (sw - nw) / 2; sw = nw; } else if (sw / sh < r / 1.02){ var nh = sw / r; sy = (sh - nh) / 2; sh = nh; } } }
     if (g){
       try { g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, s); } catch(e){globalThis.ppCaught&&ppCaught(e); return noChip(c); }   // (a video from the web that may not be read)
-      c._src = [sx, sy, sw, sh, tw, th]; c._any = 1; paint(c); return;
+      c._src = [sx, sy, sw, sh, tw, th]; c._any = 1; c._of = song(); paint(c); return;
     }
     var W = c.width, H2 = c.height, x = c.getContext('2d', { willReadFrequently:true }), p = fitted(sw, sh, W, H2);
     x.fillStyle = '#000'; x.fillRect(0, 0, W, H2); x.imageSmoothingQuality = 'medium';
@@ -64282,7 +64315,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   }
   // The song changed, or the screen did: a song has no video screen, and Android's player is only open behind it.
   function moved(){
-    var t = song();
+    var t = song(); if (kept1 && keptOf !== t){ drop(kept1); kept1 = null; }
     if (top().id === 'video' && t && t.kind !== 'video'){ top().id = 'now'; mode = 'time'; osd = true; }
     rect();
     render();
@@ -64321,6 +64354,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     if (e.type === 'pointercancel' || t.moved || t.at !== top()) return;
     var then = function(){ clearTimeout(tapT); tapT = setTimeout(function(){ if (P.on && top() === t.at) press(); }, 90); };
     if (t.what === 'row'){ put(t.i, t.off); render(); buzz(6); then(); }
+    else if (t.what === 'top'){ if (toSong()) buzz(6); }
     else if (t.what === 'go'){ buzz(6); press(); }
     else if (t.what === 'cover'){ if (song() && song().kind === 'video') push('video'); }
     else if (t.what === 'picture'){ if (view() === 'video'){ clearTimeout(calmT); osd = !osd; mode = 'time'; render(); } else press(); }
@@ -64351,7 +64385,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     clearTimeout(easeT); clearTimeout(sinkT); shade('', '');
     var w = W; sinkT = setTimeout(function(){ if (W === w && !w.drag) shade(w.aim, 'on'); }, 50);
     if (w.aim === 'c' && V && V.down && V.down()){ w.hit = V; buzz(6); }
-    else if (w.aim === 'c') w.t = setTimeout(function(){ if (W === w && !w.drag && hold()){ w.held = true; buzz(14); shade('', ''); } }, 500);
+    else if (w.aim === 'c' || w.aim === 't') w.t = setTimeout(function(){ if (W === w && !w.drag && (w.aim === 't' ? toSong() : hold())){ w.held = true; buzz(14); shade('', ''); } }, 500);
   }
   function move(e){
     var w = W; if (!w || w.p !== e.pointerId || w.held || w.hit) return;
@@ -64413,7 +64447,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   function probe(){ var p = $('pod-safe'); if (!p){ p = document.createElement('div'); p.id = 'pod-safe'; p.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'; el.appendChild(p); } return p; }
   var themeWas = null;
   function dress(){
-    var c = screen().v, v = Object.assign({}, skin().v, shell(), { pl:c.pl, pi:c.pi, ps:c.ps }); Object.keys(v).forEach(function(k){ el.style.setProperty('--' + k, v[k]); });
+    var c = screen().v, v = Object.assign(shell(), { pl:c.pl, pi:c.pi, ps:c.ps }); Object.keys(v).forEach(function(k){ el.style.setProperty('--' + k, v[k]); });
     var m = document.querySelector('meta[name="theme-color"]'); if (m){ if (themeWas === null) themeWas = m.content; m.content = v.pb; }
     lastHtml = ''; lcd.querySelectorAll('canvas').forEach(function(c){ c._k = ''; }); render();
   }
@@ -64422,15 +64456,15 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   function covers(on){ ROOT.classList.toggle('pp-pod', on); try { window.dispatchEvent(new Event('pppodcover')); } catch(e){globalThis.ppCaught&&ppCaught(e);} }
   function begin(){
     if (!el) build();
-    P.on = true; covers(true); el.hidden = false; newWas = !!updateRow(); stack = [{ id:'main', sel:newWas ? 0 : 2 }]; mode = 'time'; msg = '';   // (on Music, or on a new version)
-    if (song() && playing()) stack.push({ id:'now', sel:0 });
+    P.on = true; covers(true); el.hidden = false; stack = [{ id:'main', sel:updateRow() || song() ? 0 : 2 }]; mode = 'time'; msg = '';   // (on a new version or the song, else on Music)
+    if (song() && playing()) stack.push({ id:song().kind === 'video' ? 'video' : 'now', sel:0 });
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
     dress(); place();
   }
   function enter(){ if (P.on && el && !el.hidden) return; begin(); save(); }
   function off(){
     if (!P.on) return;
-    P.on = false; save(); el.hidden = true; stack = [{ id:'main', sel:0 }]; if (EXT.tick) EXT.tick(); run++; rectWas = 0; drop(film.c); film.c = null; clearTimeout(paceT); paceT = 0; lastHtml = ''; lcd.textContent = '';
+    P.on = false; save(); el.hidden = true; stack = [{ id:'main', sel:0 }]; if (EXT.tick) EXT.tick(); run++; rectWas = 0; boxT = 0; drop(film.c); drop(kept1); film.c = kept1 = null; clearTimeout(paceT); paceT = 0; lastHtml = ''; lcd.textContent = '';
     covers(false); window.dispatchEvent(new Event('pppod'));
     var m = document.querySelector('meta[name="theme-color"]'); if (m && themeWas !== null) m.content = themeWas; themeWas = null;
     if (window.PPNative && PPNative.scheduleRect) PPNative.scheduleRect();
@@ -64445,7 +64479,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     if (did){ e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
-  window.PPPod = { enter:enter, leave:off, on:function(){ return !!P.on; }, full:function(){ return !!P.full; }, film:want, back:phoneBack, look:function(k){ if (k && SKINS[k]){ P.look = k; save(); if (el) dress(); } return P.look; }, _:{ stack:function(){ return stack; }, rows:rows, turn:turn, press:press, key:key, hold:hold, P:P },
+  window.PPPod = { enter:enter, leave:off, on:function(){ return !!P.on; }, full:function(){ return !!P.full; }, film:want, back:phoneBack, _:{ stack:function(){ return stack; }, rows:rows, turn:turn, press:press, key:key, hold:hold, P:P },
     kit:{ forget:forget, XV:XV, ASK:ASK, EXT:EXT, VIEWS:VIEWS, LISTS:LISTS, DIALS:DIALS, MIX:MIX, NOTES:NOTES, NAMES:NAMES, EMPTY:EMPTY, A:A, $:$, T:T, song:song, playing:playing, go:go, choice:choice, onoff:onoff, sw:sw, pick:pick, buttons:buttons, dial:dial, songs:songs, start:start, click:click, slide:slide, wrap:wrap, esc:esc, lim:lim, say:say, push:push, back:back, top:top, render:render,
       middle:middle, shade:function(g, w, h){ if (!P.full) dither(g, w, h, depth()); },
       // the screen's four shades from dark to paper, and what stands out on it
