@@ -64960,7 +64960,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   function swap(){ set.below = !set.below; keep(); buzz(); K.render(); }
   K.EXT.below = function(){ return !!set.below && top().id === 'podgame'; };
   var big = null, busy = false;   // what pp-pod-games.js gave: ink, icon, sound, hush, wake
-  function load(){ if (busy || big) return; busy = true; var s = document.createElement('script'); s.src = './pp-pod-games.js?v=20261225a'; s.onload = function(){ busy = false; K.render(); }; s.onerror = function(){ busy = false; s.remove(); if (top().id === 'podgame'){ K.back(); say('The game could not be loaded'); } }; document.head.appendChild(s); }
+  function load(){ if (busy || big) return; busy = true; var s = document.createElement('script'); s.src = './pp-pod-games.js?v=20261225b'; s.onload = function(){ busy = false; K.render(); }; s.onerror = function(){ busy = false; s.remove(); if (top().id === 'podgame'){ K.back(); say('The game could not be loaded'); } }; document.head.appendChild(s); }
 
   function Game(id){ this.id = id; this.def = GAMES[id]; this.st = 'ready'; this.score = 0; this.lives = 1; this.ms = 33; }
   Game.prototype = {
