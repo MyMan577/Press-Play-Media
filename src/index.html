@@ -37,6 +37,8 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   }
   // PressPod covers the whole app (pp-pod.js): nothing under it is seen, so what only draws waits until it is left. The
   // window event 'pppodcover' says when that changes.
+  // The open queue does the same for the page and the player under it once it has come to rest (rest() in pp-queue.js).
+  window.ppUnder = function(){ return document.documentElement.classList.contains('pp-under') || window.ppPodOn(); };
   window.ppPodOn = function(){ return document.documentElement.classList.contains('pp-pod'); };
   // Under PressPod the app's slow checks (every setInterval of 250 ms or more) run together, four times a second, or twice
   // with the screen off, each still at its own pace. One by one they woke the phone some seventy times a second. At all
@@ -1899,7 +1901,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
     50%{ background-position:100% 50%; }
     100%{ background-position:0% 50%; }
   }
-  .ppxp-anim-bg{ background-size:300% 300% !important; animation:ppxp-bg-pan 16s ease infinite; }
+  .ppxp-anim-bg{ background-size:300% 300% !important; animation:ppxp-bg-pan 16s var(--bg-pan, ease) infinite; }   /* --bg-pan: bgPan() */
 
   #ppxp-badge-rank{
     font-size:10px; color:var(--text-dim); letter-spacing:.2px; margin-top:1px;
@@ -18785,6 +18787,21 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     meta.dataset.ppOled = appOled ? '1' : '';
   }
 
+  // The moving background's easing: the same `ease`, in steps of less than one shade. The screen (all of it, frosted bars
+  // included) is then drawn again only when the gradient has changed by something that can be seen, about 20 times a second
+  // for ordinary colors in place of 60 or 120. Colors far apart keep the plain easing; so does a WebView without linear().
+  function bgPan(c1, c2){
+    const rgb = c => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c).trim()), n = m ? parseInt(m[1], 16) : NaN; return [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => m ? v : NaN); };
+    const a = rgb(c1), b = rgb(c2), far = Math.max(...a.map((v, i) => Math.abs(v - b[i]))), n = Math.max(24, Math.ceil(far * 2));   // half a sweep crosses 1.33 of the way between them
+    if (!(n <= 320)) return 'ease';
+    const at = (s, p, q) => 3 * (1 - s) * (1 - s) * s * p + 3 * (1 - s) * s * s * q + s * s * s, pts = ['0 0%']; let s = 0;
+    for (let k = 0; k < n; k++){
+      while (s < 1 && at(s, .1, 1) < (k + .5) / n) s += .0005;                   // when `ease`, cubic-bezier(.25, .1, .25, 1), is half way to the next step
+      const t = (at(s, .25, .25) * 100).toFixed(2) + '%';
+      pts.push((k / n).toFixed(4) + ' ' + t, ((k + 1) / n).toFixed(4) + ' ' + t);
+    }
+    return 'linear(' + pts.join(', ') + ', 1 100%)';
+  }
   function applyStyleTo(el, cfg){
     setOledVars(el, !!(cfg && cfg.type === 'oled' && cfg.panels !== false));
     if (el === document.body){
@@ -18797,6 +18814,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     const css = buildBackgroundCSS(cfg);
     el.classList.toggle('custom-bg-active', !!css);
     el.classList.toggle('ppxp-anim-bg', !!(cfg && cfg.type === 'animated'));
+    if (cfg && cfg.type === 'animated') el.style.setProperty('--bg-pan', bgPan(cfg.color1 || '#0c0d10', cfg.color2 || '#3a5f57')); else el.style.removeProperty('--bg-pan');
     if (!css) return;
     Object.keys(css).forEach(k => { el.style[k] = css[k]; });
     // Colors the 'flatten gradients while video plays' mode blends into a solid fill.
@@ -23032,7 +23050,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   let vizBoxAt = -1e9, vizBoxOn = false;
   function vizIsVisible(){
     if (window.ppLite) return false;   // Lite has no visualizer: nothing is drawn
-    if (vizStyle === 'off' || ppPodOn()) return false;
+    if (vizStyle === 'off' || ppUnder()) return false;
     const b = document.body;
     if (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) return false;
     if (window.PPLayoutViz && PPLayoutViz.owns()) return false;   // Artwork, Big cover, Up next, Turntable draw their own (pp-layout-viz.js)
@@ -46622,6 +46640,16 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     var d = el.dataset.date, fmt = d === 'short' ? { weekday:'short', day:'numeric', month:'short' } : d === 'day' ? { weekday:'long' } : { weekday:'long', day:'numeric', month:'long' };
     setText(el.querySelector('.pw-clock-d'), d === 'off' || d === '0' ? '' : now.toLocaleDateString(undefined, fmt));
   };
+  // Lines and rings that follow the song or a timer go there dot by dot: between two looks ([ms] apart) they move by a few
+  // dots of the screen at most, and gliding made the whole screen draw again at full rate for as long as they ran. [per]:
+  // dots of the screen to one of what [put] is given. A jump (a seek, another song, a reset) still glides, by the
+  // element's own transition; [keep]: what of that stays between jumps.
+  function inDots(e, to, per, ms, put, keep){
+    var from = e._at, dots = from == null ? 999 : Math.abs(to - from) * per * (window.devicePixelRatio || 1), far = dots > ms / 15, n = far ? 1 : Math.max(1, Math.min(Math.round(ms / 50), Math.round(dots))), k = 1;
+    if (from === to) return;
+    clearTimeout(e._t); e._at = to; e.style.transition = far ? '' : keep || 'none';
+    (function go(){ put(k === n ? to : from + (to - from) * k / n); if (k++ < n) e._t = setTimeout(go, ms / n); })();
+  }
   T.greeting.live = function(el, st){
     var hr = st.now.getHours(), g = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
     var e = el.dataset.emoji === '1' ? (hr < 5 || hr >= 21 ? '\uD83C\uDF19 ' : hr < 18 ? '\u2600\uFE0F ' : '\uD83C\uDF07 ') : '';
@@ -46639,7 +46667,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       else { pp.dataset.pwAct = 'playpause'; var s2 = st.playing ? 'pause' : 'play'; if (pp.dataset.st !== s2){ pp.innerHTML = svg(s2); pp.dataset.st = s2; } }
     }
     var bar = el.querySelector('.pw-np-bar i'), seek = document.getElementById('seek');
-    if (bar && seek){ var mx = parseFloat(seek.max) || 100; bar.style.transform = 'scaleX(' + (has ? Math.max(0, Math.min(1, (parseFloat(seek.value) || 0) / mx)) : 0).toFixed(4) + ')'; }
+    if (bar && seek) inDots(bar, has ? Math.max(0, Math.min(1, (parseFloat(seek.value) || 0) / (parseFloat(seek.max) || 100))) : 0, bar.parentElement.clientWidth || 300, 480, function(v){ bar.style.transform = 'scaleX(' + v.toFixed(5) + ')'; });
     var up = el.querySelector('.pw-np-up');
     if (up){ var nx = has && st.W ? st.W.upNext(1)[0] : null, nt = nx != null ? st.A.tracks()[nx] : null; setText(up, nt ? 'Next: ' + nt.title : ''); }
     var img = el.querySelector('.pw-np-art img'), src = null; if (!img) return;
@@ -47423,7 +47451,8 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       var cs = getComputedStyle(el).color; if (cs !== el._fd.cs){ if (el._fd.cs && el._fd.o.pal === 'theme') el._fd.dirty = true; el._fd.cs = cs; }
       el._fd.playing = st.playing; fdFace(el, fdFaceHTML(el._fd.o.show, st)); fdWake(el); } };
   function nebInit(el){
-    var f = fdSetup(el, step, 2.5), o = f.o, look = o.look || '', parts = [], rings = [], ptr = null, pulse = 0, rainAt = 0, beatAt = 0;
+    // the cloud is only soft light (its sprites are 64 dots wide), so a quarter of the dots draws the same picture
+    var f = fdSetup(el, step, fdOpts(el).look ? 2.5 : 1.25), o = f.o, look = o.look || '', parts = [], rings = [], ptr = null, pulse = 0, rainAt = 0, beatAt = 0;
     f.scrollVertical = true;
     var N = look === 'fire' ? { low: 22, '': 40, high: 70 }[o.dens || ''] : { low: 70, '': 130, high: 220 }[o.dens || ''];
     var pal = o.pal === 'theme' ? null : NEB_PAL[o.pal || ''] || NEB_PAL[''], cols = [], sprites = [];
@@ -47724,7 +47753,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   function sqInit(el){
     var f = fdSetup(el, step, 2.5), o = f.o, K = 36, d = new Float32Array(K), v = new Float32Array(K), feel = SQ_FEEL[o.feel || ''] || SQ_FEEL[''];
     f.hit = fdRound(0.46);
-    var k = f.k = fdKeep(f.id, { n: 0 }), press = null, t = 0, blinkAt = 2 + Math.random() * 3, col = null, colAt = -9;
+    var k = f.k = fdKeep(f.id, { n: 0 }), press = null, t = 0, blinkAt = 2 + Math.random() * 3, col = null, colAt = -9, was = new Float32Array(K), wasK = '';
     fdPointer(f, {
       down: function(p){ press = { x: p.x, y: p.y, t0: t, fired: false }; k.n++; fdBuzz(o, 8); },
       move: function(p){ if (press){ press.x = p.x; press.y = p.y; } },
@@ -47756,6 +47785,13 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
         d[i] += v[i] * h2;
       }
       if (t - colAt > 1){ col = fdCol(el); colAt = t; }
+      if (t > blinkAt + 0.14) blinkAt = t + 2.5 + Math.random() * 3.5;
+      // Left alone it only breathes, a tenth of a dot of the screen at a time: a new picture when its edge has moved by a
+      // third of one, or its face or color changed.
+      var key = [w, h, R0, held > 0.05, t > blinkAt, col].join(), far = 0;
+      for (i = 0; i < K; i++) far = Math.max(far, Math.abs(d[i] - was[i]));
+      if (far < 0.35 && key === wasK) return true;
+      wasK = key; was.set(d);
       draw(cx, cy, R0, held);
       return true;
     }
@@ -47781,7 +47817,6 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       // the cute face
       var squeeze = held > 0.05, fy = sy + R0 * 0.02, ink = 'rgba(25,22,35,.9)';
       g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = Math.max(2, R0 * 0.045); g.lineCap = 'round';
-      if (t > blinkAt + 0.14) blinkAt = t + 2.5 + Math.random() * 3.5;
       var bl = t > blinkAt ? 0.12 : 1;
       [-1, 1].forEach(function(sd){
         var ex = sx + sd * R0 * 0.3, ey = fy - R0 * 0.08;
@@ -49056,7 +49091,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     }
     f.shake = function(mag){ stir(0, 0, (Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag); items.forEach(function(it){ it.vx += (Math.random() - 0.5) * mag * 0.5; it.vy += (Math.random() - 0.5) * mag * 0.5; }); };
     if (o.shake !== false) globeShakers.push(el);
-    var time = 0;
+    var time = 0, gone = 9, col = null, colAt = -9, drawn = '', back = null, front = null;
     function step(dt){
       time += dt;
       var moving = false;
@@ -49070,36 +49105,64 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
         if (Math.abs(it.vx) + Math.abs(it.vy) > 0.02) moving = true;
       });
       snow.forEach(function(s2){ s2.vy += 0.05 * dt; var dmp = Math.exp(-1.1 * dt); s2.vx *= dmp; s2.vy *= dmp; s2.x += s2.vx * dt; s2.y += (s2.vy + 0.04) * dt; if (Math.hypot(s2.x, s2.y) > 0.94){ s2.y = -0.55 - Math.random() * 0.3; var wmax = Math.sqrt(0.9 * 0.9 - s2.y * s2.y); s2.x = (Math.random() * 2 - 1) * wmax; s2.vx = s2.vy = 0; } });
+      // a new picture once something has moved by about a dot of the screen since the last one (it mostly only drifts)
+      var R = Math.min(f.w, f.h) * 0.47, top = 0;
+      items.forEach(function(it){ top = Math.max(top, Math.hypot(it.vx, it.vy), Math.abs(it.vr) * it.r * 0.4); });
+      snow.forEach(function(s2){ top = Math.max(top, Math.hypot(s2.vx, s2.vy + 0.04)); });
+      gone += top * R * dt;
+      if (time - colAt > 1){ col = fdCol(el); colAt = time; }
+      var key = [f.w, f.h, col, f.cur, items.filter(function(it){ return it.img.complete && it.img.naturalWidth; }).length].join();
+      if (gone < 0.7 && key === drawn && !f.dirty) return true;
+      if (key !== drawn){ drawn = key; back = front = null; items.forEach(function(it){ it.pic = null; }); snow.forEach(function(s2){ s2.pic = null; }); }
+      gone = 0; f.dirty = false;
       draw();
       return true;   // a gentle drift all the time while on screen
     }
-    function draw(){
-      var g = f.g, w = f.w, h = f.h, R = Math.min(w, h) * 0.47, cx = w / 2, cy = h / 2;
-      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
-      var col = fdCol(el);
+    function sheet(w, h, f2){ var c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); f2(c.getContext('2d'), c); return c; }
+    // What does not change from one picture to the next is drawn once and kept: the globe, its glass, each cover (cut
+    // round, with its light and ring while it plays) and each flake.
+    function under(g, w, h, R, cx, cy){
       // the base under the globe
       g.fillStyle = mixC(col, BLACK, 0.55); g.beginPath(); g.ellipse(cx, cy + R * 0.92, R * 0.62, R * 0.16, 0, 0, Math.PI * 2); g.fill();
       // the water inside
       var bg = g.createRadialGradient(cx - R * 0.3, cy - R * 0.4, R * 0.1, cx, cy, R); bg.addColorStop(0, mixC(col, WHITE, 0.15, 0.35)); bg.addColorStop(1, mixC(col, BLACK, 0.6, 0.55));
-      g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = bg; g.fill(); g.clip();
-      items.forEach(function(it){
-        var x = cx + it.x * R, y = cy + it.y * R, r = it.r * R, playing = it.id === f.cur;
-        g.save(); g.translate(x, y); g.rotate(Math.sin(it.rot) * 0.4);
-        if (playing){ g.shadowColor = mixC(col, WHITE, 0.3); g.shadowBlur = r * 0.8; }
-        g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.closePath(); g.fillStyle = mixC(col, BLACK, 0.3); g.fill(); g.shadowBlur = 0;
-        g.clip();
-        if (it.img.complete && it.img.naturalWidth) g.drawImage(it.img, -r, -r, r * 2, r * 2);
-        g.restore();
-        if (playing){ g.strokeStyle = mixC(col, WHITE, 0.4); g.lineWidth = Math.max(2, r * 0.08); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke(); }
-      });
-      g.fillStyle = 'rgba(255,255,255,.85)';
-      snow.forEach(function(s2){ g.beginPath(); g.arc(cx + s2.x * R, cy + s2.y * R, s2.r * R, 0, Math.PI * 2); g.fill(); });
-      g.restore();
+      g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = bg; g.fill();
+    }
+    function glass(g, w, h, R, cx, cy){
       // the glass: a rim and a highlight
       g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = Math.max(2, R * 0.025); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
       var hl = g.createLinearGradient(cx - R, cy - R, cx, cy); hl.addColorStop(0, 'rgba(255,255,255,.35)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = hl; g.beginPath(); g.ellipse(cx - R * 0.42, cy - R * 0.5, R * 0.28, R * 0.12, -0.7, 0, Math.PI * 2); g.fill();
       if (!items.length){ g.fillStyle = 'rgba(255,255,255,.7)'; g.font = Math.round(R * 0.09) + 'px sans-serif'; g.textAlign = 'center'; g.fillText('Songs with covers float here', cx, cy); }
+    }
+    function coverPic(it, r, playing){
+      var m = r + (playing ? r : 2);
+      return sheet(m * 2, m * 2, function(g, c){
+        g.translate(c.width / 2, c.height / 2); g.save();
+        if (playing){ g.shadowColor = mixC(col, WHITE, 0.3); g.shadowBlur = r * 0.8; }
+        g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.closePath(); g.fillStyle = mixC(col, BLACK, 0.3); g.fill(); g.shadowBlur = 0;
+        g.clip();
+        if (it.img.complete && it.img.naturalWidth) g.drawImage(it.img, -r, -r, r * 2, r * 2);
+        g.restore();
+        if (playing){ g.strokeStyle = mixC(col, WHITE, 0.4); g.lineWidth = Math.max(2, r * 0.08); g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); }
+      });
+    }
+    function draw(){
+      var g = f.g, w = f.w, h = f.h, R = Math.min(w, h) * 0.47, cx = w / 2, cy = h / 2;
+      if (!back){ back = sheet(w, h, function(x){ under(x, w, h, R, cx, cy); }); front = sheet(w, h, function(x){ glass(x, w, h, R, cx, cy); }); }
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+      g.drawImage(back, 0, 0);
+      items.forEach(function(it){
+        var playing = it.id === f.cur, r = it.r * R, p = it.pic || (it.pic = coverPic(it, r, playing)), out = playing && Math.hypot(it.x, it.y) + it.r * 2 > 1;
+        g.save();
+        if (out){ g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip(); }       // its light ends at the glass
+        g.translate(cx + it.x * R, cy + it.y * R); g.rotate(Math.sin(it.rot) * 0.4); g.drawImage(p, -p.width / 2, -p.height / 2); g.restore();
+      });
+      snow.forEach(function(s2){
+        var r = s2.r * R, p = s2.pic || (s2.pic = sheet(r * 2 + 3, r * 2 + 3, function(x, c){ x.fillStyle = 'rgba(255,255,255,.85)'; x.beginPath(); x.arc(c.width / 2, c.height / 2, r, 0, Math.PI * 2); x.fill(); }));
+        g.drawImage(p, cx + s2.x * R - p.width / 2, cy + s2.y * R - p.height / 2);
+      });
+      g.drawImage(front, 0, 0);
     }
   }
   var globeShakers = [], lastShake = 0;
@@ -49585,7 +49648,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     setText(el.querySelector('.ppp-t'), fmtClock(left));
     setText(el.querySelector('.ppp-ph'), PO_NAME[PO.ph] + (PO.ph === 'focus' ? ' · round ' + (PO.round % every + 1) + ' of ' + every : ''));
     setText(el.querySelector('.ppp-end'), PO.run ? 'until ' + new Date(PO.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : PO.left != null ? 'Paused' : 'Ready');
-    var pr = el.querySelector('.ppp-pr'); if (pr) pr.style.strokeDashoffset = (CIRC * (left / len)).toFixed(2);
+    var pr = el.querySelector('.ppp-pr'); if (pr) poRing(pr, CIRC * (left / len));
     var dots = ''; for (var k = 0; k < every; k++) dots += '<i' + (k < PO.round % every ? ' class="on"' : '') + '></i>';
     var dd = el.querySelector('.ppp-dots'); if (dd && dd._h !== dots){ dd._h = dots; dd.innerHTML = dots; }
     el.querySelectorAll('.ppp-phases button').forEach(function(b){ b.classList.toggle('on', b.dataset.v === PO.ph); b.disabled = !!PO.run && b.dataset.v !== PO.ph; });
@@ -49628,6 +49691,8 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   });
   document.addEventListener('input', function(e){ if (e.target.classList && e.target.classList.contains('ppp-task')){ PO.task = e.target.value.slice(0, 80); clearTimeout(e.target._t); e.target._t = setTimeout(poSave, 400); } });
 
+  function poRing(pr, to){ inDots(pr, to, (pr.ownerSVGElement.clientWidth || 200) / 100, 980, function(v){ pr.style.strokeDashoffset = v.toFixed(2); }, 'stroke .4s'); }
+
   // ---------- the widget: a small window onto the same timer ----------
   T.focus = { name:'Pomodoro', icon:'tomato', kind:'box', zones:['home','page','player','video'], w:'full', desc:'Focus and breaks, with your music. The full timer is in the Pendulum tab',
     fields:[['look','Look','seg',[['','Ring'],['bar','Slim']]],['card','On a card','toggle',true]],
@@ -49642,8 +49707,8 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       el.dataset.ph = PO.ph; el.classList.toggle('pw-po-run', !!PO.run);
       setText(el.querySelector('.pw-po-t'), fmtClock(left));
       setText(el.querySelector('.pw-po-p'), PO_NAME[PO.ph]);
-      var pr = el.querySelector('.ppp-pr'); if (pr) pr.style.strokeDashoffset = (CIRC * (left / len)).toFixed(2);
-      var bar = el.querySelector('.pw-lvl-bar i'); if (bar) bar.style.width = ((1 - left / len) * 100).toFixed(2) + '%';
+      var pr = el.querySelector('.ppp-pr'); if (pr) poRing(pr, CIRC * (left / len));
+      var bar = el.querySelector('.pw-lvl-bar i'); if (bar) inDots(bar, (1 - left / len) * 100, (bar.parentElement.clientWidth || 200) / 100, 480, function(v){ bar.style.width = v.toFixed(2) + '%'; });
       var go = el.querySelector('.pw-po-go'), gl = PO.run ? 'Pause' : PO.left != null ? 'Carry on' : 'Start';
       if (go._l !== gl){ go._l = gl; go.innerHTML = el.classList.contains('pw-po-bar') ? svg(PO.run ? 'pause' : 'play') : esc(gl); }
       go.classList.toggle('on', !!PO.run);
@@ -57950,7 +58015,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   function wants(){
     var g = body.getAttribute('data-lsa-art-glow'), m = body.getAttribute('data-lsa-art-motion');
     // breathing is a thump: Visualizer > Cover thumps with the beat turned off (body.viz-no-thump) stills it
-    return shown() && !document.hidden && !ppPodOn() && (g === 'beat' || (m === 'breathe' && !body.classList.contains('viz-no-thump'))) && typeof window.__ppBassLevel === 'function';
+    return shown() && !document.hidden && !ppUnder() && (g === 'beat' || (m === 'breathe' && !body.classList.contains('viz-no-thump'))) && typeof window.__ppBassLevel === 'function';
   }
   function tick(){
     raf = 0;
@@ -58558,7 +58623,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   var lv = new Float32Array(N), pulse = 0, beatAt = 0, waves = [], spinPh = 0, spinV = 0, lastT = 0, raf = 0;
   function playing(){ var b = $('play-btn'); return !!(b && b.classList.contains('is-playing')); }
   function wanted(){
-    if (!P || document.hidden || ppPodOn() || !window.__ppVizLevels) return false;
+    if (!P || document.hidden || ppUnder() || !window.__ppVizLevels) return false;
     var L = window.__ppVizLevels(); if (!L || L.style === 'off') return false;
     return !body.classList.contains('pl-vlay') || !!L.video;      // round a video only with Visualizer > Show round videos
   }
@@ -59468,6 +59533,8 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   #pq-root[hidden]{ display:none; }
   body.pq-open{ overflow:hidden; }
   #pq-root .pq-scrim{ position:absolute; inset:0; background:rgba(0,0,0,.55); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); }
+  #pq-root.pq-rest .pq-scrim{ bottom:auto; }                         /* its height: rest() in pp-queue.js */
+  body.pq-over :is(#pl-mini, #pl-tabbar){ visibility:hidden !important; }
   #pq-root .pq-panel{ position:absolute; left:0; right:0; bottom:0; margin:0 auto; max-width:640px; height:calc(100% - 44px - env(safe-area-inset-top, 0px));
     display:flex; flex-direction:column; overflow:hidden; color:var(--text, #eee);
     background:linear-gradient(180deg, color-mix(in srgb, var(--accent, #4fd1c5) 9%, var(--bg-elev, #17181d)) 0, var(--bg-elev, #17181d) 160px);
@@ -59505,9 +59572,9 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   #pq-root .pq-now .pq-t{ font-size:16px; }
   #pq-root .pq-lbl{ display:flex; align-items:center; gap:6px; font-size:11px; font-weight:800; letter-spacing:.07em; text-transform:uppercase; color:var(--accent, #4fd1c5); margin-bottom:3px; }
   #pq-root .pq-eq{ display:inline-flex; align-items:flex-end; gap:2px; height:11px; }
-  #pq-root .pq-eq i{ width:3px; background:currentColor; border-radius:1px; animation:pq-eq .9s ease-in-out infinite alternate; }
+  #pq-root .pq-eq i{ width:3px; height:11px; transform-origin:50% 100%; background:currentColor; border-radius:1px; animation:pq-eq .9s ease-in-out infinite alternate; }
   #pq-root .pq-eq i:nth-child(2){ animation-delay:-.3s; } #pq-root .pq-eq i:nth-child(3){ animation-delay:-.6s; }
-  @keyframes pq-eq{ from{ height:3px; } to{ height:11px; } }
+  @keyframes pq-eq{ from{ transform:scaleY(.273); } to{ transform:none; } }
 
   #pq-root .pq-sec{ margin-top:6px; }
   #pq-root .pq-sec-h{ display:flex; align-items:baseline; gap:8px; padding:8px 8px 6px; }
@@ -59983,6 +60050,29 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   }, { passive: true });
   chips.addEventListener('click', function(e){ var c = e.target.closest('.pq-chip'); if (c) setPage(+c.dataset.page); });
 
+  // ---------- At rest ----------
+  // Open and still, the board hides nearly all of what is under it. Only the strip above it then gets the blur (blurring
+  // the whole screen behind it for every picture was five sixths of the drawing), the bars it covers are not drawn, and
+  // the visualizer, glow and motion under it wait (ppUnder). A see-through panel, or one that leaves the sides open,
+  // keeps all of it.
+  var scrim = root.querySelector('.pq-scrim'), restT = 0;
+  function rest(on){
+    clearTimeout(restT);
+    var r = on && isOpen && !panel.style.transform ? panel.getBoundingClientRect() : null;
+    if (r){
+      var c = getComputedStyle(panel), bg = c.backgroundImage !== 'none' ? c.backgroundImage : c.backgroundColor;
+      if (r.left > 0 || r.right < innerWidth || r.bottom < innerHeight || /\/|rgba/.test(bg)) r = null;
+      else scrim.style.height = Math.ceil(r.top + (parseFloat(c.borderTopLeftRadius) || 0) + 12) + 'px';
+    }
+    var h = document.documentElement.classList, was = h.contains('pp-under');
+    root.classList.toggle('pq-rest', !!r); document.body.classList.toggle('pq-over', !!r);
+    h.toggle('pp-under', !!r && r.top < 100);
+    if (!r) scrim.style.height = '';
+    if (was !== h.contains('pp-under')) window.dispatchEvent(new Event('pppodcover'));
+  }
+  function restSoon(ms){ rest(false); if (isOpen) restT = setTimeout(function(){ rest(true); }, ms); }
+  window.addEventListener('resize', function(){ if (isOpen) restSoon(300); });
+
   // ---------- Open / close ----------
   function clipFrom(r, pr, round){ return 'inset(' + Math.max(0, r.top - pr.top) + 'px ' + Math.max(0, pr.right - r.right) + 'px ' + Math.max(0, pr.bottom - r.bottom) + 'px ' + Math.max(0, r.left - pr.left) + 'px round ' + round + 'px)'; }
   // opts.from: an element to grow out of (defaults to the mini player); opts.add: go straight to Add songs.
@@ -60007,6 +60097,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       }
       root.querySelector('.pq-scrim').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
     }
+    restSoon(480);
     if (opts.add) setTimeout(openAdd, 200);
     else setTimeout(function(){ try { root.querySelector('.pq-close').focus({ preventScroll: true }); } catch(e){globalThis.ppCaught&&ppCaught(e);} }, 50);
     buzz();
@@ -60019,7 +60110,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   }
   function close(){
     if (!isOpen) return;
-    isOpen = false; editing = null;
+    isOpen = false; editing = null; rest(false);
     closeAdd(true);
     var done = function(){ root.hidden = true; document.body.classList.remove('pq-open'); pager.innerHTML = ''; panel.style.transform = ''; };
     if (reduce() || !panel.animate){ done(); return; }
@@ -60049,14 +60140,14 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   // Drag the grab bar (or the header) down to close.
   (function(){
     var sy = 0, dy = 0, on = false, t0 = 0;
-    function start(e){ if (e.target.closest('button')) return; on = true; sy = e.clientY; dy = 0; t0 = performance.now(); panel.style.transition = 'none'; try { e.currentTarget.setPointerCapture(e.pointerId); } catch(err){globalThis.ppCaught&&ppCaught(err);} }
+    function start(e){ if (e.target.closest('button')) return; on = true; rest(false); sy = e.clientY; dy = 0; t0 = performance.now(); panel.style.transition = 'none'; try { e.currentTarget.setPointerCapture(e.pointerId); } catch(err){globalThis.ppCaught&&ppCaught(err);} }
     function move(e){ if (!on) return; dy = Math.max(0, e.clientY - sy); panel.style.transform = dy ? 'translateY(' + dy + 'px)' : ''; }
     function end(){
       if (!on) return; on = false;
       var v = dy / Math.max(1, performance.now() - t0);
       if (dy > 120 || (v > PPTouch.FLICK && dy > 30)){ requestClose(); return; }
       panel.style.transition = 'transform .3s cubic-bezier(.3,1.4,.5,1)'; panel.style.transform = '';
-      setTimeout(function(){ panel.style.transition = ''; }, 320);
+      setTimeout(function(){ panel.style.transition = ''; }, 320); restSoon(400);
     }
     [root.querySelector('.pq-grab'), root.querySelector('.pq-head')].forEach(function(el){
       el.style.touchAction = 'none';
@@ -63337,7 +63428,7 @@ body.su-meas #pp-customize{ z-index:1; } body.su-meas.cz-open #main{ visibility:
   function playing(){ var A = window.__ppApi; return !!(A && A.playing && A.playing()); }
   function own(k){ return S.own[k]; }
   function wants(){ return (S.set !== 'off' || Object.keys(S.own).some(function(k){ return S.own[k].m !== 'none'; }) || !!document.querySelector('[data-mo]')); }
-  function still(){ return document.hidden || ppPodOn() || calmQ.matches || body.classList.contains('pw-editing') || body.classList.contains('cz-open') || body.classList.contains('pp-lite'); }
+  function still(){ return document.hidden || ppUnder() || calmQ.matches || body.classList.contains('pw-editing') || body.classList.contains('cz-open') || body.classList.contains('pp-lite'); }
   function seen(e){ var r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; }
   function hit(src){
     side = src === 'beat' ? !side : side; var open = body.hasAttribute('data-pl-player'), set = SETS[S.set] || {}, n = 0;
