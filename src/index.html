@@ -64954,7 +64954,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   var NOTE = ['..###', '..#.#', '..#..', '###..', '###..'], FUZZ = ['.#.##.', '######', '##.###', '#####.', '.##.#.'];
 
   // The bigger ones: their name, and what a first round starts with
-  var MORE = { copter:['Chop Shop', 'Point your thumb to fly, hold the center to shoot. Tap it twice for your special, three times to pick upgrades.'],
+  var MORE = { copter:['Chop Shop', 'Point your thumb to fly, hold the center to shoot. Tap it twice for your special. For upgrades: MENU, then the center.'],
     duck:['Puddle Cup', 'Raise a duck, train it, and win races. The wheel picks a button, the center presses it. In a race, hold the center to sprint.'], worm:['Long Worm', 'Point your thumb on the wheel where to go. Hold the center to sprint. Let the others bump into you.'],
     blob:['Big Blob', 'Point your thumb where to go. Tap the center to split, hold it to spit. When coins show up in the corner, hold Play to cash out.'], land:['Land Grab', 'Point where to walk. Leave your land, draw a loop and come back. Nobody may cross your trail.'], guard:['Crumb Guard', 'The wheel picks a place, the center builds. Keep the ants away from the picnic.'],
     tanks:['Tin Tanks', 'Point your thumb where to drive, lift it to stop. The gun aims itself, the center drops a bomb.'], raft:['Raft Riot', 'The wheel aims. Hold the center for power, let go to throw. On their turn, the wheel tilts your crew\u2019s heads.'], hen:['Far Hen', 'Dive for speed, then pull up to glide. The center fires the rocket.'], march:['Long March', 'The wheel picks, the center sends. Fighters in front, throwers behind.'],
@@ -64966,7 +64966,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   function swap(){ set.below = !set.below; keep(); buzz(); K.render(); }
   K.EXT.below = function(){ return !!set.below && top().id === 'podgame'; };
   var big = null, busy = false;   // what pp-pod-games.js gave: ink, icon, sound, hush, wake
-  function load(){ if (busy || big) return; busy = true; var s = document.createElement('script'); s.src = './pp-pod-games.js?v=20261226c'; s.onload = function(){ busy = false; K.render(); }; s.onerror = function(){ busy = false; s.remove(); if (top().id === 'podgame'){ K.back(); say('The game could not be loaded'); } }; document.head.appendChild(s); }
+  function load(){ if (busy || big) return; busy = true; var s = document.createElement('script'); s.src = './pp-pod-games.js?v=20261226d'; s.onload = function(){ busy = false; K.render(); }; s.onerror = function(){ busy = false; s.remove(); if (top().id === 'podgame'){ K.back(); say('The game could not be loaded'); } }; document.head.appendChild(s); }
 
   function Game(id){ this.id = id; this.def = GAMES[id]; this.st = 'ready'; this.score = 0; this.lives = 1; this.ms = 33; }
   Game.prototype = {
@@ -65004,7 +65004,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
       { name:'Center button', icon:'ball', note:set.below ? 'Now: below the wheel' : 'Now: in the wheel', say:'Center: change it', act:swap }]);
   }
   // the row of tiles that is on, if there is one
-  function strip(){ return !G ? null : G.st === 'menu' ? G.menu : G.st === 'pause' && MORE[G.id] && big ? G.pm = G.pm || { sel:0, acc:0, items:paused } : null; }
+  function strip(){ return !G ? null : G.st === 'menu' ? G.menu : G.st === 'pause' && MORE[G.id] && big ? G.pm = G.pm || { sel:Math.max(0, paused().findIndex(function(t){ return t.first; })), acc:0, items:paused } : null; }
   function press(){
     if (!G || !G.def) return; if (big && MORE[G.id]) big.sound();
     if (G.st === 'note'){ if (Date.now() - G.at > 400) G.page.next(); } else if (strip()) strip().items()[strip().sel].act();
