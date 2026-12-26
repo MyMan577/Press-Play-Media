@@ -938,7 +938,7 @@ function duck(c, x, y, o){ var p = C.p, z = o.z || 1, t = o.t || 0, S = function
   var wy = fl || o.flap ? -Math.round(Math.sin(t * 18) * 5 * z) : 0; line(c, p[0], x - S(3), by - S(1), x + S(2), by - S(0.5), S(2) + 1); if (wy) line(c, p[0], x - S(1), by - S(1), x - S(4), by - S(1) + wy, S(2.4)); else line(c, p[2], x - S(2.4), by - S(0.8), x + S(1), by - S(0.5), S(1));
   if (o.hat) pic(c, o.hat === 'top' ? 'hat' : 'h_' + o.hat, p[0], hx - 5, hy - S(3.6) - (o.hat === 'cap' ? 6 : 9)); if (z < 0.8){ dot(c, p[0], hx - 1, hy - S(3.6) - 2, 1, 2); }
   if (sw){ dot(c, p[1], x - S(8), y, S(17), 1); dot(c, p[1], x - S(10) - Math.round(st * 2), y + 2, S(8), 1); } }
-GAMES.duck = { name:'Puddle Cup', line:'Raise a duck and win the cup', hub:1, best:function(n){ return 'race ' + n; }, tag:function(g){ return g.coins + ' coins'; },
+GAMES.duck = { name:'Puddle Cup', shop:1 /* things are bought while it runs: the coins stay on top sideways too */, line:'Raise a duck and win the cup', hub:1, best:function(n){ return 'race ' + n; }, tag:function(g){ return g.coins + ' coins'; },
   init:function(g){ var s = fetch0(g, 'duck', ''); g.sk = s.sk || { run:1, swim:1, fly:1, climb:1 }; g.xp = s.xp || { run:0, swim:0, fly:0, climb:0 }; if (!s.sk) return this.hatch(g); this.hub(g); },
   save:function(g){ var o = { sk:g.sk, xp:g.xp }; KEPT.forEach(function(k){ o[k] = g[k]; }); K.keep('duck', o); },
   hatch:function(g){ var me = this; g.kind = 'egg'; g.t = 0; g.crack = 0; me.save(g); g.st = 'play'; g.close(); },
