@@ -64489,22 +64489,24 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   // In a game (XV.spin, down, up) every degree counts, and the center works as the finger comes down, also with a second finger.
   // There the thumb may also point (stick: where on the wheel it is), Play can be held (play, Big Blob only), and the center can be a button of its own under the wheel (apart).
   // While a round is on the wheel is only a wheel: of the four buttons MENU alone is one, with a short tap, whatever the thumb did before.
+  // A press right after turning is made by a thumb that still moves, or by the other thumb before the first has left. So a finger that came
+  // down on the center turns nothing until it leaves it, a short slide on a button that turned nothing is a press, and a new finger always counts.
   var second = null, holding = null, apart = false;
   function unhold(){ holding = null; var V = XV[view()]; if (V && V.play) V.play(false); }
   function down(e){
     var r = whl.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5, far = Math.hypot(x, y), deg = Math.atan2(x, -y) * 180 / Math.PI, near = Math.round(deg / 90);
     var V = XV[view()], mid = apart ? !!(e.target.closest && e.target.closest('.pod-c')) : far < 0.17, spot = Math.abs(deg - near * 90) <= 30 ? KEYS[(near + 4) % 4] : '', live = !!(V && V.live && V.live());
     if (far > 0.52 && !mid) return;
-    if (W && !(V && V.spin)) return;
     try { whl.setPointerCapture(e.pointerId); } catch(x2){globalThis.ppCaught&&ppCaught(x2);}
     if (W && mid){   // the other thumb on the center
-      if (second !== null) return; var c = whl.querySelector('.pod-c'); c.classList.add('on');
-      if (V.down && V.down()) second = e.pointerId; else { buzz(); press(); setTimeout(function(){ if (second === null) c.classList.remove('on'); }, 170); } return;
+      if (second !== null || W.aim === 'c') return; var c = whl.querySelector('.pod-c'); c.classList.add('on');
+      if (V && V.down && V.down()) second = e.pointerId; else { if (!live){ clearTimeout(W.t); clearTimeout(sinkT); W.drag = true; W.sum = 0; } buzz(); press(); setTimeout(function(){ if (second === null) c.classList.remove('on'); }, 170); } return;
     }
     var isPlay = live && !mid && far > 0.17 && spot === 'b';
-    if (W && !W.hit){ if (isPlay && holding === null && V.play && V.play(true)){ holding = e.pointerId; shade('b', 'on'); } return; }
+    if (W && !live && !W.hit) clearTimeout(W.t);   // the turn goes on with this finger
+    else if (W && !W.hit){ if (isPlay && holding === null && V.play && V.play(true)){ holding = e.pointerId; shade('b', 'on'); } return; }
     if (W && W.hit) second = W.p;
-    W = { p:e.pointerId, r:r, last:angle(e, r), sum:0, drag:false, held:false, since:Date.now(), aim:mid ? 'c' : far < 0.17 || live && spot !== 't' ? '' : spot };
+    W = { p:e.pointerId, r:r, last:angle(e, r), sum:0, arc:0, turned:false, live:live, drag:false, held:false, since:Date.now(), aim:mid ? 'c' : far < 0.17 || live && spot !== 't' ? '' : spot };
     clearTimeout(easeT); clearTimeout(sinkT); if (second === null) shade('', '');
     var w = W; sinkT = setTimeout(function(){ if (W === w && !w.drag) shade(w.aim, 'on'); }, 50);
     if (live && !mid && V.stick && V.stick(w.last * Math.PI / 180)) w.stick = V;
@@ -64516,13 +64518,14 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     var w = W; if (!w || w.p !== e.pointerId || w.held || w.hit) return;
     var a = angle(e, w.r), d = a - w.last; if (d > 180) d -= 360; if (d < -180) d += 360; w.last = a; if (w.stick) w.stick.stick(a * Math.PI / 180);
     var out = Math.hypot(e.clientX - w.r.left - w.r.width / 2, e.clientY - w.r.top - w.r.height / 2) / w.r.width;
-    w.sum += d * Math.min(1, out / 0.34);
+    if (w.aim === 'c' && !w.drag && out < 0.24) return;
+    w.sum += d * Math.min(1, out / 0.34); w.arc += d;
     if (!w.drag && Math.abs(w.sum) > 9){ w.drag = true; if (holding === w.p) unhold(); clearTimeout(w.t); clearTimeout(sinkT); }
     if (!w.drag) return;
     var at = a + 90, q = Math.round(at / 90), G = XV[view()], on = !!(G && G.live && G.live()); if (second === null) shade(Math.abs(at - q * 90) <= 30 && (!on || q % 4 === 0) ? KEYS[(q + 4) % 4] : '', 'near');
     var f = whl.querySelector('.pod-follow'); f.style.transform = 'rotate(' + Math.round(at) + 'deg)'; f.classList.add('follow');
     var V = XV[view()]; if (V && V.spin && V.spin(w.sum)){ w.sum = 0; return; }
-    var s = STEP[P.speed] || 36; while (Math.abs(w.sum) >= s){ var g = Math.sign(w.sum); w.sum -= g * s; turn(g); }
+    var s = STEP[P.speed] || 36; while (Math.abs(w.sum) >= s){ var g = Math.sign(w.sum); w.sum -= g * s; w.turned = true; turn(g); }
   }
   function up(e){
     if (e.pointerId === second){ second = null; var V = XV[view()]; if (V && V.up) V.up(); whl.querySelector('.pod-c').classList.remove('on'); return; }
@@ -64530,6 +64533,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     var w = W; if (!w || w.p !== e.pointerId) return; W = null; clearTimeout(w.t); clearTimeout(sinkT);
     // a thumb that points is not a press, unless it was a short one
     if (w.stick){ w.stick.stick(null); if (Date.now() - w.since > 260) w.drag = true; }
+    if (w.drag && !w.live && !w.turned && w.aim && Math.abs(w.arc) < 16 && Date.now() - w.since < 240) w.drag = false;
     if (w.hit && w.hit.up) w.hit.up();
     if (w.drag || w.held || e.type === 'pointercancel') return second === null && shade('', '');
     shade(w.aim, 'on'); easeT = setTimeout(function(){ shade('', ''); }, Math.max(0, 170 - (Date.now() - w.since)));
