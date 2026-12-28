@@ -41536,6 +41536,7 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
   #pp-game.open{ display:block; }
   /* Press Play's own bar above the game: Exit lives here, so it can never sit on a game's buttons */
   #pp-game{ --ppg-bar:calc(env(safe-area-inset-top,0px) + 36px); }
+  #pp-game.bare{ --ppg-bar:0px; }
   .ppg-topbar{ position:absolute; z-index:3; left:0; right:0; top:0; height:var(--ppg-bar); padding-top:env(safe-area-inset-top,0px); box-sizing:border-box;
     display:flex; align-items:center; gap:10px; padding-left:8px; padding-right:12px; background:var(--g-0c0d10,#0c0d10); border-bottom:1px solid rgba(255,255,255,.07); color:rgba(255,255,255,.9); }
   #pp-game iframe{ position:absolute; left:0; right:0; bottom:0; top:var(--ppg-bar); width:100%; height:calc(100% - var(--ppg-bar)); border:0; background:#000; }
@@ -41630,6 +41631,16 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
 
   /* While a game is open, the app underneath stops drawing. Playback keeps going. */
   body.pp-gaming > *:not(#pp-game):not(#ppx-toast):not(script):not(style){ display:none !important; }
+  /* the code box of pp-extra-file.js */
+  #update-status{ -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; }
+  #pp-extra-ask{ position:fixed; inset:0; z-index:2147483001; display:grid; place-items:start center; padding:22vh 20px 0; background:rgba(0,0,0,.6); }
+  #pp-extra-ask form{ width:min(300px, 100%); box-sizing:border-box; padding:16px; border-radius:calc(18px*var(--ui-round,1)); background:var(--g-23242c,#23242c); color:var(--text,#e8e9ec); }
+  #pp-extra-ask input{ width:100%; box-sizing:border-box; height:46px; padding:0 14px; border:1px solid rgba(128,128,128,.4); border-radius:calc(12px*var(--ui-round,1)); background:none; color:inherit; font:500 16px inherit; font-family:inherit; }
+  #pp-extra-ask .msg{ min-height:20px; margin:8px 2px; font-size:13px; }
+  #pp-extra-ask .row{ display:flex; justify-content:flex-end; gap:8px; }
+  #pp-extra-ask button{ min-height:44px; padding:0 18px; border:0; border-radius:calc(12px*var(--ui-round,1)); background:rgba(128,128,128,.22); color:inherit; font:600 14px inherit; font-family:inherit; }
+  #pp-extra-ask [type=submit]{ background:var(--accent,#6ee7d0); color:var(--on-accent,#08110f); }
+  #pp-extra-ask button:disabled{ opacity:.5; }
 </style>
 <script id="pp-games-js">
 (function(){
@@ -41714,7 +41725,7 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
     hero.innerHTML = '<img src="' + (g.loading || g.icon) + '" alt=""><span class="ppg-ht"><small>' + (had ? 'Keep playing' : 'Try this one') + '</small><b>' + esc(g.name) + '</b><em>' + esc(g.tag) + '</em></span><span class="ppg-play"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 4.500v15l12-7.500z"/></svg>Play</span>';
   }
   drawHero();
-  window.__ppGames = { list: GAMES, grid: grid, art: artHTML, open: function(id){ openGame(id); } };   // read by the Press Play Points hub below
+  window.__ppGames = { list: GAMES, grid: grid, art: artHTML, show: function(){ openGrid(); }, open: function(id){ openGame(id); } };   // read by the Press Play Points hub below
   grid.querySelector('.ppg-back').addEventListener('click', closeGrid);
   grid.addEventListener('click', function(e){
     var c = e.target.closest('.ppg-card, .ppg-hero'); if (c) openGame(c.getAttribute('data-game'));
@@ -42111,12 +42122,35 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
     if (g.ownMusic && pb){ playObs = new MutationObserver(syncGameMusic); playObs.observe(pb, { attributes:true, attributeFilter:['class'] }); }
     try { history.pushState({ ppGame:id }, ''); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   }
+  // A page of its own over the app, by its address: no top bar, no place in the list, nothing counted.
+  // The page may have __ppBack (true when it used the phone's Back itself) and __ppHostMute, and leaves with ppClosePage.
+  window.ppOpenPage = function(url){
+    if (current) return;
+    current = { id: '', ownMusic: true };
+    view.innerHTML = '';
+    frame = document.createElement('iframe');
+    frame.src = url;
+    frame.setAttribute('allow', 'fullscreen; autoplay');
+    frame.addEventListener('load', function(){ syncGameMusic(); try { this.contentWindow.focus(); } catch(e){globalThis.ppCaught&&ppCaught(e);} });
+    view.appendChild(frame);
+    view.classList.add('open', 'bare');
+    document.body.classList.add('pp-gaming');
+    slowApp(true); gameMode(true);
+    var pb = document.getElementById('play-btn');
+    if (pb){ playObs = new MutationObserver(syncGameMusic); playObs.observe(pb, { attributes:true, attributeFilter:['class'] }); }
+    try { history.pushState({ ppGame:'page' }, ''); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+  };
+  window.ppClosePage = function(){ closeGame(); };
+  window.ppPageBack = function(){
+    var box = document.getElementById('pp-extra-ask'); if (box){ box.remove(); return true; }
+    try { return !!(current && !current.id && frame && frame.contentWindow.__ppBack && frame.contentWindow.__ppBack()); } catch(e){globalThis.ppCaught&&ppCaught(e); return false; }
+  };
   function hideGame(){
     if (!current) return;
     if (window.__ppNowCard) window.__ppNowCard.endPeek();
     if (playObs){ playObs.disconnect(); playObs = null; }
-    if (window.__ppHub) window.__ppHub.sessionEnd();
-    view.classList.remove('open');
+    if (window.__ppHub && current.id) window.__ppHub.sessionEnd();
+    view.classList.remove('open', 'bare');
     view.innerHTML = '';   // unloads the game and its sound
     drawHero();
     var wasCampaign = current && current.id === 'campaign';
@@ -42184,6 +42218,114 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
     if (!on && queue.size){ if (timer){ clearTimeout(timer); timer = null; } realRAF(flush); }
   }
 })();
+</script>
+<script id="pp-extra-file">
+  // A locked file (www/pp-extra.bin, made by tools/extra.mjs). Holding the version text in Settings > Updates for five seconds asks for
+  // its code; the right one puts what is inside on the Games screen of this phone, as the file's own app.json says ({ name, bg, icon }).
+  // Holding the text again takes it away. The phone keeps the key it worked out (not the code, and not in a form that can be read
+  // back) and that name and picture, in its own database, so none of it is in a backup.
+  (function(){
+    var FILE = 'pp-extra.bin', ROUNDS = 6000000, DB = 'ppExtraFile', busy = false;
+    var el = document.getElementById('update-status');
+    if (!el || !window.crypto || !crypto.subtle || !window.DecompressionStream || !window.ppOpenPage) return;
+
+    function store(fn, mode){
+      return new Promise(function(ok, no){
+        var q = indexedDB.open(DB, 1);
+        q.onupgradeneeded = function(){ q.result.createObjectStore('k'); };
+        q.onerror = function(){ no(q.error); };
+        q.onsuccess = function(){
+          var d = q.result, t = d.transaction('k', mode), r = fn(t.objectStore('k'));
+          t.oncomplete = function(){ d.close(); ok(r && r.result); };
+          t.onerror = t.onabort = function(){ d.close(); no(t.error); };
+        };
+      });
+    }
+    function saved(){ return store(function(s){ return s.get('key'); }, 'readonly').catch(function(){ return null; }); }
+    function keep(k, files){ return store(function(s){ s.put(k, 'key'); s.put(JSON.parse(files['app.json']), 'card'); }, 'readwrite').catch(function(e){ if (window.ppCaught) ppCaught(e); }); }
+
+    async function data(){
+      var r = await fetch(FILE, { cache: 'no-store' });
+      if (!r.ok) throw new Error('missing');
+      return new Uint8Array(await r.arrayBuffer());
+    }
+    async function keyOf(code, b){
+      var raw = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.slice(0, 16), iterations: ROUNDS }, raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    }
+    // null when the key is not the right one
+    async function unlock(key, b){
+      var z = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, key, b.slice(28)).then(function(v){ return v; }, function(){ return null; });
+      if (!z) return null;
+      return new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    }
+    function run(files){
+      var page = files['index.html']
+        .replace(/<link rel="stylesheet" href="([\w.-]+)">/g, function(m, n){ return n in files ? '<style>' + files[n] + '</style>' : m; })
+        .replace(/<script src="([\w.-]+)"><\/script>/g, function(m, n){ return n in files ? '<script>' + files[n].replace(/<\/script/gi, '<\\/script') + '</' + 'script>' : m; });
+      var url = URL.createObjectURL(new Blob([page], { type: 'text/html' }));
+      window.ppOpenPage(url);
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
+    }
+
+    // its place on the Games screen
+    function card(o){
+      var g = window.__ppGames && window.__ppGames.grid.querySelector('.ppg-grid'), old = document.getElementById('ppg-extra'); if (old) old.remove();
+      if (!g || !o) return;
+      var c = document.createElement('button'), art = document.createElement('div'), im = document.createElement('img'), n = document.createElement('div');
+      c.type = 'button'; c.id = 'ppg-extra'; c.className = 'ppg-card'; art.className = 'ppg-art'; art.style.background = o.bg; im.src = o.icon; im.alt = ''; n.className = 'ppg-name'; n.textContent = o.name;
+      art.appendChild(im); c.appendChild(art); c.appendChild(n); c.addEventListener('click', open); g.prepend(c);
+    }
+    function lock(){ card(null); return store(function(s){ s.clear(); }, 'readwrite').catch(function(e){ if (window.ppCaught) ppCaught(e); }); }
+
+    function ask(b, on){
+      var box = document.createElement('div');
+      box.id = 'pp-extra-ask'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Code');
+      box.innerHTML = '<form><input type="password" autocomplete="off" aria-label="Code" placeholder="Code"><div class="msg" aria-live="polite"></div><div class="row"><button type="button">Cancel</button><button type="submit">Open</button></div></form>';
+      if (on) box.innerHTML = '<form><div class="msg">It is on the Games screen.</div><div class="row"><button type="button">Cancel</button><button type="submit">Lock again</button></div></form>';
+      var form = box.firstChild, input = form.querySelector('input'), msg = form.querySelector('.msg'), go = form.querySelector('[type=submit]');
+      function shut(){ box.remove(); }
+      form.querySelector('[type=button]').addEventListener('click', shut);
+      box.addEventListener('click', function(e){ if (e.target === box) shut(); });
+      box.addEventListener('keydown', function(e){ if (e.key === 'Escape'){ e.stopPropagation(); shut(); } });
+      form.addEventListener('submit', async function(e){
+        e.preventDefault();
+        if (on){ shut(); lock(); return; }
+        var code = input.value.trim(); if (!code || go.disabled) return;
+        go.disabled = true; msg.textContent = 'Checking…';
+        try {
+          var key = await keyOf(code, b), files = await unlock(key, b);
+          if (!box.isConnected) return;
+          if (files){ await keep(key, files); shut(); card(JSON.parse(files['app.json'])); window.__ppGames.show(); setTimeout(function(){ var c = document.getElementById('ppg-extra'); if (c) c.scrollIntoView({ block: 'center' }); }, 60); return; }
+          msg.textContent = 'Wrong code'; input.select();
+        } catch(err){globalThis.ppCaught&&ppCaught(err); msg.textContent = 'Could not open it'; if (window.ppCaught) ppCaught(err); }
+        go.disabled = false;
+      });
+      document.body.appendChild(box); if (input) input.focus();
+    }
+    async function open(){
+      if (busy || document.getElementById('pp-extra-ask')) return; busy = true;
+      try {
+        var b = await data(), k = await saved(), files = k ? await unlock(k, b) : null;
+        if (files) run(files); else ask(b);
+      } catch(e){globalThis.ppCaught&&ppCaught(e); if (window.ppCaught) ppCaught(e); }
+      busy = false;
+    }
+    async function held(){
+      if (busy || document.getElementById('pp-extra-ask')) return; busy = true;
+      try { ask(await data(), !!(await saved())); } catch(e){globalThis.ppCaught&&ppCaught(e); if (window.ppCaught) ppCaught(e); }
+      busy = false;
+    }
+    store(function(s){ return s.get('card'); }, 'readonly').then(card, function(){});
+
+    // five seconds, with the finger staying where it is
+    var timer = 0, x = 0, y = 0;
+    function stop(){ clearTimeout(timer); timer = 0; }
+    el.addEventListener('pointerdown', function(e){ x = e.clientX; y = e.clientY; stop(); timer = setTimeout(function(){ timer = 0; held(); }, 5000); });
+    el.addEventListener('pointermove', function(e){ if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 14) stop(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function(n){ el.addEventListener(n, stop); });
+    el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  })();
 </script>
 <script src="./pp-points.js?v=20261108n"></script>   <!-- Press Play Points: quests, achievements and shop on the Games page. Bump v= when it changes -->
 <script src="./pp-playground.js?v=20261112b"></script>
@@ -65516,6 +65658,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
     window.ppBack = function(){
       try {
         if (window.PPPod){ var pod = window.PPPod.back(); if (pod !== null){ did('pod'); return pod; } }   // PressPod covers the app: one screen back, then out
+        if (window.ppPageBack && window.ppPageBack()) return did('page');
         // (The on-screen keyboard takes the first Back itself, before it ever reaches the app, so there is no step for it here.)
         var a = document.activeElement;
         if (a && a !== body && a.blur) try { a.blur(); } catch(e){globalThis.ppCaught&&ppCaught(e);}
