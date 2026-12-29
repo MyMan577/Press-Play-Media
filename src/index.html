@@ -41632,7 +41632,7 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
   /* While a game is open, the app underneath stops drawing. Playback keeps going. */
   body.pp-gaming > *:not(#pp-game):not(#ppx-toast):not(script):not(style){ display:none !important; }
   /* the code box of pp-extra-file.js */
-  #update-status{ -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; }
+  #update-status{ -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; touch-action:none; padding:14px 0 10px; margin:-4px 0 -10px; }
   #pp-extra-ask{ position:fixed; inset:0; z-index:2147483001; display:grid; place-items:start center; padding:22vh 20px 0; background:rgba(0,0,0,.6); }
   #pp-extra-ask form{ width:min(300px, 100%); box-sizing:border-box; padding:16px; border-radius:calc(18px*var(--ui-round,1)); background:var(--g-23242c,#23242c); color:var(--text,#e8e9ec); }
   #pp-extra-ask input{ width:100%; box-sizing:border-box; height:46px; padding:0 14px; border:1px solid rgba(128,128,128,.4); border-radius:calc(12px*var(--ui-round,1)); background:none; color:inherit; font:500 16px inherit; font-family:inherit; }
@@ -42286,6 +42286,10 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
       var form = box.firstChild, input = form.querySelector('input'), msg = form.querySelector('.msg'), go = form.querySelector('[type=submit]');
       function shut(){ box.remove(); }
       form.querySelector('[type=button]').addEventListener('click', shut);
+      // the finger that held the text is still down when this opens: lifting it must not press or close anything here
+      var fresh = false;
+      box.addEventListener('pointerdown', function(){ fresh = true; }, true);
+      box.addEventListener('click', function(e){ if (!fresh && e.detail){ e.preventDefault(); e.stopPropagation(); } }, true);
       box.addEventListener('click', function(e){ if (e.target === box) shut(); });
       box.addEventListener('keydown', function(e){ if (e.key === 'Escape'){ e.stopPropagation(); shut(); } });
       form.addEventListener('submit', async function(e){
@@ -42318,12 +42322,17 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
     }
     store(function(s){ return s.get('card'); }, 'readonly').then(card, function(){});
 
-    // five seconds, with the finger staying where it is
+    // five seconds, with the finger staying where it is. Where the finger is counts, not what was pressed: for a wide
+    // fingertip the browser gives the press to the nearest button.
     var timer = 0, x = 0, y = 0;
     function stop(){ clearTimeout(timer); timer = 0; }
-    el.addEventListener('pointerdown', function(e){ x = e.clientX; y = e.clientY; stop(); timer = setTimeout(function(){ timer = 0; held(); }, 5000); });
-    el.addEventListener('pointermove', function(e){ if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 14) stop(); });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function(n){ el.addEventListener(n, stop); });
+    el.parentNode.addEventListener('pointerdown', function(e){
+      stop(); if (!e.isPrimary) return;
+      var r = el.getBoundingClientRect(); if (e.target !== el && (e.clientY < r.top || e.clientY > r.bottom)) return;
+      x = e.clientX; y = e.clientY; timer = setTimeout(function(){ timer = 0; held(); }, 5000);
+    });
+    document.addEventListener('pointermove', function(e){ if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 24) stop(); }, true);
+    ['pointerup', 'pointercancel'].forEach(function(n){ document.addEventListener(n, stop, true); });
     el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
   })();
 </script>
@@ -54145,7 +54154,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     '[draggable="true"], [data-act], [data-idx], [data-pw-act], [data-pw-hold], [data-pw-tap], .ph-card, .ph-row, .ph-trk, .pw-box, .settings-section summary, ' +
     // Library rows, group tiles and "New on this phone" bundles start selecting on a hold of their own
     '.track, .lib-group, .lib-group-head, .found-bundle, .found-item, ' +
-    '#pl-mini, #select-bar, #ph-select-bar, #bb-open, #pw-sheet, #pw-edbar, #ls-studio, #hold-wheel, .modal-overlay, .modal-open, [role="dialog"], [aria-modal="true"]';
+    '#update-status, #pl-mini, #select-bar, #ph-select-bar, #bb-open, #pw-sheet, #pw-edbar, #ls-studio, #hold-wheel, .modal-overlay, .modal-open, [role="dialog"], [aria-modal="true"]';
   var scT = 0, scX = 0, scY = 0, scAte = 0, scWheel = null, scId = -1;
   function scCancel(){ clearTimeout(scT); scT = 0; }
   document.addEventListener('pointerdown', function(e){
