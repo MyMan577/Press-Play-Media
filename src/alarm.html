@@ -3351,7 +3351,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   // ---- Settings > Error log ----
   function all(){ return ALARM ? load() : load().concat(read('ppErrorLogAlarm')).sort(function(a, b){ return a.t - b.t; }); }
   function text(){
-    var l = all(), out = ['Press Play ' + (+window.PP_BUILD ? (window.PP_VERSION || '1.0') + '.' + window.PP_BUILD : 'local build'), navigator.userAgent, 'Copied ' + new Date().toISOString(), ''];
+    var l = all(), out = ['Press Play ' + (window.Capacitor && Capacitor.ppDesktop ? 'for Windows ' : '') + (+window.PP_BUILD ? (window.PP_VERSION || '1.0') + '.' + window.PP_BUILD : 'local build'), navigator.userAgent, 'Copied ' + new Date().toISOString(), ''];
     if (!l.length) out.push('No errors noted.');
     l.forEach(function(x){
       out.push('[' + new Date(x.t).toISOString() + '] ' + x.k + (x.n > 1 ? ' (x' + x.n + (x.f ? ' since ' + new Date(x.f).toISOString() : '') + ')' : '') + (x.w ? ' at ' + x.w : ''));
@@ -4554,7 +4554,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     function onScreen(){
       if (document.hidden || !el.offsetParent) return false;
       if (el.closest('#pp-ringscreen')) return true;
-      if (window.ppPodOn && ppPodOn()) return false;
+      if (window.ppRests && ppRests()) return false;
       var inPlayer = !!el.closest('#pw-player-zone, #pw-player-top, #pw-video-zone, #pc-layer'), playerOpen = body.hasAttribute('data-pl-player');
       return inPlayer ? playerOpen : !playerOpen;
     }
@@ -5091,7 +5091,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
   function fdVisible(el){
     if (document.hidden || !el.offsetParent) return false;
     if (el.closest('#pp-ringscreen')) return true;   // the ringing screen covers everything (pp-widgets-pendulum.js)
-    if (window.ppPodOn && ppPodOn()) return false;
+    if (window.ppRests && ppRests()) return false;
     var inPlayer = !!el.closest('#pw-player-zone, #pw-player-top, #pw-video-zone, #pc-layer'), playerOpen = body.hasAttribute('data-pl-player');
     return inPlayer ? playerOpen : !playerOpen;
   }
@@ -6513,7 +6513,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
     if (el._saRaf) return;
     var frame = function(){
       el._saRaf = 0;
-      if (!el.isConnected || document.hidden || (window.ppPodOn && ppPodOn())) return;
+      if (!el.isConnected || document.hidden || (window.ppRests && ppRests())) return;
       var st = liveState(); saDraw(el, st);
       if (st.playing || MIX.on) el._saRaf = requestAnimationFrame(frame);
     };
@@ -8039,6 +8039,7 @@ body.pp-alarm-page #pp-ringscreen{ position:fixed; inset:0; }
       var N = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PPNotify;
       setText(box.querySelector('.ppa-note'), !N ? 'In this browser alarms ring while Press Play is open. In the Android app they ring like a clock alarm, even with the app closed.'
         : natExact === false ? 'Android has not allowed exact alarms for Press Play, so an alarm may come a few minutes late. You can allow it in the phone’s settings under Alarms & reminders.'
+        : window.PPNative && PPNative.desk ? 'Alarms ring while the PC is on. Closing the window with an alarm set leaves Press Play waiting by the clock, and it comes up by itself.'
         : natScreen() ? 'Alarms ring even with the app closed: the alarm screen opens by itself and your music starts on its own.'
         : 'Alarms ring even with the app closed. Tap the alarm to start your music.');
       var acc = box.querySelector('.ppa-acc'), need = natAcc && AL.length ? (!natAcc.fullScreen ? 'fullscreen' : !natAcc.overlay ? 'overlay' : '') : '';

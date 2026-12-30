@@ -4,6 +4,7 @@
  * On Android (Capacitor) this swaps the WebView <audio>/<video> engine for the native ExoPlayer
  * service while the rest of the app keeps talking to the same `audioEl` / `videoEl` objects.
  * In a normal browser nothing here activates and the app behaves exactly as before.
+ * In the Windows app (desktop/, Capacitor.ppDesktop) files, folders and jobs are native, but the page plays by itself (N.desk).
  *
  * Exposed as window.PPNative. Loaded before the main app script.
  */
@@ -17,7 +18,8 @@
   try { pref = localStorage.getItem('ppNativeEngine'); } catch(e){globalThis.ppCaught&&ppCaught(e);}
   var enabled = !!(isAndroid && Player && Lib) && pref !== 'off';
 
-  var N = { available: !!(isAndroid && Player && Lib), enabled: enabled, hooks: {} };
+  var desk = !!(isAndroid && Cap.ppDesktop); if (desk) enabled = true;
+  var N = { available: !!(isAndroid && Player && Lib), enabled: enabled, desk: desk, hooks: {} };
   window.PPNative = N;
   // The VLC engine (formats nothing else plays, network shares). Present even with the native engine switched off.
   N.vlc = (isAndroid && Plug.PPVlc) || null;
@@ -204,14 +206,14 @@
     (p && p.then ? p : Promise.resolve()).then(done, done);
   };
   N.wrapMedia = function (el, kind) {
-    if (!enabled || !el) return el;
+    if (!enabled || !el || desk) return el;
     if (kind === 'video' && !nativeVideo) return el;
     if (el.__pp) return el;
     return makeWrapper(el, kind);
   };
   // Every other script in the page looks the elements up by id; hand them the same facade so
   // gestures, subtitles, XP counters etc. all read the native player's clock.
-  if (enabled) {
+  if (enabled && !desk) {
     document.getElementById = function (id) {
       if (id === 'video-el' && wrappers.video) return wrappers.video;
       if (id === 'audio' && wrappers.audio) return wrappers.audio;
@@ -453,7 +455,7 @@
   // Sleep timer: the deadline is kept by the playback service, which keeps counting while the screen is off and the page's
   // own timers don't run. ms 0 clears it. True when the native engine is on, so the service stops (and fades) the music.
   N.sleep = function (ms, fadeMs) {
-    if (!N.enabled || !Player.setSleep) return false;
+    if (!N.enabled || desk || !Player.setSleep) return false;
     call(function () { return Player.setSleep({ ms: Math.max(0, Math.round(ms || 0)), fadeMs: Math.max(0, Math.round(fadeMs || 0)) }); });
     return true;
   };
@@ -628,7 +630,7 @@
       if (!e.on) scheduleRect();
     });
     if (Lib) {
-      Lib.addListener('scanBatch', function (e) { if (N.hooks.entries) N.hooks.entries(e.entries || [], 'scan'); });
+      Lib.addListener('scanBatch', function (e) { if (N.hooks.entries) N.hooks.entries(e.entries || [], 'scan', e.tree); });
       Lib.addListener('mediaChanged', function () { if (N.hooks.mediaChanged) N.hooks.mediaChanged(); });
       Lib.addListener('scanProgress', function (e) { if (N.hooks.scanProgress) N.hooks.scanProgress(e); });
       Lib.addListener('voiceSearch', function (e) { if (N.hooks.voiceSearch) N.hooks.voiceSearch(e.query || ''); });
@@ -1121,4 +1123,7 @@
       if (p.action && N.hooks.appAction) N.hooks.appAction(p.action);
     } catch(e){globalThis.ppCaught&&ppCaught(e);}
   };
+
+  // The Windows app: nothing here has a phone's player behind it, so the page must not offer its settings.
+  if (desk) { N.setNativeVideo = N.nativeVideoSetting = N.vizTrim = N.audioOptions = N.audioInfo = undefined; }
 })();
