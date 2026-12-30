@@ -160,7 +160,7 @@
     last = null; draw();
   }
   function after() {      // what the ring does once something was tapped (a box that opened with its field ready keeps it, and so does a game that opened)
-    [120, 420, 900].forEach(function (ms) { setTimeout(function () { if (!ringOn || held || ptr.on) return; if (cfg.play && playing() || D.activeElement && D.activeElement.tagName === 'IFRAME') return hide(); var l = all(true), f = D.activeElement, c = f !== cur && l.find(function (c) { return c.el === f && /^(INPUT|TEXTAREA)$/.test(f.tagName); }) || here(l); if (c && c.el !== cur) put(c); else chase(120); }, ms); });
+    [120, 420, 900].forEach(function (ms) { setTimeout(function () { if (!ringOn || held || ptr.on) return; if (cfg.play && playing() || eyes() || D.activeElement && D.activeElement.tagName === 'IFRAME') return hide(); var l = all(true), f = D.activeElement, c = f !== cur && l.find(function (c) { return c.el === f && /^(INPUT|TEXTAREA)$/.test(f.tagName); }) || here(l); if (c && c.el !== cur) put(c); else chase(120); }, ms); });
   }
 
   // ---------- the pointer ----------
@@ -194,6 +194,36 @@
   function pod() { if (!inApp || !window.PPPod || !PPPod.on()) return false; var t = D.elementFromPoint(innerWidth / 2, innerHeight / 2); return !!t && !!t.closest('#pp-pod'); }
   function back() { var w = window; try { while (w !== w.parent && w.parent.document) w = w.parent; } catch (e) { /* as far up as it goes */ } if (w.ppBack) return w.ppBack(); if (w !== window) { w.history.back(); return true; } return false; }
   function into(f) { hide(); try { f.contentWindow.focus(); if (f.contentWindow.__ppKeys) f.contentWindow.__ppKeys.start(); } catch (e) { f.focus(); } }
+  // ---------- a game that holds the mouse (looking around in 3D) ----------
+  // Arrows look, Enter is the left button and / the right one, for as long as the game has the pointer locked and nothing covers its picture.
+  var eye = { keys: {}, btn: 0, raf: 0, t: 0, x: 0, y: 0, el: null }, ask = P.requestPointerLock;
+  if (ask) P.requestPointerLock = function () { eye.el = this; return ask.apply(this, arguments); };
+  add.call(D, 'pointerlockchange', function () { if (D.pointerLockElement) { eye.el = D.pointerLockElement; hide(); } else blink(); });
+  function eyes() { return D.pointerLockElement ? open3() : null; }
+  /** What is on top of the game's picture where nothing covers it, or null. */
+  function open3() {
+    var el = eye.el; if (!el || !el.isConnected) return null;
+    var l = D.elementsFromPoint(innerWidth / 2, innerHeight / 2), i = l.indexOf(el); if (i < 0) return l[0] && l[0].contains(el) ? el : null;
+    for (var j = 0; j < i; j++) { var c = getComputedStyle(l[j]), a = /rgba\(.*,\s*([\d.]+)\)/.exec(c.backgroundColor); if (l[j].tagName === 'CANVAS' || (a ? +a[1] : c.backgroundColor === 'transparent' ? 0 : 1) > 0.4) return null; }
+    return l[0];
+  }
+  function mouse(t, kind, button, dx, dy) {
+    var o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: innerWidth / 2, clientY: innerHeight / 2, button: button, buttons: eye.btn, movementX: dx || 0, movementY: dy || 0 }, m = /cancel$/.test(kind) ? 'mouseup' : 'mouse' + kind.slice(7);
+    [new PointerEvent(kind, Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true }, o)), new MouseEvent(m, o)].forEach(function (e) { e.ppKey = true; t.dispatchEvent(e); });
+  }
+  function click3(b, on) { var bit = b ? 2 : 1, t = open3(); if (on ? !t || eye.btn & bit : !(eye.btn & bit)) return; eye.btn ^= bit; mouse(t || D.body, on ? 'pointerdown' : 'pointerup', b ? 2 : 0); }
+  function look(k, on) {
+    if (!on) { delete eye.keys[k]; return; } if (!eye.keys[k]) eye.keys[k] = performance.now(); if (eye.raf) return; eye.t = performance.now(); eye.raf = requestAnimationFrame(turn);
+  }
+  /** Slow at first, for small corrections, then up to a half turn in about a second and a half. */
+  function turn(now) {
+    var t = eyes(), dt = Math.max(0, Math.min(0.1, (now - eye.t) / 1000)), any = false; eye.t = now;
+    for (var k in eye.keys) { any = true; var v = 170 + 780 * Math.min(1, Math.max(0, now - eye.keys[k] - 90) / 420); eye.x += DIR[k][0] * v * dt; eye.y += DIR[k][1] * v * 0.6 * dt; }
+    if (!any || !t) { eye.raf = 0; eye.x = eye.y = 0; if (!t) eye.keys = {}; return; }
+    var x = Math.trunc(eye.x), y = Math.trunc(eye.y); if (x || y) { eye.x -= x; eye.y -= y; mouse(t, 'pointermove', -1, x, y); } eye.raf = requestAnimationFrame(turn);
+  }
+  function blink() { eye.keys = {}; click3(0, false); click3(1, false); }
+
   var DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }, enterDown = false;
 
   function key(e) {
@@ -205,6 +235,14 @@
     if (k === 'F6') { if (up && up.__ppKeys) up.__ppKeys.out(); else { var f = D.querySelector('#pp-game iframe,iframe.on') || [].find.call(D.querySelectorAll('iframe'), function (f) { return f.getClientRects().length && f.offsetWidth > 100; }); if (f) into(f); } return eat(e); }
     if (e.altKey && k === 'ArrowLeft' || k === 'BrowserBack') { back(); return eat(e); }
     if (mod || e.altKey) return;
+    if (!type && !ptr.on && eyes()) {
+      if (k !== 'Tab' && ringOn) hide();
+      if (DIR[k]) { look(k, true); return eat(e); }
+      if (k === 'Enter' || e.code === 'Slash') { if (!e.repeat) click3(k === 'Enter' ? 0 : 1, true); return eat(e); }
+      if (k !== 'Tab') return;      // the rest, Esc too, is the game's own
+    }
+    // It let the mouse go but still shows its picture (a small puzzle, say): the keys are its own until Tab brings the ring
+    else if (!type && !ptr.on && eye.el && k !== 'Tab' && open3() && (!ringOn || k === 'Escape')) { hide(); if (k === 'Enter' && !e.repeat) click3(0, true); return; }
     var own1 = cfg.tap && !type && cfg.tap[k.toLowerCase()], b1 = own1 && !e.repeat && D.querySelector(own1); if (own1 && !b1 && k !== 'Escape') return eat(e);
     if (b1 && b1.getClientRects().length) { var q1 = b1.getBoundingClientRect(); down(b1, q1.left + q1.width / 2, q1.top + q1.height / 2); lift(); return eat(e); }
     if (ptr.on || (cfg.play === 'pointer' && !ringOn && !type && playing())) {
@@ -223,7 +261,7 @@
       if (type) { if (!inApp && cfg.esc) return; setTimeout(function () { if (D.activeElement === t) t.blur(); }, 0); return; }
       if (ringOn && playing()) { hide(); return eat(e); }
       if (!inApp && cfg.esc) return;
-      if (back()) eat(e); return;
+      if (back()) { after(); eat(e); } return;
     }
     if (k === 'Backspace' && !inApp && !type && !playing() && !cfg.esc) { back(); return eat(e); }
     var free = !playing() || (!cfg.play && !inApp);
@@ -253,10 +291,12 @@
   add.call(window, 'keydown', key, true);
   add.call(window, 'keyup', function (e) {
     if (!e.isTrusted) return;
+    if (eye.keys[e.key]) { look(e.key, false); return eat(e); }
+    if (eye.btn && (e.key === 'Enter' || e.code === 'Slash')) { click3(e.key === 'Enter' ? 0 : 1, false); return eat(e); }
     if (ptr.on && DIR[e.key]) { glide(e.key, false); return eat(e); }
     if (held && (e.key === 'Enter' || (e.key === ' ' && ptr.on))) { var r = enterDown; enterDown = false; lift(); if (r) after(); return eat(e); }
   }, true);
-  add.call(window, 'blur', function () { if (held) lift(true); ptr.keys = {}; enterDown = false; });
+  add.call(window, 'blur', function () { if (held) lift(true); blink(); ptr.keys = {}; enterDown = false; });
   add.call(window, 'pointerdown', function (e) { if (e.isTrusted && (ringOn || ptr.on)) hide(); }, true);
 
   // ---------- the list of keys ----------
@@ -266,6 +306,7 @@
     if (!on) { if (helpBox) helpBox.remove(); helpBox = null; return; }
     var L = [];
     if (cfg.help) L.push(['While playing', cfg.help]);
+    if (eye.el) L.push(['While playing', [['Arrows', 'Look around'], ['Enter', 'Left mouse button'], ['/', 'Right mouse button'], ['The other keys', 'The game’s own']]]);
     L.push(['Everywhere', [['Tab, arrows', 'Move to what you want to press'], ['Enter', 'Press it. Hold for a long press'], ['Esc', 'Back'], ['← → on a slider', 'Change it'], ['Page Up, Page Down', 'Scroll'], ['F2', 'Pointer: arrows move it, Enter presses, holds and drags. Shift is slow, + and − zoom'], ['F6', 'Between a game and the bar above it'], ['F1 or ?', 'This list'], ['F11', 'Whole screen']]]);
     if (inApp) L.push(['Player', [['Space', 'Play or pause'], ['← →', 'Back or forward 5 seconds'], ['J L', 'Back or forward 10 seconds'], ['Shift ← →', 'Previous or next song'], ['↑ ↓', 'Volume'], ['M', 'Mute'], ['F', 'Fullscreen'], ['[ ]', 'Slower or faster'], ['0 to 9', 'Jump to that part of the song'], [', .', 'One video frame back or on'], ['A Z R', 'Video fit, zoom, reset'], ['Tab', 'The player’s buttons (Esc: back to these keys)']]],
       ['PressPod', [['↑ ↓', 'Turn the wheel'], ['Enter', 'Center button (hold it for options)'], ['Esc', 'MENU (hold it to go to the song)'], ['← →', 'The wheel in lists; Page Up and Page Down are the ⏮ ⏭ buttons'], ['Space', 'Play or pause']]]);
