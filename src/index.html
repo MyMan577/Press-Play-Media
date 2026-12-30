@@ -98,6 +98,7 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   paint();
 })();
 </script>
+<script src="./games/keys.js"></script>
 <script id="pp-errlog">
 /* Error log: everything that goes wrong is noted on this phone only, so it can be copied into a bug report from Settings.
    Nothing is sent anywhere. Loaded first so it also catches errors while the app starts. The alarm page loads it too.
@@ -310,7 +311,7 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   // ---- Settings > Error log ----
   function all(){ return ALARM ? load() : load().concat(read('ppErrorLogAlarm')).sort(function(a, b){ return a.t - b.t; }); }
   function text(){
-    var l = all(), out = ['Press Play ' + (+window.PP_BUILD ? (window.PP_VERSION || '1.0') + '.' + window.PP_BUILD : 'local build'), navigator.userAgent, 'Copied ' + new Date().toISOString(), ''];
+    var l = all(), out = ['Press Play ' + (window.Capacitor && Capacitor.ppDesktop ? 'for Windows ' : '') + (+window.PP_BUILD ? (window.PP_VERSION || '1.0') + '.' + window.PP_BUILD : 'local build'), navigator.userAgent, 'Copied ' + new Date().toISOString(), ''];
     if (!l.length) out.push('No errors noted.');
     l.forEach(function(x){
       out.push('[' + new Date(x.t).toISOString() + '] ' + x.k + (x.n > 1 ? ' (x' + x.n + (x.f ? ' since ' + new Date(x.f).toISOString() : '') + ')' : '') + (x.w ? ' at ' + x.w : ''));
@@ -17589,6 +17590,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   subTrLang.value = 'en';
   // Translator: ML Kit is the quick one (a whole film in seconds); Hy-MT3 and Hy-MT2 read better but take a while on long subtitles.
   const subTrEng = document.getElementById('sub-tr-eng');
+  if (window.Capacitor && Capacitor.ppDesktop) subTrEng.querySelector('option[value="mlkit"]').remove();   // ML Kit is for phones only
   try { const v = localStorage.getItem('ppSubTrEng'); if (v && [...subTrEng.options].some(o => o.value === v)) subTrEng.value = v; } catch(e){globalThis.ppCaught&&ppCaught(e);}
   subTrEng.addEventListener('change', () => { try { localStorage.setItem('ppSubTrEng', subTrEng.value); } catch(e){globalThis.ppCaught&&ppCaught(e);} });
   let subTrBusy = false;
@@ -22455,7 +22457,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     // The analyser hears the sound before the speaker does (outputLatency, long over Bluetooth), so in a browser the
     // visualizer reads a second one that is held back by it (vizTapTime). The native player times its own spectrum.
     let vizAnalyser = analyser, vizHold = null;
-    if (!PPNative.enabled){
+    if (!PPNative.enabled || PPNative.desk){
       vizHold = ctx.createDelay(3.0);
       vizAnalyser = ctx.createAnalyser();
       vizAnalyser.fftSize = analyser.fftSize; vizAnalyser.smoothingTimeConstant = 0;
@@ -26859,7 +26861,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
   // ---------- Keyboard shortcuts ----------
   document.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT') return;
+    if (e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
     if (e.code === 'Escape'){
       if (document.body.classList.contains('immersive')) setImmersive(false);
       return;
@@ -30285,10 +30287,11 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   }
   // Scanned files are checked one batch at a time, so a copy in one batch is caught against the batch before it.
   var ppAddChain = Promise.resolve();
-  function ppAddNative(entries, src){
+  function ppAddNative(entries, src, tree){
     if (!entries || !entries.length) return ppAddChain;
     if (src === 'open'){ ppOpenExternal(entries); return ppAddChain; }   // "Open with Press Play" from another app: play it now
-    if (src === 'scan' && (ppInboxScans > 0 || ppManualScan)){ ppFoundAdd(entries); return ppAddChain; }   // found by a look at the phone (background or Scan phone): wait in the inbox
+    // (a folder being added at that very moment is not part of the look: its files go straight in)
+    if (src === 'scan' && (ppInboxScans > 0 || ppManualScan) && (!tree || tree === 'device' || ppLookTrees.has(tree))){ ppFoundAdd(entries); return ppAddChain; }   // found by a look at the phone (background or Scan phone): wait in the inbox
     if (src !== 'scan' && src !== 'inbox') return ppAddNativeNow(entries, src);
     const manual = ppManualScan;
     ppAddChain = ppAddChain.then(async () => {
@@ -30515,7 +30518,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         }
       } else if (!isPlaying){ isPlaying = true; updatePlayIcon(); updateMediaSession(); }
     };
-    PPNative.hooks.entries = (list, src) => ppAddNative(list, src);
+    PPNative.hooks.entries = (list, src, tree) => ppAddNative(list, src, tree);
     PPNative.hooks.syncTo = (uri) => {
       const at = t => t && PPNative.sameUri(t.nativeUri || t.remoteUrl, uri);
       let i = tracks.findIndex(t => !t.stem && at(ppPlayAs(t)));   // Clean mode: native moved on to a clean copy, so follow its song
@@ -30892,6 +30895,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // ================= New on this phone: what rescans find waits here, in bundles =================
   // Rescans never add to the library on their own. Each find is kept here (not in `tracks`), sorted into a bundle
   // by what it looks like, until the owner adds or dismisses it.
+  var ppLookTrees = new Set();   // the folders a background look is going through
   var ppFound = null, ppInboxScans = 0, ppAutoScanP = null, ppAutoScanAt = 0, ppAutoScanTimer = 0, ppFoundOpen = null;
   function ppFoundList(){
     if (!ppFound){ try { ppFound = JSON.parse(localStorage.getItem('ppFoundV1')) || []; } catch(e){globalThis.ppCaught&&ppCaught(e); ppFound = []; } }
@@ -31152,6 +31156,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       ppInboxScans++;
       try {
         let l = []; try { l = JSON.parse(localStorage.getItem(PP_FOLDERS_KEY) || '[]'); } catch(e){globalThis.ppCaught&&ppCaught(e);}
+        ppLookTrees = new Set(l);
         for (const tree of l){ try { await PPNative.lib.rescan(tree, known()); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
         if (ppFoundList().length < 2500){
           const a = await PPNative.lib.mediaAccess();
@@ -32931,7 +32936,7 @@ async function ppMp4Chapters(blob){
   const SndP = (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.PPPlayer) || null;
   const snd = { t: null, on: false, uri: '', want: false, cmdAt: 0, pos: 0, at: 0, playing: false, rate: 1, vol: -1,
                 lastSeek: 0, selfSeek: false, parked: false, timer: 0, gen: 0 };
-  function sndAvailable(){ return !!(SndP && window.PPNative && PPNative.enabled && !vlcNativeVideo()); }
+  function sndAvailable(){ return !!(SndP && window.PPNative && PPNative.enabled && !PPNative.desk && !vlcNativeVideo()); }
   function sndNowMs(){ return snd.playing ? snd.pos + (performance.now() - snd.at) * snd.rate : snd.pos; }
   /** The sound's position while the picture rests in the background (for the notification), else null. */
   function ppSndPos(){ return (snd.on && snd.parked && snd.t === tracks[currentIndex]) ? Math.round(sndNowMs()) : null; }
@@ -38253,8 +38258,18 @@ async function ppMp4Chapters(blob){
     $('update-banner-text').textContent = 'Press Play ' + name(found.n, found.v) + ' is out.';
     el.hidden = false;
   }
+  // The Windows app updates itself (desktop/main.js): its newest version comes from the 'windows' release, and Get installs it.
+  var DESK = window.Capacitor && Capacitor.ppDesktop && window.ppDesk;
+  function desk(m){ return DESK.call('desk', m, {}).then(function(r){ if (r.err != null) throw new Error(r.err); return r.ok || {}; }); }
+  if (DESK) DESK.on('desk', 'update', function(d){ status('Downloading the update: ' + d.p + '%'); });
   function download(){
     if (!found) return;
+    if (DESK){
+      var bn = $('update-banner'); if (bn) bn.hidden = true;
+      status('Downloading the update…'); if (window.ppToast) window.ppToast('Downloading the update. Press Play restarts by itself when it is in.');
+      desk('update').catch(function(e){ status('The update did not install: ' + e.message); });
+      return;
+    }
     try { window.open(found.url, '_blank'); } catch(e){globalThis.ppCaught&&ppCaught(e); location.href = found.url; }   // Android hands this to the browser
     var el = $('update-banner'); if (el) el.hidden = true;
   }
@@ -38263,6 +38278,7 @@ async function ppMp4Chapters(blob){
   // Then, in the Android app, the release page itself is read through Android (no such limit, and no browser CORS
   // rule): github.com/.../releases/latest forwards to .../releases/tag/build-N.
   function latest(){
+    if (DESK) return desk('latest').then(function(o){ var m = /^(.*)\.(\d+)$/.exec(o.version || '') || []; return { tag_name: 'build-' + (m[2] || 0), name: 'Press Play ' + o.version, assets: [] }; });
     return fetch(API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' })
       .then(function(r){
         if (r.ok) return r.json();
@@ -38342,7 +38358,7 @@ async function ppMp4Chapters(blob){
   const SPEEDS = [0.1,0.25,0.5,0.75,1,1.25,1.5,1.75,2,3,4,6,8,10];
   document.addEventListener('keydown', (e) => {
     const t = e.target.tagName;
-    if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.defaultPrevented || t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
     const m = act(), k = e.key;
     if (k === 'm' || k === 'M'){ m.muted = !m.muted; toast(m.muted ? 'Muted' : 'Unmuted'); }
     else if (k === 'f' || k === 'F'){ const b = document.getElementById('fullscreen-btn'); if (b) b.click(); }
@@ -38623,12 +38639,16 @@ async function ppMp4Chapters(blob){
     '<div class="settings-row"><div class="settings-row-text"><div class="settings-row-title">ASS subtitle styling</div>' +
     '<div class="settings-row-sub">Shows styled .ass/.ssa subtitles (colors, fonts, positions). Reload the subtitle file after turning this on.</div></div>' +
     '<label class="settings-switch"><input type="checkbox" id="pp-ass-toggle"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>' +
+    '<div class="settings-row" style="margin-top:12px;"><div class="settings-row-text"><div class="settings-row-title">Keyboard</div>' +
+    '<div class="settings-row-sub">Everything works with a keyboard: arrows move, Enter opens, Esc goes back. F1 lists every key, in games too.</div></div>' +
+    '<button type="button" class="full-row" id="pp-keys-help-btn" style="width:auto;flex:none;padding:8px 14px">Show keys</button></div>' +
     '<div class="settings-row" style="margin-top:12px;"><div class="settings-row-text"><div class="settings-row-title">Custom shortcuts</div>' +
     '<div class="settings-row-sub">Add custom keys. They override the defaults.</div></div>' +
     '<label class="settings-switch"><input type="checkbox" id="pp-keys-toggle"><span class="settings-switch-track"><span class="settings-switch-thumb"></span></span></label></div>' +
     '<div id="pp-keys-list" style="display:none;margin-top:8px;"></div>';
   anchor.parentNode.insertBefore(sec, anchor);
   const at = sec.querySelector('#pp-ass-toggle'), kt = sec.querySelector('#pp-keys-toggle'), list = sec.querySelector('#pp-keys-list');
+  sec.querySelector('#pp-keys-help-btn').onclick = () => { if (window.__ppKeys) window.__ppKeys.help(); };
   at.checked = window.__ppAssOn; kt.checked = keyOn;
   at.onchange = () => { window.__ppAssOn = at.checked; ls.s('ppAssStyle', at.checked ? '1' : '0'); };
   kt.onchange = () => { keyOn = kt.checked; ls.s('ppKeysOn', keyOn ? '1' : '0'); list.style.display = keyOn ? '' : 'none'; };
@@ -38643,7 +38663,7 @@ async function ppMp4Chapters(blob){
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = capturing === id ? 'Press a key…' : (map[id] ? nice(map[id]) : '—');
       b.style.cssText = 'min-width:90px;background:var(--bg,#0c0d10);color:var(--text,#e8e8ea);border:1px solid var(--line,#232429);border-radius:6px;padding:5px 8px;cursor:pointer;font:inherit';
-      b.onclick = () => { capturing = id; paint(); };
+      b.onclick = () => { capturing = id; window.__ppKeyAsk = true; paint(); };
       r.innerHTML = '<span>' + name + '</span>'; r.appendChild(b); list.appendChild(r);
     });
     const rs = document.createElement('button');
@@ -38662,7 +38682,7 @@ async function ppMp4Chapters(blob){
         else return;
         ls.s('ppKeymap', JSON.stringify(map));
       }
-      capturing = null; paint(); return;
+      capturing = null; setTimeout(() => { window.__ppKeyAsk = false; }, 0); paint(); return;
     }
     if (!keyOn || !e.isTrusted || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target.tagName; if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT') return;
@@ -41766,6 +41786,8 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
   // phone's clipboard (PPGameMode.clipWrite / clipRead, with a paste box if that fails), and such pickers show all files.
   // In a browser nothing is patched; the frame is only allowed to use the clipboard.
   function nativeApp(){ try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); } catch(e){globalThis.ppCaught&&ppCaught(e); return false; } }
+  // Every page opened in the app has the keyboard: games load it themselves, this is for the ones that do not.
+  function keysFor(fr){ try { var w = fr.contentWindow, d = w.document; if (!w.__ppKeys && !d.querySelector('script[data-ppkeys]')){ var s = d.createElement('script'); s.dataset.ppkeys = '1'; s.src = new URL('games/keys.js', document.baseURI).href; (d.head || d.documentElement).appendChild(s); } w.focus(); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === "function") ppCaught(e); } }
   function patchFrame(fr){
     var w; try { w = fr.contentWindow; if (!w || !w.document || w.__ppPatched) return; } catch(e){globalThis.ppCaught&&ppCaught(e); return; }   // not our origin
     if (!nativeApp()) return;
@@ -42112,7 +42134,7 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
     frame.setAttribute('allow', 'fullscreen; autoplay; camera; clipboard-read; clipboard-write');
     var started = Date.now();
     frame.addEventListener('load', function(){
-      patchFrame(this);
+      patchFrame(this); keysFor(this);
       syncGameMusic();
       setTimeout(function(){ load.classList.add('done'); }, Math.max(0, 700 - (Date.now() - started)));
     });
@@ -42135,7 +42157,7 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
     frame = document.createElement('iframe');
     frame.src = url;
     frame.setAttribute('allow', 'fullscreen; autoplay');
-    frame.addEventListener('load', function(){ syncGameMusic(); try { this.contentWindow.focus(); } catch(e){globalThis.ppCaught&&ppCaught(e);} });
+    frame.addEventListener('load', function(){ syncGameMusic(); keysFor(this); });
     view.appendChild(frame);
     view.classList.add('open', 'bare');
     document.body.classList.add('pp-gaming');
@@ -42235,7 +42257,7 @@ body:is(.pp-lite, .pp-premium, .pp-focus) .fx-card:is([data-fx="levels"], [data-
   // back) and that name and picture, in its own database, so none of it is in a backup.
   (function(){
     var FILE = 'pp-extra.bin', ROUNDS = 6000000, DB = 'ppExtraFile', busy = false;
-    var el = document.getElementById('update-status');
+    var el = document.getElementById('update-status'); if (el) el.setAttribute('data-ring', '');   // the keyboard can hold it too
     if (!el || !window.crypto || !crypto.subtle || !window.DecompressionStream || !window.ppOpenPage) return;
 
     function store(fn, mode){
@@ -50348,6 +50370,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       var N = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PPNotify;
       setText(box.querySelector('.ppa-note'), !N ? 'In this browser alarms ring while Press Play is open. In the Android app they ring like a clock alarm, even with the app closed.'
         : natExact === false ? 'Android has not allowed exact alarms for Press Play, so an alarm may come a few minutes late. You can allow it in the phone’s settings under Alarms & reminders.'
+        : window.PPNative && PPNative.desk ? 'Alarms ring while the PC is on. Closing the window with an alarm set leaves Press Play waiting by the clock, and it comes up by itself.'
         : natScreen() ? 'Alarms ring even with the app closed: the alarm screen opens by itself and your music starts on its own.'
         : 'Alarms ring even with the app closed. Tap the alarm to start your music.');
       var acc = box.querySelector('.ppa-acc'), need = natAcc && AL.length ? (!natAcc.fullScreen ? 'fullscreen' : !natAcc.overlay ? 'overlay' : '') : '';
@@ -57507,7 +57530,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
   // While the studio is open a tap on the screen picks the part under it (the innermost one) instead of doing what
   // it normally does; scrolling still works, so long lists can be looked through.
   document.addEventListener('click', function(e){
-    if (!open || !e.isTrusted) return; var t = e.target; if (!t || !t.closest) return;   // the app's own clicks (switching panes) go through
+    if (!open || !(e.isTrusted || e.ppKey)) return; var t = e.target; if (!t || !t.closest) return;   // the app's own clicks (switching panes) go through
     if (t.closest('#ls-edbar, #ls-studio, #pw-sheet, .modal-overlay.open, #pp-tut')) return;   // #pp-tut: the tutorial's own buttons
     var tag = t.closest('.ls-tag');
     e.preventDefault(); e.stopPropagation();
@@ -64785,10 +64808,38 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
   // Something of the app's own is open over the Pod (a question, the file scan): Back and the keys are for that.
   function covered(){ return [[0.5, 0.5], [0.5, 0.15], [0.5, 0.88]].filter(function(q){ var n = document.elementFromPoint(innerWidth * q[0], innerHeight * q[1]); return n && !el.contains(n); }).length > 1; }
   function phoneBack(){ if (!P.on || !el || covered()) return null; if (typer && document.activeElement === typer){ typer.blur(); return true; } return back(); }
+  // ---------- the keyboard: up and down turn the wheel, left and right are its skip buttons, Enter is the center (held: its long press),
+  // Escape is MENU (held: to the song), Space plays. In a round the arrows turn all the time they are held, or point where the game has a thumb that points.
+  var kd = {}, kv = 0, kr = 0, kt = 0, kHeld = '', kAim = false;
+  function liveNow(){ var V = XV[view()]; return V && V.live && V.live() ? V : null; }
+  function keysTurn(){
+    if (kr) return; var t0 = performance.now(), V0 = liveNow(); kv = 90; if (V0 && !aimKeys(V0)) V0.spin(9 * way());
+    (function f(){ var V = P.on && liveNow(), t = performance.now(), dt = Math.min(60, t - t0) / 1000, w = way(); t0 = t; if (!V || !Object.keys(kd).length){ kr = 0; if (kAim && V) V.stick(null); kAim = false; return; }
+      kv = Math.min(420, kv + dt * 700); if (!aimKeys(V)) V.spin(kv * dt * w); kr = requestAnimationFrame(f); })();
+  }
+  function way(){ return lim((kd.ArrowRight || 0) + (kd.ArrowDown || 0) - (kd.ArrowLeft || 0) - (kd.ArrowUp || 0), -1, 1); }
+  function aimKeys(V){ var x = (kd.ArrowRight || 0) - (kd.ArrowLeft || 0), y = (kd.ArrowDown || 0) - (kd.ArrowUp || 0); if (!V.stick || (!x && !y)) return kAim; kAim = V.stick(Math.atan2(y, x)); return kAim; }
+  function keysOff(){ kd = {}; clearTimeout(kt); if (kHeld === 'c'){ var V = XV[view()]; if (V && V.up) V.up(); } kHeld = ''; }
+  window.addEventListener('blur', keysOff);
+  document.addEventListener('keyup', function(e){
+    delete kd[e.key]; if (!kHeld || e.key !== { c:'Enter', f:' ', m:'Enter', t:'Escape', p:' ' }[kHeld]) return;
+    var k = kHeld, V = XV[view()]; kHeld = ''; clearTimeout(kt); if (k === 'c' || k === 'f'){ if (V && V.up) V.up(); } else if (k === 'p'){ if (V && V.play) V.play(false); } else if (k === 'm') press(); else back();
+  }, true);
   document.addEventListener('keydown', function(e){
     if (!P.on || !el || e.ctrlKey || e.metaKey || e.altKey || e.target === typer || covered()) return;
-    var k = { ArrowDown:1, ArrowRight:1, ArrowUp:-1, ArrowLeft:-1 }[e.key], did = true;
-    if (k) turn(k); else if (e.key.length === 1 && e.key !== ' ' && view() === 'letters'){ query = (query + e.key).slice(0, ASK[top().arg] ? 200 : 40); render(); } else if (e.key === 'Backspace' && view() === 'letters') skip(-1); else if (e.key === 'Enter') press(); else if (e.key === 'Escape' || e.key === 'Backspace') back(); else if (e.key === ' ') play(); else if (e.key === 'o') hold(); else did = e.key.length === 1;   // the app's own one-letter shortcuts are for the screen underneath
+    var k = e.key, V = liveNow(), v = view(), did = true, arrow = /^Arrow/.test(k), more = !/^(list|lyrics|text|letters)$/.test(v) && !XV[v];
+    if (arrow && V){ kd[k] = 1; keysTurn(); }
+    else if (k === 'ArrowUp' || k === 'ArrowDown') turn((k === 'ArrowDown') === !more ? 1 : -1);
+    else if (k === 'ArrowLeft' || k === 'ArrowRight') key(k === 'ArrowRight' ? 'r' : 'l');
+    else if (k === 'PageUp' || k === 'PageDown') for (var n = 0; n < 5; n++) turn(k === 'PageDown' ? 1 : -1);
+    else if (k.length === 1 && k !== ' ' && v === 'letters'){ query = (query + k).slice(0, ASK[top().arg] ? 200 : 40); render(); } else if (k === 'Backspace' && v === 'letters') skip(-1);
+    else if (k === 'Enter' || (k === ' ' && V)){
+      if (e.repeat || kHeld) ; else if (k === ' ' && V.play && V.play(true)) kHeld = 'p';
+      else if (V && V.down && V.down()) kHeld = k === ' ' ? 'f' : 'c';
+      else if (V) press(); else { kHeld = 'm'; kt = setTimeout(function(){ if (hold()){ kHeld = ''; buzz(14); } }, 500); }
+    }
+    else if (k === 'Escape' || k === 'Backspace'){ if (k === 'Backspace') back(); else if (!e.repeat && !kHeld){ kHeld = 't'; kt = setTimeout(function(){ if (toSong()) kHeld = ''; }, 500); } }
+    else if (k === ' '){ if (!e.repeat) play(); } else if (k === 'o') hold(); else did = k.length === 1;   // the app's own one-letter shortcuts are for the screen underneath
     if (did){ e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
@@ -65659,7 +65710,7 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
       }
       // 4. last resort: just hide it
       if (el.classList.contains('open')) el.classList.remove('open');
-      else if (el.matches('[role="dialog"], [aria-modal="true"]')) el.hidden = true;
+      else if (el.matches('[role="dialog"], [aria-modal="true"]')){ el.hidden = true; if (getComputedStyle(el).display !== 'none') el.hidden = false; }   // its own style keeps it on screen: then it must stay usable
     }
     // Escape sent to the window only: the studio and widget editor listen there, and nothing on the document sees it.
     function escapeOnWindow(){ window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: false })); }
@@ -65683,6 +65734,9 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
         // The Beat Bubble closes through its own animation (and the history step it pushed). Without this, the card (a role=dialog)
         // was caught by topLayer() and merely hidden, so the dim and blur stayed on screen.
         if (body.classList.contains('bb-open') && window.__ppBubble){ window.__ppBubble.close(); return did('bubble'); }
+        // "Keep it in your library?": Back answers Keep, this once, so nothing is lost by it
+        var ask = document.getElementById('pp-open-ask');
+        if (ask){ ask.querySelector('input').checked = false; ask.querySelector('[data-a="keep"]').click(); return did('open-ask'); }
         var queueOpen = body.classList.contains('pq-open');
         var layer = topLayer();
         // The queue board sits above the page's own menus; anything opened from inside it is closed by its Escape.
@@ -65701,8 +65755,8 @@ html.pp-pod body > :is(#app, #pl-home, #pl-tabbar, #pl-mini, #pl-back, #pl-tb-ow
         if (body.classList.contains('ls-open') || body.classList.contains('pw-editing')){
           escapeOnWindow(); return did('editor');
         }
-        var cancel = document.querySelector('#select-bar [data-act="cancel"], #ph-select-bar [data-act="cancel"]');
-        if (cancel && shown(cancel)){ cancel.click(); return did('select'); }
+        var cancel = [].find.call(document.querySelectorAll('#select-bar [data-act="cancel"], #ph-select-bar [data-act="cancel"]'), shown);
+        if (cancel){ cancel.click(); return did('select'); }
         if (window.PPModules && window.PPModules.back()) return did('feature page');   // back to the cards in Settings > Features
         if (window.__ppSettings && window.__ppSettings.up()) return did('settings page');   // a page of Settings: back to its list
         if (historyLayer()){ history.back(); return did('history ' + JSON.stringify(history.state)); }
