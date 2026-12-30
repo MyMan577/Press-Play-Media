@@ -5079,6 +5079,7 @@
     const mediaPlaying = () => [...document.querySelectorAll('audio,video')].some(m => !m.paused && !m.ended && m.readyState > 2);
     async function isAway() {
       if (isBusy) return false;
+      if (document.body.classList.contains('pp-gaming')) return false;   // touches in a game never reach this page: it looked like nobody was there
       if (Date.now() - lastInput < parseInt(ls('ppvBgIdle') || '5', 10) * 60000) return false;
       if (ls('ppLiteMode') === '1') return false;                     // Lite: no background AI work at all
       const focus = ls('ppFocusMode') === '1';                         // Focus mode: background AI work waits for the charger and for silence
@@ -5265,7 +5266,7 @@
       const hb = $('#ppv-hint'), hn = $('#ppv-hint-n'); let hid = null;
       const hload = () => { const t = cur(); hid = t ? t.dbId : null; if (hb && document.activeElement !== hb) hb.value = hid == null ? '' : hintGet(hid); if (hb) hb.disabled = hid == null; if (hn && t) hn.textContent = 'For \u201c' + t.title + '\u201d. The AI treats this as fact for this song, in summaries and Song Talk. Use it for what it cannot know by itself.'; };
       if (hb) { hb.addEventListener('focus', hload); hb.addEventListener('change', () => { if (hid != null) { hintSet(hid, hb.value); h.status(hb.value.trim() ? 'Saved your note for this song.' : 'Note removed.'); } });
-        const dd = hb.closest('details'); if (dd) dd.addEventListener('toggle', () => { if (dd.open) hload(); }); setInterval(() => { if (!ppPodOn() && hb.offsetParent) hload(); }, 2000); hload(); }
+        const dd = hb.closest('details'); if (dd) dd.addEventListener('toggle', () => { if (dd.open) hload(); }); setInterval(() => { if (!ppRests() && hb.offsetParent) hload(); }, 2000); hload(); }
     }
     $('#ppv-sumgo').onclick = async () => {
       const sumout = $('#ppv-sumout'); busy(true); sumout.textContent = '';
@@ -5879,7 +5880,7 @@
           // While a song plays with the highlight on, the words are redrawn every frame so the fill moves smoothly.
           let stRaf = 0;
           const stFrame = () => {
-            stRaf = 0; if (!ST.hl || aud.paused || ppPodOn()) return;
+            stRaf = 0; if (!ST.hl || aud.paused || ppRests()) return;
             const now = aud.currentTime - stSync, lc = lyEl && lyEl.classList.contains('show') ? lyEl.querySelector('.ly-cur') : null;
             if (!shown && !lc) return;
             if (shown) stMark(sp, now - off);
@@ -5953,8 +5954,8 @@
           // 60 ms keeps the words in step while a song plays. Paused, nothing moves, so it checks only every ~0.5 s,
           // and with the screen off (music playing in the background) there is nothing to draw at all.
           // The same slow look with the player page closed (the words are on it), or when the song has no words at all.
-          const stFar = () => { const b = document.body; return ppPodOn() || (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) || (!preview && !cues.length && !(lyEl && lyEl.classList.contains('show'))); };
-          (function again(){ setTimeout(() => { again(); if (!document.hidden && !ppPodOn()) tick(); }, document.hidden || (aud.paused && !preview) || stFar() ? 480 : 60); })();
+          const stFar = () => { const b = document.body; return ppRests() || (b.classList.contains('player-layout') && !b.hasAttribute('data-pl-player')) || (!preview && !cues.length && !(lyEl && lyEl.classList.contains('show'))); };
+          (function again(){ setTimeout(() => { again(); if (!document.hidden && !ppRests()) tick(); }, document.hidden || (aud.paused && !preview) || stFar() ? 480 : 60); })();
           window.addEventListener('resize', () => { stKey = ''; });
           // ----- the controls -----
           const ui = panel.querySelector('#ppv-stui');
@@ -9744,7 +9745,7 @@
       ['sum', /smart features/i, 'smart', 'Smart features: I build playlists from your tags and listening. Ask me for an idea.']
     ];
     // the places they go are in Settings, the menus and the player: nothing to look for on the other pages
-    const blTopSeen = () => { const b = document.body; if (ppPodOn()) return false; return !b.classList.contains('player-layout') || b.hasAttribute('data-pl-player') || !/^(home|library|playlists)$/.test(b.dataset.plView || ''); };
+    const blTopSeen = () => { const b = document.body; if (ppRests()) return false; return !b.classList.contains('player-layout') || b.hasAttribute('data-pl-player') || !/^(home|library|playlists)$/.test(b.dataset.plView || ''); };
     function blTopRows() {
       BL_TOP.forEach(([kind, where, key, line]) => {
         let found = [];

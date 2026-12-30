@@ -940,7 +940,7 @@
   document.addEventListener('scroll', scheduleRect, true);
   N.scheduleRect = scheduleRect;
   // Under Pod mode the page needs the time once a second, as with the screen off, and half as many spectrums.
-  function podPace() { if (enabled && Player && Player.setQuiet) call(function () { return Player.setQuiet({ on: !!(window.PPPod && PPPod.on()) }); }); }
+  function podPace() { if (enabled && Player && Player.setQuiet) call(function () { return Player.setQuiet({ on: !!(window.PPPod && PPPod.on()) || !!(window.ppGameOn && ppGameOn()) }); }); }
   window.addEventListener('pppodcover', podPace);
 
   // ---------- video filters: the page's whole CSS filter chain -> one GPU shader ----------
