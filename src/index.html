@@ -45889,7 +45889,11 @@ html[data-ppb-pct="1"][data-ppb-size="xl"] :is(#ppv-bar, .ppv-pbar, #cutter-prog
   .prs-zone .ph-sec-head h2{ min-width:0; flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .prs-zone .ph-sec-head .ph-link, .prs-zone .ph-sec-head .ph-count{ flex:none; }
   .prs-act button{ min-width:0; }
-  .prs-zone{ flex:1 1 auto; display:flex; flex-direction:column; justify-content:center; min-height:0; }
+  /* more widgets than fit: the middle scrolls, and never lies over Snooze and Stop (its sides reach the screen's edges, so shadows are not cut) */
+  .prs-in > .prs-zone{ max-width:none; }
+  .prs-zone{ flex:1 1 auto; display:flex; flex-direction:column; justify-content:safe center; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; margin:0 -18px; padding:0 18px; }
+  .prs-zone > *{ flex:none; }
+  .prs-tag, .prs-left, .prs-act{ flex:none; }
   .prs-zone .pw-zone{ width:100%; max-width:620px; margin:0 auto; }
   .prs-zone .pw-card{ background:rgba(0,0,0,.28); border-color:rgba(255,255,255,.14); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); }
   .prs-empty{ display:flex; flex-direction:column; align-items:center; gap:6px; text-align:center; padding:24px; border:1.5px dashed rgba(255,255,255,.35); border-radius:20px; color:var(--text-dim); max-width:420px; margin:0 auto; }
@@ -49417,9 +49421,9 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       var bub = el.querySelector('.pw-pet-bub'), talk = el.dataset.talk === '1';
       if (talk){
         var song = st.has ? st.t.dbId : null, line = null;
-        if (song && song !== m.song && st.playing){ m.song = song; line = pick(['Ooh, “' + st.t.title + '”!', 'Yes! “' + st.t.title + '”!', 'I love this one.']); }
-        else if (now - m.sayAt > 22000) line = pick(PET_SAY[mood]);
-        if (mood === 'pat' && m.said.indexOf('♥') < 0 && now - m.sayAt > 1500) line = pick(PET_SAY.pat);
+        if (song && song !== m.song && st.playing){ m.song = song; line = oneOf(['Ooh, “' + st.t.title + '”!', 'Yes! “' + st.t.title + '”!', 'I love this one.']); }
+        else if (now - m.sayAt > 22000) line = oneOf(PET_SAY[mood]);
+        if (mood === 'pat' && m.said.indexOf('♥') < 0 && now - m.sayAt > 1500) line = oneOf(PET_SAY.pat);
         if (line){ m.sayAt = now; m.said = line; setText(bub, line); bub.hidden = false; bub.classList.remove('in'); void bub.offsetWidth; bub.classList.add('in'); }
         if (now - m.sayAt > 6000) bub.hidden = true;
       } else bub.hidden = true;
@@ -49429,7 +49433,7 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       el.querySelector('.pw-pet-h').innerHTML = [0, 1, 2, 3, 4].map(function(k){ return '<i' + (k < hearts ? ' class="on"' : '') + '>♥</i>'; }).join('');
       setText(el.querySelector('.pw-pet-st small'), { dance:'Dancing', sway:'Grooving', idle:'Awake', sleep:'Napping', pat:'Happy' }[mood] + (pats ? ' · ' + plural(pats, 'pat') + ' today' : ''));
     } };
-  function pick(a){ return a[Math.floor(Math.random() * a.length)]; }
+  function oneOf(a){ return a[Math.floor(Math.random() * a.length)]; }
   function petFace(ball, mood){
     var show = function(sel, on){ ball.querySelectorAll(sel).forEach(function(n){ n.style.display = on ? '' : 'none'; }); };
     if (ball.classList.contains('pw-pet-own')) return;
@@ -50662,9 +50666,10 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
       top = '<div class="prs-tag">' + svg('eye') + '<b>Preview</b><span>The ringing screen</span></div>';
       act = ed ? '' : '<button type="button" data-prs="edit">' + svg('grid') + 'Edit what’s on it</button><button type="button" class="on" data-prs="close">Close</button>';
     }
-    var items0 = zoneItems('ring', false) || [], empty = !items0.length;
+    var items0 = zoneItems('ring', false) || [], empty = !items0.length, zone = '';
+    try { zone = renderZone('ring', null); } catch(e){globalThis.ppCaught&&ppCaught(e); if (typeof ppCaught === 'function') ppCaught(e); }   // whatever goes wrong with the widgets, Snooze and Stop must show
     ringEl.innerHTML = rsBgHTML() + '<div class="prs-in">' + top +
-      '<div class="prs-zone">' + renderZone('ring', null) + (empty && (k === 'preview' || ed) && !ed ? '<div class="prs-empty">' + svg('grid') + '<b>A blank slate</b><span>Put a clock, the date, pictures, Bloopy or anything else here with Edit what’s on it.</span></div>' : '') + '</div>' +
+      '<div class="prs-zone">' + zone + (empty && (k === 'preview' || ed) && !ed ? '<div class="prs-empty">' + svg('grid') + '<b>A blank slate</b><span>Put a clock, the date, pictures, Bloopy or anything else here with Edit what’s on it.</span></div>' : '') + '</div>' +
       '<div class="prs-act">' + act + '</div></div>';
     ringEl.scrollTop = 0;   // it never scrolls as a whole (only its middle does)
     startTick(); liveSoon(); rsTick();
