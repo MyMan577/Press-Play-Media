@@ -762,7 +762,7 @@
   };
 
   // ---------- video surface placement ----------
-  var rectRaf = 0, lastRect = '', lastBoxKey = '', rectTimer = 0, holeNodes = [], hiddenNodes = [], lastBackdrop = '', lastShow = false, hideAgain = 0, settleUntil = 0;
+  var rectRaf = 0, lastRect = '', lastBoxKey = '', rectTimer = 0, holeNodes = [], hiddenNodes = [], lastBackdrop = '', lastShow = false, hideAgain = 0, settleUntil = 0, deepAt = -1e9;
   // The page must be see-through above the video box: clear the backgrounds of everything that contains it,
   // and give the window itself the page color so the rest of the screen looks unchanged.
   // Anything painted UNDER the video box (e.g. the home screen behind the full-screen player) would show through the
@@ -901,7 +901,9 @@
     if (show && r.visible && !hold && !pod) {
       if (boxMoved) settleUntil = t + 1500;
       if (boxMoved || !moved) {                                       // a zoom/pan step alone: the look under the box is still right
-        var deep = boxMoved || hideAgain > 0 || t < settleUntil;     // the full-screen check is cheap and runs on every poll
+        // (while the box glides it moves every frame: a deep look for each of them restyled the whole page every frame)
+        var deep = (boxMoved || hideAgain > 0 || t < settleUntil) && !(boxMoved && t - deepAt < 200);     // the full-screen check is cheap and runs on every poll
+        if (deep) deepAt = t;
         var ok = hideBeneath(S.raw, deep); if (deep) hideAgain = ok ? 0 : (boxMoved ? 15 : Math.max(0, hideAgain - 1));
       }
     } else { hideAgain = 0; settleUntil = 0; }

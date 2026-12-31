@@ -138,6 +138,8 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
     if (!b) return 'starting';
     if (document.getElementById('pp-loader')) o.push('starting');
     if (ALARM) o.push('alarm');
+    var g = document.querySelector('#pp-game.open iframe'); if (g){ var gn = /games\/([\w-]+)/.exec(g.src || ''); o.push(gn ? 'in the game ' + gn[1] : 'in a page over the app'); }
+    if (window.ppPodOn && window.ppPodOn()) o.push('in PressPod');
     if (b.hasAttribute('data-pl-player')) o.push('player open, layout ' + (b.getAttribute('data-lsa-mode') || 'classic')); else if (b.getAttribute('data-pl-view')) o.push('on ' + b.getAttribute('data-pl-view'));
     if (document.hidden) o.push('in the background');
     if (tap && Date.now() - tapAt < 4000) o.push('just tapped ' + tap);
@@ -297,12 +299,26 @@ try { if (!localStorage.getItem('ppInstalledAt')) localStorage.setItem('ppInstal
   }
 
   // ---- the app closed by Android since last time (StoragePlugin.exits) ----
+  // Where the app is, and how much memory its page holds, is noted every ten seconds on screen, so that a crash, which leaves
+  // no time to note anything, can be told from the last of these.
+  var SEEN = 'ppErrorLogSeen', last = null; try { last = JSON.parse(localStorage.getItem(SEEN)); } catch(e){}
+  function seen(){
+    if (document.hidden) return; var m = performance.memory && performance.memory.usedJSHeapSize;
+    try { localStorage.setItem(SEEN, JSON.stringify({ t: Date.now(), a: around() + (m ? ', page memory ' + Math.round(m / 1048576) + ' MB' : '') })); } catch(e){}
+  }
+  if (!ALARM) setTimeout(function(){ seen(); setInterval(seen, 10000); }, 6000);
   function exits(){
     var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PPStorage, K = 'ppErrorLogExit'; if (ALARM || !P || !P.exits) return;
     var since = 0; try { since = +localStorage.getItem(K) || 0; } catch(e){}
-    P.exits({ since: since }).then(function(r){
-      var newest = since;
-      ((r && r.list) || []).slice().reverse().forEach(function(x){ newest = Math.max(newest, x.t); add('closed', x.why + (x.more ? '\n' + x.more : ''), '', x.t); });
+    // once, crashes in native code already in the log are read again: Android's own report of them is shown now
+    var A = 'ppErrorLogTrace', again = since; try { if (!localStorage.getItem(A)) again = 0; } catch(e){}
+    P.exits({ since: since, again: again }).then(function(r){
+      var newest = since; try { localStorage.setItem(A, '1'); } catch(e){}
+      ((r && r.list) || []).slice().reverse().forEach(function(x){ newest = Math.max(newest, x.t); 
+        for (var l = load(), i = l.length - 1; i >= 0; i--) if (l[i].k === 'closed' && l[i].t === x.t && /native code/.test(l[i].m)) l.splice(i, 1);
+        var y = add('closed', x.why + (x.more ? '\n' + x.more : ''), '', x.t);
+        if (y && last && x.t >= last.t - 1000 && x.t - last.t < 20000) y.a = last.a;
+      });
       load().sort(function(a, b){ return a.t - b.t; }); save();
       try { localStorage.setItem(K, String(newest)); } catch(e){}
     }, function(){});
@@ -5838,7 +5854,7 @@ window.ppSaveBlob = async function(blob, filename, onProgress){
   .pp-set-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 
   /* Forces the WebView to rebuild the video layer (stale layer after #main flips from hidden to visible). */
-  body.pl-kick #video-wrap{ transform:translateZ(0); opacity:.999; }
+  body.pl-kick #video-wrap{ will-change:opacity; opacity:.999; }   /* (no transform: the tools row in it is placed on the screen) */
 
   /* ---- native video surface: the page is see-through above the video box ---- */
   html.pp-native-video #video-wrap{ background:transparent !important; border-radius:0 !important; border-color:transparent !important; }
@@ -59092,6 +59108,9 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     inset:auto !important; left:var(--vl-x) !important; top:var(--vl-y) !important; width:var(--vl-w) !important; height:var(--vl-h) !important;
     transition:top .3s ease, left .3s ease, width .3s ease, height .3s ease;
   }
+  /* the tools row keeps its place on the screen, over the controls, wherever the picture goes (fullPlace() makes room for
+     it: a row that moved with the picture would send the picture off again) */
+  body.player-layout.pl-video[data-pl-player] #video-tools{ position:fixed; }
 </style>
 <script id="pp-video-layouts">
 // ===================== A video in the music layouts, and a video page that keeps clear of the controls =====================
@@ -59342,7 +59361,11 @@ body.pw-editing .pp-sg-back{ pointer-events:auto !important; } body.pw-editing .
     [$('pl-back'), $('menu-btn'), $('now-playing')].forEach(function(el){ var r = rect(el); if (r && r.bottom < H / 2 && shown(el)) top = Math.max(top, r.bottom); });
     var cc = $('controls-col');
     [].forEach.call(cc ? cc.children : [], function(el){ var r = rect(el); if (r && r.top > H / 2 && r.height < H / 2 && shown(el)) bot = Math.min(bot, r.top); });
-    var vt = rect($('video-tools')); if (vt && vt.top > H / 2) bot = Math.min(bot, vt.top);
+    // where the tools row rests, from its own CSS place on the screen: never from where it is drawn, which moves as the
+    // controls fade in (and moved with the picture while the row was placed in the picture's box: the two then chased
+    // each other without end, and the video jittered at a few frames a second)
+    var vt = $('video-tools'), vb = vt && shown(vt) && vt.offsetHeight ? parseFloat(getComputedStyle(vt).bottom) : NaN;
+    if (vb >= 0 && H - vb - vt.offsetHeight > H / 2) bot = Math.min(bot, H - vb - vt.offsetHeight);
     var rail = rect($('extra-transport')); if (rail && rail.height > rail.width * 1.5 && rail.left < W / 3) left = rail.right;
     top += 4; bot -= 6;
     var whole = fitIn(W, H, a);                           // the picture as it is drawn now, centered on the screen
